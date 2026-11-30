@@ -12,7 +12,7 @@ license = { text = "MIT" }
 dependencies = [
   "sqladmin>=0.20",
   "itsdangerous>=2",
-  "httpx>=0.24",
+  "httpx>=0.29.0",
   "sqlalchemy[asyncio]>=2",
   "tsp-auth",
   "tsp-db",
