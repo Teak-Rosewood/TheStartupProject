@@ -31,12 +31,25 @@ async def test_http_fetch_extracts_markdown(url):
     assert page.content_hash
 
 
-@pytest.mark.skipif(importlib.util.find_spec("crawl4ai") is None, reason="needs tsp-crawl[browser]")
-async def test_browser_render_with_crawl4ai():
-    from tsp.crawl.fetch_browser import BrowserFetcher
+NEEDS_BROWSER = pytest.mark.skipif(
+    importlib.util.find_spec("crawl4ai") is None, reason="needs tsp-crawl[browser]"
+)
 
-    page = await BrowserFetcher().fetch("https://example.com/")
-    assert page.status == 200 and "Example Domain" in page.markdown
+
+@NEEDS_BROWSER
+async def test_browser_render_with_crawl4ai():
+    """Crawl4AI renders a page this repo serves locally and runs its script (render_check.py)."""
+    from render_check import check_fixture, render_fixture
+
+    check_fixture(await render_fixture())
+
+
+@NEEDS_BROWSER
+async def test_browser_fetcher_on_a_public_page():
+    """The whole BrowserFetcher path on a real page; structure only, the wording is not ours."""
+    from render_check import check_public, fetch_public
+
+    check_public(await fetch_public())
 
 
 @pytest.mark.skipif(importlib.util.find_spec("docling") is None, reason="needs tsp-crawl[pdf]")

@@ -3,6 +3,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Fixed
+- Nightly `live` workflow: the browser render checks (live test and render worker image) render a fixture page served from `python/live/fixtures` on 127.0.0.1 and check text its script writes, instead of asserting example.com's wording, which changed; the public page is checked for structure only. GDELT and trending-searches requests retry HTTP 429 with spaced backoff (honouring `Retry-After`) and skip, not fail, when still rate limited. Offline tests for these helpers run with `uv run pytest live -m offline` (#23).
+
 ## 0.2.0 — 2026-11-15
 First tagged release. From here on, every release is a tag `vX.Y.Z` with one version for all packages ([ADR 0002](docs/adr/0002-versioning-and-releases.md)).
 

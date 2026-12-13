@@ -48,18 +48,13 @@ jobs:
           else gh issue create --title "$TITLE" --body "A real service or library changed under us: $URL. Tests: python/live."; fi
 
   render-image:
-    # The browser render worker image, built and used once on a real page.
+    # The browser render worker image, built and used once: on the fixture page that
+    # python/live/render_check.py serves inside the container (content checked), then on a real
+    # public page (structure only, since its wording is not ours).
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - run: docker build -f docker/crawl-render/Dockerfile -t tsp-crawl-render:live python
-      - name: render a page inside the image
-        run: |
-          docker run --rm tsp-crawl-render:live python -c "
-          import asyncio
-          from tsp.crawl.fetch_browser import BrowserFetcher
-          page = asyncio.run(BrowserFetcher().fetch('https://example.com/'))
-          assert 'Example Domain' in page.markdown, page.markdown[:500]
-          print('rendered', len(page.markdown), 'chars')
-          "
+      - name: render pages inside the image
+        run: docker run --rm -v "$PWD/python/live:/live:ro" tsp-crawl-render:live python /live/render_check.py
