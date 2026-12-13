@@ -129,7 +129,7 @@ def parts(settings, db, http, files, outbox, tmp_path):
         sender="Sample <news@site.test>",
         brand="Sample Kitchen",
         base_url="https://site.test",
-        secret="test-secret-0123456789-0123456789",
+        secret="s" * 32,
     )
     return build(
         settings,
