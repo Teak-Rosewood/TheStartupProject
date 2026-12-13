@@ -7,7 +7,7 @@ Each stage is a config change in `python/apps/infra/config/prod.py` plus a deplo
 | 0 | — | defaults | one host runs api + postgres + valkey |
 | 1 | DB CPU or memory alarms, swap use, or before a second host | `database.mode="rds"`, `cache.mode="elasticache"` | managed database and cache in isolated subnets; the API receives the new `DB_*` secrets and `CACHE_URL` automatically; application code is unchanged |
 | 2 | host CPU above 60% sustained, or you need zero-downtime deploys | `compute.load_balancer=True` | internal ALB, CloudFront VPC origin (origin no longer public), multi-AZ auto scaling group with 2 or more hosts, target-tracking autoscaling. Requires stage 1 first, because Postgres cannot stay on a host that may be replaced or duplicated |
-| 3 | revenue or a team | add `DevStage` | separate dev AWS account, see [multi-env](11-multi-env.md) |
+| 3 | revenue or a team | deploy the `dev` stage | separate dev AWS account, see [multi-env](11-multi-env.md) |
 | 4 | high availability or read-heavy load | `database.mode="aurora"`, Multi-AZ, optional Fargate for services | Aurora cluster; see the RDS vs Aurora table |
 
 ## Signals to watch

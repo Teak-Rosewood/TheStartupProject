@@ -151,3 +151,45 @@ def test_drill_role_trusts_the_default_branch_from_config(stage):
         ),
     )
     assert "refs/heads/trunk" in str(Template.from_stack(custom.oidc).to_json())
+
+
+def test_host_containers_must_fit_the_instance():
+    from tsp.infra import CacheConfig, ComputeConfig, DatabaseConfig
+
+    # Defaults on a t4g.small: API 512 + Postgres 768 + backup 128 + Valkey 320 = 1728 of 1792.
+    assert make_config().host_memory_mib() == 1728
+    with pytest.raises(ValueError, match="t4g.micro leaves 768 MiB"):
+        make_config(compute=ComputeConfig(instance_type="t4g.micro"))
+    small = make_config(
+        compute=ComputeConfig(instance_type="t4g.micro", api_memory_mib=320),
+        database=DatabaseConfig(memory_mib=256),
+        cache=CacheConfig(memory_mib=64),
+    )
+    assert small.host_memory_mib() == 768
+    # Managed database and no cache: only the API runs on the host.
+    managed = make_config(
+        compute=ComputeConfig(instance_type="t4g.nano", api_memory_mib=256),
+        database=DatabaseConfig(mode="rds"),
+        cache=CacheConfig(mode="none"),
+    )
+    assert managed.host_memory_mib() == 256
+    # Unknown instance types are not checked.
+    make_config(compute=ComputeConfig(instance_type="m7g.medium", api_memory_mib=4096))
+
+
+def test_snapshot_retention_is_configurable():
+    from tsp.infra import DatabaseConfig
+
+    t = Template.from_stack(
+        AppStage(
+            new_app(), "s", config=make_config(database=DatabaseConfig(snapshot_retention=2))
+        ).backend
+    )
+    t.has_resource_properties(
+        "AWS::DLM::LifecyclePolicy",
+        {
+            "PolicyDetails": Match.object_like(
+                {"Schedules": [Match.object_like({"RetainRule": {"Count": 2}})]}
+            )
+        },
+    )

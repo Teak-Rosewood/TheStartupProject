@@ -9,7 +9,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Row-level security on every engage table (migration `engage_0003`): polls, poll answers, read receipts, streaks, points, badges, onboarding steps and takes show a transaction only the organization it is scoped to. The engage services scope themselves; code that queries `en_*` tables directly must call `tsp.db.scope_org` or `scope_all_orgs` first once the app runs as an ordinary database role. The engage test suite now runs entirely as such a role.
 - Locked dependencies with known vulnerabilities upgraded: filelock 4.5.3 (was 4.2.10, about 30 advisories fixed in 4.3.0) and lxml-html-clean 0.4.7 (was 0.4.5). The weekly `security` audit passes again.
 
+### Added
+- Dev environment: `python/apps/infra/config/dev.py` (a `t4g.micro` host in its own account, one weekly full backup, three daily snapshots, 14-day logs, a `dev` GitHub environment for its deploy role), and `app.py` builds a `dev` stage next to `prod` on every synth. It refuses to synthesise when both point at the same AWS account. Workflows still deploy and diff `prod/*` only; [docs/aws/11](docs/aws/11-multi-env.md) lists the steps to turn dev on.
+- `EnvConfig` checks that the memory limits of the containers on the host fit the instance type, so a config that ECS could never place fails at synth (`EnvConfig.host_memory_mib`).
+- `DatabaseConfig.snapshot_retention` sets how many daily EBS snapshots of the data volume are kept (default 7, as before).
+
 ### Changed
+- The host Postgres container's `shared_buffers` is a quarter of `database.memory_mib` instead of a fixed 192 MB (unchanged for the default 768 MiB).
 - `tsp.db` adds `rescope_org` and `rescope_all_orgs` (scope after writing pending changes, for code that moves between organizations in one transaction), `adopt_org` (find a row by id in any organization and scope to its own) and `org_scope` (scope for a block, then put the caller's scope back).
 - Lockfile refresh with this week's minor and patch updates: pytest 9.2.0, pytest-asyncio 1.5.0, ruff 0.17.6, mypy 2.4.1, pre-commit 4.7.0, hypothesis 6.170.28, fastapi 0.165.1, uvicorn 0.55.0, httpx 0.29.0, pydantic 2.14.4, redis 8.2.0, alembic 1.20.1. Package floors are unchanged (lockfile-only, as the Dependabot rules now say).
 - `security` workflow uses gitleaks-action v3.

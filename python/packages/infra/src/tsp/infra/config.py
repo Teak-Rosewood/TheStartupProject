@@ -6,6 +6,21 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+# Memory of the Graviton instance types the host can run on, in MiB. Other types are not checked.
+INSTANCE_MEMORY_MIB = {
+    "t4g.nano": 512,
+    "t4g.micro": 1024,
+    "t4g.small": 2048,
+    "t4g.medium": 4096,
+    "t4g.large": 8192,
+    "t4g.xlarge": 16384,
+    "t4g.2xlarge": 32768,
+}
+# Left for the kernel, Docker and the ECS agent: containers get the instance memory minus this.
+HOST_RESERVED_MIB = 256
+# The pgBackRest sidecar next to the host Postgres container (database.py).
+BACKUP_SIDECAR_MIB = 128
+
 
 class DomainConfig(BaseModel):
     """Names served by this environment. DNS stays at the registrar; see docs/aws/03."""
@@ -38,6 +53,9 @@ class DatabaseConfig(BaseModel):
     username: str = "app"
     memory_mib: int = 768
     full_backup_retention: int = Field(default=4, ge=1, description="weekly full backups kept")
+    snapshot_retention: int = Field(
+        default=7, ge=1, le=1000, description="daily EBS snapshots of the data volume kept"
+    )
     rds_instance_class: str = "db.t4g.micro"
     rds_storage_gb: int = Field(default=20, ge=20)
 
@@ -236,6 +254,32 @@ class EnvConfig(BaseModel):
         if "@" not in v:
             raise ValueError("alarm_email must be an email address")
         return v
+
+    @model_validator(mode="after")
+    def _fits_host(self) -> EnvConfig:
+        """Every container on the host has a hard memory limit. If they add up to more than the
+        instance has, ECS cannot place them all and a service never starts."""
+        total = INSTANCE_MEMORY_MIB.get(self.compute.instance_type)
+        if total is None:
+            return self
+        need = self.host_memory_mib()
+        room = total - HOST_RESERVED_MIB
+        if need > room:
+            raise ValueError(
+                f"containers on the host need {need} MiB but a {self.compute.instance_type} leaves"
+                f" {room} MiB for them: lower compute.api_memory_mib, database.memory_mib or"
+                " cache.memory_mib, or pick a bigger instance"
+            )
+        return self
+
+    def host_memory_mib(self) -> int:
+        """Memory limits of the containers that run on the host, added up."""
+        need = self.compute.api_memory_mib
+        if self.database.mode == "host" or self.database.keep_host_container:
+            need += self.database.memory_mib + BACKUP_SIDECAR_MIB
+        if self.cache.mode == "host":
+            need += self.cache.memory_mib
+        return need
 
     @property
     def prefix(self) -> str:

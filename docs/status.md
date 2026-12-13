@@ -11,7 +11,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 ## Not done
 
 - **First deploy (K0 B4)**: needs an AWS account, Google and Apple sign-in credentials and DNS ([docs/aws/00-account-setup.md](aws/00-account-setup.md)). Until the repository variables in [09 CI/CD](aws/09-ci-cd.md) are set, the `deploy`, `drift` and `backup-drill` workflows skip.
-- **Dev environment** (phase 9): only `config/prod.py` exists.
+- **Dev environment** (phase 9): `config/dev.py` defines it and `cdk synth` builds a `dev` stage next to `prod`, but it is not deployed. It needs its own AWS account, a `dev` GitHub environment and a `deploy.yml` job for `dev/*` ([docs/aws/11](aws/11-multi-env.md)).
 - **K6 follow-ups**: `ENGAGE_PRICE_IN` and `ENGAGE_PRICE_OUT` are placeholders (1.0 and 5.0 USD per million tokens). `ENGAGE_REQUIRE_SUBSCRIPTION=1` by default.
 - **Row-level security** covers every tenant table: `vector_chunks`, the CMS (`cms_*`), engage (`en_*`), the paywall (`pw_*`), pipeline runs, steps and events, and `usage_records`. Each service scopes its own sessions, and the cms, engage, paywall, pipeline and metering test suites run as an ordinary role. A new tenant table needs `tsp.db.org_policy_sql` in its migration. It only binds a database role that is not a superuser, so run the app as an ordinary role.
 - **Observability**: no tracing or error tracker yet.

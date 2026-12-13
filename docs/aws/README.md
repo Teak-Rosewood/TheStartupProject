@@ -41,7 +41,7 @@ Two regions on purpose. The request path (host, database, cache, DynamoDB, Cogni
 | Auth | Cognito (Essentials) | Free up to 10,000 monthly active users; handles password storage, social login, passkeys, MFA | Stays as is |
 | Edge | CloudFront (+ S3) | TLS, caching, DDoS protection, one front door for static files and the API | Add WAF rules or a VPC origin as you grow |
 | Config and secrets | Task environment for non-secrets, Secrets Manager for credentials | Secrets are injected by ECS and never appear in the task definition. Each secret costs about $0.40/mo; there are three at most (database, Google, Apple). | none |
-| Environments | prod only (dev later) | Lowest cost now; code already builds one `Stage` per environment | Add `dev` account later, see [multi-env](11-multi-env.md) |
+| Environments | prod deployed; dev defined and synthesised, not deployed | Lowest cost now; `app.py` builds one `Stage` per environment | Add the `dev` account and its deploy job, see [multi-env](11-multi-env.md) |
 
 ## Estimated monthly cost at idle (prod, stage 0)
 
@@ -76,7 +76,7 @@ What gets more expensive as you grow, and when: a second host plus ALB (+$20–4
 | [08 Observability](08-observability.md) | logs, alarms, budgets |
 | [09 CI/CD](09-ci-cd.md) | every workflow and how to roll back |
 | [10 Scaling playbook](10-scaling-playbook.md) | stages and exact config changes |
-| [11 Multi-env](11-multi-env.md) | adding dev |
+| [11 Multi-env](11-multi-env.md) | the dev environment and how to turn it on |
 | [12 Runbooks](12-runbooks.md) | rollback, host replacement, restore, rotation |
 | [13 Library modules](13-library-modules.md) | which `tsp.*` package does what |
 | [14 Payments setup](14-payments.md) | gateway secrets, seller details, webhook URL |
