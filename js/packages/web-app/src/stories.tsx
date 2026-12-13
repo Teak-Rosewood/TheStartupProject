@@ -31,7 +31,7 @@ export function useCms(): { orgId: string; cms: CmsApi; reviewer: boolean; orgNa
   return { orgId, cms, reviewer: org ? canReview(org.role) : false, orgName: org?.name ?? "" };
 }
 
-function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
@@ -125,7 +125,7 @@ export function Stories() {
     <section>
       <h1>Stories</h1>
       <p>
-        <Link to={`/orgs/${orgId}/review`}>Review queue</Link>
+        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link>
       </p>
       <p className="filters" role="group" aria-label="Filter by state">
         <button aria-pressed={!state} onClick={() => pick(null)}>
@@ -143,7 +143,7 @@ export function Stories() {
           page={data}
           offset={offset}
           setOffset={setOffset}
-          link={(id) => `/orgs/${orgId}/stories/${id}/review`}
+          link={(id) => `/orgs/${orgId}/stories/${id}`}
           empty="No stories here yet."
         />
       )}
@@ -264,7 +264,8 @@ export function ReviewStory() {
   return (
     <section>
       <p>
-        <Link to={`/orgs/${orgId}/review`}>Review queue</Link> · <Link to={`/orgs/${orgId}/stories`}>All stories</Link>
+        <Link to={`/orgs/${orgId}/review`}>Review queue</Link> · <Link to={`/orgs/${orgId}/stories`}>All stories</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/stories/${itemId}`}>Edit</Link>
       </p>
       <h1>{v?.title || it.slug}</h1>
       <p>

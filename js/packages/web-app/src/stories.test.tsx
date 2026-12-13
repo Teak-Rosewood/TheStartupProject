@@ -58,7 +58,7 @@ describe("stories list", () => {
     });
     at("/orgs/o1/stories", "/orgs/:orgId/stories", <Stories />);
     await waitFor(() => expect(screen.getByRole("link", { name: "First" })).toBeTruthy());
-    expect(screen.getByRole("link", { name: "First" }).getAttribute("href")).toBe("/orgs/o1/stories/i1/review");
+    expect(screen.getByRole("link", { name: "First" }).getAttribute("href")).toBe("/orgs/o1/stories/i1");
     const first = seen[0];
     expect(new URL(first.url).pathname).toBe("/api/cms/items");
     expect(first.headers.get("x-org-id")).toBe("o1");

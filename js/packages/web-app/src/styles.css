@@ -16,3 +16,7 @@ td small { color: #666; }
 textarea { min-height: 4rem; font: inherit; }
 .summary { font-style: italic; }
 .block-other { color: #666; }
+.editor { display: grid; gap: .75rem; }
+.editor input, .editor select { font: inherit; }
+.editor textarea.body { min-height: 20rem; }
+.note { background: #f6f6f6; padding: .5rem; border-left: 3px solid #bbb; }
