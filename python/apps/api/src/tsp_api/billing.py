@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from tsp.payments import (
     Invoicer,
@@ -31,7 +32,10 @@ def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Paymen
         and e.get("RAZORPAY_WEBHOOK_SECRET")
     ):
         providers["razorpay"] = RazorpayProvider(
-            e["RAZORPAY_KEY_ID"], e["RAZORPAY_KEY_SECRET"], e["RAZORPAY_WEBHOOK_SECRET"]
+            e["RAZORPAY_KEY_ID"],
+            e["RAZORPAY_KEY_SECRET"],
+            e["RAZORPAY_WEBHOOK_SECRET"],
+            base_url=_razorpay_base(e.get("RAZORPAY_API_BASE")),
         )
     if e.get("STRIPE_SECRET_KEY") and e.get("STRIPE_WEBHOOK_SECRET"):
         providers["stripe"] = StripeProvider(
@@ -73,6 +77,21 @@ def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Paymen
     return Payments(
         providers, default_provider=default, invoicer=invoicer, free_features={"seats": 1}
     )
+
+
+def _razorpay_base(value: str | None) -> str:
+    """Razorpay's API, or a stand-in for browser tests (``RAZORPAY_API_BASE``).
+
+    Plain http is only accepted on this machine, so a stray setting cannot send card payment
+    requests over the network unencrypted.
+    """
+    if not value:
+        return "https://api.razorpay.com/v1"
+    url = urlsplit(value)
+    local = url.hostname in ("localhost", "127.0.0.1", "::1")
+    if url.scheme != "https" and not (url.scheme == "http" and local):
+        raise ValueError("RAZORPAY_API_BASE must be https, or http on localhost")
+    return value.rstrip("/")
 
 
 def plans_path(env: Mapping[str, str] | None = None) -> Path | None:

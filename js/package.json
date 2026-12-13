@@ -1,5 +1,5 @@
 {
   "name": "thestartupproject-js",
   "private": true,
-  "workspaces": ["packages/landing", "packages/api-client", "packages/reader", "packages/web-app"]
+  "workspaces": ["packages/landing", "packages/api-client", "packages/reader", "packages/web-app", "packages/e2e"]
 }

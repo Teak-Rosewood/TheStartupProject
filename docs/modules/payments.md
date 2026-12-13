@@ -50,7 +50,7 @@ payments = Payments({"razorpay": RazorpayProvider(key_id, key_secret, webhook_se
                     default_provider="razorpay", invoicer=Invoicer(seller, S3InvoiceStore(bucket)))
 app.include_router(payments_api.build_router(payments, accounts_api.account, accounts_api.org_member, db_session), prefix="/api")
 ```
-`python/apps/api/src/tsp_api/billing.py` builds all of it from environment variables. Migrations: `tsp-db migrate --module tsp.payments`.
+`python/apps/api/src/tsp_api/billing.py` builds all of it from environment variables. Migrations: `tsp-db migrate --module tsp.payments`. `RAZORPAY_API_BASE` sends Razorpay calls to a stand-in instead (http only on localhost); the browser tests in [`js/packages/e2e`](../../js/packages/e2e/README.md) use it.
 
 ## Staff console
 Finance and superadmin see payments, subscriptions, invoices, refunds and transfers; finance can request a refund (reason required) and download a financial year's invoice CSV; support sees payments and subscriptions only. Every action is audited ([accounts and admin](accounts-admin.md)).
