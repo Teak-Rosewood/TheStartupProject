@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import EngageConfig
 from .models import Streak
+from .scope import scope
 
 
 def _utcnow() -> datetime:
@@ -54,6 +55,7 @@ class Streaks:
         self.s, self.cfg, self.now = session, cfg or EngageConfig(), clock
 
     async def _row(self, user_id: str, org_id: str) -> Streak:
+        await scope(self.s, org_id)
         row = await self.s.get(Streak, (user_id, org_id, "week"))
         if row is None:
             row = Streak(
@@ -91,6 +93,7 @@ class Streaks:
 
     async def state(self, user_id: str, org_id: str, at: datetime | None = None) -> StreakState:
         key = week_key(at or self.now(), self.cfg.timezone)
+        await scope(self.s, org_id)
         row = await self.s.get(Streak, (user_id, org_id, "week"))
         if row is None:
             return StreakState(0, 0, key, 0, self.cfg.weekly_goal, False)

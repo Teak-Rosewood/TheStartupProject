@@ -39,6 +39,9 @@ Polls, reads, streaks, points, badges, onboarding and takes are personal data: t
 
 Rollback: `engage_0002` only adds `en_submissions`; downgrading drops it (and the takes) without touching the K6-A tables.
 
+## Row-level security
+Every engage table has a Postgres policy (migration `engage_0003`): a transaction sees only the organization set with `tsp.db.scope_org`, and poll answers follow their poll. The services set the scope for you. A method that takes `org_id` scopes to it; a lookup by poll, take or receipt finds the row and scopes to its organization; a reader's own history (`me` polls, `mine`), export, erasure and the retention job see every organization and filter on the reader or the rule. Code of your own that queries `en_*` tables directly must call `scope_org` (or `scope_all_orgs` for maintenance) first. The policies bind only a database role that is not a superuser; the engage tests run entirely as such a role. Rollback: downgrading `engage_0003` drops the policies and touches no data.
+
 ## Staff
 `build_staff_router(principal, session, cfg)` adds `POST /engage/staff/polls` (`item_id`, `kind`, `axes`, optional `opens_at` and `closes_at`), for a CMS principal with the `editor` role, in the principal's organization. `tsp.engage.admin.ENGAGE_VIEWS` (extra `admin`) are read-only staff console views of polls and takes.
 

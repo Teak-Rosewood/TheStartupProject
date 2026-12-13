@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Poll, Response
+from .scope import adopt, scope, scope_all
 
 
 class PollError(Exception):
@@ -59,6 +60,7 @@ class Polls:
                 raise PollError(f"axis {name} needs min below max")
         if opens_at and closes_at and closes_at <= opens_at:
             raise PollError("a poll must close after it opens")
+        await scope(self.s, org_id)
         p = Poll(
             org_id=org_id,
             item_id=item_id,
@@ -72,12 +74,14 @@ class Polls:
         return p
 
     async def get(self, poll_id: uuid.UUID) -> Poll:
-        p = await self.s.get(Poll, poll_id)
+        """The poll, with the transaction scoped to its organization."""
+        p = await adopt(self.s, Poll, poll_id)
         if p is None:
             raise LookupError("no such poll")
         return p
 
     async def for_item(self, org_id: str, item_id: str) -> list[Poll]:
+        await scope(self.s, org_id)
         rows = await self.s.execute(
             select(Poll).where(Poll.org_id == org_id, Poll.item_id == item_id)
         )
@@ -121,6 +125,8 @@ class Polls:
 
     async def shift(self, user_id: str, poll_id: uuid.UUID) -> tuple[float, float | None] | None:
         """(dx, dy) from before to after, or None until both are answered. dy is None on one-axis polls."""
+        if await adopt(self.s, Poll, poll_id) is None:
+            return None
         mine = {r.phase: r for r in await self._mine(user_id, poll_id)}
         if "before" not in mine or "after" not in mine:
             return None
@@ -181,7 +187,8 @@ class Polls:
         return out
 
     async def history(self, user_id: str) -> list[dict[str, Any]]:
-        """The reader's own answers and shifts. Only ever returned to that reader."""
+        """The reader's own answers and shifts, with every publisher. Only ever returned to that reader."""
+        await scope_all(self.s)
         rows = (
             (
                 await self.s.execute(

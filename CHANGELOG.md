@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Security
+- Row-level security on every engage table (migration `engage_0003`): polls, poll answers, read receipts, streaks, points, badges, onboarding steps and takes show a transaction only the organization it is scoped to. The engage services scope themselves; code that queries `en_*` tables directly must call `tsp.db.scope_org` or `scope_all_orgs` first once the app runs as an ordinary database role. The engage test suite now runs entirely as such a role.
 - Locked dependencies with known vulnerabilities upgraded: filelock 4.5.3 (was 4.2.10, about 30 advisories fixed in 4.3.0) and lxml-html-clean 0.4.7 (was 0.4.5). The weekly `security` audit passes again.
 
 ### Changed

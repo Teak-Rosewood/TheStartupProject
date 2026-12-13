@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import ReadPolicy
 from .models import Receipt
+from .scope import adopt, scope, scope_all
 
 
 class TooManyPings(Exception):
@@ -43,6 +44,7 @@ class Receipts:
         expected_seconds: int | None = None,
     ) -> Receipt:
         """Opening an item again keeps the earlier progress; a new version of it starts over."""
+        await scope(self.s, org_id)
         existing = await self.s.get(Receipt, (user_id, item_id))
         if existing is not None and existing.version_id == version_id:
             existing.served_full = existing.served_full or served_full
@@ -73,7 +75,7 @@ class Receipts:
         """Record a beacon. Progress only moves forward, and dwell cannot exceed the time since the item was served."""
         if self.allow is not None and not await self.allow(f"{user_id}:{item_id}"):
             raise TooManyPings(item_id)
-        r = await self.s.get(Receipt, (user_id, item_id))
+        r = await adopt(self.s, Receipt, (user_id, item_id))
         if r is None:
             raise LookupError("the item was not served to this reader")
         elapsed = max(0, int((self.now() - r.started_at).total_seconds()))
@@ -92,18 +94,20 @@ class Receipts:
         return r.reached_end or not policy.require_end
 
     async def is_read(self, user_id: str, item_id: str, policy: ReadPolicy | None = None) -> bool:
-        r = await self.s.get(Receipt, (user_id, item_id))
+        r = await adopt(self.s, Receipt, (user_id, item_id))
         return self.satisfied(r, policy or ReadPolicy())
 
     async def complete_if_read(self, user_id: str, item_id: str, policy: ReadPolicy) -> bool:
         """True exactly once: the first time the receipt meets the policy. Callers award streaks and points then."""
-        r = await self.s.get(Receipt, (user_id, item_id))
+        r = await adopt(self.s, Receipt, (user_id, item_id))
         if r is None or r.completed_at is not None or not self.satisfied(r, policy):
             return False
         r.completed_at = self.now()
         return True
 
     async def history(self, user_id: str, limit: int = 100) -> list[Receipt]:
+        """The reader's own receipts with every publisher, newest first."""
+        await scope_all(self.s)
         rows = await self.s.execute(
             select(Receipt)
             .where(Receipt.user_id == user_id)

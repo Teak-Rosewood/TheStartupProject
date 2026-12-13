@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from tsp.ai.models import ChatCompletionResponse, Choice, ChoiceMessage, Usage
 from tsp.audit import Actor
 from tsp.cms import Complaint, ComplaintsConfig, ComplaintsDesk, Level, Principal
+from tsp.db import scope_all_orgs, scope_org
 from tsp.engage import (
     APPEAL_CATEGORY,
     Draft,
@@ -136,6 +137,7 @@ async def send(env, clock, side="for", body=GOOD, user="u1", item="pancakes"):
         sid = sub.id
     await env.drain()
     async with env.db.session() as s:
+        await scope_all_orgs(s)  # the test reads the row back directly
         return await s.get(Submission, sid)
 
 
@@ -307,6 +309,7 @@ async def test_a_rejected_take_can_be_edited_and_moderated_again_but_an_accepted
         )  # a second side is a second take
         assert other_side.id != first.id
     async with db.session() as s:
+        await scope_org(s, ORG)
         assert (await s.execute(select(text("count(*)")).select_from(Submission))).scalar_one() == 2
 
 
@@ -319,6 +322,7 @@ async def test_an_edit_during_moderation_wins_over_the_older_run(env, db, clock)
         await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD + " Still true.")
     await env.drain()
     async with db.session() as s:
+        await scope_org(s, ORG)
         sub = await s.get(Submission, sid)
     assert sub.status == "accepted" and sub.body.endswith(
         "Still true."
@@ -361,6 +365,7 @@ async def test_a_rejected_take_can_be_appealed_into_the_complaints_desk(env, db,
         with pytest.raises(SubmissionError, match="only a rejected"):
             await subs.appeal("u1", rej.id, name="Asha", email="asha@example.com", message="again")
     async with db.session() as s:
+        await scope_org(s, ORG)
         sub = await s.get(Submission, rej.id)
         assert sub.status == "appealed" and sub.appeal_complaint_id
         with pytest.raises(SubmissionError, match="can no longer be edited"):
@@ -565,6 +570,7 @@ async def test_old_rejected_takes_are_purged_but_appealed_and_accepted_ones_stay
             "u1", appealed.id, name="A", email="a@example.com", message="please"
         )
     async with db.session() as s:
+        await scope_all_orgs(s)
         await s.execute(text("update en_submissions set decided_at = now() - interval '100 days'"))
         assert await purge_rejected(s) == 1
         left = {r.id for r in (await s.execute(select(Submission))).scalars()}

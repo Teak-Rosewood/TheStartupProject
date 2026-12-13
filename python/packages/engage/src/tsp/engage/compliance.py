@@ -6,12 +6,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Badge, OnboardingStep, Point, Receipt, Response, Streak, Submission
+from .scope import scope_all
 
 
 def register_with_compliance(compliance: Any) -> None:
     """Everything a reader did here is theirs to export and to have erased with the account."""
 
     async def export(session: AsyncSession, sub: str) -> dict[str, Any]:
+        await scope_all(session)  # a reader's rows may sit with several publishers
+
         def rows(model: Any, *cols: str) -> Any:
             return session.execute(select(model).where(model.user_id == sub))
 
@@ -26,6 +29,7 @@ def register_with_compliance(compliance: Any) -> None:
         }  # fmt: skip
 
     async def erase(session: AsyncSession, sub: str) -> None:
+        await scope_all(session)
         for model in (Response, Receipt, Streak, Point, Badge, OnboardingStep, Submission):
             await session.execute(delete(model).where(model.user_id == sub))
 

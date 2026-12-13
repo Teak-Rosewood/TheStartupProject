@@ -17,6 +17,7 @@ from .models import Submission
 from .moderation import Draft, award_for_acceptance, body_hash
 from .onboarding import Onboarding
 from .receipts import Receipts
+from .scope import adopt, scope, scope_all
 
 APPEAL_CATEGORY = "moderation_appeal"
 Entitled = Callable[
@@ -109,6 +110,7 @@ class Submissions:
         elig = await self.can_submit(user_id, org_id, item_id)
         if not elig.ok:
             raise SubmissionError("not allowed yet: " + ", ".join(elig.reasons))
+        await scope(self.s, org_id)
         sub = (
             await self.s.execute(
                 select(Submission)
@@ -154,7 +156,8 @@ class Submissions:
         return sub
 
     async def get(self, submission_id: uuid.UUID) -> Submission:
-        sub = await self.s.get(Submission, submission_id)
+        """The take, with the transaction scoped to its organization."""
+        sub = await adopt(self.s, Submission, submission_id)
         if sub is None:
             raise LookupError("no such submission")
         return sub
@@ -162,6 +165,7 @@ class Submissions:
     # -- human review of flagged takes -----------------------------------------------------------------
 
     async def review_queue(self, org_id: str, limit: int = 100) -> list[Submission]:
+        await scope(self.s, org_id)
         rows = await self.s.execute(
             select(Submission)
             .where(
@@ -265,6 +269,7 @@ class Submissions:
         offset: int = 0,
     ) -> dict[str, Any]:
         """Accepted takes, newest first, with the author's display name. Nothing else about the author."""
+        await scope(self.s, org_id)
         q = select(Submission).where(
             Submission.org_id == org_id,
             Submission.item_id == item_id,
@@ -296,6 +301,8 @@ class Submissions:
         }
 
     async def mine(self, user_id: str) -> list[dict[str, Any]]:
+        """The reader's own takes with every publisher."""
+        await scope_all(self.s)
         rows = (
             await self.s.execute(
                 select(Submission)
