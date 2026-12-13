@@ -1,0 +1,61 @@
+"""The OpenAPI schema the TypeScript client is generated from (js/packages/api-client)."""
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from tsp_api import openapi
+
+
+def test_committed_schema_matches_the_app():
+    current = openapi.DEFAULT_OUT.read_text()
+    assert current == openapi.render(openapi.build_schema()), (
+        "js/packages/api-client/openapi.json is out of date; run `make api-client` and commit it"
+    )
+
+
+def test_schema_ignores_the_environment(monkeypatch):
+    before = openapi.render(openapi.build_schema())
+    monkeypatch.setenv("TSP_API_PREFIX", "/elsewhere")
+    monkeypatch.setenv("CRAWL_RENDER", "fargate")
+    monkeypatch.setenv("CRAWL_RENDER_TOKEN", "t")
+    monkeypatch.delenv("PAYWALL_SECRET", raising=False)
+    assert openapi.render(openapi.build_schema()) == before
+
+
+def test_every_optional_router_is_described_and_internal_ones_are_not():
+    paths = openapi.build_schema()["paths"]
+    for path in (
+        "/api/orgs/{org_id}/billing/checkout",  # payments
+        "/api/v1/chat/completions",  # AI gateway
+        "/api/paywall/status",  # paywall
+        "/api/public/cms/corrections",  # public CMS routes
+        "/api/engage/items/{item_id}/submission",  # moderated takes
+        "/api/cms/items/{item_id}",
+    ):
+        assert path in paths, path
+    assert not [p for p in paths if p.startswith("/api/internal/")]
+
+
+def test_cms_item_responses_are_typed():
+    schema = openapi.build_schema()
+    read = schema["paths"]["/api/cms/items/{item_id}"]["get"]["responses"]["200"]
+    ref = read["content"]["application/json"]["schema"]["$ref"]
+    assert ref == "#/components/schemas/ItemDetail"
+    assert "versions" in schema["components"]["schemas"]["ItemDetail"]["properties"]
+
+
+def test_shadowed_routes_are_left_out():
+    """Starlette answers with the first matching route; the schema must describe that one."""
+    app = FastAPI()
+
+    @app.get("/me")
+    def first() -> dict[str, str]:
+        return {"who": "first"}
+
+    @app.get("/me")
+    def second() -> list[int]:
+        return [2]
+
+    assert TestClient(app).get("/me").json() == {"who": "first"}
+    routes = openapi.served_routes(app.routes)
+    me = [r for r in routes if r.path == "/me"]
+    assert len(me) == 1 and me[0].endpoint is first

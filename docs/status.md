@@ -15,6 +15,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 - **K6 follow-ups**: `ENGAGE_PRICE_IN` and `ENGAGE_PRICE_OUT` are placeholders (1.0 and 5.0 USD per million tokens). `ENGAGE_REQUIRE_SUBSCRIPTION=1` by default.
 - **Row-level security** covers every tenant table: `vector_chunks`, the CMS (`cms_*`), engage (`en_*`), the paywall (`pw_*`), pipeline runs, steps and events, and `usage_records`. Each service scopes its own sessions, and the cms, engage, paywall, pipeline and metering test suites run as an ordinary role. A new tenant table needs `tsp.db.org_policy_sql` in its migration. It only binds a database role that is not a superuser, so run the app as an ordinary role.
 - **Observability**: OpenTelemetry tracing for the API and job workers and an error-tracker hook exist (`tsp-telemetry`, off by default, [docs/aws/08](aws/08-observability.md)), but have not sent to a real backend. No metrics dashboards, and no automatic spans for database or HTTP client calls.
+- **Typed API responses**: the generated TypeScript client (`js/packages/api-client`) checks every path, parameter and request body, but only the CMS editor routes declare response models. Other responses are typed as plain objects until their routes declare one. The web app's existing screens still use the hand-written `src/api.ts`.
 - Phases 10–12 of the [roadmap](roadmap.md).
 
 ## Unverified (tested only with fakes)
@@ -28,6 +29,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 
 - **Row-level security does not bind in the deployed stack yet.** The CDK stack gives the API the same `POSTGRES_USER` the database was created with, which is a superuser, and Postgres skips row-level security for superusers. The policies on every tenant table are tested against an ordinary role and work (the cms, engage, paywall, pipeline and metering suites run entirely as one), but production needs a separate non-superuser application role (created at database init, used in the API's `DATABASE_URL`, with migrations still run by the owner) before they protect anything. Do this before relying on them, and run the remaining suites as that role so a missing `scope_org` call fails a test instead of returning empty results in production.
 
+- The demo `GET /api/me` in `python/apps/api/src/tsp_api/routes.py` is never served: the accounts route at the same path answers first. The OpenAPI export describes the accounts one.
 - The crawl monthly page cap can be overshot by up to (concurrency − 1) pages.
 - Upgrade every job worker before enabling the render queue: a worker from before the `queue` column claims jobs from all queues.
 

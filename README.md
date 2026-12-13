@@ -24,7 +24,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Durable AI workflows: checkpoints, retries, budgets, traces, human steps, versioned prompts | tsp-pipeline | [docs/modules/pipeline.md](docs/modules/pipeline.md) |
 | Reader engagement: polls, read receipts, streaks, points, moderated takes, appeals | tsp-engage | [docs/modules/engage.md](docs/modules/engage.md) |
 | Editorial backend: versions, language variants, review workflow, publish checks, scheduled publishing, disclosures | tsp-cms | [docs/modules/cms.md](docs/modules/cms.md) |
-| Web app (React) and landing site (Astro) | `js/packages/web-app`, `js/packages/landing` | [js/README.md](js/README.md) |
+| Web app (React), landing site (Astro) and the generated API client | `js/packages/web-app`, `js/packages/landing`, `js/packages/api-client` | [js/README.md](js/README.md) |
 | Mobile starter (Expo, source only) | `js/packages/mobile` | [js/README.md](js/README.md) |
 
 Planned work is in [docs/roadmap.md](docs/roadmap.md); what is built, unverified or known to be broken is in [docs/status.md](docs/status.md).

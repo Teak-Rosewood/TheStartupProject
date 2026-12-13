@@ -61,14 +61,53 @@ class ReasonBody(BaseModel):
     reason: str = Field(min_length=1)
 
 
-def _item(i: Item) -> dict[str, Any]:
-    return {
-        "id": str(i.id), "type": i.type, "slug": i.slug, "state": i.state, "lang": i.primary_lang,
-        "current_version_id": str(i.current_version_id) if i.current_version_id else None,
-        "published_version_id": str(i.published_version_id) if i.published_version_id else None,
-        "publish_at": i.publish_at, "lifecycle": i.lifecycle, "review_due_at": i.review_due_at,
-        "frozen_at": i.frozen_at, "frozen_reason": i.frozen_reason,
-    }  # fmt: skip
+class ItemOut(BaseModel):
+    """An item as the editor API returns it."""
+
+    id: str
+    type: str
+    slug: str
+    state: str
+    lang: str
+    current_version_id: str | None
+    published_version_id: str | None
+    publish_at: datetime | None
+    lifecycle: str
+    review_due_at: datetime | None
+    frozen_at: datetime | None
+    frozen_reason: str | None
+
+
+class VersionSummary(BaseModel):
+    id: str
+    number: int
+    lang: str
+    title: str
+    author_kind: str
+
+
+class ItemDetail(ItemOut):
+    versions: list[VersionSummary]
+
+
+class VersionRef(BaseModel):
+    id: str
+    number: int
+
+
+class NoteRef(BaseModel):
+    id: str
+    kind: str
+
+
+def _item(i: Item) -> ItemOut:
+    return ItemOut(
+        id=str(i.id), type=i.type, slug=i.slug, state=i.state, lang=i.primary_lang,
+        current_version_id=str(i.current_version_id) if i.current_version_id else None,
+        published_version_id=str(i.published_version_id) if i.published_version_id else None,
+        publish_at=i.publish_at, lifecycle=i.lifecycle, review_due_at=i.review_due_at,
+        frozen_at=i.frozen_at, frozen_reason=i.frozen_reason,
+    )  # fmt: skip
 
 
 def build_router(
@@ -105,7 +144,7 @@ def build_router(
     @r.post("/items", status_code=201)
     async def create(
         body: ItemBody, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         need(p, "editor")
         return _item(
             await call(
@@ -118,25 +157,25 @@ def build_router(
     @r.get("/items/{item_id}")
     async def read(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ItemDetail:
         if not p.roles & {"editor", "reviewer"}:
             raise HTTPException(403, "needs the editor or reviewer role")
         svc = service_factory(s)
         item = await call(svc.get(p.org_id, item_id))
         vs = await svc.versions(p.org_id, item_id)
-        return {
-            **_item(item),
-            "versions": [
-                {
-                    "id": str(v.id),
-                    "number": v.number,
-                    "lang": v.lang,
-                    "title": v.title,
-                    "author_kind": v.author_kind,
-                }
+        return ItemDetail(
+            **_item(item).model_dump(),
+            versions=[
+                VersionSummary(
+                    id=str(v.id),
+                    number=v.number,
+                    lang=v.lang,
+                    title=v.title,
+                    author_kind=v.author_kind,
+                )
                 for v in vs
             ],
-        }
+        )
 
     @r.post("/items/{item_id}/versions", status_code=201)
     async def save(
@@ -144,25 +183,25 @@ def build_router(
         body: VersionBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> VersionRef:
         need(p, "editor")
         v = await call(
             service_factory(s).save_version(
                 p.org_id, item_id, body.lang, created_by=p.sub, **body.model_dump(exclude={"lang"})
             )
         )
-        return {"id": str(v.id), "number": v.number}
+        return VersionRef(id=str(v.id), number=v.number)
 
     @r.post("/items/{item_id}/submit")
     async def submit(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(await call(service_factory(s).submit(p.org_id, item_id, need(p, "editor"))))
 
     @r.post("/items/{item_id}/approve")
     async def approve(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(await call(service_factory(s).approve(p.org_id, item_id, need(p, "reviewer"))))
 
     @r.post("/items/{item_id}/request-changes")
@@ -171,7 +210,7 @@ def build_router(
         body: ReasonBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(
             await call(
                 service_factory(s).request_changes(
@@ -186,7 +225,7 @@ def build_router(
         body: ScheduleBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(
             await call(
                 service_factory(s).schedule(
@@ -207,7 +246,7 @@ def build_router(
         body: CorrectionBody | None = None,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         b = body or CorrectionBody()
         return _item(
             await call(
@@ -228,7 +267,7 @@ def build_router(
         body: ReviewBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         """Decide a due review: ``living`` (a new cycle starts) or ``frozen`` (a public note says so)."""
         return _item(
             await call(
@@ -244,7 +283,7 @@ def build_router(
         body: ReasonBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(
             await call(
                 service_factory(s).unfreeze(p.org_id, item_id, need(p, "reviewer"), body.reason)
@@ -257,7 +296,7 @@ def build_router(
         body: CorrectionBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> NoteRef:
         """A clarification or correction note without a new version."""
         c = await call(
             service_factory(s).add_note(
@@ -269,7 +308,7 @@ def build_router(
                 internal_note=body.internal_note,
             )
         )
-        return {"id": str(c.id), "kind": c.kind}
+        return NoteRef(id=str(c.id), kind=c.kind)
 
     @r.post("/items/{item_id}/unpublish")
     async def unpublish(
@@ -277,7 +316,7 @@ def build_router(
         body: ReasonBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ItemOut:
         return _item(
             await call(
                 service_factory(s).unpublish(p.org_id, item_id, body.reason, need(p, "reviewer"))
