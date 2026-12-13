@@ -24,7 +24,7 @@ test("a writer drafts a story, and a second editor approves and publishes it", a
   await expect(badge(w)).toHaveText("Draft");
   await expect(w.getByRole("button", { name: "Save" })).toBeDisabled();
   await w.getByLabel("Summary").fill("Rain reached the coast a week ahead of the forecast.");
-  await w.getByLabel("Story", { exact: true }).fill("The first showers came on Monday.\n\n## What comes next\n\nFarmers are sowing early.");
+  await w.getByRole("textbox", { name: /^Story\b/ }).fill("The first showers came on Monday.\n\n## What comes next\n\nFarmers are sowing early.");
   await expect(w.getByText("unsaved changes")).toBeVisible();
   await w.getByRole("button", { name: "Save" }).click();
   await expect(w.getByRole("status")).toHaveText("Saved as version 1.");
@@ -58,7 +58,7 @@ test("a writer drafts a story, and a second editor approves and publishes it", a
   await r.getByRole("link", { name: "Review queue" }).click();
   await expect(r.getByText("Nothing is waiting for review.")).toBeVisible();
   await r.goto(`/app/orgs/${orgId}/stories`);
-  await r.getByRole("group", { name: "Filter by state" }).getByRole("button", { name: "Published" }).click();
+  await r.getByRole("group", { name: "Filter by state" }).getByRole("button", { name: "Published", exact: true }).click();
   await expect(r).toHaveURL(/state=published/);
   await expect(r.getByRole("link", { name: title })).toBeVisible();
 });
@@ -86,10 +86,11 @@ test("asking for changes sends the story back to its writer as a draft", async (
 
   // The writer finds it back in draft, with the earlier text loaded into the editor.
   const page = await (await browser.newContext()).newPage();
-  await signIn(page, writer, `/app/orgs/${orgId}/stories?state=draft`);
+  await signIn(page, writer, `/app/orgs/${orgId}/stories`);
+  // A label that wraps a text box counts the text in it as part of its name, so these match on how it starts.
   await page.getByRole("link", { name: "Late trains" }).click();
-  await expect(page.getByLabel("Story", { exact: true })).toHaveValue("Trains ran late.");
-  await page.getByLabel("Story", { exact: true }).fill("Trains on the harbour line ran 40 minutes late.");
+  await expect(page.getByRole("textbox", { name: /^Story\b/ })).toHaveValue("Trains ran late.");
+  await page.getByRole("textbox", { name: /^Story\b/ }).fill("Trains on the harbour line ran 40 minutes late.");
   await page.getByLabel("Change note (for editors)").fill("Named the line and the delay");
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByRole("status")).toHaveText("Sent for review.");
