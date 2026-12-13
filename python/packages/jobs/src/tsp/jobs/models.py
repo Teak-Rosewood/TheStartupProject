@@ -30,6 +30,8 @@ class Job(Base):
     locked_by: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
     unique_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    # W3C trace headers of whoever enqueued the job; empty unless tracing is on.
+    trace_context: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(_TS)
 

@@ -196,6 +196,30 @@ class CrawlConfig(BaseModel):
         return self
 
 
+class TelemetryConfig(BaseModel):
+    """Tracing and error tracking for the API (docs/aws/08-observability.md). Both are off by
+    default, and while off they add nothing to the templates. Turning one on only adds environment
+    variables (and a secret reference) to the API task: no collector container, no new AWS cost."""
+
+    # OpenTelemetry traces over OTLP/HTTP to any backend that accepts them.
+    tracing: bool = False
+    otlp_endpoint: str | None = None  # the backend's OTLP/HTTP base URL
+    # The backend wants an API key: read OTEL_EXPORTER_OTLP_HEADERS ("key=value,...") from the
+    # field ``headers`` of the Secrets Manager secret /<prefix>/observability/otlp.
+    otlp_headers_secret: bool = False
+    # Share of new traces kept. Traces cost money at most backends; raise it while debugging.
+    sample_ratio: float = Field(default=0.1, ge=0, le=1)
+    # Errors to a Sentry-protocol tracker; the DSN is the field ``dsn`` of the Secrets Manager
+    # secret /<prefix>/observability/error-tracker.
+    error_tracker: bool = False
+
+    @model_validator(mode="after")
+    def _endpoint(self) -> TelemetryConfig:
+        if self.tracing and not (self.otlp_endpoint or "").startswith("https://"):
+            raise ValueError("telemetry.tracing needs otlp_endpoint, an https:// URL")
+        return self
+
+
 class GithubConfig(BaseModel):
     owner: str
     repo: str
@@ -225,6 +249,7 @@ class EnvConfig(BaseModel):
     crawl: CrawlConfig = CrawlConfig()
     ai: AiConfig = AiConfig()
     edge: EdgeConfig = EdgeConfig()
+    telemetry: TelemetryConfig = TelemetryConfig()
     github: GithubConfig
     alarm_email: str
     budget_usd: float = Field(default=50, gt=0)

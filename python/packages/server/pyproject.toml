@@ -5,17 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "tsp-server"
 version = "0.2.0"
-description = "FastAPI app factory: health, readiness, origin check, CORS, JSON logs, error envelope."
+description = "FastAPI app factory: health, readiness, origin check, CORS, JSON logs, error envelope, optional tracing."
 readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }
-dependencies = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "pydantic>=2", "tsp-auth", "tsp-db", "tsp-cache", "tsp-nosql"]
+dependencies = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "pydantic>=2", "tsp-auth", "tsp-db", "tsp-cache", "tsp-nosql", "tsp-telemetry"]
 
 [tool.uv.sources]
 tsp-auth = { workspace = true }
 tsp-db = { workspace = true }
 tsp-cache = { workspace = true }
 tsp-nosql = { workspace = true }
+tsp-telemetry = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tsp"]

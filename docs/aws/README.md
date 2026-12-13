@@ -73,7 +73,7 @@ What gets more expensive as you grow, and when: a second host plus ALB (+$20–4
 | [05 SQL](05-sql.md) | Postgres on host, backups, RDS vs Aurora |
 | [06 NoSQL](06-nosql.md) | DynamoDB |
 | [07 Cache](07-cache.md) | Valkey, ElastiCache |
-| [08 Observability](08-observability.md) | logs, alarms, budgets |
+| [08 Observability](08-observability.md) | logs, alarms, budgets, optional tracing and error tracking |
 | [09 CI/CD](09-ci-cd.md) | every workflow and how to roll back |
 | [10 Scaling playbook](10-scaling-playbook.md) | stages and exact config changes |
 | [11 Multi-env](11-multi-env.md) | the dev environment and how to turn it on |

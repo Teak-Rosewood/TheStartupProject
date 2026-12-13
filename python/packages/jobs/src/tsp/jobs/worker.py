@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from tsp.db import Database
+from tsp.telemetry import report_error, span
 
 from .models import CronJob
 from .registry import JobContext, JobRegistry, enqueue
@@ -39,7 +40,7 @@ async def claim_jobs(
                 "WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) AND ((status = 'queued' AND run_at <= now()) "
                 "OR (status = 'running' AND locked_at < now() - make_interval(secs => :lease))) "
                 "ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT :n) "
-                "RETURNING id, name, payload, attempts, max_attempts"
+                "RETURNING id, name, queue, payload, attempts, max_attempts, trace_context"
             ),
             {"w": worker_id, "lease": lease.total_seconds(), "n": limit, "queues": list(queues)},
         )
@@ -156,21 +157,47 @@ class Worker:
 
     async def _run(self, job: dict[str, Any]) -> None:
         handler = self.registry.handlers.get(job["name"])
-        try:
-            if handler is None:
-                raise LookupError(f"no handler registered for job {job['name']!r}")
-            # The handler's session commits only if it returns normally.
-            async with self.db.session() as s:
-                await handler(
-                    JobContext(s, job["id"], job["attempts"], job["name"]), job["payload"]
+        # One span per attempt, linked to the request that enqueued the job (when tracing is on).
+        with span(
+            f"job {job['name']}",
+            kind="consumer",
+            link=job.get("trace_context"),
+            attributes={
+                "tsp.job.id": job["id"],
+                "tsp.job.name": job["name"],
+                "tsp.job.queue": job.get("queue") or "default",
+                "tsp.job.attempt": job["attempts"],
+            },
+            tracer="tsp.jobs",
+        ) as sp:
+            try:
+                if handler is None:
+                    raise LookupError(f"no handler registered for job {job['name']!r}")
+                # The handler's session commits only if it returns normally.
+                async with self.db.session() as s:
+                    await handler(
+                        JobContext(s, job["id"], job["attempts"], job["name"]), job["payload"]
+                    )
+            except Exception as e:
+                sp.record_error(e)
+                log.warning(
+                    "job %s (%s) failed on attempt %s: %s",
+                    job["id"],
+                    job["name"],
+                    job["attempts"],
+                    e,
                 )
-        except Exception as e:
-            log.warning(
-                "job %s (%s) failed on attempt %s: %s", job["id"], job["name"], job["attempts"], e
-            )
-            await fail_job(self.db, job, f"{type(e).__name__}: {e}", dead=handler is None)
-            return
-        await finish_job(self.db, job["id"])
+                dead = handler is None or job["attempts"] >= job["max_attempts"]
+                if dead:  # retries are expected; only the final failure goes to the error tracker
+                    report_error(
+                        e,
+                        job_id=job["id"],
+                        job_name=job["name"],
+                        attempts=job["attempts"],
+                    )
+                await fail_job(self.db, job, f"{type(e).__name__}: {e}", dead=dead)
+                return
+            await finish_job(self.db, job["id"])
 
     async def run_once(self, limit: int | None = None) -> int:
         """Claim and run up to ``limit`` due jobs (concurrently). Returns how many were attempted."""
@@ -185,8 +212,9 @@ class Worker:
         while not stop.is_set():
             try:
                 busy = await self.run_once()
-            except Exception:
+            except Exception as e:
                 log.exception("worker loop error; continuing")
+                report_error(e, worker=self.id)
                 busy = 0
             if not busy:
                 with contextlib.suppress(asyncio.TimeoutError):

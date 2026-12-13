@@ -25,7 +25,7 @@ from .mail import Mail
 from .nag import acknowledge_known
 from .network import Network
 from .nosql import Store
-from .observability import Alarms, EdgeAlarms
+from .observability import Alarms, EdgeAlarms, Telemetry
 from .product import AiGateway, Crawl, Uploads, Vector
 
 # Feature flags the constructs rely on; a plain ``cdk.App()`` would silently use legacy behavior.
@@ -182,6 +182,10 @@ class BackendStack(cdk.Stack):
         if self.billing:
             environment.update(self.billing.environment)
             secrets.update(self.billing.secrets)
+        if config.telemetry.tracing or config.telemetry.error_tracker:
+            telemetry = Telemetry(self, "Telemetry", config=config)
+            environment.update(telemetry.environment)
+            secrets.update(telemetry.secrets)
         if self.admin_pool:
             environment.update(
                 ADMIN_ISSUER=self.admin_pool.issuer,

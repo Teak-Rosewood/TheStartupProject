@@ -10,6 +10,7 @@
 | Razorpay (or your payment provider) | payment processing, subscriptions, refunds | name, email, contact number, payment method details, amount; card data is held by the provider | India |
 | Google, Apple | optional social sign-in; they act as independent controllers of their own accounts | email, name, account identifier | global |
 | Cloudflare Turnstile / hCaptcha (optional) | bot protection on sign-up and forms | IP address, browser signals | global |
+| Error tracker and tracing backend (optional, e.g. Sentry, Grafana Cloud, Honeycomb) | find and fix errors and slow requests | stack traces, exception messages, request paths and IDs, which may contain personal data | region you choose |
 | PostHog / Plausible (optional) | product analytics | pseudonymous event data | region you choose |
 | FCM / APNs (optional) | push notifications | device token, message content | global |
 | SMS provider (optional) | one-time codes and alerts | phone number, message content | India |

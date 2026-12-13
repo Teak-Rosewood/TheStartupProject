@@ -193,3 +193,49 @@ def test_snapshot_retention_is_configurable():
             )
         },
     )
+
+
+def _api_container(template: Template) -> dict:
+    (td,) = [
+        r
+        for k, r in template.find_resources("AWS::ECS::TaskDefinition").items()
+        if k.startswith("ApiTask")
+    ]
+    return td["Properties"]["ContainerDefinitions"][0]
+
+
+def test_telemetry_is_off_by_default(backend):
+    api = _api_container(backend)
+    names = {e["Name"] for e in api["Environment"]} | {s["Name"] for s in api.get("Secrets", [])}
+    assert not names & {"TSP_TRACING", "TSP_ERROR_TRACKER", "SENTRY_DSN"}
+    assert not [n for n in names if n.startswith("OTEL_")]
+
+
+def test_telemetry_turns_on_with_config_only():
+    from tsp.infra import TelemetryConfig
+
+    config = make_config(
+        telemetry=TelemetryConfig(
+            tracing=True,
+            otlp_endpoint="https://otlp.example.com",
+            otlp_headers_secret=True,
+            error_tracker=True,
+        )
+    )
+    api = _api_container(Template.from_stack(AppStage(new_app(), "o", config=config).backend))
+    env = {e["Name"]: e["Value"] for e in api["Environment"]}
+    assert env["TSP_TRACING"] == "otlp" and env["TSP_ERROR_TRACKER"] == "sentry"
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "https://otlp.example.com"
+    assert env["OTEL_SERVICE_NAME"] == f"{config.prefix}-api"
+    assert env["TSP_TRACE_SAMPLE_RATIO"] == "0.1"
+    secrets = {s["Name"] for s in api["Secrets"]}
+    assert {"OTEL_EXPORTER_OTLP_HEADERS", "SENTRY_DSN"} <= secrets
+
+
+def test_tracing_needs_an_https_endpoint():
+    from tsp.infra import TelemetryConfig
+
+    with pytest.raises(ValueError, match="otlp_endpoint"):
+        TelemetryConfig(tracing=True)
+    with pytest.raises(ValueError, match="otlp_endpoint"):
+        TelemetryConfig(tracing=True, otlp_endpoint="http://collector:4318")

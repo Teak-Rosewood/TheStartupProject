@@ -5,7 +5,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Module | Packages | Docs |
 |---|---|---|
 | Multi-provider LLM client, router, verified model catalog, OpenAI-compatible server | tsp-ai | [docs/modules/ai.md](docs/modules/ai.md) |
-| FastAPI app factory, Cognito JWT verification, async SQL and migrations, Valkey helpers, DynamoDB helper | tsp-server, tsp-auth, tsp-db, tsp-cache, tsp-nosql | [docs/aws/13-library-modules.md](docs/aws/13-library-modules.md) |
+| FastAPI app factory, Cognito JWT verification, async SQL and migrations, Valkey helpers, DynamoDB helper, optional tracing and error tracking | tsp-server, tsp-auth, tsp-db, tsp-cache, tsp-nosql, tsp-telemetry | [docs/aws/13-library-modules.md](docs/aws/13-library-modules.md) |
 | AWS CDK constructs: edge, server, auth, SQL, NoSQL, cache, CI/CD | tsp-infra | [docs/aws/README.md](docs/aws/README.md) |
 | Users, organizations, invites, API keys; staff console with its own MFA login | tsp-accounts, tsp-admin | [docs/modules/accounts-admin.md](docs/modules/accounts-admin.md) |
 | Append-only audit log; consent, data export and deletion, legal document rendering | tsp-audit, tsp-compliance | [docs/modules/compliance.md](docs/modules/compliance.md) |

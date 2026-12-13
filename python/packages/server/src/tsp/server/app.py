@@ -18,10 +18,13 @@ from tsp.auth import CognitoVerifier
 from tsp.cache import cache_from_url
 from tsp.db import Database
 from tsp.nosql import Table
+from tsp.telemetry import report_error, setup, span
 
 from .settings import Settings
 
 log = logging.getLogger("tsp.server")
+
+_TRACE_HEADERS = ("traceparent", "tracestate")
 
 
 def _error(status: int, kind: str, message: str, request_id: str | None = None) -> JSONResponse:
@@ -44,6 +47,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Off unless TSP_TRACING / TSP_ERROR_TRACKER say otherwise (docs/aws/08-observability.md).
+        telemetry = setup(settings.telemetry, service_name="tsp-api")
         app.state.db = Database(settings.database_url) if settings.database_url else None
         app.state.cache = cache_from_url(settings.cache_url)
         app.state.table = (
@@ -71,6 +76,7 @@ def create_app(
             await app.state.cache.close()
             if app.state.verifier:
                 await app.state.verifier.close()
+            telemetry.shutdown()
 
     app = FastAPI(
         title="tsp api", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
@@ -94,26 +100,55 @@ def create_app(
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         request.state.request_id = request_id
         start = time.perf_counter()
-        expected = settings.origin_verify
-        if expected and request.url.path != health_path:
-            sent = request.headers.get("x-origin-verify", "")
-            if not hmac.compare_digest(sent.encode(), expected.encode()):
-                return _error(403, "forbidden", "request did not come through the edge", request_id)
-        response = await call_next(request)
-        response.headers["x-request-id"] = request_id
-        log.info(
-            "request",
-            extra={
-                "fields": {
-                    "method": request.method,
-                    "path": request.url.path,
-                    "status": response.status_code,
-                    "ms": round((time.perf_counter() - start) * 1000, 1),
-                    "request_id": request_id,
-                }
+        trace_headers = {k: v for k in _TRACE_HEADERS if (v := request.headers.get(k))}
+        # Query strings and bodies stay out of spans: they can carry tokens and personal data.
+        with span(
+            request.method,
+            kind="server",
+            parent=trace_headers,
+            attributes={
+                "http.request.method": request.method,
+                "url.path": request.url.path,
+                "tsp.request_id": request_id,
             },
-        )
-        return response
+            tracer="tsp.server",
+        ) as sp:
+            expected = settings.origin_verify
+            if expected and request.url.path != health_path:
+                sent = request.headers.get("x-origin-verify", "")
+                if not hmac.compare_digest(sent.encode(), expected.encode()):
+                    sp.set_attribute("http.response.status_code", 403)
+                    return _error(
+                        403, "forbidden", "request did not come through the edge", request_id
+                    )
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                # Reported here, inside the request's span, so the error carries its trace id.
+                request.state.error_reported = True
+                report_error(
+                    exc, request_id=request_id, method=request.method, path=request.url.path
+                )
+                raise
+            route = request.scope.get("route")
+            if route is not None and getattr(route, "path", None):
+                sp.set_name(f"{request.method} {route.path}")
+                sp.set_attribute("http.route", route.path)
+            sp.set_attribute("http.response.status_code", response.status_code)
+            if response.status_code >= 500:
+                sp.set_error()
+            response.headers["x-request-id"] = request_id
+            fields: dict[str, object] = {
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "ms": round((time.perf_counter() - start) * 1000, 1),
+                "request_id": request_id,
+            }
+            if sp.trace_id:
+                fields["trace_id"] = sp.trace_id
+            log.info("request", extra={"fields": fields})
+            return response
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -145,6 +180,8 @@ def create_app(
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
         log.exception("unhandled error")
+        if not getattr(request.state, "error_reported", False):
+            report_error(exc, method=request.method, path=request.url.path)
         return _error(500, "internal_error", "internal server error")
 
     router = APIRouter()
