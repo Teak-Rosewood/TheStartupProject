@@ -29,6 +29,7 @@ from tsp.cms import (
     register_jobs,
     sync_window_flags,
 )
+from tsp.db import scope_all_orgs
 from tsp.jobs import JobRegistry
 from tsp.server import Settings, create_app, db_session
 
@@ -470,6 +471,7 @@ async def test_the_sla_job_escalates_through_the_worker(db, clock):
         await enqueue(s, "cms.complaints_sla")
     assert await Worker(reg, db, poll_interval=0.05).run_once() == 1
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         assert (await s.get(Complaint, cid)).level == 2
 
 
@@ -529,6 +531,7 @@ async def test_public_intake_is_rate_limited_checked_and_returns_only_a_referenc
             await c.post("/public/cms/complaints", json=body)
         ).status_code == 429  # 4th request from this address
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         assert (
             await s.execute(select(text("count(*)")).select_from(Complaint))
         ).scalar_one() == 1  # bot and rejected ones left no record

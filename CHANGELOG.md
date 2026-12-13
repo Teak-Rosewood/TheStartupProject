@@ -4,10 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Security
+- Row-level security on the remaining tenant tables: the CMS (`cms_0005`: items, versions, variants, check results, reviews, corrections, disclosure templates, windows), the paywall (`paywall_0002`), pipeline runs, steps and events (`pipeline_0003`) and usage records (`metering_0002`). Each service scopes its own sessions, and the sweeps (scheduled publishing, review lifecycle, window flags, paywall purge) and compliance export and erasure see every organization. Code that queries these tables directly must call `tsp.db.scope_org` or `scope_all_orgs` first once the app runs as an ordinary database role. The cms, paywall, pipeline and metering test suites now run entirely as such a role.
+- The crawler's monthly page cap counts usage through `tsp.metering.usage_count`, so it keeps working under row-level security instead of counting zero pages.
 - Row-level security on every engage table (migration `engage_0003`): polls, poll answers, read receipts, streaks, points, badges, onboarding steps and takes show a transaction only the organization it is scoped to. The engage services scope themselves; code that queries `en_*` tables directly must call `tsp.db.scope_org` or `scope_all_orgs` first once the app runs as an ordinary database role. The engage test suite now runs entirely as such a role.
 - Locked dependencies with known vulnerabilities upgraded: filelock 4.5.3 (was 4.2.10, about 30 advisories fixed in 4.3.0) and lxml-html-clean 0.4.7 (was 0.4.5). The weekly `security` audit passes again.
 
 ### Changed
+- `tsp.db` adds `rescope_org` and `rescope_all_orgs` (scope after writing pending changes, for code that moves between organizations in one transaction), `adopt_org` (find a row by id in any organization and scope to its own) and `org_scope` (scope for a block, then put the caller's scope back).
 - Lockfile refresh with this week's minor and patch updates: pytest 9.2.0, pytest-asyncio 1.5.0, ruff 0.17.6, mypy 2.4.1, pre-commit 4.7.0, hypothesis 6.170.28, fastapi 0.165.1, uvicorn 0.55.0, httpx 0.29.0, pydantic 2.14.4, redis 8.2.0, alembic 1.20.1. Package floors are unchanged (lockfile-only, as the Dependabot rules now say).
 - `security` workflow uses gitleaks-action v3.
 

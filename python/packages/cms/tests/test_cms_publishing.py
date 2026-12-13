@@ -19,7 +19,7 @@ from tsp.cms import (
     default_registry,
     register_jobs,
 )
-from tsp.db import Database
+from tsp.db import Database, scope_all_orgs
 from tsp.jobs import JobRegistry, Worker
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
@@ -202,10 +202,12 @@ async def test_scheduled_publish_waits_for_its_time_and_blocked_items_fall_back(
 
     await tick()  # 09:00, nothing due yet
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         assert (await s.get(Item, ok.id)).state == "scheduled"
     clock.at = at
     await tick()
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         got_ok, got_bad = await s.get(Item, ok.id), await s.get(Item, bad.id)
         assert got_ok.state == "published" and got_ok.published_at == at
         assert (

@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckResult
 from .models import Item, Version, Window
@@ -46,6 +47,7 @@ class Windows:
             raise ValueError("window times need a timezone")
         if ends_at <= starts_at:
             raise ValueError("a window must end after it starts")
+        await rescope_org(self.s, org_id)
         w = Window(
             org_id=org_id,
             name=name,
@@ -59,6 +61,7 @@ class Windows:
         return w
 
     async def delete(self, org_id: str, name: str) -> None:
+        await rescope_org(self.s, org_id)
         w = (
             await self.s.execute(select(Window).where(Window.org_id == org_id, Window.name == name))
         ).scalar_one_or_none()
@@ -70,6 +73,7 @@ class Windows:
     ) -> list[Window]:
         """Windows running at ``at``: those with no region (everyone) and those for ``region``."""
         at = at or self.now()
+        await rescope_org(self.s, org_id)
         q = select(Window).where(
             Window.org_id == org_id,
             Window.starts_at <= at,
@@ -122,6 +126,7 @@ async def sync_window_flags(
     from tsp.flags import Flag, FlagUpdate
 
     now = clock()
+    await rescope_all_orgs(session)  # flags are global, so every organization's windows count
     wanted: dict[str, bool] = {}
     for w in (await session.execute(select(Window))).scalars():
         key = flag_key(w.name)

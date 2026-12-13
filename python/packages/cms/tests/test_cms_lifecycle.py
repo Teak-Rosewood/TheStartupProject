@@ -17,6 +17,7 @@ from tsp.cms import (
     is_refreshable,
     register_jobs,
 )
+from tsp.db import scope_all_orgs, scope_org
 from tsp.jobs import JobRegistry, Worker
 from tsp.server import Settings, create_app
 
@@ -261,6 +262,7 @@ async def test_the_daily_job_runs_the_lifecycle(db, clock, notified):
         await enqueue(s, "cms.lifecycle")
     assert await Worker(reg, db, poll_interval=0.05).run_once() == 1
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         assert (await s.get(Item, item.id)).lifecycle == "frozen"
 
 
@@ -336,6 +338,7 @@ async def test_the_migration_adds_only_new_tables(db):
         )
         assert {"cms_corrections", "cms_reviews"} <= set(names)
         # one open review per item
+        await scope_org(s, "o")
         item_id = (
             await s.execute(
                 text("insert into cms_items (org_id, type, slug) values ('o','t','s') returning id")
@@ -346,6 +349,7 @@ async def test_the_migration_adds_only_new_tables(db):
         )
     with pytest.raises(Exception, match="uq_cms_reviews_open"):
         async with db.session() as s:
+            await scope_org(s, "o")
             await s.execute(
                 text("insert into cms_reviews (item_id, due_at) values (:i, now())"), {"i": item_id}
             )
