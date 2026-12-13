@@ -133,6 +133,17 @@ class Polls:
         b, a = mine["before"], mine["after"]
         return a.x - b.x, (a.y - b.y) if a.y is not None and b.y is not None else None
 
+    async def answers(self, user_id: str, poll_id: uuid.UUID) -> dict[str, dict[str, Any] | None]:
+        """The reader's own 'before' and 'after' answers (None until given), so a page knows which
+        to ask for. Only ever returned to that reader."""
+        if await adopt(self.s, Poll, poll_id) is None:
+            return {"before": None, "after": None}
+        mine = {r.phase: r for r in await self._mine(user_id, poll_id)}
+        return {
+            phase: {"x": r.x, "y": r.y, "at": r.at} if (r := mine.get(phase)) else None
+            for phase in ("before", "after")
+        }
+
     def _hist(self, values: list[tuple[float, float | None]], poll: Poll) -> list[Any]:
         lo, hi = _axis(poll.axes, "x")
 

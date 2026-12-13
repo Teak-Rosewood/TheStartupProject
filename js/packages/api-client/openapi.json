@@ -61,6 +61,48 @@
         "title": "AnswerBody",
         "type": "object"
       },
+      "AnswerOut": {
+        "properties": {
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift"
+          }
+        },
+        "required": [
+          "points",
+          "shift"
+        ],
+        "title": "AnswerOut",
+        "type": "object"
+      },
       "AppealBody": {
         "properties": {
           "email": {
@@ -108,6 +150,19 @@
           "resolution"
         ],
         "title": "AppealDecisionBody",
+        "type": "object"
+      },
+      "AppealRef": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "AppealRef",
         "type": "object"
       },
       "AssignBody": {
@@ -377,6 +432,22 @@
         "title": "CorrectionBody",
         "type": "object"
       },
+      "CorrectionsLog": {
+        "properties": {
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCorrection"
+            },
+            "title": "Corrections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "corrections"
+        ],
+        "title": "CorrectionsLog",
+        "type": "object"
+      },
       "DeviceIn": {
         "properties": {
           "platform": {
@@ -444,6 +515,36 @@
           "collection"
         ],
         "title": "DocumentIn",
+        "type": "object"
+      },
+      "EligibilityOut": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "onboarding_remaining": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Onboarding Remaining",
+            "type": "array"
+          },
+          "reasons": {
+            "description": "not_signed_in, not_subscribed, onboarding_incomplete or not_read",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "reasons",
+          "onboarding_remaining"
+        ],
+        "title": "EligibilityOut",
         "type": "object"
       },
       "EmbeddingRequest": {
@@ -1192,6 +1293,36 @@
         "title": "KvIn",
         "type": "object"
       },
+      "MeanShift": {
+        "properties": {
+          "dx": {
+            "title": "Dx",
+            "type": "number"
+          },
+          "dy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dy"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n",
+          "dx",
+          "dy"
+        ],
+        "title": "MeanShift",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "text": {
@@ -1223,6 +1354,27 @@
           "kind"
         ],
         "title": "NoteRef",
+        "type": "object"
+      },
+      "OnboardingOut": {
+        "properties": {
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "remaining": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Remaining",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points",
+          "remaining"
+        ],
+        "title": "OnboardingOut",
         "type": "object"
       },
       "OrgIn": {
@@ -1270,6 +1422,177 @@
           "scroll"
         ],
         "title": "PingBody",
+        "type": "object"
+      },
+      "PingOut": {
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "streak_week_met": {
+            "title": "Streak Week Met",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read",
+          "points",
+          "badges",
+          "streak_week_met"
+        ],
+        "title": "PingOut",
+        "type": "object"
+      },
+      "PollAggregate": {
+        "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). Each part is null while fewer than ``min_k`` people are behind it.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "mean_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeanShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "min_k": {
+            "title": "Min K",
+            "type": "integer"
+          },
+          "n_after": {
+            "title": "N After",
+            "type": "integer"
+          },
+          "n_before": {
+            "title": "N Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n_before",
+          "n_after",
+          "before",
+          "after",
+          "mean_shift",
+          "min_k"
+        ],
+        "title": "PollAggregate",
+        "type": "object"
+      },
+      "PollAnswer": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "required": [
+          "x",
+          "at"
+        ],
+        "title": "PollAnswer",
+        "type": "object"
+      },
+      "PollAnswers": {
+        "description": "The reader's own answers; None until given.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PollAnswers",
         "type": "object"
       },
       "PollBody": {
@@ -1322,6 +1645,90 @@
         "title": "PollBody",
         "type": "object"
       },
+      "PollOut": {
+        "properties": {
+          "axes": {
+            "additionalProperties": true,
+            "title": "Axes",
+            "type": "object"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "mine": {
+            "$ref": "#/components/schemas/PollAnswers"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(dx, dy) from before to after, once both are answered; dy is null on one axis",
+            "title": "Shift"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "axes",
+          "opens_at",
+          "closes_at",
+          "shift",
+          "mine"
+        ],
+        "title": "PollOut",
+        "type": "object"
+      },
       "PrefsIn": {
         "properties": {
           "marketing": {
@@ -1333,6 +1740,143 @@
           "marketing"
         ],
         "title": "PrefsIn",
+        "type": "object"
+      },
+      "PublicCorrection": {
+        "description": "One entry of the public corrections and updates log. Never carries the internal note.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "from_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Version"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "correction, clarification or update",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "to_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Version"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "type",
+          "title",
+          "kind",
+          "note",
+          "at",
+          "from_version",
+          "to_version"
+        ],
+        "title": "PublicCorrection",
+        "type": "object"
+      },
+      "PublicTake": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "side",
+          "body",
+          "author",
+          "points",
+          "at"
+        ],
+        "title": "PublicTake",
+        "type": "object"
+      },
+      "PublicTakes": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTake"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "PublicTakes",
         "type": "object"
       },
       "ReadIn": {
@@ -1594,6 +2138,24 @@
           "status"
         ],
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "SubmissionRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "SubmissionRef",
         "type": "object"
       },
       "SubmitBody": {
@@ -3782,9 +4344,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Eligibility Api Engage Items  Item Id  Eligibility Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EligibilityOut"
                 }
               }
             },
@@ -3833,9 +4393,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Submit Api Engage Items  Item Id  Submission Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubmissionRef"
                 }
               }
             },
@@ -3947,9 +4505,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Onboarding Api Engage Onboarding  Step  Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OnboardingOut"
                 }
               }
             },
@@ -3998,8 +4554,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PollOut"
                   },
                   "title": "Response Polls For Item Api Engage Polls Get",
                   "type": "array"
@@ -4042,9 +4597,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Aggregate Api Engage Polls  Poll Id  Aggregate Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PollAggregate"
                 }
               }
             },
@@ -4094,9 +4647,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Answer Api Engage Polls  Poll Id  Answers Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AnswerOut"
                 }
               }
             },
@@ -4180,9 +4731,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Public Api Engage Public Items  Item Id  Submissions Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PublicTakes"
                 }
               }
             },
@@ -4231,9 +4780,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Ping Api Engage Receipts  Item Id  Ping Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PingOut"
                 }
               }
             },
@@ -4528,11 +5075,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Appeal Api Engage Submissions  Submission Id  Appeal Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AppealRef"
                 }
               }
             },
@@ -7514,9 +8057,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Feed Api Public Cms Corrections Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CorrectionsLog"
                 }
               }
             },
@@ -7561,9 +8102,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Item Log Api Public Cms Items  Slug  Corrections Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CorrectionsLog"
                 }
               }
             },

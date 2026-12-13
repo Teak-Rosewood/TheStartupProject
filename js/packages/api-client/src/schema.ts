@@ -1896,6 +1896,16 @@ export interface components {
             /** Y */
             y?: number | null;
         };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Points */
+            points: number;
+            /** Shift */
+            shift: [
+                number,
+                number | null
+            ] | null;
+        };
         /** AppealBody */
         AppealBody: {
             /** Email */
@@ -1911,6 +1921,11 @@ export interface components {
             resolution: string;
             /** Upheld */
             upheld: boolean;
+        };
+        /** AppealRef */
+        AppealRef: {
+            /** Reference */
+            reference: string;
         };
         /** AssignBody */
         AssignBody: {
@@ -2013,6 +2028,11 @@ export interface components {
             /** Public Note */
             public_note?: string | null;
         };
+        /** CorrectionsLog */
+        CorrectionsLog: {
+            /** Corrections */
+            corrections: components["schemas"]["PublicCorrection"][];
+        };
         /** DeviceIn */
         DeviceIn: {
             /** Platform */
@@ -2040,6 +2060,18 @@ export interface components {
              * @default
              */
             title?: string;
+        };
+        /** EligibilityOut */
+        EligibilityOut: {
+            /** Ok */
+            ok: boolean;
+            /** Onboarding Remaining */
+            onboarding_remaining: string[];
+            /**
+             * Reasons
+             * @description not_signed_in, not_subscribed, onboarding_incomplete or not_read
+             */
+            reasons: string[];
         };
         /**
          * EmbeddingRequest
@@ -2296,6 +2328,15 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /** MeanShift */
+        MeanShift: {
+            /** Dx */
+            dx: number;
+            /** Dy */
+            dy: number | null;
+            /** N */
+            n: number;
+        };
         /** NoteIn */
         NoteIn: {
             /** Text */
@@ -2307,6 +2348,13 @@ export interface components {
             id: string;
             /** Kind */
             kind: string;
+        };
+        /** OnboardingOut */
+        OnboardingOut: {
+            /** Points */
+            points: number;
+            /** Remaining */
+            remaining: string[];
         };
         /** OrgIn */
         OrgIn: {
@@ -2327,6 +2375,55 @@ export interface components {
             /** Scroll */
             scroll: number;
         };
+        /** PingOut */
+        PingOut: {
+            /** Badges */
+            badges: string[];
+            /** Points */
+            points: number;
+            /** Read */
+            read: boolean;
+            /** Streak Week Met */
+            streak_week_met: boolean;
+        };
+        /**
+         * PollAggregate
+         * @description Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
+         *     two). Each part is null while fewer than ``min_k`` people are behind it.
+         */
+        PollAggregate: {
+            /** After */
+            after: number[] | number[][] | null;
+            /** Before */
+            before: number[] | number[][] | null;
+            mean_shift: components["schemas"]["MeanShift"] | null;
+            /** Min K */
+            min_k: number;
+            /** N After */
+            n_after: number;
+            /** N Before */
+            n_before: number;
+        };
+        /** PollAnswer */
+        PollAnswer: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** X */
+            x: number;
+            /** Y */
+            y?: number | null;
+        };
+        /**
+         * PollAnswers
+         * @description The reader's own answers; None until given.
+         */
+        PollAnswers: {
+            after?: components["schemas"]["PollAnswer"] | null;
+            before?: components["schemas"]["PollAnswer"] | null;
+        };
         /** PollBody */
         PollBody: {
             /** Axes */
@@ -2342,10 +2439,86 @@ export interface components {
             /** Opens At */
             opens_at?: string | null;
         };
+        /** PollOut */
+        PollOut: {
+            /** Axes */
+            axes: {
+                [key: string]: unknown;
+            };
+            /** Closes At */
+            closes_at: string | null;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            mine: components["schemas"]["PollAnswers"];
+            /** Opens At */
+            opens_at: string | null;
+            /**
+             * Shift
+             * @description (dx, dy) from before to after, once both are answered; dy is null on one axis
+             */
+            shift: [
+                number,
+                number | null
+            ] | null;
+        };
         /** PrefsIn */
         PrefsIn: {
             /** Marketing */
             marketing: boolean;
+        };
+        /**
+         * PublicCorrection
+         * @description One entry of the public corrections and updates log. Never carries the internal note.
+         */
+        PublicCorrection: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** From Version */
+            from_version: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @description correction, clarification or update
+             */
+            kind: string;
+            /** Note */
+            note: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+            /** To Version */
+            to_version: string | null;
+            /** Type */
+            type: string;
+        };
+        /** PublicTake */
+        PublicTake: {
+            /** At */
+            at: string | null;
+            /** Author */
+            author: string;
+            /** Body */
+            body: string;
+            /** Id */
+            id: string;
+            /** Points */
+            points: number;
+            /** Side */
+            side: string;
+        };
+        /** PublicTakes */
+        PublicTakes: {
+            /** Items */
+            items: components["schemas"]["PublicTake"][];
+            /** Total */
+            total: number;
         };
         /** ReadIn */
         ReadIn: {
@@ -2447,6 +2620,13 @@ export interface components {
         };
         /** SourcePatch */
         SourcePatch: {
+            /** Status */
+            status: string;
+        };
+        /** SubmissionRef */
+        SubmissionRef: {
+            /** Id */
+            id: string;
             /** Status */
             status: string;
         };
@@ -3636,9 +3816,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EligibilityOut"];
                 };
             };
             /** @description Validation Error */
@@ -3673,9 +3851,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SubmissionRef"];
                 };
             };
             /** @description Validation Error */
@@ -3763,9 +3939,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OnboardingOut"];
                 };
             };
             /** @description Validation Error */
@@ -3797,9 +3971,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["PollOut"][];
                 };
             };
             /** @description Validation Error */
@@ -3830,9 +4002,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PollAggregate"];
                 };
             };
             /** @description Validation Error */
@@ -3867,9 +4037,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AnswerOut"];
                 };
             };
             /** @description Validation Error */
@@ -3905,9 +4073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PublicTakes"];
                 };
             };
             /** @description Validation Error */
@@ -3942,9 +4108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PingOut"];
                 };
             };
             /** @description Validation Error */
@@ -4127,9 +4291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["AppealRef"];
                 };
             };
             /** @description Validation Error */
@@ -6451,9 +6613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CorrectionsLog"];
                 };
             };
         };
@@ -6495,9 +6655,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CorrectionsLog"];
                 };
             };
             /** @description Validation Error */

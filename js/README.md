@@ -7,6 +7,7 @@ npm workspace. Each package lives in `js/packages/<name>`.
 | [`landing`](packages/landing) | Astro marketing site: home, pricing, blog, legal pages, SEO, waitlist, consent banner, `security.txt`. See [docs/modules/growth.md](../docs/modules/growth.md). |
 | [`web-app`](packages/web-app) | React + Vite single-page app under `/app`: PKCE sign-in, organizations, Razorpay billing and invoices, API keys, consents, data export and deletion. Sign-in settings are read from `/app/config.json` at run time. `npm run dev -w @tsp/web-app` proxies `/api` to localhost:8000. |
 | [`api-client`](packages/api-client) | Typed client for the sample API, generated from its OpenAPI schema (`openapi.json`, exported from `python/apps/api`) with [openapi-typescript](https://openapi-ts.dev) and called through [openapi-fetch](https://openapi-ts.dev/openapi-fetch/). Paths, parameters and request bodies are checked at compile time; `unwrap` returns the body or throws `ApiError` from the API's error envelope. Regenerate with `make api-client` after changing a route; the `api-client` workflow fails while the committed client is out of date. |
+| [`reader`](packages/reader) | React components for readers: article page (body blocks, disclosures, corrections log, reading progress), the before/after position poll and readers' takes, on the generated API client's types. Any product on the kit can use them. |
 | [`mobile`](packages/mobile) | Expo starter (source only, not built here) |
 
 ```bash

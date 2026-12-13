@@ -121,6 +121,24 @@ class VersionRef(BaseModel):
     number: int
 
 
+class PublicCorrection(BaseModel):
+    """One entry of the public corrections and updates log. Never carries the internal note."""
+
+    id: str
+    slug: str
+    type: str
+    title: str
+    kind: str = Field(description="correction, clarification or update")
+    note: str
+    at: datetime
+    from_version: str | None
+    to_version: str | None
+
+
+class CorrectionsLog(BaseModel):
+    corrections: list[PublicCorrection]
+
+
 class NoteRef(BaseModel):
     id: str
     kind: str
@@ -449,9 +467,9 @@ def build_public_router(
     @r.get("/corrections")
     async def feed(
         request: Request, response: Response, s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> CorrectionsLog:
         cache(response)
-        return {"corrections": await fetch(request, s, None)}
+        return CorrectionsLog.model_validate({"corrections": await fetch(request, s, None)})
 
     @r.get("/corrections.rss")
     async def feed_rss(request: Request, s: AsyncSession = Depends(session)) -> Response:
@@ -463,9 +481,9 @@ def build_public_router(
     @r.get("/items/{slug}/corrections")
     async def item_log(
         slug: str, request: Request, response: Response, s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> CorrectionsLog:
         cache(response)
-        return {"corrections": await fetch(request, s, slug)}
+        return CorrectionsLog.model_validate({"corrections": await fetch(request, s, slug)})
 
     @r.get("/items/{slug}/corrections.rss")
     async def item_rss(slug: str, request: Request, s: AsyncSession = Depends(session)) -> Response:
