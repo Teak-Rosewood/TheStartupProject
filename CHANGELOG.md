@@ -3,6 +3,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Security
+- Locked dependencies with known vulnerabilities upgraded: filelock 4.5.3 (was 4.2.10, about 30 advisories fixed in 4.3.0) and lxml-html-clean 0.4.7 (was 0.4.5). The weekly `security` audit passes again.
+
+### Changed
+- Lockfile refresh with this week's minor and patch updates: pytest 9.2.0, pytest-asyncio 1.5.0, ruff 0.17.6, mypy 2.4.1, pre-commit 4.7.0, hypothesis 6.170.28, fastapi 0.165.1, uvicorn 0.55.0, httpx 0.29.0, pydantic 2.14.4, redis 8.2.0, alembic 1.20.1. Package floors are unchanged (lockfile-only, as the Dependabot rules now say).
+- `security` workflow uses gitleaks-action v3.
+
 ### Fixed
 - Nightly `live` workflow: the browser render checks (live test and render worker image) render a fixture page served from `python/live/fixtures` on 127.0.0.1 and check text its script writes, instead of asserting example.com's wording, which changed; the public page is checked for structure only. GDELT and trending-searches requests retry HTTP 429 with spaced backoff (honouring `Retry-After`) and skip, not fail, when still rate limited. Offline tests for these helpers run with `uv run pytest live -m offline` (#23).
 
