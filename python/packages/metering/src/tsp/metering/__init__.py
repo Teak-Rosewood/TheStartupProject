@@ -4,7 +4,14 @@ from pathlib import Path
 
 from .api import build_router
 from .models import UsageRecord
-from .service import Rates, estimate_tokens, price_credits, record_usage, summary
+from .service import (
+    Rates,
+    estimate_tokens,
+    price_credits,
+    record_usage,
+    summary,
+    usage_count,
+)
 
 __all__ = [
     "Rates",
@@ -15,6 +22,7 @@ __all__ = [
     "price_credits",
     "record_usage",
     "summary",
+    "usage_count",
 ]
 
 

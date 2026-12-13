@@ -35,6 +35,9 @@ Reads are personal data for signed-in users: they are exported and erased with t
 
 Pass `?g=TOKEN` to `status` or `read` to redeem a gift. Do not cache pages that include paywalled content at the edge without varying on the cookie.
 
+## Row-level security
+Every paywall table (`pw_policies`, `pw_reads`, `pw_gifts`, `pw_credits`, `pw_unlocks`) has a Postgres policy (migration `paywall_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `Paywall` sets the scope for you, to the item's organization or the `org_id` it is given. The daily limit on gift links counts a giver's links in every organization, and `purge` and the compliance export and erasure see every organization. Code of your own that queries `pw_*` tables directly must scope first. The paywall tests run entirely as an ordinary role. Rollback: downgrading `paywall_0002` drops the policies and touches no data.
+
 ## In the sample API
 Set `PAYWALL_SECRET` (32 or more random characters; keep it in Secrets Manager) to turn the routes on. Without it the module is off. The subscriber check (`Paywall(entitled=...)`) is not wired in the sample, because who counts as a subscriber depends on your catalogue; give it a function `(session, user_id, org_id) -> bool` built on `tsp.payments`. Policies are rows in `pw_policies` (`Paywall.set_policy`); there is no admin screen for them yet.
 

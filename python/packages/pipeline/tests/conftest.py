@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from pipeline_support import URL, Harness, _drop, _ensure_database
+from pipeline_support import URL, Harness, _drop, _ensure_database, run_as_app_role
 from tsp.db import Database, upgrade
 from tsp.flags import Flags
 
@@ -21,7 +21,9 @@ async def db(tmp_path):
     await asyncio.to_thread(
         upgrade, URL, app, modules=["tsp.audit", "tsp.flags", "tsp.jobs", "tsp.pipeline"]
     )
+    stop = await run_as_app_role(d)
     yield d
+    stop()
     await _drop(d)
     await d.dispose()
 

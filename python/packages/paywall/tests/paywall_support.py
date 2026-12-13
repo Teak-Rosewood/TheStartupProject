@@ -1,9 +1,13 @@
 import os
+from collections.abc import Callable
 from types import SimpleNamespace
+
+from sqlalchemy import event, text
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 TABLES = "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, alembic_version"
 SECRET = "test-secret-with-enough-length-0123456789"
+APP_ROLE = "tsp_paywall_app"  # an ordinary role, so row-level security binds
 
 
 class MemCache:
@@ -58,3 +62,24 @@ def cookie_of(decision):
 
 
 Namespace = SimpleNamespace
+
+
+async def run_as_app_role(db) -> Callable[[], None]:
+    """Make every transaction on ``db`` run as ``tsp_paywall_app``, an ordinary role, as production should:
+    superusers (which the tests connect as) skip row-level security, so a missing scope call would
+    otherwise pass here and fail live. Returns the function that switches it off again."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)

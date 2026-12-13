@@ -1,6 +1,7 @@
 import pytest
 from paywall_support import SECRET, FakeDns, MemCache, browser
 from sqlalchemy import text
+from tsp.db import scope_all_orgs
 from tsp.paywall import (
     InsufficientCredits,
     Item,
@@ -62,6 +63,7 @@ async def test_hard_wall_one_item_per_week(pw, db):
     assert not second.allowed and second.reason == "wall" and second.wall == "hard"
     # the window moves on
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         await s.execute(text("update pw_reads set at = now() - interval '8 days'"))
     assert (await read(pw, db, browser(cookie=c), item(2))).allowed
 
@@ -131,6 +133,7 @@ async def test_subscribers_always_pass_and_are_not_counted(db):
         d = await read(pw, db, browser(user="sub1"), item(n))
         assert d.allowed and d.reason == "entitled"
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         assert (await s.execute(text("select count(*) from pw_reads"))).scalar_one() == 0
 
 
@@ -255,6 +258,7 @@ async def test_compliance_exports_and_erases_reading_history(pw, db):
         ] == 1
         await c.er["paywall"](s, "u1")
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         for t in ("pw_reads", "pw_credits"):
             assert (await s.execute(text(f"select count(*) from {t}"))).scalar_one() == 0
 
@@ -265,6 +269,7 @@ async def test_the_ip_is_never_stored(pw, db):
     keys = " ".join(pw.cache.d)
     assert "203.0.113" not in keys and "203.0.113" not in " ".join(map(str, pw.cache.d.values()))
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         dump = (
             (await s.execute(text("select row_to_json(r)::text from pw_reads r"))).scalars().all()
         )
@@ -275,6 +280,7 @@ async def test_purge_applies_the_retention_schedule(pw, db):
     await one_free_per_week(pw, db)
     await read(pw, db, browser(user="u1"), item(1))
     async with db.session() as s:
+        await scope_all_orgs(s)  # the suite runs as an ordinary role: look everywhere
         await s.execute(text("update pw_reads set at = now() - interval '401 days'"))
         assert await pw.purge(s) == 1
         assert (await s.execute(text("select count(*) from pw_reads"))).scalar_one() == 0

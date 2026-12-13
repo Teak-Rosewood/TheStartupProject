@@ -14,7 +14,7 @@ from tsp.audit import Actor, record
 from tsp.cache import Cache
 from tsp.db import Database
 from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
-from tsp.metering import UsageRecord, record_usage
+from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
 
 from .chain import needs_render
@@ -380,19 +380,7 @@ class CrawlService:
 
     async def _pages_this_month(self, s: AsyncSession, org_id: str) -> int:
         month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        return int(
-            (
-                await s.execute(
-                    select(func.count())
-                    .select_from(UsageRecord)
-                    .where(
-                        UsageRecord.org_id == org_id,
-                        UsageRecord.kind == "crawl.page",
-                        UsageRecord.ts >= month,
-                    )
-                )
-            ).scalar_one()
-        )
+        return await usage_count(s, org_id, "crawl.page", month)
 
     async def prepare(self, page_id: str) -> _Job | None:
         """Load what a fetch needs. ``None`` when there is nothing to do: the page or source is gone

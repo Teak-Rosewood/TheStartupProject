@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.ai.structured import structured
+from tsp.db import adopt_org, rescope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from . import trace
@@ -176,6 +177,11 @@ class Runner:
 
     ``llm`` is anything with ``chat.create(model=, messages=, **params)`` (an ``LLMClient``).
     ``prices`` (USD per million tokens, by model id) are required for runs with a budget.
+
+    Runs, steps and events have row-level security (migration ``pipeline_0003``). ``start`` scopes
+    the session to the run's organization; ``resume``, ``cancel`` and each step job find the run
+    in any organization and then scope to the run's own, so a step function runs scoped to its
+    run's organization.
     """
 
     def __init__(
@@ -242,6 +248,7 @@ class Runner:
         async with self._use(session) as s:
             if self.flags is not None and await self.flags.killed(s, "pipeline"):
                 raise PipelineDisabled("pipeline runs are switched off (kill:pipeline)")
+            await rescope_org(s, org_id)
             run = Run(
                 org_id=org_id,
                 workflow=wf.name,
@@ -268,6 +275,7 @@ class Runner:
         """Supply a human step's output (``step`` and ``data``), or with no step re-queue whatever
         is ready, for example after the ``pipeline`` kill switch was switched off."""
         async with self._use(session) as s:
+            await adopt_org(s, Run, run_id)
             run = await self._lock(s, run_id)
             if run.status in TERMINAL:
                 raise ValueError(f"run is {run.status}")
@@ -281,6 +289,7 @@ class Runner:
 
     async def cancel(self, run_id: uuid.UUID, *, session: AsyncSession | None = None) -> None:
         async with self._use(session) as s:
+            await adopt_org(s, Run, run_id)
             run = await self._lock(s, run_id)
             if run.status not in TERMINAL:
                 run.status, run.finished_at = "cancelled", _now()
@@ -387,7 +396,7 @@ class Runner:
             payload["step"],
             int(payload["attempt"]),
         )
-        run = await s.get(Run, run_id)
+        run = await adopt_org(s, Run, run_id)
         step = (
             await s.execute(
                 select(Step).where(
@@ -447,6 +456,7 @@ class Runner:
         output: Any,
         error: Exception | None,
     ) -> None:
+        await rescope_org(s, ctx.org_id)  # the step function may have moved the scope
         step.tokens_in, step.tokens_out, step.cost_usd = ctx.tokens_in, ctx.tokens_out, ctx.cost
         step.model = ctx._models[-1] if ctx._models else step.model
         step.prompt_key, step.prompt_version = ctx.prompt_key, ctx.prompt_version

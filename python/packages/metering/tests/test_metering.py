@@ -1,12 +1,23 @@
 import asyncio
 import os
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import text
-from tsp.db import Database, upgrade
-from tsp.metering import Rates, estimate_tokens, price_credits, record_usage, summary
+from sqlalchemy import event, text
+from sqlalchemy.exc import DBAPIError
+from tsp.db import Database, scope_all_orgs, scope_org, upgrade
+from tsp.metering import (
+    Rates,
+    UsageRecord,
+    estimate_tokens,
+    price_credits,
+    record_usage,
+    summary,
+    usage_count,
+)
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_ROLE = "tsp_metering_app"  # an ordinary role, so row-level security binds
 
 
 def test_pricing_rounds_up_and_has_a_minimum():
@@ -42,7 +53,24 @@ async def db(tmp_path):
     (app / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (app / "script.py.mako").write_text("")
     await asyncio.to_thread(upgrade, URL, app, modules=["tsp.metering"])
+    # Run every test as an ordinary role, as production should: superusers (which the tests connect
+    # as) skip row-level security, so a missing scope call would otherwise pass here and fail live.
+    async with d.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn):
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(d.engine.sync_engine, "begin", as_app_role)
     yield d
+    event.remove(d.engine.sync_engine, "begin", as_app_role)
     async with d.session() as s:
         await s.execute(text("DROP TABLE IF EXISTS usage_records, alembic_version CASCADE"))
     await d.dispose()
@@ -78,3 +106,77 @@ async def test_summary_counts_only_successful_calls_of_one_org(db):
     )
     assert got["by_model"][0] == {"model": "llama", "requests": 2, "credits": 4}
     assert len(got["by_day"]) == 1 and got["by_day"][0]["requests"] == 3
+
+
+async def settings(s) -> tuple[str | None, str | None]:
+    row = (
+        await s.execute(
+            text(
+                "SELECT current_setting('app.org_id', true), current_setting('app.org_scope', true)"
+            )
+        )
+    ).one()
+    return row[0], row[1]
+
+
+async def test_the_suite_runs_as_a_role_the_policy_binds(db):
+    async with db.session() as s:
+        who, sup, bypass = (
+            await s.execute(
+                text(
+                    "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles "
+                    "WHERE rolname = current_user"
+                )
+            )
+        ).one()
+        forced = (
+            await s.execute(
+                text(
+                    "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class "
+                    "WHERE relname = 'usage_records'"
+                )
+            )
+        ).scalar_one()
+    assert (who, sup, bypass, forced) == (APP_ROLE, False, False, True)
+
+
+async def test_each_organization_sees_only_its_own_usage(db):
+    async with db.session() as s:
+        for org in ("o1", "o2"):
+            await record_usage(s, org_id=org, kind="ai.chat", credits=1)
+    async with db.session() as s:
+        count = text("SELECT count(*) FROM usage_records")
+        assert (await s.execute(count)).scalar_one() == 0  # no scope: nothing
+        await scope_org(s, "o1")
+        orgs = (await s.execute(text("SELECT org_id FROM usage_records"))).scalars().all()
+        assert orgs == ["o1"]  # a query that forgets its org filter
+        await scope_all_orgs(s)
+        assert (await s.execute(count)).scalar_one() == 2
+
+
+async def test_writing_usage_for_another_organization_under_a_scope_is_refused(db):
+    async with db.session() as s:
+        await scope_org(s, "o1")
+        s.add(UsageRecord(org_id="o2", kind="ai.chat"))
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()
+
+
+async def test_recording_usage_puts_the_callers_scope_back(db):
+    """Other modules record usage mid-transaction: the record goes in under its own organization
+    and the caller's queries see what they saw before."""
+    async with db.session() as s:
+        await scope_org(s, "caller-org")
+        await record_usage(s, org_id="o1", kind="crawl.page", units_in=1)
+        assert await settings(s) == ("caller-org", "")
+        await scope_all_orgs(s)
+        await record_usage(s, org_id="o2", kind="crawl.page", units_in=1)
+        assert (await settings(s))[1] == "all"
+    async with db.session() as s:
+        await record_usage(s, org_id="o1", kind="crawl.page", units_in=1)  # caller had no scope
+        assert await settings(s) in ((None, None), ("", ""))
+        since = datetime.now(UTC) - timedelta(hours=1)
+        assert await usage_count(s, "o1", "crawl.page", since) == 2
+        assert await usage_count(s, "o2", "crawl.page", since) == 1
+        assert await usage_count(s, "o1", "ai.chat", since) == 0
