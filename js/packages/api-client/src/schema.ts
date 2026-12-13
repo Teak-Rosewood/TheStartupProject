@@ -215,7 +215,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Items
+         * @description The organization's items, newest first. Repeat ``state`` to filter, e.g.
+         *     ``?state=in_review`` for the review queue.
+         */
+        get: operations["list_items_api_cms_items_get"];
         put?: never;
         /** Create */
         post: operations["create_api_cms_items_post"];
@@ -412,6 +417,23 @@ export interface paths {
         put?: never;
         /** Save */
         post: operations["save_api_cms_items__item_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/items/{item_id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Version */
+        get: operations["read_version_api_cms_items__item_id__versions__version_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2192,6 +2214,47 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** ItemPage */
+        ItemPage: {
+            /** Items */
+            items: components["schemas"]["ItemSummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ItemSummary
+         * @description A row of the items list: the item plus its current version's title and when it was saved.
+         */
+        ItemSummary: {
+            /** Current Version Id */
+            current_version_id: string | null;
+            /** Frozen At */
+            frozen_at: string | null;
+            /** Frozen Reason */
+            frozen_reason: string | null;
+            /** Id */
+            id: string;
+            /** Lang */
+            lang: string;
+            /** Lifecycle */
+            lifecycle: string;
+            /** Publish At */
+            publish_at: string | null;
+            /** Published Version Id */
+            published_version_id: string | null;
+            /** Review Due At */
+            review_due_at: string | null;
+            /** Slug */
+            slug: string;
+            /** State */
+            state: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+            /** Updated At */
+            updated_at: string | null;
+        };
         /** JoinIn */
         JoinIn: {
             /**
@@ -2453,6 +2516,41 @@ export interface components {
              * @default
              */
             summary?: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * VersionOut
+         * @description One version with its full content.
+         */
+        VersionOut: {
+            /** Author Kind */
+            author_kind: string;
+            /** Body */
+            body: {
+                [key: string]: unknown;
+            }[];
+            /** Change Note */
+            change_note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Disclosures */
+            disclosures: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: string;
+            /** Lang */
+            lang: string;
+            /** Number */
+            number: number;
+            /** Summary */
+            summary: string;
             /** Title */
             title: string;
         };
@@ -2958,6 +3056,41 @@ export interface operations {
             };
         };
     };
+    list_items_api_cms_items_get: {
+        parameters: {
+            query?: {
+                state?: ("draft" | "in_review" | "approved" | "scheduled" | "published" | "unpublished")[] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_api_cms_items_post: {
         parameters: {
             query?: never;
@@ -3375,6 +3508,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_version_api_cms_items__item_id__versions__version_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
                 };
             };
             /** @description Validation Error */

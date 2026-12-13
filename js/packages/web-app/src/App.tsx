@@ -4,6 +4,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react
 import type { AppConfig } from "./config";
 import { BillingPage, Keys, Org, Orgs, Settings } from "./pages";
 import { SessionProvider, useSession } from "./session";
+import { ReviewQueue, ReviewStory, Stories } from "./stories";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -30,6 +31,9 @@ function Shell() {
           <Route path="/orgs/:orgId" element={<Org />} />
           <Route path="/orgs/:orgId/billing" element={<BillingPage />} />
           <Route path="/orgs/:orgId/keys" element={<Keys />} />
+          <Route path="/orgs/:orgId/stories" element={<Stories />} />
+          <Route path="/orgs/:orgId/stories/:itemId/review" element={<ReviewStory />} />
+          <Route path="/orgs/:orgId/review" element={<ReviewQueue />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

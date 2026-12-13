@@ -4,14 +4,14 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
-from .models import Item
+from .models import Item, Version
 from .service import CmsError, CmsService, PublishBlocked
 
 
@@ -90,6 +90,32 @@ class ItemDetail(ItemOut):
     versions: list[VersionSummary]
 
 
+class ItemSummary(ItemOut):
+    """A row of the items list: the item plus its current version's title and when it was saved."""
+
+    title: str
+    updated_at: datetime | None
+
+
+class ItemPage(BaseModel):
+    items: list[ItemSummary]
+    total: int
+
+
+class VersionOut(VersionSummary):
+    """One version with its full content."""
+
+    body: list[dict[str, Any]]
+    summary: str
+    disclosures: list[dict[str, Any]]
+    change_note: str
+    created_by: str | None
+    created_at: datetime
+
+
+ItemState = Literal["draft", "in_review", "approved", "scheduled", "published", "unpublished"]
+
+
 class VersionRef(BaseModel):
     id: str
     number: int
@@ -107,6 +133,14 @@ def _item(i: Item) -> ItemOut:
         published_version_id=str(i.published_version_id) if i.published_version_id else None,
         publish_at=i.publish_at, lifecycle=i.lifecycle, review_due_at=i.review_due_at,
         frozen_at=i.frozen_at, frozen_reason=i.frozen_reason,
+    )  # fmt: skip
+
+
+def _version(v: Version) -> VersionOut:
+    return VersionOut(
+        id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind,
+        body=v.body, summary=v.summary, disclosures=v.disclosures, change_note=v.change_note,
+        created_by=v.created_by, created_at=v.created_at,
     )  # fmt: skip
 
 
@@ -154,12 +188,41 @@ def build_router(
             )
         )
 
+    def can_read(p: Principal) -> None:
+        if not p.roles & {"editor", "reviewer"}:
+            raise HTTPException(403, "needs the editor or reviewer role")
+
+    @r.get("/items")
+    async def list_items(
+        state: Annotated[list[ItemState] | None, Query()] = None,
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> ItemPage:
+        """The organization's items, newest first. Repeat ``state`` to filter, e.g.
+        ``?state=in_review`` for the review queue."""
+        can_read(p)
+        rows, total = await service_factory(s).list_items(
+            p.org_id, states=state or (), limit=limit, offset=offset
+        )
+        return ItemPage(
+            items=[
+                ItemSummary(
+                    **_item(i).model_dump(),
+                    title=v.title if v else "",
+                    updated_at=v.created_at if v else None,
+                )
+                for i, v in rows
+            ],
+            total=total,
+        )
+
     @r.get("/items/{item_id}")
     async def read(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
     ) -> ItemDetail:
-        if not p.roles & {"editor", "reviewer"}:
-            raise HTTPException(403, "needs the editor or reviewer role")
+        can_read(p)
         svc = service_factory(s)
         item = await call(svc.get(p.org_id, item_id))
         vs = await svc.versions(p.org_id, item_id)
@@ -176,6 +239,16 @@ def build_router(
                 for v in vs
             ],
         )
+
+    @r.get("/items/{item_id}/versions/{version_id}")
+    async def read_version(
+        item_id: uuid.UUID,
+        version_id: uuid.UUID,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionOut:
+        can_read(p)
+        return _version(await call(service_factory(s).version(p.org_id, item_id, version_id)))
 
     @r.post("/items/{item_id}/versions", status_code=201)
     async def save(

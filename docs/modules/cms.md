@@ -32,7 +32,7 @@ Blocks of type `ai_assistance`, `methodology` or `conflict` in `version.disclosu
 
 ## Editor API
 
-`build_router(principal, session)` serves `/cms/items` (create, read, versions, submit, approve, request-changes, schedule, publish, unpublish). `principal` is your dependency returning `Principal(org_id, sub, roles)`. Role `editor` can create, edit and submit; role `reviewer` can approve, request changes, schedule, publish and unpublish. A blocked publish returns 409 with the failed checks.
+`build_router(principal, session)` serves `/cms/items` (list, create, read, versions, submit, approve, request-changes, schedule, publish, unpublish). `GET /cms/items` lists the organization's items newest first with their current version's title and save time, `{items, total}`; repeat `state` to filter (`?state=in_review` is the review queue) and page with `limit` (1 to 200, default 50) and `offset`. `GET /cms/items/{id}/versions/{version_id}` returns one version with its full content. Both need the editor or reviewer role and see only the caller's organization (`CmsService.list_items` and `version` scope the session, and row-level security backs that up). `principal` is your dependency returning `Principal(org_id, sub, roles)`. Role `editor` can create, edit and submit; role `reviewer` can approve, request changes, schedule, publish and unpublish. A blocked publish returns 409 with the failed checks.
 
 ## Corrections and updates log
 

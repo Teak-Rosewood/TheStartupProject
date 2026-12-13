@@ -153,3 +153,19 @@ async def test_the_lifecycle_sweep_covers_every_organization(db, clock):
     async with db.session() as s:
         got = await CmsService(s, clock=clock).run_lifecycle()
     assert sorted(got["frozen"]) == sorted(ids)
+
+
+async def test_the_items_list_holds_only_the_organizations_own_items(db, clock):
+    items = await activity(db, clock)
+    async with db.session() as s:
+        svc = CmsService(s, clock=clock)
+        await svc.create("org-b", "recipe", "waffles", "zed")
+        rows, total = await svc.list_items("org-a")
+        assert total == 1 and [(i.id, v.title) for i, v in rows] == [
+            (items["org-a"].id, "Pancakes")
+        ]
+        rows, total = await svc.list_items("org-b")
+        assert total == 2 and {i.org_id for i, _ in rows} == {"org-b"}
+        # a version id of another organization's item does not open from yours
+        with pytest.raises(LookupError):
+            await svc.version("org-a", items["org-a"].id, items["org-b"].current_version_id)

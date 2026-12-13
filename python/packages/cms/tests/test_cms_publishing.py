@@ -304,3 +304,74 @@ async def test_editor_api_enforces_roles_and_reports_blocked_publishes(db):
     who["p"] = Principal(ORG, "x", frozenset())
     assert c.get(f"/api/cms/items/{iid}").status_code == 403
     assert uuid.UUID(iid)
+
+
+async def test_list_filters_by_state_and_pages(svc, clock):
+    first = await draft(svc, "pancakes")
+    await to_approved(svc, first)
+    clock.at += timedelta(minutes=1)
+    second = await draft(svc, "waffles", title="Waffles")
+    await svc.submit(ORG, second.id, ANN)
+    clock.at += timedelta(minutes=1)
+    empty = await svc.create(ORG, "recipe", "crepes", "ann")
+
+    rows, total = await svc.list_items(ORG)
+    assert total == 3
+    assert {i.slug for i, _ in rows} == {"pancakes", "waffles", "crepes"}
+    assert dict((i.slug, v.title if v else None) for i, v in rows)["crepes"] is None
+    queue, n = await svc.list_items(ORG, states=["in_review"])
+    assert n == 1 and [i.id for i, _ in queue] == [second.id]
+    page, n = await svc.list_items(ORG, limit=2, offset=2)
+    assert n == 3 and len(page) == 1
+    assert empty.id in {i.id for i, _ in rows}
+
+
+async def test_editor_api_lists_items_and_reads_versions(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "waffles"}).json()["id"]
+    c.post("/api/cms/items", json={"type": "recipe", "slug": "crepes"})
+    vid = c.post(
+        f"/api/cms/items/{iid}/versions",
+        json={"lang": "en", "title": "Waffles", "body": BODY, "summary": "Crisp."},
+    ).json()["id"]
+    c.post(f"/api/cms/items/{iid}/submit")
+
+    everything = c.get("/api/cms/items").json()
+    assert everything["total"] == 2
+    queue = c.get("/api/cms/items", params={"state": "in_review"}).json()
+    assert queue["total"] == 1
+    row = queue["items"][0]
+    assert (row["id"], row["title"], row["state"]) == (iid, "Waffles", "in_review")
+    assert row["updated_at"] is not None
+    both = c.get("/api/cms/items", params=[("state", "draft"), ("state", "in_review")]).json()
+    assert both["total"] == 2
+    assert c.get("/api/cms/items", params={"state": "nonsense"}).status_code == 422
+    assert c.get("/api/cms/items", params={"limit": 0}).status_code == 422
+
+    v = c.get(f"/api/cms/items/{iid}/versions/{vid}").json()
+    assert (v["title"], v["body"], v["summary"], v["created_by"]) == (
+        "Waffles",
+        BODY,
+        "Crisp.",
+        "ann",
+    )
+    assert c.get(f"/api/cms/items/{iid}/versions/{uuid.uuid4()}").status_code == 404
+
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor", "reviewer"}))
+    assert c.get("/api/cms/items").json() == {"items": [], "total": 0}
+    assert c.get(f"/api/cms/items/{iid}/versions/{vid}").status_code == 404
+    who["p"] = Principal(ORG, "x", frozenset())
+    assert c.get("/api/cms/items").status_code == 403
+    assert c.get(f"/api/cms/items/{iid}/versions/{vid}").status_code == 403

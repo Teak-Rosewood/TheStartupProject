@@ -3,7 +3,7 @@ from __future__ import annotations
 import difflib
 import json
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -131,6 +131,42 @@ class CmsService:
                 )
             ).scalars()
         )
+
+    async def version(self, org_id: str, item_id: uuid.UUID, version_id: uuid.UUID) -> Version:
+        """One version of an item with its full content, for the editor."""
+        await self.get(org_id, item_id)
+        v = await self.s.get(Version, version_id)
+        if v is None or v.item_id != item_id:
+            raise LookupError(f"no version {version_id}")
+        return v
+
+    async def list_items(
+        self,
+        org_id: str,
+        *,
+        states: Sequence[str] = (),
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[tuple[Item, Version | None]], int]:
+        """The organization's items, newest first, each with its current version (``None`` before
+        the first save), and how many match in all. ``states`` narrows the list, e.g.
+        ``("in_review",)`` for the review queue."""
+        await rescope_org(self.s, org_id)
+        where = [Item.org_id == org_id]
+        if states:
+            where.append(Item.state.in_(list(states)))
+        total = (await self.s.execute(select(func.count()).where(*where))).scalar_one()
+        rows = (
+            await self.s.execute(
+                select(Item, Version)
+                .outerjoin(Version, Version.id == Item.current_version_id)
+                .where(*where)
+                .order_by(Item.created_at.desc(), Item.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return [(i, v) for i, v in rows], total
 
     async def variants(self, item_id: uuid.UUID) -> dict[str, Variant]:
         rows = (await self.s.execute(select(Variant).where(Variant.item_id == item_id))).scalars()
