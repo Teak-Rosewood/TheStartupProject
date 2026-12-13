@@ -27,3 +27,7 @@ Posting stays manual. `social_copy(item, lang, url, catalog)` returns ready-to-p
 
 ## Not built
 Open and click tracking, editing of generated images, image generation providers beyond the OpenAI shape, posting to social networks, and the CMS publish step that calls `ai_image_labelled` (K4).
+
+## In the sample worker
+
+`python/apps/worker` writes `robots.txt` and the sitemaps, renders share cards and sends the weekly newsletter from the organization's published CMS items; see its [README](../../python/apps/worker/README.md).

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tsp-worker-app"
+version = "0.2.0"
+description = "Sample worker that runs tsp.sources, tsp.trends, tsp.graph, tsp.i18n and tsp.distribute as scheduled jobs"
+requires-python = ">=3.13"
+dependencies = ["tsp-db", "tsp-cache", "tsp-audit", "tsp-jobs", "tsp-notify", "tsp-storage", "tsp-metering", "tsp-flags", "tsp-crawl", "tsp-cms", "tsp-sources[s3]", "tsp-trends", "tsp-graph", "tsp-i18n", "tsp-distribute", "tsp-telemetry", "sqlalchemy[asyncio]>=2"]
+
+[project.scripts]
+tsp-worker = "tsp_worker.cli:main"
+
+[tool.uv.sources]
+tsp-db = { workspace = true }
+tsp-cache = { workspace = true }
+tsp-audit = { workspace = true }
+tsp-jobs = { workspace = true }
+tsp-notify = { workspace = true }
+tsp-storage = { workspace = true }
+tsp-metering = { workspace = true }
+tsp-flags = { workspace = true }
+tsp-crawl = { workspace = true }
+tsp-cms = { workspace = true }
+tsp-sources = { workspace = true }
+tsp-trends = { workspace = true }
+tsp-graph = { workspace = true }
+tsp-i18n = { workspace = true }
+tsp-distribute = { workspace = true }
+tsp-telemetry = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tsp_worker"]

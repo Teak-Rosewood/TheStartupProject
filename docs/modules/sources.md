@@ -91,3 +91,7 @@ CSV columns: `key,name,url` (required), `tier,country,languages,licence,terms_ur
 
 - Browser rendering and PDF conversion are available through `tsp.crawl` fetchers, not wired by default: pass a `ChainFetcher` with a browser as `fetcher=`.
 - Reconcile compares ids and modification times, not content, because the same record fetched as HTML and as JSON never has the same bytes.
+
+## In the sample worker
+
+`python/apps/worker` registers these jobs with a sample recipe connector (`recipes-sample`, an invented site) and the rows in `sample/sources.csv`; see its [README](../../python/apps/worker/README.md).

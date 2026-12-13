@@ -14,7 +14,7 @@ test:        ## run all tests (start `make up` first for the integration tests)
 	$(PY) pytest -q
 
 lint:        ## ruff + mypy
-	$(PY) ruff check . && $(PY) ruff format --check . && $(PY) mypy packages apps/api/src
+	$(PY) ruff check . && $(PY) ruff format --check . && $(PY) mypy packages apps/api/src apps/worker/src
 
 check: lint test  ## everything CI runs for Python
 

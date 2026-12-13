@@ -33,6 +33,6 @@
 | `tsp-cms` (`tsp.cms`) | runtime | content items with versions, language variants, review workflow, publish checks, scheduled publishing; see [editorial backend](../modules/cms.md) |
 | `tsp-ai` (`tsp.ai`) | runtime | multi-provider LLM client and server (already built) |
 
-Runtime modules take explicit URLs and parameters and know nothing about each other, so you can use any one alone. Only `tsp.server` reads environment settings and wires the others together. The deployable sample service lives in `python/apps/api`, and the CDK app in `python/apps/infra`.
+Runtime modules take explicit URLs and parameters and know nothing about each other, so you can use any one alone. Only `tsp.server` reads environment settings and wires the others together. The deployable sample service lives in `python/apps/api`, a sample worker that schedules the libraries the API does not mount in `python/apps/worker`, and the CDK app in `python/apps/infra`.
 
 Each module follows the layout in [getting started](../getting-started.md): `python/packages/<name>/src/tsp/<name>/`, no `src/tsp/__init__.py`.

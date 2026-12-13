@@ -47,6 +47,7 @@ members = [
     "tsp-telemetry",
     "tsp-trends",
     "tsp-vector",
+    "tsp-worker-app",
 ]
 
 [manifest.dependency-groups]
@@ -6124,6 +6125,51 @@ requires-dist = [
     { name = "tsp-storage", editable = "packages/storage" },
 ]
 provides-extras = ["s3", "parse"]
+
+[[package]]
+name = "tsp-worker-app"
+version = "0.2.0"
+source = { editable = "apps/worker" }
+dependencies = [
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tsp-audit" },
+    { name = "tsp-cache" },
+    { name = "tsp-cms" },
+    { name = "tsp-crawl" },
+    { name = "tsp-db" },
+    { name = "tsp-distribute" },
+    { name = "tsp-flags" },
+    { name = "tsp-graph" },
+    { name = "tsp-i18n" },
+    { name = "tsp-jobs" },
+    { name = "tsp-metering" },
+    { name = "tsp-notify" },
+    { name = "tsp-sources", extra = ["s3"] },
+    { name = "tsp-storage" },
+    { name = "tsp-telemetry" },
+    { name = "tsp-trends" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
+    { name = "tsp-audit", editable = "packages/audit" },
+    { name = "tsp-cache", editable = "packages/cache" },
+    { name = "tsp-cms", editable = "packages/cms" },
+    { name = "tsp-crawl", editable = "packages/crawl" },
+    { name = "tsp-db", editable = "packages/db" },
+    { name = "tsp-distribute", editable = "packages/distribute" },
+    { name = "tsp-flags", editable = "packages/flags" },
+    { name = "tsp-graph", editable = "packages/graph" },
+    { name = "tsp-i18n", editable = "packages/i18n" },
+    { name = "tsp-jobs", editable = "packages/jobs" },
+    { name = "tsp-metering", editable = "packages/metering" },
+    { name = "tsp-notify", editable = "packages/notify" },
+    { name = "tsp-sources", extras = ["s3"], editable = "packages/sources" },
+    { name = "tsp-storage", editable = "packages/storage" },
+    { name = "tsp-telemetry", editable = "packages/telemetry" },
+    { name = "tsp-trends", editable = "packages/trends" },
+]
 
 [[package]]
 name = "twisted"

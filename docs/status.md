@@ -6,7 +6,7 @@ The one place that says what is built, what has never met the real world, and wh
 
 Every module in the [README table](../README.md) has code, migrations (where it stores data), tests and a page under `docs/modules/`. The kit briefs in [docs/plans/](plans/README.md) (K0, 8, 8b, K1–K8) are all implemented.
 
-The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments, jobs, notify, growth, flags, storage, metering, the AI gateway, vector search, crawl, CMS, pipeline, engage and paywall. `tsp.graph`, `tsp.sources`, `tsp.trends`, `tsp.i18n` and `tsp.distribute` are libraries that no sample app mounts or schedules yet.
+The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments, jobs, notify, growth, flags, storage, metering, the AI gateway, vector search, crawl, CMS, pipeline, engage and paywall. The sample worker (`python/apps/worker`, [README](../python/apps/worker/README.md)) schedules `tsp.sources`, `tsp.trends`, `tsp.graph`, `tsp.i18n` and `tsp.distribute` as jobs: fetched source items feed trends and the knowledge graph, new trend scores become graph series, and the organization's published CMS items become sitemaps, share cards, a weekly newsletter and a translation report. No sample app mounts their HTTP routes.
 
 ## Not done
 
@@ -18,6 +18,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 - **Typed API responses**: the generated TypeScript client (`js/packages/api-client`) checks every path, parameter and request body, but only the CMS editor routes, the readers' engage routes (polls, pings, onboarding, takes) and the public corrections log declare response models. Other responses (`/engage/me`, `/engage/me/submissions`, staff engage routes, complaints, paywall and the rest) are typed as plain objects until their routes declare one. The CMS screens in the web app use the generated client; the account, billing and settings screens still use the hand-written `src/api.ts`.
 - **Editor UI** (web app): story list, review queue, review screen and a plain-text story editor (paragraphs and headings; other block types are kept but cannot be edited there). Not yet: scheduling, language variants, version diffs, and the review lifecycle and complaints screens. Browser tests (`js/packages/e2e`) cover writing, submitting, approving, publishing and asking for changes.
 - **Reader components** (`js/packages/reader`): article page, before/after poll and takes, tested with fakes in jsdom only. The API has no public route that serves a published item; a product serves it itself (`CmsService.get_published`, the paywall decision and `Receipts.start`). No reader site uses the components yet.
+- **Sample worker**: runs locally against a database of its own (`tsp-worker migrate`, `seed`, `run`) and is tested with saved pages and fakes. It has no container image or ECS service, and it cannot share the API's database as a second worker (a worker marks jobs it has no handler for as dead); to run its jobs in production, register them in the API's worker with `tsp_worker.composition.register` and add `tsp.sources`, `tsp.trends` and `tsp.graph` to the API's migrations and dependencies. Newsletter recipients get the default language, because consent rows carry no language.
 - Phases 10–12 of the [roadmap](roadmap.md).
 
 ## Unverified (tested only with fakes)
@@ -41,6 +42,6 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 
 - Local services: `docker compose -p thestartupproject up -d postgres valkey dynamodb`. They stop by themselves now and then; if many tests skip, start them again.
 - Tests: other suites drop shared tables, so give each run its own database: create one `TEMPLATE template0` and set `TSP_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/<name>`. New test packages use a private database and uniquely named test files and helper modules (not `conftest` imports across packages).
-- Gate: `cd python && uv run ruff check . && uv run ruff format --check . && uv run mypy packages apps/api/src && uv run pytest`; from the repository root `make docs-check`.
+- Gate: `cd python && uv run ruff check . && uv run ruff format --check . && uv run mypy packages apps/api/src apps/worker/src && uv run pytest`; from the repository root `make docs-check`.
 - Shared files that conflict on every merge: `python/uv.lock` (keep both sides, then `uv lock`), `python/pyproject.toml` `mypy_path`, `CHANGELOG.md`, `python/apps/api/Dockerfile` (`TSP_MIGRATE_MODULES`), `python/apps/api/tests/api_support.py` (`ALL_TABLES`).
 - Every module the sample API imports must be a dependency in `python/apps/api/pyproject.toml`: the image installs only those, and CI checks the import in a package-only environment.
