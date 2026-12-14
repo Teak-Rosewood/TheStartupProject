@@ -158,6 +158,11 @@ class Site(Construct):
             },
         )
 
-        cdk.CfnOutput(self, "DistributionDomain", value=self.distribution.distribution_domain_name)
-        cdk.CfnOutput(self, "DistributionId", value=self.distribution.distribution_id)
-        cdk.CfnOutput(self, "CertificateArn", value=self.certificate.certificate_arn)
+        # Output keys are pinned: inside a construct CDK would add a hash (SiteDistributionId1A2B3C4D),
+        # and the deploy workflow reads DistributionId by name.
+        for key, value in (
+            ("DistributionDomain", self.distribution.distribution_domain_name),
+            ("DistributionId", self.distribution.distribution_id),
+            ("CertificateArn", self.certificate.certificate_arn),
+        ):
+            cdk.CfnOutput(self, key, value=value).override_logical_id(key)

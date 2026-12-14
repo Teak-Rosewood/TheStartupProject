@@ -32,6 +32,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `security` workflow uses gitleaks-action v3.
 
 ### Fixed
+- Deploy, backup drill and the staff-user setup in docs/modules/accounts-admin.md read the backend and edge stacks by their CloudFormation names (`prod-tsp-prod-backend`, `prod-tsp-prod-edge`; a stage puts its name first) instead of `tsp-prod-backend` and `tsp-prod-edge`, which would not be found on the first real deploy. The edge stack's outputs (`DistributionId`, `DistributionDomain`, `CertificateArn`) and the OIDC stack's role outputs (`DeployRoleArn`, `DiffRoleArn`, `DrillRoleArn`) keep these plain keys instead of getting a construct hash, so the deploy workflow's `DistributionId` lookup and the setup docs match them. A test in the infra app checks every `describe-stacks` lookup in the workflows and docs against the synthesized stacks and their outputs.
 - Nightly `live` workflow: the browser render checks (live test and render worker image) render a fixture page served from `python/live/fixtures` on 127.0.0.1 and check text its script writes, instead of asserting example.com's wording, which changed; the public page is checked for structure only. GDELT and trending-searches requests retry HTTP 429 with spaced backoff (honouring `Retry-After`) and skip, not fail, when still rate limited. Offline tests for these helpers run with `uv run pytest live -m offline` (#23).
 
 ## 0.2.0 — 2026-11-15

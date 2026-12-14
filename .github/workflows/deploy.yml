@@ -117,7 +117,7 @@ jobs:
           if [ -n "$DIR" ] && [ -d "$DIR" ]; then
             if [ -d js/packages/web-app/dist ] && [ "$DIR" = "js/packages/landing/dist" ]; then
               # The signed-in app lives under /app; its sign-in settings come from the deployed stack.
-              out() { aws cloudformation describe-stacks --stack-name tsp-prod-backend \
+              out() { aws cloudformation describe-stacks --stack-name prod-tsp-prod-backend \
                 --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
               rm -rf "$DIR/app" && cp -r js/packages/web-app/dist "$DIR/app"
               jq -n --arg issuer "$(out UserPoolIssuer)" --arg clientId "$(out UserPoolWebClientId)" \
@@ -128,7 +128,7 @@ jobs:
             aws s3 sync "$DIR" "s3://tsp-prod-frontend-${{ vars.AWS_ACCOUNT_ID }}" --delete \
               --cache-control "public,max-age=31536000,immutable" --exclude index.html
             aws s3 cp "$DIR/index.html" "s3://tsp-prod-frontend-${{ vars.AWS_ACCOUNT_ID }}/index.html" --cache-control "no-cache"
-            DIST=$(aws cloudformation describe-stacks --region us-east-1 --stack-name tsp-prod-edge \
+            DIST=$(aws cloudformation describe-stacks --region us-east-1 --stack-name prod-tsp-prod-edge \
               --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
             aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/index.html" "/app/*"
           else
