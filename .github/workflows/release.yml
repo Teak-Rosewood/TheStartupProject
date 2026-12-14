@@ -24,11 +24,18 @@ jobs:
       - name: build every package
         working-directory: python
         run: uv build --all-packages --out-dir "$RUNNER_TEMP/dist"
-      - name: release notes from CHANGELOG.md
+      - name: release notes (docs/releases/X.Y.Z.md, else the CHANGELOG.md section)
         run: |
-          python3 scripts/changelog_section.py "$(cat VERSION)" > "$RUNNER_TEMP/notes.md"
-          test -s "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no section for $(cat VERSION)"; exit 1; }
+          if [ -f "docs/releases/$(cat VERSION).md" ]; then
+            cp "docs/releases/$(cat VERSION).md" "$RUNNER_TEMP/notes.md"
+          else
+            python3 scripts/changelog_section.py "$(cat VERSION)" > "$RUNNER_TEMP/notes.md"
+          fi
+          test -s "$RUNNER_TEMP/notes.md" || { echo "::error::no release notes for $(cat VERSION)"; exit 1; }
       - name: create the GitHub release
         env:
-          GH_TOKEN: ${{ github.token }}
+          # RELEASE_TOKEN is the maintainer's fine-grained token (Contents: read and write on this
+          # repository), so the release is published under their account. Without it, the
+          # workflow's own token publishes it as github-actions.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
         run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

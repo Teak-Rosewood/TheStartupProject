@@ -135,6 +135,10 @@ class GithubOidc(Construct):
             iam.ManagedPolicy.from_aws_managed_policy_name("ReadOnlyAccess")
         )
 
-        cdk.CfnOutput(self, "DiffRoleArn", value=self.diff.role_arn)
-        cdk.CfnOutput(self, "DeployRoleArn", value=self.deploy.role_arn)
-        cdk.CfnOutput(self, "DrillRoleArn", value=self.drill.role_arn)
+        # Output keys are pinned (no construct hash), so the setup docs can name them.
+        for key, value in (
+            ("DiffRoleArn", self.diff.role_arn),
+            ("DeployRoleArn", self.deploy.role_arn),
+            ("DrillRoleArn", self.drill.role_arn),
+        ):
+            cdk.CfnOutput(self, key, value=value).override_logical_id(key)

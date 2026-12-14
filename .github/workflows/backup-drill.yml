@@ -24,7 +24,7 @@ jobs:
           aws-region: ap-south-1
       - name: restore the latest backup and query it
         run: |
-          BUCKET=$(aws cloudformation describe-stacks --stack-name tsp-prod-backend \
+          BUCKET=$(aws cloudformation describe-stacks --stack-name prod-tsp-prod-backend \
             --query "Stacks[0].Outputs[?OutputKey=='BackupBucket'].OutputValue" --output text)
           docker build -q -t tsp-postgres:drill docker/postgres
           docker volume create drill-data >/dev/null

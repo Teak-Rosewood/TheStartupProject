@@ -36,7 +36,7 @@ Server-rendered (SQLAdmin) at **`/api/admin`**, in the same service, so it adds 
 ### Create the first staff user
 After the first deploy:
 ```bash
-POOL=$(aws cloudformation describe-stacks --stack-name tsp-prod-backend --region ap-south-1 \
+POOL=$(aws cloudformation describe-stacks --stack-name prod-tsp-prod-backend --region ap-south-1 \
   --query "Stacks[0].Outputs[?OutputKey=='StaffPoolId'].OutputValue" --output text)
 aws cognito-idp admin-create-user --region ap-south-1 --user-pool-id $POOL --username you@example.com \
   --user-attributes Name=email,Value=you@example.com Name=email_verified,Value=true \
