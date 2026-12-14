@@ -1,0 +1,29 @@
+name: api-client
+# The TypeScript client in js/packages/api-client is generated from the sample API's OpenAPI schema.
+# This fails when a change to the API (or to the generator) is not followed by `make api-client`.
+on:
+  push:
+    paths: ["python/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
+  pull_request:
+    paths: ["python/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
+
+jobs:
+  up-to-date:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: uv sync --frozen --all-extras
+        working-directory: python
+      - run: npm ci
+        working-directory: js
+      - name: openapi.json matches the API and src/schema.ts matches openapi.json
+        run: make api-client-check
+      - name: typecheck and test the client
+        run: npm run typecheck -w @tsp/api-client && npm test -w @tsp/api-client
+        working-directory: js

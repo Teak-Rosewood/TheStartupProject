@@ -32,7 +32,7 @@ Blocks of type `ai_assistance`, `methodology` or `conflict` in `version.disclosu
 
 ## Editor API
 
-`build_router(principal, session)` serves `/cms/items` (create, read, versions, submit, approve, request-changes, schedule, publish, unpublish). `principal` is your dependency returning `Principal(org_id, sub, roles)`. Role `editor` can create, edit and submit; role `reviewer` can approve, request changes, schedule, publish and unpublish. A blocked publish returns 409 with the failed checks.
+`build_router(principal, session)` serves `/cms/items` (list, create, read, versions, submit, approve, request-changes, schedule, publish, unpublish). `GET /cms/items` lists the organization's items newest first with their current version's title and save time, `{items, total}`; repeat `state` to filter (`?state=in_review` is the review queue) and page with `limit` (1 to 200, default 50) and `offset`. `GET /cms/items/{id}/versions/{version_id}` returns one version with its full content. Both need the editor or reviewer role and see only the caller's organization (`CmsService.list_items` and `version` scope the session, and row-level security backs that up). `principal` is your dependency returning `Principal(org_id, sub, roles)`. Role `editor` can create, edit and submit; role `reviewer` can approve, request changes, schedule, publish and unpublish. A blocked publish returns 409 with the failed checks.
 
 ## Corrections and updates log
 
@@ -61,7 +61,10 @@ Rollback: migration `cms_0002` only adds the `cms_corrections` and `cms_reviews`
 - **Reports:** `GET /cms/complaints/report?month=2026-03` (counts by category and status, escalations, median hours to acknowledge and days to close) and `report.csv` (one row per complaint without names, emails or text, safe to share with an auditor).
 - **Personal data:** a complainant's records are exported with their account data (matched by email) and erased by removing name, email, message and the free-text notes about them. Category, dates, level and outcome stay, so statistics and regulator evidence survive. Anonymous complainants can be erased by email on request through the same eraser.
 
-**Row-level security.** `cms_complaints` and `cms_complaint_events` have a Postgres policy (migration `cms_0004`): a transaction sees only the organization set with `tsp.db.scope_org(session, org_id)`, which the desk calls for you; the hourly deadline job and account erasure use `scope_all_orgs`. It binds only a database role that is not a superuser, so run the app as an ordinary role. To protect another table, add `org_policy_sql("table")` in a new migration and scope the sessions that touch it.
+**Row-level security.** `cms_complaints` and `cms_complaint_events` have a Postgres policy (migration `cms_0004`): a transaction sees only the organization set with `tsp.db.scope_org(session, org_id)`, which the desk calls for you; the hourly deadline job and account erasure use `scope_all_orgs`. It binds only a database role that is not a superuser, so run the app as an ordinary role. The rest of the CMS has the same protection since `cms_0005`; see [Row-level security](#row-level-security) below.
+
+## Row-level security
+Every CMS table has a Postgres policy: the complaints desk since `cms_0004`, and items, versions, language variants, check results, reviews, the corrections log, disclosure wording and windows since `cms_0005`. Versions, variants and reviews follow their item, and check results their version. `CmsService` and `Windows` set the scope for you: every method that takes `org_id` scopes to it (moving between organizations in one transaction is safe, because pending changes are written first), and the `cms.publish_due`, `cms.lifecycle` and `cms.windows_sync` jobs see every organization. Code of your own that queries `cms_*` tables directly must call `tsp.db.scope_org` (or `scope_all_orgs` for maintenance) first, or it sees no rows. The whole CMS test suite runs as an ordinary role, so a missing scope call fails a test. Rollback: downgrading `cms_0005` drops its policies and touches no data.
 
 ## Restricted-mode windows
 

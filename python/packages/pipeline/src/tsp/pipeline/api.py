@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .models import Event, Run, Step
 from .runner import Runner
@@ -43,6 +44,7 @@ def build_router(
     r = APIRouter(prefix="/pipeline")
 
     async def own(s: AsyncSession, org: str, run_id: uuid.UUID) -> Run:
+        await rescope_org(s, org)
         run = await s.get(Run, run_id)
         if run is None or run.org_id != org:
             raise HTTPException(404, "run not found")
@@ -55,6 +57,7 @@ def build_router(
         org: str = Depends(org_of),
         s: AsyncSession = Depends(session),
     ) -> list[dict[str, Any]]:
+        await rescope_org(s, org)
         q = select(Run).where(Run.org_id == org).order_by(Run.started_at.desc()).limit(limit)
         if status:
             q = q.where(Run.status == status)

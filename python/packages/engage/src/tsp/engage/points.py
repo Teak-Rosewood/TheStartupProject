@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import BadgeRule, EngageConfig
 from .models import Badge, Point
+from .scope import scope
 
 
 class Points:
@@ -28,6 +29,7 @@ class Points:
         amount = self.cfg.points.get(reason, 0) if points is None else points
         if amount <= 0:
             return 0
+        await scope(self.s, org_id)
         res = await self.s.execute(
             insert(Point)
             .values(
@@ -44,6 +46,7 @@ class Points:
         return amount if res.first() else 0
 
     async def balance(self, user_id: str, org_id: str) -> int:
+        await scope(self.s, org_id)
         return int(
             (
                 await self.s.execute(
@@ -55,6 +58,7 @@ class Points:
         )
 
     async def count(self, user_id: str, org_id: str, reason: str) -> int:
+        await scope(self.s, org_id)
         return int(
             (
                 await self.s.execute(
@@ -66,6 +70,7 @@ class Points:
         )
 
     async def badges(self, user_id: str, org_id: str) -> list[str]:
+        await scope(self.s, org_id)
         rows = await self.s.execute(
             select(Badge.badge)
             .where(Badge.user_id == user_id, Badge.org_id == org_id)
@@ -80,6 +85,7 @@ class Points:
         for rule in self.cfg.badges:
             if rule.name in have or not await self._met(rule, user_id, org_id, current_streak):
                 continue
+            await scope(self.s, org_id)
             res = await self.s.execute(
                 insert(Badge)
                 .values(user_id=user_id, org_id=org_id, badge=rule.name)

@@ -1,0 +1,20 @@
+{
+  "name": "@tsp/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser end-to-end tests for the web app: sign-in, checkout and the editor screens",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "stub": "node stub/server.mjs"
+  },
+  "engines": {
+    "node": ">=20.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}

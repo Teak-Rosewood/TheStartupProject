@@ -1,4 +1,4 @@
-"""Alarms (SNS email) and the monthly budget. See docs/aws/08."""
+"""Alarms (SNS email), the monthly budget, and the API's tracing settings. See docs/aws/08."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import aws_cdk as cdk
 import aws_cdk.aws_budgets as budgets
 import aws_cdk.aws_cloudwatch as cloudwatch
 import aws_cdk.aws_cloudwatch_actions as actions
+import aws_cdk.aws_ecs as ecs
+import aws_cdk.aws_secretsmanager as secretsmanager
 import aws_cdk.aws_sns as sns
 import aws_cdk.aws_sns_subscriptions as subs
 from constructs import Construct
@@ -213,3 +215,36 @@ class EdgeAlarms(Construct):
             topic=topic,
             description="CloudFront 5xx rate above 5% for 15 minutes: users are seeing errors",
         )
+
+
+class Telemetry(Construct):
+    """Environment variables and secrets that turn on tracing and the error tracker in the API.
+    Only created when ``config.telemetry`` turns something on, so the default templates stay
+    exactly as they were."""
+
+    def __init__(self, scope: Construct, id: str, *, config: EnvConfig) -> None:
+        super().__init__(scope, id)
+        t = config.telemetry
+        self.environment: dict[str, str] = {}
+        self.secrets: dict[str, ecs.Secret] = {}
+        if t.tracing:
+            assert t.otlp_endpoint  # checked by TelemetryConfig
+            self.environment.update(
+                TSP_TRACING="otlp",
+                OTEL_EXPORTER_OTLP_ENDPOINT=t.otlp_endpoint,
+                OTEL_SERVICE_NAME=f"{config.prefix}-api",
+                TSP_TRACE_SAMPLE_RATIO=str(t.sample_ratio),
+            )
+            if t.otlp_headers_secret:
+                sec = secretsmanager.Secret.from_secret_name_v2(
+                    self, "Otlp", f"/{config.prefix}/observability/otlp"
+                )
+                self.secrets["OTEL_EXPORTER_OTLP_HEADERS"] = ecs.Secret.from_secrets_manager(
+                    sec, "headers"
+                )
+        if t.error_tracker:
+            sec = secretsmanager.Secret.from_secret_name_v2(
+                self, "ErrorTracker", f"/{config.prefix}/observability/error-tracker"
+            )
+            self.environment["TSP_ERROR_TRACKER"] = "sentry"
+            self.secrets["SENTRY_DSN"] = ecs.Secret.from_secrets_manager(sec, "dsn")

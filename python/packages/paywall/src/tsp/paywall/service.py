@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.cache import Cache
+from tsp.db import rescope_all_orgs, rescope_org
 
 from . import meter
 from .crawlers import Resolver, SystemResolver, verify_crawler
@@ -70,7 +71,11 @@ def _now() -> datetime:
 class Paywall:
     """Decides whether a visitor may read an item, and counts what they read.
 
-    Order: verified crawler, subscriber, unlocked item, gift link, free quota, wall. The anonymous
+    Order: verified crawler, subscriber, unlocked item, gift link, free quota, wall.
+
+    Every paywall table has row-level security (migration ``paywall_0002``). Each method scopes the
+    session to the organization it works on (the item's, or the ``org_id`` it is given) before it
+    queries; ``purge`` and the compliance hooks see every organization. The anonymous
     meter is an HMAC-signed cookie. A coarse device key (network + browser + language, hashed, kept
     in the cache for a day) catches the cookie being cleared, but a key that sees more than
     ``shared_after`` different meters in a day is treated as a shared network and ignored, so an
@@ -101,6 +106,7 @@ class Paywall:
             raise ValueError("free_items must be 0 or more and window_days at least 1")
         if require_account_after is not None and require_account_after < 0:
             raise ValueError("require_account_after cannot be negative")
+        await rescope_org(session, org_id)
         p = Policy(
             org_id=org_id,
             name=name,
@@ -154,6 +160,7 @@ class Paywall:
     async def check(self, session: AsyncSession, v: Visitor, item: Item) -> Decision:
         if await verify_crawler(v.ip, v.user_agent, self.resolver):
             return Decision(True, "crawler", -1)
+        await rescope_org(session, item.org_id)
         mid, cookie, aliases = await self._meter(v)
         base = Decision(False, "wall", 0, set_cookie=cookie, meter_id=mid)
         if v.user_id and self.entitled and await self.entitled(session, v.user_id, item.org_id):
@@ -215,6 +222,7 @@ class Paywall:
         """Count the read. Only reads that used the free quota count; subscribers, gifts and crawlers do not."""
         if d.reason != "free_quota" or not d.allowed:
             return
+        await rescope_org(session, item.org_id)
         policy = await self._policy(session, item)
         if policy is None:
             return
@@ -246,6 +254,7 @@ class Paywall:
     async def purge(self, session: AsyncSession, *, keep_days: int = 400) -> int:
         """Forget reads older than ``keep_days`` (the retention schedule says 13 months) and spent gift links."""
         cutoff = _now() - timedelta(days=keep_days)
+        await rescope_all_orgs(session)  # the retention schedule covers every organization
         gone = await session.execute(delete(Read).where(Read.at < cutoff))
         await session.execute(delete(Gift).where(Gift.expires_at < cutoff))
         return int(gone.rowcount or 0)  # type: ignore[attr-defined]
@@ -263,6 +272,7 @@ class Paywall:
         limit_per_day: int = 10,
     ) -> str:
         """A link token (put it in ``?g=``). Only the hash is stored."""
+        await rescope_all_orgs(session)  # the daily limit counts the giver's links everywhere
         since = _now() - timedelta(days=1)
         made = (
             await session.execute(
@@ -274,6 +284,7 @@ class Paywall:
         if made >= limit_per_day:
             raise ValueError("too many gift links today")
         token = secrets.token_urlsafe(18)
+        await rescope_org(session, item.org_id)
         session.add(
             Gift(
                 token_hash=hash_token(token),
@@ -330,6 +341,7 @@ class Paywall:
         """Call this from the payments receipt hook when someone buys a credit pack."""
         if n <= 0:
             raise ValueError("n must be positive")
+        await rescope_org(session, org_id)
         row = await session.execute(
             insert(Credit)
             .values(user_id=user_id, org_id=org_id, balance=n)
@@ -341,11 +353,13 @@ class Paywall:
         return int(row.scalar_one())
 
     async def balance(self, session: AsyncSession, user_id: str, org_id: str) -> int:
+        await rescope_org(session, org_id)
         c = await session.get(Credit, (user_id, org_id))
         return c.balance if c else 0
 
     async def unlock(self, session: AsyncSession, user_id: str, item: Item) -> bool:
         """Spend one credit to open an item for good. True when it was newly unlocked, False if it already was."""
+        await rescope_org(session, item.org_id)
         exists = await session.execute(
             select(Unlock.id).where(
                 Unlock.subject == f"u:{user_id}",

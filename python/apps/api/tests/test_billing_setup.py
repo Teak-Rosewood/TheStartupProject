@@ -17,6 +17,14 @@ def test_razorpay_only_without_seller_has_no_invoicer():
     assert p is not None and p.default_provider == "razorpay" and p.invoicer is None
 
 
+def test_razorpay_api_base_defaults_to_razorpay_and_accepts_a_local_stand_in():
+    assert build_payments(BASE).provider("razorpay")._base == "https://api.razorpay.com/v1"
+    local = build_payments({**BASE, "RAZORPAY_API_BASE": "http://127.0.0.1:4180/v1/"})
+    assert local.provider("razorpay")._base == "http://127.0.0.1:4180/v1"
+    with pytest.raises(ValueError, match="RAZORPAY_API_BASE"):
+        build_payments({**BASE, "RAZORPAY_API_BASE": "http://payments.example.com/v1"})
+
+
 def test_stripe_can_be_added_and_chosen_as_default():
     p = build_payments(
         {

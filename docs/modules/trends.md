@@ -47,3 +47,7 @@ Re-running a day's scan refreshes the scores of candidates still `new` and never
 ## Limits
 
 - The first scan after setup has little history, so scores appear only once 7 days of points exist.
+
+## In the sample worker
+
+`python/apps/worker` runs these jobs with a `CustomFeedSignal` over its sample source (feeds and GDELT only when configured) and a `notify` hook that keeps each new topic candidate's score as the graph series `trends.<topic>`; see its [README](../../python/apps/worker/README.md).

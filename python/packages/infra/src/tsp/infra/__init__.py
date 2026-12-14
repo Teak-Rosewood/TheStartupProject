@@ -16,6 +16,7 @@ from .config import (
     NotifyConfig,
     PaymentsConfig,
     SellerConfig,
+    TelemetryConfig,
     UploadsConfig,
     VectorConfig,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "NotifyConfig",
     "PaymentsConfig",
     "SellerConfig",
+    "TelemetryConfig",
     "AdminConfig",
     "AuthConfig",
     "CacheConfig",

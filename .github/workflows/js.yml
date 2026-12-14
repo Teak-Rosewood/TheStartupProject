@@ -48,3 +48,18 @@ jobs:
       - name: typecheck, test, build
         run: npm run build -w @tsp/web-app && npm test -w @tsp/web-app
         working-directory: js
+
+  reader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: npm ci
+        working-directory: js
+      - name: typecheck and test
+        run: npm run build -w @tsp/reader && npm test -w @tsp/reader
+        working-directory: js

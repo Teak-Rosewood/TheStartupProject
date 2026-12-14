@@ -5,7 +5,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Module | Packages | Docs |
 |---|---|---|
 | Multi-provider LLM client, router, verified model catalog, OpenAI-compatible server | tsp-ai | [docs/modules/ai.md](docs/modules/ai.md) |
-| FastAPI app factory, Cognito JWT verification, async SQL and migrations, Valkey helpers, DynamoDB helper | tsp-server, tsp-auth, tsp-db, tsp-cache, tsp-nosql | [docs/aws/13-library-modules.md](docs/aws/13-library-modules.md) |
+| FastAPI app factory, Cognito JWT verification, async SQL and migrations, Valkey helpers, DynamoDB helper, optional tracing and error tracking | tsp-server, tsp-auth, tsp-db, tsp-cache, tsp-nosql, tsp-telemetry | [docs/aws/13-library-modules.md](docs/aws/13-library-modules.md) |
 | AWS CDK constructs: edge, server, auth, SQL, NoSQL, cache, CI/CD | tsp-infra | [docs/aws/README.md](docs/aws/README.md) |
 | Users, organizations, invites, API keys; staff console with its own MFA login | tsp-accounts, tsp-admin | [docs/modules/accounts-admin.md](docs/modules/accounts-admin.md) |
 | Append-only audit log; consent, data export and deletion, legal document rendering | tsp-audit, tsp-compliance | [docs/modules/compliance.md](docs/modules/compliance.md) |
@@ -24,7 +24,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Durable AI workflows: checkpoints, retries, budgets, traces, human steps, versioned prompts | tsp-pipeline | [docs/modules/pipeline.md](docs/modules/pipeline.md) |
 | Reader engagement: polls, read receipts, streaks, points, moderated takes, appeals | tsp-engage | [docs/modules/engage.md](docs/modules/engage.md) |
 | Editorial backend: versions, language variants, review workflow, publish checks, scheduled publishing, disclosures | tsp-cms | [docs/modules/cms.md](docs/modules/cms.md) |
-| Web app (React) and landing site (Astro) | `js/packages/web-app`, `js/packages/landing` | [js/README.md](js/README.md) |
+| Web app (React), landing site (Astro), the generated API client and reader components | `js/packages/web-app`, `js/packages/landing`, `js/packages/api-client`, `js/packages/reader` | [js/README.md](js/README.md) |
 | Mobile starter (Expo, source only) | `js/packages/mobile` | [js/README.md](js/README.md) |
 
 Planned work is in [docs/roadmap.md](docs/roadmap.md); what is built, unverified or known to be broken is in [docs/status.md](docs/status.md).
@@ -58,7 +58,7 @@ More: [Getting started](docs/getting-started.md) · [Startup guide](docs/startup
 
 ```
 python/            uv workspace: packages/<module>/src/tsp/<module>
-js/                web app, landing site, mobile starter
+js/                web app, landing site, API client, reader components, mobile starter
 docs/              guides per module, hosting
 .github/           CI
 ```

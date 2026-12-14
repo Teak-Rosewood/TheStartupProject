@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import EngageConfig
 from .models import OnboardingStep
+from .scope import scope
 
 
 class Onboarding:
@@ -18,6 +19,7 @@ class Onboarding:
         """True when this call completed the step (False if it already was). Unknown steps are refused."""
         if step not in self.cfg.required_onboarding:
             raise ValueError(f"unknown onboarding step {step!r}")
+        await scope(self.s, org_id)
         res = await self.s.execute(
             insert(OnboardingStep)
             .values(user_id=user_id, org_id=org_id, step=step)
@@ -27,6 +29,7 @@ class Onboarding:
         return res.first() is not None
 
     async def done(self, user_id: str, org_id: str) -> list[str]:
+        await scope(self.s, org_id)
         rows = await self.s.execute(
             select(OnboardingStep.step).where(
                 OnboardingStep.user_id == user_id, OnboardingStep.org_id == org_id

@@ -10,6 +10,7 @@ import os
 import sys
 
 from tsp.db import Database
+from tsp.telemetry import TelemetryConfig, setup
 
 from .registry import JobRegistry
 from .worker import Worker
@@ -45,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     logging.basicConfig(level=logging.INFO)
 
+    telemetry = setup(TelemetryConfig.from_env(), service_name="tsp-jobs")
+
     async def go() -> None:
         db = Database(args.url)
         try:
@@ -58,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
         asyncio.run(go())
     except KeyboardInterrupt:
         pass
+    finally:
+        telemetry.shutdown()
     return 0
 
 

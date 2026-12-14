@@ -1,8 +1,9 @@
 import os
+from collections.abc import Callable
 from datetime import timedelta
 from types import SimpleNamespace
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.ai.models import ChatCompletionResponse, Choice, ChoiceMessage, Usage
 from tsp.db import normalize_url
@@ -18,6 +19,7 @@ TABLES = (
     "pl_eval_runs, pl_events, pl_steps, pl_prompt_active, pl_prompts, pl_runs, jobs, cron_jobs, flags, "
     "audit_log, alembic_version"
 )
+APP_ROLE = "tsp_pipeline_app"  # an ordinary role, so row-level security binds
 PRICES = {"m-cheap": Price(10.0, 10.0), "m-big": Price(1000.0, 1000.0)}  # $ per million tokens
 
 
@@ -87,3 +89,24 @@ class Harness:
             if not await self.worker.run_once():
                 return
         raise AssertionError("jobs never settled")
+
+
+async def run_as_app_role(db) -> Callable[[], None]:
+    """Make every transaction on ``db`` run as ``tsp_pipeline_app``, an ordinary role, as production should:
+    superusers (which the tests connect as) skip row-level security, so a missing scope call would
+    otherwise pass here and fail live. Returns the function that switches it off again."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)

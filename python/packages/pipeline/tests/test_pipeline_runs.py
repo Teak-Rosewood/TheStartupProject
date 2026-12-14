@@ -6,6 +6,7 @@ from pipeline_support import FakeLLM
 from pydantic import BaseModel
 from sqlalchemy import select, text
 from tsp.audit import Actor
+from tsp.db import scope_all_orgs, scope_org
 from tsp.flags import FlagUpdate
 from tsp.pipeline import PipelineDisabled, Run, Step, Workflow
 from tsp.pipeline.models import Event
@@ -13,13 +14,19 @@ from tsp.pipeline.models import Event
 ORG = "org-1"
 
 
+# The suite runs as an ordinary role (see conftest), so these readers look across organizations
+# the way maintenance code does.
+
+
 async def run_of(db, run_id):
     async with db.session() as s:
+        await scope_all_orgs(s)
         return await s.get(Run, run_id)
 
 
 async def steps_of(db, run_id):
     async with db.session() as s:
+        await scope_all_orgs(s)
         rows = (
             await s.execute(
                 select(Step).where(Step.run_id == run_id).order_by(Step.started_at, Step.name)
@@ -30,6 +37,7 @@ async def steps_of(db, run_id):
 
 async def events_of(db, run_id):
     async with db.session() as s:
+        await scope_all_orgs(s)
         return [
             e.kind
             for e in (
@@ -353,7 +361,6 @@ async def test_runs_of_other_organizations_stay_separate(db, make):
     a = await h.runner.start("org-a", wf, {"reviews": []})
     await h.runner.start("org-b", wf, {"reviews": []})
     async with db.session() as s:
-        n = (
-            await s.execute(text("SELECT count(*) FROM pl_runs WHERE org_id = 'org-a'"))
-        ).scalar_one()
-    assert n == 1 and (await run_of(db, a)).org_id == "org-a"
+        await scope_org(s, "org-a")
+        orgs = (await s.execute(text("SELECT org_id FROM pl_runs"))).scalars().all()
+    assert orgs == ["org-a"] and (await run_of(db, a)).org_id == "org-a"

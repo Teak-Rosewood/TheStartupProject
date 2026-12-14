@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.telemetry import inject
 
 from .schedule import parse_schedule
 
@@ -61,14 +62,16 @@ async def enqueue(
     """Queue a job in the caller's transaction (the job exists only if the surrounding change commits).
 
     With ``unique_key`` a second enqueue of the same key is ignored and returns None. ``queue``
-    picks which workers may run the job (see ``Worker(queues=...)``).
+    picks which workers may run the job (see ``Worker(queues=...)``). When tracing is on, the
+    current trace is saved with the job so the worker's span links back to it.
     """
     import json
 
+    trace_context = inject()
     row = await session.execute(
         text(
-            "INSERT INTO jobs (name, payload, run_at, max_attempts, unique_key, queue) "
-            "VALUES (:n, CAST(:p AS jsonb), COALESCE(:r, now()), :m, :u, :q) "
+            "INSERT INTO jobs (name, payload, run_at, max_attempts, unique_key, queue, trace_context) "
+            "VALUES (:n, CAST(:p AS jsonb), COALESCE(:r, now()), :m, :u, :q, CAST(:t AS jsonb)) "
             "ON CONFLICT (unique_key) DO NOTHING RETURNING id"
         ),
         {
@@ -78,6 +81,7 @@ async def enqueue(
             "m": max_attempts,
             "u": unique_key,
             "q": queue,
+            "t": json.dumps(trace_context) if trace_context else None,
         },
     )
     found = row.first()

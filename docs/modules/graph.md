@@ -69,3 +69,7 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 ## Not built yet
 
 Row-level security, staff console views and the data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
+
+## In the sample worker
+
+`python/apps/worker` fills the graph every 15 minutes: each fetched source item becomes a document and an entity linked `about` the trends topics its title matches, and new trend scores become series; see its [README](../../python/apps/worker/README.md).

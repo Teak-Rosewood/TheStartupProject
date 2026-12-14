@@ -21,9 +21,14 @@ import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
 from .compute import AppService, Host
-from .config import EnvConfig
+from .config import BACKUP_SIDECAR_MIB, EnvConfig
 
 PG_PORT = 5432
+
+
+def shared_buffers_mb(memory_mib: int) -> int:
+    """A quarter of the container's memory, the usual Postgres starting point (192 MB at 768)."""
+    return max(32, memory_mib // 4)
 
 
 class Postgres(Construct):
@@ -150,7 +155,7 @@ class Postgres(Construct):
                 "-c",
                 "max_connections=50",
                 "-c",
-                "shared_buffers=192MB",
+                f"shared_buffers={shared_buffers_mb(db.memory_mib)}MB",
                 "-c",
                 "wal_level=replica",
                 "-c",
@@ -165,7 +170,7 @@ class Postgres(Construct):
         backup = pg.task_definition.add_container(
             "backup",
             image=image,
-            memory_limit_mib=128,
+            memory_limit_mib=BACKUP_SIDECAR_MIB,
             user="postgres",
             command=["tsp-pg-backup.sh"],
             essential=False,
@@ -201,7 +206,7 @@ class Postgres(Construct):
         dlm.CfnLifecyclePolicy(
             self,
             "Snapshots",
-            description=f"{config.prefix} daily data volume snapshots keep 7",
+            description=f"{config.prefix} daily data volume snapshots keep {db.snapshot_retention}",
             state="ENABLED",
             execution_role_arn=dlm_role.role_arn,
             policy_details=dlm.CfnLifecyclePolicy.PolicyDetailsProperty(
@@ -213,7 +218,9 @@ class Postgres(Construct):
                         create_rule=dlm.CfnLifecyclePolicy.CreateRuleProperty(
                             interval=24, interval_unit="HOURS", times=["03:30"]
                         ),
-                        retain_rule=dlm.CfnLifecyclePolicy.RetainRuleProperty(count=7),
+                        retain_rule=dlm.CfnLifecyclePolicy.RetainRuleProperty(
+                            count=db.snapshot_retention
+                        ),
                         copy_tags=True,
                     )
                 ],

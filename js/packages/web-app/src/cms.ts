@@ -1,0 +1,109 @@
+import { toApiError, type ApiClient, type ApiError, type operations, type Schemas } from "@tsp/api-client";
+
+export type ItemSummary = Schemas["ItemSummary"];
+export type ItemPage = Schemas["ItemPage"];
+export type ItemDetail = Schemas["ItemDetail"];
+export type ItemOut = Schemas["ItemOut"];
+export type Version = Schemas["VersionOut"];
+type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
+export type ItemState = NonNullable<ListParams["state"]>[number];
+export type Block = Record<string, unknown> & { type?: string };
+
+/** A check that stopped a publish, as the API reports it. */
+export interface FailedCheck {
+  check: string;
+  details: Record<string, unknown>;
+}
+
+export const STATE_LABELS: Record<ItemState, string> = {
+  draft: "Draft",
+  in_review: "In review",
+  approved: "Approved",
+  scheduled: "Scheduled",
+  published: "Published",
+  unpublished: "Unpublished",
+};
+
+type Result = { data?: unknown; error?: unknown; response: Response };
+
+/** Like `unwrap`, but keeps the list of failed checks a blocked publish (409) carries. */
+async function call<T>(request: Promise<Result>): Promise<T> {
+  const { data, error, response } = await request;
+  if (response.ok) return data as T;
+  const err: ApiError = toApiError(response, error);
+  const raw = (error ?? {}) as { error?: { failed?: FailedCheck[] }; detail?: { failed?: FailedCheck[] } };
+  const failed = raw.error?.failed ?? raw.detail?.failed;
+  if (failed && err.details === undefined) err.details = { failed };
+  throw err;
+}
+
+/** The checks that blocked a publish, from an error thrown by `CmsApi.publish`; empty otherwise. */
+export function failedChecks(e: unknown): FailedCheck[] {
+  const d = (e as ApiError | undefined)?.details as { failed?: FailedCheck[] } | undefined;
+  return Array.isArray(d?.failed) ? d.failed : [];
+}
+
+/**
+ * The editor API (`/api/cms`) for one organization, through the generated client. Every call sends
+ * `X-Org-Id`, which the API needs when the signed-in person belongs to several organizations.
+ */
+export class CmsApi {
+  constructor(private client: ApiClient, private orgId: string) {}
+
+  private get header() {
+    return { "x-org-id": this.orgId };
+  }
+
+  private item(itemId: string) {
+    return { header: this.header, path: { item_id: itemId } };
+  }
+
+  list(opts: { states?: ItemState[]; limit?: number; offset?: number } = {}): Promise<ItemPage> {
+    const query = { state: opts.states, limit: opts.limit, offset: opts.offset };
+    return call(this.client.GET("/api/cms/items", { params: { header: this.header, query } }));
+  }
+
+  get(itemId: string): Promise<ItemDetail> {
+    return call(this.client.GET("/api/cms/items/{item_id}", { params: this.item(itemId) }));
+  }
+
+  version(itemId: string, versionId: string): Promise<Version> {
+    return call(
+      this.client.GET("/api/cms/items/{item_id}/versions/{version_id}", {
+        params: { header: this.header, path: { item_id: itemId, version_id: versionId } },
+      }),
+    );
+  }
+
+  create(body: Schemas["ItemBody"]): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items", { params: { header: this.header }, body }));
+  }
+
+  save(itemId: string, body: Schemas["VersionBody"]): Promise<Schemas["VersionRef"]> {
+    return call(this.client.POST("/api/cms/items/{item_id}/versions", { params: this.item(itemId), body }));
+  }
+
+  submit(itemId: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/submit", { params: this.item(itemId) }));
+  }
+
+  approve(itemId: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/approve", { params: this.item(itemId) }));
+  }
+
+  requestChanges(itemId: string, reason: string): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/request-changes", { params: this.item(itemId), body: { reason } }),
+    );
+  }
+
+  /** Throws with `failedChecks(e)` set when publishing is blocked. */
+  publish(itemId: string, correction?: Schemas["CorrectionBody"]): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/publish", { params: this.item(itemId), body: correction ?? null }),
+    );
+  }
+}
+
+/** Owners and admins review; every member edits (mirrors the API's principal). */
+export const canReview = (role: string) => role === "owner" || role === "admin";

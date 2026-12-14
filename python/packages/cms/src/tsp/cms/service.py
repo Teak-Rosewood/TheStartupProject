@@ -3,7 +3,7 @@ from __future__ import annotations
 import difflib
 import json
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
+from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
 from .lifecycle import KINDS, LifecycleConfig
@@ -58,6 +59,10 @@ class CmsService:
     ``schedule`` then the ``cms.publish_due`` job). Editing the content of an item in review or
     approved sends it back to ``draft``, so what is published is what was approved. A published item
     keeps serving its published version while a new draft is being worked on.
+
+    The CMS tables have row-level security (migration ``cms_0005``). Every method that takes an
+    ``org_id`` scopes the session to it before it queries; the ``publish_due`` and
+    ``run_lifecycle`` sweeps see every organization.
     """
 
     def __init__(
@@ -80,12 +85,14 @@ class CmsService:
     # -- reading -----------------------------------------------------------------------------------
 
     async def get(self, org_id: str, item_id: uuid.UUID) -> Item:
+        await rescope_org(self.s, org_id)
         item = await self.s.get(Item, item_id)
         if item is None or item.org_id != org_id:
             raise LookupError(f"no item {item_id}")
         return item
 
     async def by_slug(self, org_id: str, slug: str) -> Item:
+        await rescope_org(self.s, org_id)
         item = (
             await self.s.execute(select(Item).where(Item.org_id == org_id, Item.slug == slug))
         ).scalar_one_or_none()
@@ -125,6 +132,42 @@ class CmsService:
             ).scalars()
         )
 
+    async def version(self, org_id: str, item_id: uuid.UUID, version_id: uuid.UUID) -> Version:
+        """One version of an item with its full content, for the editor."""
+        await self.get(org_id, item_id)
+        v = await self.s.get(Version, version_id)
+        if v is None or v.item_id != item_id:
+            raise LookupError(f"no version {version_id}")
+        return v
+
+    async def list_items(
+        self,
+        org_id: str,
+        *,
+        states: Sequence[str] = (),
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[tuple[Item, Version | None]], int]:
+        """The organization's items, newest first, each with its current version (``None`` before
+        the first save), and how many match in all. ``states`` narrows the list, e.g.
+        ``("in_review",)`` for the review queue."""
+        await rescope_org(self.s, org_id)
+        where = [Item.org_id == org_id]
+        if states:
+            where.append(Item.state.in_(list(states)))
+        total = (await self.s.execute(select(func.count()).where(*where))).scalar_one()
+        rows = (
+            await self.s.execute(
+                select(Item, Version)
+                .outerjoin(Version, Version.id == Item.current_version_id)
+                .where(*where)
+                .order_by(Item.created_at.desc(), Item.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return [(i, v) for i, v in rows], total
+
     async def variants(self, item_id: uuid.UUID) -> dict[str, Variant]:
         rows = (await self.s.execute(select(Variant).where(Variant.item_id == item_id))).scalars()
         return {v.lang: v for v in rows}
@@ -141,6 +184,7 @@ class CmsService:
         primary_lang: str = "en",
         attrs: dict[str, Any] | None = None,
     ) -> Item:
+        await rescope_org(self.s, org_id)
         if (
             await self.s.execute(
                 select(func.count()).where(Item.org_id == org_id, Item.slug == slug)
@@ -222,6 +266,7 @@ class CmsService:
             var.state = "ready"
 
     async def set_disclosure_template(self, org_id: str, type: str, lang: str, text: str) -> None:
+        await rescope_org(self.s, org_id)
         await self.s.execute(
             insert(DisclosureTemplate)
             .values(org_id=org_id, type=type, lang=lang, text=text)
@@ -231,6 +276,7 @@ class CmsService:
     async def disclosure(self, org_id: str, type: str, lang: str) -> dict[str, str]:
         """A disclosure block with the organization's wording for ``lang`` (else its wording for the
         base language, else the built-in English text)."""
+        await rescope_org(self.s, org_id)
         for candidate in (lang, lang.split("-")[0], "en"):
             row = await self.s.get(DisclosureTemplate, (org_id, type, candidate))
             if row:
@@ -312,6 +358,7 @@ class CmsService:
 
     async def run_checks(self, item: Item, version: Version) -> list[tuple[bool, str, CheckResult]]:
         """Run every check for the item's type and store the results. Returns ``(blocking, name, result)``."""
+        await rescope_org(self.s, item.org_id)
         variants = {lang: v.state for lang, v in (await self.variants(item.id)).items()}
         ctx = CheckContext(self.s, variants)
         out: list[tuple[bool, str, CheckResult]] = []
@@ -410,6 +457,7 @@ class CmsService:
     async def publish_due(self, system: Actor = SYSTEM) -> list[uuid.UUID]:
         """Publish scheduled items whose time has come. An item that fails its checks goes back to
         ``approved`` (with an audit entry) so it is not retried every minute. Returns published ids."""
+        await rescope_all_orgs(self.s)
         due = (
             (
                 await self.s.execute(
@@ -424,6 +472,9 @@ class CmsService:
         )
         done: list[uuid.UUID] = []
         for item in due:
+            # Back to every organization: publishing scopes to the item's own, and a blocked publish
+            # rolls back to the scope set here before the item is put back to approved.
+            await rescope_all_orgs(self.s)
             try:
                 async with self.s.begin_nested():
                     await self.publish(item.org_id, item.id, system)
@@ -436,6 +487,7 @@ class CmsService:
     # -- comparing ---------------------------------------------------------------------------------
 
     async def diff(self, org_id: str, a_id: uuid.UUID, b_id: uuid.UUID) -> Diff:
+        await rescope_org(self.s, org_id)
         a, b = await self.s.get(Version, a_id), await self.s.get(Version, b_id)
         if a is None or b is None:
             raise LookupError("no such version")
@@ -456,6 +508,7 @@ class CmsService:
         self, org_id: str, slug: str | None = None, *, limit: int = 100
     ) -> list[dict[str, Any]]:
         """The public log, newest first: only entries of published items, never the internal note."""
+        await rescope_org(self.s, org_id)
         q = (
             select(Correction, Item.slug, Item.type, Version.title)
             .join(Item, Item.id == Correction.item_id)
@@ -544,6 +597,7 @@ class CmsService:
         now = self.now()
         notified: list[uuid.UUID] = []
         frozen: list[uuid.UUID] = []
+        await rescope_all_orgs(self.s)
         due = (
             (
                 await self.s.execute(
@@ -561,6 +615,7 @@ class CmsService:
             .all()
         )
         for item in due:
+            await rescope_all_orgs(self.s)  # in case the notify hook moved the scope
             review = await self._open_review(item.id)
             if review is None:
                 review = Review(item_id=item.id, due_at=item.review_due_at)

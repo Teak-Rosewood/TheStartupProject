@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import org_scope
 
 from .models import UsageRecord
 
@@ -51,26 +53,53 @@ async def record_usage(
     request_id: str | None = None,
     **meta: Any,
 ) -> None:
-    session.add(
-        UsageRecord(
-            org_id=org_id,
-            api_key_id=api_key_id,
-            kind=kind,
-            model=model,
-            provider=provider,
-            units_in=units_in,
-            units_out=units_out,
-            credits=credits,
-            latency_ms=latency_ms,
-            status=status,
-            request_id=request_id,
-            meta=meta,
+    """Add one record. ``usage_records`` has row-level security (migration ``metering_0002``): the
+    record is written under its own organization's scope and the caller's scope is then put back,
+    so this is safe to call from any module, mid-transaction."""
+    async with org_scope(session, org_id):
+        session.add(
+            UsageRecord(
+                org_id=org_id,
+                api_key_id=api_key_id,
+                kind=kind,
+                model=model,
+                provider=provider,
+                units_in=units_in,
+                units_out=units_out,
+                credits=credits,
+                latency_ms=latency_ms,
+                status=status,
+                request_id=request_id,
+                meta=meta,
+            )
         )
-    )
-    await session.flush()
+
+
+async def usage_count(session: AsyncSession, org_id: str, kind: str, since: datetime) -> int:
+    """How many records of ``kind`` ``org_id`` has had since ``since`` (any status), for caps such
+    as a monthly page allowance. Puts the caller's scope back afterwards."""
+    async with org_scope(session, org_id):
+        return int(
+            (
+                await session.execute(
+                    select(func.count())
+                    .select_from(UsageRecord)
+                    .where(
+                        UsageRecord.org_id == org_id,
+                        UsageRecord.kind == kind,
+                        UsageRecord.ts >= since,
+                    )
+                )
+            ).scalar_one()
+        )
 
 
 async def summary(session: AsyncSession, org_id: str, days: int = 30) -> dict[str, Any]:
+    async with org_scope(session, org_id):
+        return await _summary(session, org_id, days)
+
+
+async def _summary(session: AsyncSession, org_id: str, days: int) -> dict[str, Any]:
     days = max(1, min(days, 366))
     totals = (
         await session.execute(

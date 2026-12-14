@@ -74,6 +74,8 @@ The first version of a key becomes active; later ones wait for `activate`, so a 
 
 `pl_runs` holds status, budget and spend; `pl_steps` one row per attempt with model, prompt version, tokens, cost and error; `pl_events` the ordered trace (`run.started`, `step.queued`, `llm.call` with tokens and cost, `step.failed`, ...). `build_router(runner, org_of, session)` serves `GET /pipeline/runs`, `GET /pipeline/runs/{id}` (steps and events) and `POST /pipeline/runs/{id}/resume`, limited to the caller's organization. Use an `org_of` that requires an admin role: resuming approves work.
 
+**Row-level security.** `pl_runs` has a Postgres policy (migration `pipeline_0003`), and steps and events follow their run: a transaction sees only the organization set with `tsp.db.scope_org`. `start` scopes to the run's organization; `resume`, `cancel` and each step job find the run by id in any organization and then scope to its own, so a step function's `ctx.session` is scoped to the run's organization (and the runner scopes back after the step, in case the function moved it). Prompts and eval runs are shared by every organization and have no policy. The pipeline tests run entirely as an ordinary role. Rollback: downgrading `pipeline_0003` drops the policies and touches no data.
+
 ## Evals
 
 An eval suite is a folder `evals/<suite>/` with `cases.jsonl` (one JSON object per line: `input`, and `expected` or `rubric`; `id` optional) and optionally `rubric.md` (instructions for the LLM judge) or `scorer.py` (`def score(case, output) -> float | (float, reason)`, between 0 and 1; it is your own code and runs as you).

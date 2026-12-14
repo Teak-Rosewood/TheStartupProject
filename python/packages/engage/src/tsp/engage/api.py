@@ -36,6 +36,100 @@ class AnswerBody(BaseModel):
     y: float | None = None
 
 
+# -- response models (readers' routes; they name the shapes in the generated API client) ----------
+
+
+class PingOut(BaseModel):
+    read: bool
+    points: int
+    badges: list[str]
+    streak_week_met: bool
+
+
+class PollAnswer(BaseModel):
+    x: float
+    y: float | None = None
+    at: datetime
+
+
+class PollAnswers(BaseModel):
+    """The reader's own answers; None until given."""
+
+    before: PollAnswer | None = None
+    after: PollAnswer | None = None
+
+
+class PollOut(BaseModel):
+    id: str
+    kind: str
+    axes: dict[str, Any]
+    opens_at: datetime | None
+    closes_at: datetime | None
+    shift: tuple[float, float | None] | None = Field(
+        description="(dx, dy) from before to after, once both are answered; dy is null on one axis"
+    )
+    mine: PollAnswers
+
+
+class AnswerOut(BaseModel):
+    points: int
+    shift: tuple[float, float | None] | None
+
+
+class MeanShift(BaseModel):
+    n: int
+    dx: float
+    dy: float | None
+
+
+class PollAggregate(BaseModel):
+    """Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
+    two). Each part is null while fewer than ``min_k`` people are behind it."""
+
+    n_before: int
+    n_after: int
+    before: list[int] | list[list[int]] | None
+    after: list[int] | list[list[int]] | None
+    mean_shift: MeanShift | None
+    min_k: int
+
+
+class OnboardingOut(BaseModel):
+    points: int
+    remaining: list[str]
+
+
+class EligibilityOut(BaseModel):
+    ok: bool
+    reasons: list[str] = Field(
+        description="not_signed_in, not_subscribed, onboarding_incomplete or not_read"
+    )
+    onboarding_remaining: list[str]
+
+
+class SubmissionRef(BaseModel):
+    id: str
+    status: str
+
+
+class AppealRef(BaseModel):
+    reference: str
+
+
+class PublicTake(BaseModel):
+    id: str
+    side: str
+    body: str
+    author: str
+    points: int
+    at: datetime | None
+
+
+class PublicTakes(BaseModel):
+    total: int
+    items: list[PublicTake]
+
+
 def build_router(
     account: Callable[..., Any],
     session: Callable[..., Any],
@@ -60,7 +154,7 @@ def build_router(
     @r.post("/receipts/{item_id}/ping")
     async def ping(
         item_id: str, body: PingBody, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> PingOut:
         e = engage(s)
         try:
             await e.receipts.ping(u.sub, item_id, body.dwell, body.scroll, body.reached_end)
@@ -69,29 +163,30 @@ def build_router(
         except LookupError as ex:
             raise HTTPException(404, str(ex)) from ex
         out = await e.record_read(u.sub, body.org_id, item_id)
-        return {
-            "read": out.newly_read,
-            "points": out.points,
-            "badges": out.badges,
-            "streak_week_met": out.streak_week_met,
-        }
+        return PingOut(
+            read=out.newly_read,
+            points=out.points,
+            badges=out.badges,
+            streak_week_met=out.streak_week_met,
+        )
 
     @r.get("/polls")
     async def polls_for_item(
         org_id: str, item_id: str, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[PollOut]:
         e = engage(s)
         out = []
         for p in await e.polls.for_item(org_id, item_id):
             out.append(
-                {
-                    "id": str(p.id),
-                    "kind": p.kind,
-                    "axes": p.axes,
-                    "opens_at": p.opens_at,
-                    "closes_at": p.closes_at,
-                    "shift": await e.polls.shift(u.sub, p.id),
-                }
+                PollOut(
+                    id=str(p.id),
+                    kind=p.kind,
+                    axes=p.axes,
+                    opens_at=p.opens_at,
+                    closes_at=p.closes_at,
+                    shift=await e.polls.shift(u.sub, p.id),
+                    mine=PollAnswers.model_validate(await e.polls.answers(u.sub, p.id)),
+                )
             )
         return out
 
@@ -101,7 +196,7 @@ def build_router(
         body: AnswerBody,
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> AnswerOut:
         e = engage(s)
         try:
             paid = await e.respond_to_poll(u.sub, poll_id, body.phase, body.x, body.y)
@@ -109,28 +204,28 @@ def build_router(
             raise HTTPException(404, str(ex)) from ex
         except PollError as ex:
             raise HTTPException(422, detail={"type": "poll_rejected", "message": str(ex)}) from ex
-        return {"points": paid, "shift": await e.polls.shift(u.sub, poll_id)}
+        return AnswerOut(points=paid, shift=await e.polls.shift(u.sub, poll_id))
 
     @r.get("/polls/{poll_id}/aggregate")
     async def aggregate(
         poll_id: uuid.UUID, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> PollAggregate:
         e = engage(s)
         try:
-            return await e.polls.aggregate(poll_id)
+            return PollAggregate.model_validate(await e.polls.aggregate(poll_id))
         except LookupError as ex:
             raise HTTPException(404, str(ex)) from ex
 
     @r.post("/onboarding/{step}")
     async def onboarding(
         step: str, org_id: str, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> OnboardingOut:
         e = engage(s)
         try:
             paid = await e.complete_onboarding(u.sub, org_id, step)
         except ValueError as ex:
             raise HTTPException(404, str(ex)) from ex
-        return {"points": paid, "remaining": await e.onboarding.remaining(u.sub, org_id)}
+        return OnboardingOut(points=paid, remaining=await e.onboarding.remaining(u.sub, org_id))
 
     return r
 
@@ -229,9 +324,11 @@ def build_submissions_router(
     @r.get("/items/{item_id}/eligibility")
     async def eligibility(
         item_id: str, org_id: str, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> EligibilityOut:
         e = await submissions_factory(s).can_submit(u.sub, org_id, item_id)
-        return {"ok": e.ok, "reasons": e.reasons, "onboarding_remaining": e.onboarding_remaining}
+        return EligibilityOut(
+            ok=e.ok, reasons=e.reasons, onboarding_remaining=e.onboarding_remaining
+        )
 
     @r.put("/items/{item_id}/submission")
     async def submit(
@@ -239,7 +336,7 @@ def build_submissions_router(
         body: SubmitBody,
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> SubmissionRef:
         sub = await guard(
             submissions_factory(s).submit(
                 u.sub,
@@ -250,7 +347,7 @@ def build_submissions_router(
                 author_name=getattr(u, "name", "") or "",
             )
         )
-        return {"id": str(sub.id), "status": sub.status}
+        return SubmissionRef(id=str(sub.id), status=sub.status)
 
     @r.get("/me/submissions")
     async def mine(
@@ -264,13 +361,13 @@ def build_submissions_router(
         body: AppealBody,
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, str]:
+    ) -> AppealRef:
         c = await guard(
             submissions_factory(s).appeal(
                 u.sub, submission_id, name=body.name, email=body.email, message=body.message
             )
         )
-        return {"reference": c.reference}
+        return AppealRef(reference=c.reference)
 
     @r.get("/public/items/{item_id}/submissions")
     async def public(
@@ -280,10 +377,10 @@ def build_submissions_router(
         limit: int = 20,
         offset: int = 0,
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
-        return await submissions_factory(s).public(
-            org_id, item_id, side, limit=limit, offset=offset
-        )  # type: ignore[no-any-return]
+    ) -> PublicTakes:
+        return PublicTakes.model_validate(
+            await submissions_factory(s).public(org_id, item_id, side, limit=limit, offset=offset)
+        )
 
     if principal is not None:
 

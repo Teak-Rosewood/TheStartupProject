@@ -1,8 +1,8 @@
 import asyncio
 
 import pytest
-from engage_support import TABLES, URL, Clock
-from sqlalchemy import text
+from engage_support import APP_ROLE, TABLES, URL, Clock
+from sqlalchemy import event, text
 from tsp.db import Database, upgrade
 
 
@@ -33,7 +33,24 @@ async def db(tmp_path):
         app,
         modules=["tsp.audit", "tsp.jobs", "tsp.flags", "tsp.pipeline", "tsp.cms", "tsp.engage"],
     )
+    # Run every test as an ordinary role, as production should: superusers (which the tests connect
+    # as) skip row-level security, so a missing scope call would otherwise pass here and fail live.
+    async with d.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn):
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(d.engine.sync_engine, "begin", as_app_role)
     yield d
+    event.remove(d.engine.sync_engine, "begin", as_app_role)
     async with d.session() as s:
         await s.execute(text("ALTER TABLE IF EXISTS audit_log DISABLE TRIGGER USER"))
         await s.execute(

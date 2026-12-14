@@ -1,7 +1,8 @@
 import os
+from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.db import normalize_url
 
@@ -15,6 +16,7 @@ TABLES = (
     "flags, jobs, cron_jobs, audit_log, alembic_version"
 )
 ORG, OTHER = "org-1", "org-2"
+APP_ROLE = "tsp_cms_app"  # an ordinary role, so row-level security binds
 
 
 class Clock:
@@ -50,3 +52,24 @@ async def drop_all(db) -> None:
         )
         await s.execute(text(f"DROP TABLE IF EXISTS {TABLES} CASCADE"))
         await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
+
+
+async def run_as_app_role(db) -> Callable[[], None]:
+    """Make every transaction on ``db`` run as ``tsp_cms_app``, an ordinary role, as production should:
+    superusers (which the tests connect as) skip row-level security, so a missing scope call would
+    otherwise pass here and fail live. Returns the function that switches it off again."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)

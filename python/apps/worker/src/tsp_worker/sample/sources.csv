@@ -1,0 +1,2 @@
+key,name,url,tier,languages,licence,strategies,schedule,rate_limit_rps,owner,notes
+recipes-sample,Example Recipes,https://recipes.example.com,secondary,en,unknown,scrape;api_free,every 6h,1,editors,Invented site for the sample worker; point SAMPLE_RECIPES_URL and this row at a site you may crawl.

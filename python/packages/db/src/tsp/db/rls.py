@@ -11,6 +11,8 @@ Settings are transaction-local (``set_config(..., true)``): call the helper agai
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy import event, text
@@ -31,6 +33,50 @@ async def scope_org(session: AsyncSession, org_id: str) -> None:
 async def scope_all_orgs(session: AsyncSession) -> None:
     """Every organization's rows, for the rest of this transaction. Only for maintenance code."""
     await session.execute(text("SELECT set_config(:s, 'all', true)"), {"s": SCOPE_SETTING})
+
+
+async def rescope_org(session: AsyncSession, org_id: str) -> None:
+    """:func:`scope_org`, after writing pending changes so they are checked under the scope they
+    were made in. Use this rather than :func:`scope_org` in code that may move between
+    organizations within one transaction."""
+    await session.flush()
+    await scope_org(session, org_id)
+
+
+async def rescope_all_orgs(session: AsyncSession) -> None:
+    """:func:`scope_all_orgs`, after writing pending changes."""
+    await session.flush()
+    await scope_all_orgs(session)
+
+
+async def adopt_org(session: AsyncSession, model: Any, key: Any) -> Any:
+    """The row of ``model`` at ``key`` in any organization, with the transaction then scoped to the
+    row's own ``org_id``. ``None`` when there is no such row, and the transaction then sees no
+    organization at all. For lookups by an id that already belongs to one organization."""
+    await rescope_all_orgs(session)
+    row = await session.get(model, key)
+    await scope_org(session, row.org_id if row is not None else "")
+    return row
+
+
+@asynccontextmanager
+async def org_scope(session: AsyncSession, org_id: str) -> AsyncIterator[None]:
+    """Scope to ``org_id`` for the block, then put back whatever scope the caller had. For a
+    module that writes a row for another module's caller (a usage record, say) without changing
+    what the caller's own queries see. The caller's scope is not restored if the block raises."""
+    before = (
+        await session.execute(
+            text("SELECT current_setting(:k, true), current_setting(:s, true)"),
+            {"k": ORG_SETTING, "s": SCOPE_SETTING},
+        )
+    ).one()
+    await rescope_org(session, org_id)
+    yield
+    await session.flush()
+    await session.execute(
+        text("SELECT set_config(:k, :o, true), set_config(:s, :a, true)"),
+        {"k": ORG_SETTING, "o": before[0] or "", "s": SCOPE_SETTING, "a": before[1] or ""},
+    )
 
 
 def scope_engine_to_all_orgs(engine: AsyncEngine) -> None:

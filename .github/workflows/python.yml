@@ -38,7 +38,7 @@ jobs:
       - run: uv sync --python ${{ matrix.python }} --all-extras
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy packages apps/api/src
+      - run: uv run mypy packages apps/api/src apps/worker/src
       - run: uv run pytest --cov=tsp --cov-report=term
 
   docs:
@@ -84,3 +84,15 @@ jobs:
           if [ -z "$ok" ]; then docker logs api; exit 1; fi
           uid="$(docker exec api id -u)"
           test -n "$uid" && test "$uid" != 0
+
+  worker-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: the sample worker runs with only its declared dependencies
+        working-directory: python
+        env: { UV_PROJECT_ENVIRONMENT: "${{ runner.temp }}/worker-only" }
+        run: |
+          uv sync --frozen --no-dev --package tsp-worker-app
+          "$UV_PROJECT_ENVIRONMENT/bin/tsp-worker" jobs

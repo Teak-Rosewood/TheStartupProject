@@ -1,12 +1,16 @@
 import type { User, UserManager } from "oidc-client-ts";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { ApiClient } from "@tsp/api-client";
 import { Api, ApiError, type Me } from "./api";
+import { apiClient } from "./client";
 import { logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 
 interface Session {
   cfg: AppConfig;
   api: Api;
+  /** The generated, schema-checked client, for newer screens (see client.ts). */
+  client: ApiClient;
   me: Me;
   reload: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -25,6 +29,7 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const api = useMemo(() => new Api(() => user?.access_token), [user]);
+  const client = useMemo(() => apiClient(() => user?.access_token), [user]);
 
   useEffect(() => {
     auth.getUser().then((u) => {
@@ -55,5 +60,5 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     await auth.removeUser();
     window.location.assign(logoutUrl(cfg));
   };
-  return <Ctx.Provider value={{ cfg, api, me, reload, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ cfg, api, client, me, reload, signOut }}>{children}</Ctx.Provider>;
 }

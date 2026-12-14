@@ -5,16 +5,16 @@ import re
 from urllib.parse import quote
 
 import httpx
+from live_support import get_with_backoff
 from tsp.trends.signals import GdeltVolumeSignal, Topic, parse_gdelt_timeline, parse_trending_rss
 
 UA = {"User-Agent": "tsp-live-smoke-test (+https://github.com/Teak-Rosewood/TheStartupProject)"}
 
 
 async def get(url: str) -> httpx.Response:
+    """GET with spaced retries on HTTP 429; skips the test if the service is still limiting."""
     async with httpx.AsyncClient(timeout=60, follow_redirects=True, headers=UA) as c:
-        r = await c.get(url)
-    r.raise_for_status()
-    return r
+        return await get_with_backoff(lambda: c.get(url), url)
 
 
 async def test_gdelt_timeline_parses():

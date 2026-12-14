@@ -17,6 +17,7 @@ Four small modules that most products need once real customers arrive. All are w
 
 ## Usage metering (`tsp.metering`)
 - `usage_records` is an append-only log of metered events per organization. `Rates` converts tokens to credits (rounded up, with a minimum charge). `GET /api/orgs/{id}/usage` shows recent usage.
+- `usage_records` has a Postgres policy (migration `metering_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `record_usage` writes each record under its own organization and then puts the caller's scope back (with `tsp.db.org_scope`), so any module can call it mid-transaction; `usage_count(session, org_id, kind, since)` counts records the same way, for caps such as the crawler's monthly pages. Rollback: downgrading `metering_0002` drops the policy and touches no data.
 - Credits are charged against the payments credits ledger, so prepaid plans and usage billing share one balance.
 
 ## AI gateway (`apps/api`, `tsp_api/ai.py`)

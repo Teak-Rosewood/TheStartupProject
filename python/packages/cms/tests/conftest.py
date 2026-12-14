@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from cms_support import URL, Clock, drop_all, ensure_database
+from cms_support import URL, Clock, drop_all, ensure_database, run_as_app_role
 from tsp.db import Database, upgrade
 
 
@@ -20,7 +20,9 @@ async def db(tmp_path):
     await asyncio.to_thread(
         upgrade, URL, app, modules=["tsp.audit", "tsp.jobs", "tsp.flags", "tsp.cms"]
     )
+    stop = await run_as_app_role(d)
     yield d
+    stop()
     await drop_all(d)
     await d.dispose()
 

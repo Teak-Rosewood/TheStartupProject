@@ -23,6 +23,7 @@ from tsp.pipeline import PromptRegistry, StepContext, Workflow
 from .config import EngageConfig
 from .models import Submission
 from .points import Points
+from .scope import scope
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 WORKFLOW = "engage.moderate"
@@ -217,6 +218,7 @@ def build_workflow(
 
     @wf.step("decide", after=[prev] if prev else [])
     async def decide(ctx: StepContext, inp: dict[str, Any]) -> dict[str, Any]:
+        await scope(ctx.session, inp["draft"]["org_id"])
         sub = await ctx.session.get(Submission, uuid.UUID(inp["draft"]["id"]))
         verdicts = inp.get("verdicts", [])
         if sub is None or sub.status != "pending" or body_hash(sub.body) != inp["body_hash"]:

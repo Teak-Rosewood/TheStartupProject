@@ -7,7 +7,7 @@ import * as session from "./session";
 
 function withSession(api: Partial<Api>, orgs = [{ id: "o1", name: "Acme", slug: "acme", role: "owner" }]) {
   vi.spyOn(session, "useSession").mockReturnValue({
-    cfg: {} as never, api: api as Api, reload: async () => {}, signOut: async () => {},
+    cfg: {} as never, api: api as Api, client: {} as never, reload: async () => {}, signOut: async () => {},
     me: { sub: "s", email: "a@b.c", name: null, organizations: orgs },
   });
 }

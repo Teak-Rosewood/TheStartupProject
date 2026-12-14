@@ -23,6 +23,7 @@
     "vitest": "5.0.3"
   },
   "dependencies": {
+    "@tsp/api-client": "0.1.0",
     "oidc-client-ts": "3.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

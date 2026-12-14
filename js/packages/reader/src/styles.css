@@ -1,0 +1,33 @@
+/* Plain defaults for the reader components. Every class starts with tsp-reader-; override freely. */
+.tsp-reader-article { max-width: 42rem; margin: 0 auto; line-height: 1.6; }
+.tsp-reader-summary { font-size: 1.15em; color: #444; }
+.tsp-reader-meta { display: flex; flex-wrap: wrap; gap: .75rem; color: #666; font-size: .9em; }
+.tsp-reader-byline { font-weight: 600; color: #333; }
+.tsp-reader-disclosures { background: #f6f6f6; border-left: 3px solid #999; padding: .5rem .75rem; margin: 1rem 0; font-size: .9em; }
+.tsp-reader-disclosure { margin: .25rem 0; }
+.tsp-reader-quote { border-left: 3px solid #ccc; margin: 1rem 0; padding-left: 1rem; color: #333; }
+.tsp-reader-quote footer { font-size: .9em; color: #666; }
+.tsp-reader-figure { margin: 1rem 0; }
+.tsp-reader-figure img { max-width: 100%; height: auto; }
+.tsp-reader-figure figcaption { font-size: .85em; color: #666; }
+.tsp-reader-preview { border-top: 1px solid #ddd; margin-top: 1rem; padding-top: 1rem; }
+.tsp-reader-corrections { border-top: 1px solid #ddd; margin-top: 2rem; font-size: .9em; }
+.tsp-reader-poll { border: 1px solid #ddd; border-radius: .5rem; padding: .75rem 1rem; margin: 1.5rem 0; }
+.tsp-reader-poll h2 { font-size: 1.05em; margin-top: 0; }
+.tsp-reader-slider { display: grid; gap: .25rem; margin-bottom: .75rem; }
+.tsp-reader-slider > div { display: flex; align-items: center; gap: .5rem; }
+.tsp-reader-slider input[type="range"] { flex: 1; }
+.tsp-reader-histogram ul { list-style: none; padding: 0; margin: .25rem 0; }
+.tsp-reader-histogram li { display: flex; align-items: center; gap: .5rem; height: 1.1rem; }
+.tsp-reader-bar { display: inline-block; height: .7rem; background: #4a7bd0; min-width: 1px; }
+.tsp-reader-takes { margin-top: 2rem; }
+.tsp-reader-filters { display: flex; gap: .25rem; flex-wrap: wrap; }
+.tsp-reader-filters [aria-pressed="true"] { font-weight: bold; }
+.tsp-reader-take-list { list-style: none; padding: 0; }
+.tsp-reader-take { border-bottom: 1px solid #eee; padding: .5rem 0; }
+.tsp-reader-take-meta { font-size: .9em; color: #666; margin: 0; }
+.tsp-reader-side { font-size: .85em; padding: 0 .4em; border-radius: .25em; background: #eee; }
+.tsp-reader-take-body { white-space: pre-wrap; margin: .25rem 0 0; }
+.tsp-reader-take-form { display: grid; gap: .5rem; margin-top: 1rem; }
+.tsp-reader-take-form fieldset { border: 0; padding: 0; display: flex; gap: 1rem; }
+.tsp-reader-take-form textarea { min-height: 6rem; font: inherit; }

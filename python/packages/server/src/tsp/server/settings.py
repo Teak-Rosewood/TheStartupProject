@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from urllib.parse import quote
 
 from pydantic import BaseModel, Field
+from tsp.telemetry import TelemetryConfig
 
 
 def _split(value: str | None) -> list[str]:
@@ -45,6 +46,8 @@ class Settings(BaseModel):
     legal_manifest: str | None = None
     auth_client_ids: list[str] = []
     cors_origins: list[str] = []
+    # Tracing and the error-tracker hook; everything off unless the environment turns it on.
+    telemetry: TelemetryConfig = TelemetryConfig()
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -64,4 +67,5 @@ class Settings(BaseModel):
             legal_manifest=e.get("TSP_LEGAL_MANIFEST") or None,
             auth_client_ids=_split(e.get("AUTH_CLIENT_IDS")),
             cors_origins=_split(e.get("CORS_ORIGINS")),
+            telemetry=TelemetryConfig.from_env(e),
         )

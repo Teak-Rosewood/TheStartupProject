@@ -8,7 +8,7 @@ The server calls `Receipts.start(user, org, item, version, expected_seconds=)` w
 The first time an item counts as read, `Engage.record_read` pays points, advances the streak and may grant badges. Repeat calls do nothing.
 
 ## Polls
-`Polls.create(org, item, "scale1d" | "scale2d", axes)` where `axes = {"x": {"label", "min", "max", ...}, "y": {...}}`. A reader answers once before and once after reading; answers are final and the 'after' needs the 'before' unless the poll sets `before_required: false`. `shift(user, poll)` gives the reader's own movement. `aggregate(poll)` returns histograms and the mean shift, but **withholds anything based on fewer than `min_k` (default 20) people**, so a small crowd cannot be read person by person. A reader's answers are returned only to that reader (`GET /api/engage/me`).
+`Polls.create(org, item, "scale1d" | "scale2d", axes)` where `axes = {"x": {"label", "min", "max", ...}, "y": {...}}`. A reader answers once before and once after reading; answers are final and the 'after' needs the 'before' unless the poll sets `before_required: false`. `shift(user, poll)` gives the reader's own movement. `aggregate(poll)` returns histograms and the mean shift, but **withholds anything based on fewer than `min_k` (default 20) people**, so a small crowd cannot be read person by person. A reader's answers are returned only to that reader (`GET /api/engage/me`, and `mine` on each poll from `GET /api/engage/polls`, which `Polls.answers` fills).
 
 ## Streaks, points, badges, onboarding
 - **Streaks:** a week (Monday start, in `EngageConfig.timezone`) counts when the reader finished `weekly_goal` items (default 1). Missing a whole week resets `current` to 0 and keeps `best`. The streak still shows as alive during the week after the last good one.
@@ -34,10 +34,16 @@ One take per (item, reader, side): a side (free text such as `for` / `against`) 
 ## In the sample app
 Polls, receipts, streaks, points, badges and onboarding are always mounted (`/api/engage/...`, `org_id` names the publishing organization). Takes and moderation need an AI provider key (the workflow calls a model). Settings: `ENGAGE_TIMEZONE`, `ENGAGE_WEEKLY_GOAL`, `ENGAGE_ONBOARDING_STEPS`, `ENGAGE_REQUIRE_SUBSCRIPTION` (`0` lets any onboarded reader submit), `ENGAGE_MODERATION_MODEL`, `ENGAGE_PRICE_IN` / `ENGAGE_PRICE_OUT` (USD per million tokens; the defaults are placeholders to replace), `ENGAGE_BLOCKLIST` (comma separated). A reader counts as a subscriber when an organization they belong to has an active paid plan. Add `tsp.pipeline` and `tsp.engage` to `TSP_MIGRATE_MODULES` (the Dockerfile does).
 
+## Reader components
+`js/packages/reader` (`@tsp/reader`) has React components for these routes: the before/after poll with its results, the takes list and form, and reading pings from the article page. See [its README](../../js/packages/reader/README.md).
+
 ## Privacy
 Polls, reads, streaks, points, badges, onboarding and takes are personal data: they are exported and erased with the account (`register_with_compliance`). Moderation sends the take's text to your AI provider; list it in [sub-processors](../legal/subprocessors.md). Rejected takes and their reasons stay with the author only.
 
 Rollback: `engage_0002` only adds `en_submissions`; downgrading drops it (and the takes) without touching the K6-A tables.
+
+## Row-level security
+Every engage table has a Postgres policy (migration `engage_0003`): a transaction sees only the organization set with `tsp.db.scope_org`, and poll answers follow their poll. The services set the scope for you. A method that takes `org_id` scopes to it; a lookup by poll, take or receipt finds the row and scopes to its organization; a reader's own history (`me` polls, `mine`), export, erasure and the retention job see every organization and filter on the reader or the rule. Code of your own that queries `en_*` tables directly must call `scope_org` (or `scope_all_orgs` for maintenance) first. The policies bind only a database role that is not a superuser; the engage tests run entirely as such a role. Rollback: downgrading `engage_0003` drops the policies and touches no data.
 
 ## Staff
 `build_staff_router(principal, session, cfg)` adds `POST /engage/staff/polls` (`item_id`, `kind`, `axes`, optional `opens_at` and `closes_at`), for a CMS principal with the `editor` role, in the principal's organization. `tsp.engage.admin.ENGAGE_VIEWS` (extra `admin`) are read-only staff console views of polls and takes.

@@ -62,6 +62,8 @@ export function Org() {
     <section>
       <h1>{org.name}</h1>
       <ul>
+        <li><Link to={`/orgs/${orgId}/stories`}>Stories</Link></li>
+        <li><Link to={`/orgs/${orgId}/review`}>Review queue</Link></li>
         <li><Link to={`/orgs/${orgId}/billing`}>Billing and invoices</Link></li>
         <li><Link to={`/orgs/${orgId}/keys`}>API keys</Link></li>
       </ul>

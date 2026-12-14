@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Api, ApiError } from "./api";
+import { apiClient, unwrap } from "./client";
 import { loadConfig } from "./config";
 
 const json = (body: unknown, status = 200) =>
@@ -48,5 +49,16 @@ describe("loadConfig", () => {
   it("accepts real values", async () => {
     const cfg = { issuer: "https://i", clientId: "abc", hostedLoginUrl: "https://h", razorpayScript: "s" };
     await expect(loadConfig(vi.fn().mockResolvedValue(json(cfg)))).resolves.toEqual(cfg);
+  });
+});
+
+describe("apiClient", () => {
+  it("calls the same-origin API with the session's token", async () => {
+    const f = vi.fn().mockResolvedValue(json([{ code: "pro" }]));
+    const plans = await unwrap(apiClient(() => "tok", f).GET("/api/billing/plans"));
+    expect(plans).toEqual([{ code: "pro" }]);
+    const req: Request = f.mock.calls[0][0];
+    expect(new URL(req.url).pathname).toBe("/api/billing/plans");
+    expect(req.headers.get("Authorization")).toBe("Bearer tok");
   });
 });

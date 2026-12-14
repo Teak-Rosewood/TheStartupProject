@@ -9,6 +9,7 @@ TABLES = (
     "cms_check_results, cms_variants, cms_items, cms_versions, flags, jobs, cron_jobs, audit_log, alembic_version"
 )
 ORG = "pub1"
+APP_ROLE = "tsp_engage_app"  # an ordinary role, so row-level security binds
 
 
 class Clock:

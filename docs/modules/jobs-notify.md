@@ -20,6 +20,8 @@ await enqueue(session, "send_report", {"org": org_id}, unique_key=f"report:{org_
 - **Schedules** (`every 15m`, `every 2h`, `daily 02:30`) are rows in `cron_jobs`; due schedules become jobs with a unique key per tick, so two workers racing create one.
 - **Where it runs.** At stage 0 inside the API process (`create_app(background=[worker_lifespan(registry)])`, no spare memory for another container). For scale-out set `TSP_JOBS_INLINE=0` and run `tsp-jobs worker --registry tsp_api.notifications:...` as a second ECS service from the same image.
 
+- **Tracing and errors.** With tracing on ([08 Observability](../aws/08-observability.md)), each attempt is a span linked to the request that enqueued the job (saved in `trace_context`), and a job's final failure goes to the error tracker. Retries are not reported. The standalone `tsp-jobs worker` reads the same `TSP_TRACING` and `TSP_ERROR_TRACKER` settings and names its spans' service `tsp-jobs`.
+
 Jobs this repo ships (`python/apps/api/src/tsp_api/notifications.py`): send email, poll SES events, run due account deletions (hourly), issue missing invoices (every 15 min), housekeeping (daily: finished jobs after 14 days, webhook payloads after 90, email outbox after 400).
 
 ## `tsp.notify` — email, push, SMS, in-app
