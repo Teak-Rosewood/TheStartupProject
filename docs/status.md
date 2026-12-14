@@ -32,8 +32,6 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 ## Known issues
 
 - **Row-level security does not bind in the deployed stack yet.** The CDK stack gives the API the same `POSTGRES_USER` the database was created with, which is a superuser, and Postgres skips row-level security for superusers. The policies on every tenant table are tested against an ordinary role and work (the cms, engage, paywall, pipeline and metering suites run entirely as one), but production needs a separate non-superuser application role (created at database init, used in the API's `DATABASE_URL`, with migrations still run by the owner) before they protect anything. Do this before relying on them, and run the remaining suites as that role so a missing `scope_org` call fails a test instead of returning empty results in production.
-
-- **Web sign-ins have no email on the API side.** The web app sends the access token, and Cognito access tokens carry no email (the infra adds no pre-token-generation trigger). So `/me` returns `email: null` for web users, `/invites/accept` refuses them (`email_unknown`), and a subscription checkout creates the Razorpay customer with an empty email. The browser tests' stand-in issues tokens the same way, so they show this; their invitation setup uses an ID token from the test process instead.
 - The demo `GET /api/me` in `python/apps/api/src/tsp_api/routes.py` is never served: the accounts route at the same path answers first. The OpenAPI export describes the accounts one.
 - The crawl monthly page cap can be overshot by up to (concurrency − 1) pages.
 - Upgrade every job worker before enabling the render queue: a worker from before the `queue` column claims jobs from all queues.

@@ -1,4 +1,4 @@
-import { UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import type { AppConfig } from "./config";
 
 /** Authorization-code flow with PKCE against the Cognito user pool. Tokens stay in sessionStorage. */
@@ -21,4 +21,11 @@ export function createAuth(cfg: AppConfig): UserManager {
 export function logoutUrl(cfg: AppConfig): string {
   const q = new URLSearchParams({ client_id: cfg.clientId, logout_uri: `${window.location.origin}/app/` });
   return `${cfg.hostedLoginUrl}/logout?${q}`;
+}
+
+/** The token the app sends to the API as its bearer. Cognito's ID token carries the user's verified
+ *  email; its access token does not, and without an email the API cannot accept an invitation or
+ *  name the buyer at checkout. The API accepts either for this app client. */
+export function bearerToken(user: Pick<User, "id_token" | "access_token"> | null | undefined): string | undefined {
+  return user?.id_token || user?.access_token || undefined;
 }
