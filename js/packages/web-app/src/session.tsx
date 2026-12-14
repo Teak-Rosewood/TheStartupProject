@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { ApiClient } from "@tsp/api-client";
 import { Api, ApiError, type Me } from "./api";
 import { apiClient } from "./client";
-import { logoutUrl } from "./auth";
+import { bearerToken, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 
 interface Session {
@@ -28,8 +28,8 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const api = useMemo(() => new Api(() => user?.access_token), [user]);
-  const client = useMemo(() => apiClient(() => user?.access_token), [user]);
+  const api = useMemo(() => new Api(() => bearerToken(user)), [user]);
+  const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
 
   useEffect(() => {
     auth.getUser().then((u) => {

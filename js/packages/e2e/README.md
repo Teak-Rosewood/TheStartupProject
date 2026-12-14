@@ -2,7 +2,7 @@
 
 Browser end-to-end tests for [`web-app`](../web-app), written with [Playwright](https://playwright.dev). A real Chromium drives the built web app against the real sample API and Postgres. Only the outside services are stand-ins (`stub/server.mjs`):
 
-- **Sign-in:** an OpenID provider that behaves like the Cognito hosted login: discovery, JWKS, a sign-in page that takes any email, the authorization code exchange with PKCE (S256), and logout. Its access tokens carry no email, like Cognito's; its ID tokens do.
+- **Sign-in:** an OpenID provider that behaves like the Cognito hosted login: discovery, JWKS, a sign-in page that takes any email, the authorization code exchange with PKCE (S256), and logout. Its access tokens carry no email, like Cognito's; its ID tokens do, and the app sends the ID token to the API.
 - **Payments:** the Razorpay Orders, Customers and Subscriptions API, a `checkout.js` whose payment form has Pay and Cancel, and signed webhooks (`payment.captured`, `subscription.activated`, `subscription.charged`) sent to the API when Pay is pressed.
 - **The edge:** the app origin serves `web-app/dist` under `/app/` with a test `config.json` and forwards `/api` to the API, as CloudFront does.
 
@@ -10,7 +10,7 @@ Browser end-to-end tests for [`web-app`](../web-app), written with [Playwright](
 
 | File | What it covers |
 |---|---|
-| `tests/auth.spec.ts` | Hosted sign-in, deep links through the round trip, reload, sign-out, tokens only in sessionStorage |
+| `tests/auth.spec.ts` | Hosted sign-in, deep links through the round trip, reload, sign-out, tokens only in sessionStorage, an invitation accepted with the token the app sends |
 | `tests/checkout.spec.ts` | Buying a credit pack, subscribing to Pro, closing the payment form |
 | `tests/editor.spec.ts` | Writing a story, submitting it, the two-person approval rule, approving and publishing from the review queue, asking for changes |
 

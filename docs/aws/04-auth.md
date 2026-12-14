@@ -56,7 +56,7 @@ async def me(user: Claims = Depends(current_user)): ...
 async def admin(user: Claims = Depends(require_groups("admin"))): ...
 ```
 `tsp.auth.CognitoVerifier` does the token checks and has no web-framework dependency; `tsp.server` wraps it as FastAPI dependencies. Set `AUTH_ISSUER` and `AUTH_CLIENT_IDS` (the stack sets both).
-Access tokens are validated for signature, `iss`, expiry, `token_use` and `client_id`. Groups in the `cognito:groups` claim drive role checks (`require_groups("admin")`).
+Access and ID tokens are both accepted: each is validated for signature, `iss`, expiry and `token_use`, and its app client (`client_id` in an access token, `aud` in an ID token) must be one of `AUTH_CLIENT_IDS`. Groups in the `cognito:groups` claim drive role checks (`require_groups("admin")`). Only the ID token carries the user's verified email, which invitations and checkout need, so front ends send the ID token as the bearer (the web app does, through `bearerToken` in `src/auth.ts`).
 
 ## Frontend
 Use the hosted login page with PKCE (for example `oidc-client-ts` for web, `expo-auth-session` for React Native). Never embed a client secret in a front end.

@@ -53,14 +53,14 @@ export async function apiSession(email: string) {
     body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: CLIENT_ID, redirect_uri: redirect, code_verifier: verifier }),
   });
   if (!res.ok) throw new Error(`token exchange failed: ${res.status} ${await res.text()}`);
-  const tokens = (await res.json()) as { access_token: string; id_token: string };
+  const tokens = (await res.json()) as { id_token: string };
 
-  /** Calls the API through the app origin. `idToken` sends the ID token, which carries the verified email. */
-  async function call<T>(method: string, path: string, body?: unknown, opts: { idToken?: boolean; orgId?: string } = {}): Promise<T> {
+  /** Calls the API through the app origin with the ID token, as the web app does (it carries the verified email). */
+  async function call<T>(method: string, path: string, body?: unknown, opts: { orgId?: string } = {}): Promise<T> {
     const r = await fetch(`${APP_URL}/api${path}`, {
       method,
       headers: {
-        authorization: `Bearer ${opts.idToken ? tokens.id_token : tokens.access_token}`,
+        authorization: `Bearer ${tokens.id_token}`,
         "content-type": "application/json",
         ...(opts.orgId ? { "x-org-id": opts.orgId } : {}),
       },
@@ -80,6 +80,6 @@ export async function newsroom(owner: string, reviewer: string): Promise<{ orgId
   const org = await o.call<{ id: string }>("POST", "/orgs", { name });
   const invite = await o.call<{ token: string }>("POST", `/orgs/${org.id}/invites`, { email: reviewer, role: "admin" });
   const r = await apiSession(reviewer);
-  await r.call("POST", "/invites/accept", { token: invite.token }, { idToken: true });
+  await r.call("POST", "/invites/accept", { token: invite.token });
   return { orgId: org.id, name };
 }
