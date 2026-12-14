@@ -16,8 +16,10 @@ maintains.
   copied into each `pyproject.toml` by `scripts/version.py set X.Y.Z` (CI runs
   `scripts/version.py check`). The JS packages are private apps and keep their own versions.
 - A release is a Git tag `vX.Y.Z` on `master`. The `release` workflow runs the full gate, builds a
-  wheel for every package and creates a GitHub release from the matching `CHANGELOG.md` section.
-  Nothing is published to PyPI yet.
+  wheel for every package and creates a GitHub release. Its notes come from
+  `docs/releases/X.Y.Z.md` when that file exists, and otherwise from the matching `CHANGELOG.md`
+  section. With the `RELEASE_TOKEN` secret set, the release is published under the maintainer's
+  account. Nothing is published to PyPI yet.
 - While the version is below `1.0`, a minor bump may break public APIs, but every break is listed
   under **Breaking** in the CHANGELOG with what to change. Patch releases never break.
 - A released migration is never edited; fixes are new migrations.
