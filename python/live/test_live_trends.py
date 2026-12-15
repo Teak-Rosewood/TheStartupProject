@@ -5,8 +5,15 @@ import re
 from urllib.parse import quote
 
 import httpx
+import pytest
 from live_support import get_with_backoff
-from tsp.trends.signals import GdeltVolumeSignal, Topic, parse_gdelt_timeline, parse_trending_rss
+from tsp.trends.signals import (
+    GdeltVolumeSignal,
+    Topic,
+    gdelt_query,
+    parse_gdelt_timeline,
+    parse_trending_rss,
+)
 
 UA = {"User-Agent": "tsp-live-smoke-test (+https://github.com/Teak-Rosewood/TheStartupProject)"}
 
@@ -17,8 +24,10 @@ async def get(url: str) -> httpx.Response:
         return await get_with_backoff(lambda: c.get(url), url)
 
 
-async def test_gdelt_timeline_parses():
-    url = GdeltVolumeSignal.URL.format(q=quote('("budget")'), days=3)
+@pytest.mark.parametrize("keywords", [("budget",), ("budget", "election")])
+async def test_gdelt_timeline_parses(keywords):
+    # The query the signal itself builds, for a one-keyword and a two-keyword topic.
+    url = GdeltVolumeSignal.URL.format(q=quote(gdelt_query(keywords)), days=3)
     doc = json.loads((await get(url)).text)
     points = parse_gdelt_timeline(doc, "t1")
     assert points, f"GDELT answered but nothing parsed: {str(doc)[:300]}"

@@ -247,6 +247,14 @@ def parse_gdelt_timeline(doc: Any, topic_id: str) -> list[SignalPoint]:
     return points
 
 
+def gdelt_query(keywords: Sequence[str]) -> str:
+    """GDELT DOC API query matching any of ``keywords`` as exact phrases. GDELT only accepts
+    parentheses around OR'd terms: ``("budget")`` is refused with a plain-text error, so a
+    single keyword goes bare."""
+    phrases = [f'"{k}"' for k in keywords]
+    return phrases[0] if len(phrases) == 1 else "(" + " OR ".join(phrases) + ")"
+
+
 class GdeltVolumeSignal:
     """Coverage volume per topic from GDELT (free, no key). One request per topic."""
 
@@ -261,9 +269,9 @@ class GdeltVolumeSignal:
         for t in topics:
             if not t.keywords:
                 continue
-            query = "(" + " OR ".join(f'"{k}"' for k in t.keywords) + ")"
+            url = self.URL.format(q=quote(gdelt_query(t.keywords)), days=days)
             try:
-                doc = json.loads(await ctx.get_text(self.URL.format(q=quote(query), days=days)))
+                doc = json.loads(await ctx.get_text(url))
             except (SignalUnavailable, CrawlError, ValueError):
                 continue
             points.extend(p for p in parse_gdelt_timeline(doc, t.id) if p.at >= since)
