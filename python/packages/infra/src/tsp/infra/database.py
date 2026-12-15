@@ -57,12 +57,34 @@ class Postgres(Construct):
         if db.mode == "host":
             self.managed_secret = host_secret
             self.env = {"DB_HOST": "127.0.0.1", "DB_PORT": str(PG_PORT), "DB_NAME": db.name}
-            self.secrets = {
-                "DB_USER": ecs.Secret.from_secrets_manager(host_secret, "username"),
-                "DB_PASSWORD": ecs.Secret.from_secrets_manager(host_secret, "password"),
-            }
+            self.secrets = {}
         else:
             self._managed(config, host, vpc)
+        # The API connects as its own ordinary role, so row-level security binds; the owner's
+        # credentials are only for migrations, after which the API creates or updates that role
+        # with this password (tsp.db.provision_app_role on start).
+        self.app_secret = secretsmanager.Secret(
+            self,
+            "AppSecret",
+            description=f"{config.prefix} Postgres credentials (the app's own role)",
+            generate_secret_string=secretsmanager.SecretStringGenerator(
+                secret_string_template=json.dumps({"username": db.app_username}),
+                generate_string_key="password",
+                exclude_punctuation=True,
+                password_length=32,
+            ),
+            removal_policy=cdk.RemovalPolicy.RETAIN,
+        )
+        self.secrets.update(
+            {
+                "DB_USER": ecs.Secret.from_secrets_manager(self.app_secret, "username"),
+                "DB_PASSWORD": ecs.Secret.from_secrets_manager(self.app_secret, "password"),
+                "DB_MIGRATE_USER": ecs.Secret.from_secrets_manager(self.managed_secret, "username"),
+                "DB_MIGRATE_PASSWORD": ecs.Secret.from_secrets_manager(
+                    self.managed_secret, "password"
+                ),
+            }
+        )
 
     # -- stage 0 -----------------------------------------------------------------------------
 
@@ -291,11 +313,7 @@ class Postgres(Construct):
         assert secret is not None
         self.managed_secret = secret
         self.env = {"DB_NAME": db.name, "DB_PORT": str(PG_PORT)}
-        self.secrets = {
-            "DB_HOST": ecs.Secret.from_secrets_manager(secret, "host"),
-            "DB_USER": ecs.Secret.from_secrets_manager(secret, "username"),
-            "DB_PASSWORD": ecs.Secret.from_secrets_manager(secret, "password"),
-        }
+        self.secrets = {"DB_HOST": ecs.Secret.from_secrets_manager(secret, "host")}
 
     def backup_age_alarm(
         self, config: EnvConfig, topic: cdk.aws_sns.ITopic

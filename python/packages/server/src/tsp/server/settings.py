@@ -12,18 +12,21 @@ def _split(value: str | None) -> list[str]:
     return [p.strip() for p in (value or "").split(",") if p.strip()]
 
 
-def _database_url(e: Mapping[str, str]) -> str | None:
+def _database_url(e: Mapping[str, str], url: str = "DATABASE_URL", user: str = "DB") -> str | None:
     """``DATABASE_URL``, or one built from ``DB_HOST/PORT/NAME/USER/PASSWORD``.
 
     ECS injects the credentials from Secrets Manager as separate variables (it cannot compose a
-    URL), and the same variables work for the host container, RDS and Aurora.
+    URL), and the same variables work for the host container, RDS and Aurora. ``url`` and ``user``
+    pick another pair (the migration owner's ``MIGRATION_DATABASE_URL`` / ``DB_MIGRATE_USER``);
+    host, port and name are shared.
     """
-    if e.get("DATABASE_URL"):
-        return e["DATABASE_URL"]
-    if not (e.get("DB_HOST") and e.get("DB_USER") and e.get("DB_PASSWORD")):
+    if e.get(url):
+        return e[url]
+    login, password = e.get(f"{user}_USER"), e.get(f"{user}_PASSWORD")
+    if not (e.get("DB_HOST") and login and password):
         return None
     return (
-        f"postgresql://{quote(e['DB_USER'], safe='')}:{quote(e['DB_PASSWORD'], safe='')}"
+        f"postgresql://{quote(login, safe='')}:{quote(password, safe='')}"
         f"@{e['DB_HOST']}:{e.get('DB_PORT', '5432')}/{e.get('DB_NAME', 'app')}"
     )
 
@@ -35,7 +38,12 @@ class Settings(BaseModel):
     api_prefix: str = "/api"
     # When set, every request except /health must carry `X-Origin-Verify: <value>` (set by CloudFront).
     origin_verify: str | None = Field(default=None, repr=False)
+    # The app's own connection. In production that is an ordinary role, so row-level security
+    # binds (tsp.db.roles); migrations run as the owner from migration_database_url.
     database_url: str | None = Field(default=None, repr=False)
+    # The schema owner, for migrations only (MIGRATION_DATABASE_URL or DB_MIGRATE_USER/_PASSWORD).
+    # Unset: migrations use database_url and no separate app role is provisioned (local dev).
+    migration_database_url: str | None = Field(default=None, repr=False)
     cache_url: str | None = Field(default=None, repr=False)
     dynamodb_table: str | None = None
     dynamodb_endpoint: str | None = None
@@ -57,6 +65,7 @@ class Settings(BaseModel):
             api_prefix=e.get("TSP_API_PREFIX", "/api"),
             origin_verify=e.get("TSP_ORIGIN_VERIFY") or None,
             database_url=_database_url(e),
+            migration_database_url=_database_url(e, "MIGRATION_DATABASE_URL", "DB_MIGRATE"),
             cache_url=e.get("CACHE_URL") or None,
             dynamodb_table=e.get("DYNAMODB_TABLE") or None,
             dynamodb_endpoint=e.get("DYNAMODB_ENDPOINT") or None,

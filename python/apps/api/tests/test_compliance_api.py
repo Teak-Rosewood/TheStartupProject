@@ -4,7 +4,7 @@ from datetime import UTC
 from pathlib import Path
 
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -16,6 +16,7 @@ from tsp.server import Settings, create_app, current_user, db_session
 from tsp_api.routes import erase_notes, export_notes, gated, router
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 CACHE = os.environ.get("TSP_TEST_CACHE_URL", "redis://127.0.0.1:56379/0")
 LEGAL = Path(__file__).parents[4] / "docs" / "legal"
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
@@ -48,14 +49,16 @@ def ctx(tmp_path):
             await s.execute(text(f"DROP TABLE IF EXISTS {ALL_TABLES} CASCADE"))
             await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
         await db.dispose()
-        await asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=["tsp.audit", "tsp.compliance"])
+        await asyncio.to_thread(
+            upgrade, DB, MIGRATIONS, modules=["tsp.audit", "tsp.compliance"], app_url=APP_DB
+        )
 
     asyncio.run(setup())
     manifest, _ = render_legal(LEGAL / "company.example.toml", LEGAL, tmp_path / "legal")
     c = Compliance(manifest, store=LocalExportStore(tmp_path / "exports"), identity=FakeIdentity())
     c.register_exporter("notes", export_notes)
     c.register_eraser("notes", erase_notes)
-    app = create_app(Settings(database_url=DB, cache_url=CACHE))
+    app = create_app(Settings(database_url=APP_DB, cache_url=CACHE))
     consent, active = make_guards(c, current_user, db_session)
     app.include_router(build_router(c, current_user, db_session), prefix="/api")
     app.include_router(router, prefix="/api", dependencies=[Depends(active)])

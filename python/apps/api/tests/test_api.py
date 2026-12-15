@@ -5,7 +5,7 @@ from pathlib import Path
 
 import aioboto3
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from tsp.auth import Claims
@@ -14,6 +14,7 @@ from tsp.server import Settings, create_app, current_user
 from tsp_api.routes import gated, router
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 CACHE = os.environ.get("TSP_TEST_CACHE_URL", "redis://127.0.0.1:56379/0")
 DDB = os.environ.get("TSP_TEST_DYNAMO_URL", "http://127.0.0.1:58000")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
@@ -34,7 +35,7 @@ def client(monkeypatch):
         async with db.session() as s:
             await s.execute(text(f"DROP TABLE IF EXISTS {ALL_TABLES} CASCADE"))
         await db.dispose()
-        await asyncio.to_thread(upgrade, DB, MIGRATIONS)
+        await asyncio.to_thread(upgrade, DB, MIGRATIONS, app_url=APP_DB)
         async with aioboto3.Session().client(
             "dynamodb", region_name="us-east-1", endpoint_url=DDB
         ) as c:
@@ -54,7 +55,7 @@ def client(monkeypatch):
     asyncio.run(setup())
     app = create_app(
         Settings(
-            database_url=DB,
+            database_url=APP_DB,
             cache_url=CACHE,
             dynamodb_table=table,
             dynamodb_endpoint=DDB,

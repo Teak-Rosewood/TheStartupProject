@@ -98,13 +98,21 @@ from .routes import erase_notes, export_notes, gated, router
 
 def migrate_on_start(settings: Settings) -> None:
     """Apply migrations before serving. A failure crashes the container, so ECS's deployment
-    circuit breaker rolls the release back and the previous version keeps running."""
+    circuit breaker rolls the release back and the previous version keeps running.
+
+    With a separate owner (``DB_MIGRATE_USER`` or ``MIGRATION_DATABASE_URL``), migrations run as
+    the owner and the role the app connects as (``DB_USER``) is then created or updated as an
+    ordinary role with row access only, so row-level security binds (tsp.db.roles)."""
     from tsp.db import upgrade
 
     if os.environ.get("TSP_MIGRATE_ON_START") == "1" and settings.database_url:
         modules = [m for m in os.environ.get("TSP_MIGRATE_MODULES", "").split(",") if m]
+        owner = settings.migration_database_url
         upgrade(
-            settings.database_url, os.environ.get("TSP_MIGRATIONS", "migrations"), modules=modules
+            owner or settings.database_url,
+            os.environ.get("TSP_MIGRATIONS", "migrations"),
+            modules=modules,
+            app_url=settings.database_url if owner else None,
         )
 
 

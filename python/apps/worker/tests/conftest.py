@@ -14,7 +14,7 @@ from tsp.storage import LocalObjectStore
 from tsp_worker.cli import MODULES, migrations_dir
 from tsp_worker.composition import build
 from tsp_worker.settings import Settings
-from worker_support import ADMIN_URL, DB_NAME, FIXTURES, ORG, URL
+from worker_support import ADMIN_URL, APP_URL, DB_NAME, FIXTURES, ORG, URL
 
 
 async def _ensure_database() -> bool:
@@ -38,12 +38,15 @@ async def _ensure_database() -> bool:
 async def db():
     if not await _ensure_database():
         pytest.skip("no Postgres at TSP_TEST_DATABASE_URL")
-    d = Database(URL, pool_size=10)
-    async with d.session() as s:
+    owner = Database(URL)
+    async with owner.session() as s:
         await s.execute(text("DROP SCHEMA public CASCADE"))
         await s.execute(text("CREATE SCHEMA public"))
-    # The worker's own migrate command: its (empty) app folder plus every library it uses.
-    await asyncio.to_thread(upgrade, URL, migrations_dir(), modules=MODULES)
+    await owner.dispose()
+    # The worker's own migrate command: its (empty) app folder plus every library it uses, run as
+    # the owner, then the jobs run as the ordinary app role it provisions (as in production).
+    await asyncio.to_thread(upgrade, URL, migrations_dir(), modules=MODULES, app_url=APP_URL)
+    d = Database(APP_URL, pool_size=10)
     yield d
     await d.dispose()
 

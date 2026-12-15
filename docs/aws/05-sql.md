@@ -13,6 +13,18 @@ A Postgres container runs on the same EC2 host, bound to `127.0.0.1`. Data is on
 ### Tuning
 The container starts with conservative memory settings for 2 GB (`shared_buffers` about 256 MB, `max_connections` 50). Use a connection pool in the app (`tsp.db` does) rather than raising connections.
 
+### Database roles
+Two roles, so row-level security binds. Postgres skips every row-level security policy for a superuser or a `BYPASSRLS` role, and the user the database is created with is one of those.
+
+- **Owner** (`database.username`, default `app`): creates the database, runs migrations and owns every table. Its credentials are the host container's secret (or the RDS / Aurora master secret) and reach the API only as `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`.
+- **App role** (`database.app_username`, default `tsp_app`): what the API connects as (`DB_USER`, `DB_PASSWORD`, from its own Secrets Manager secret `AppSecret`). An ordinary login with `SELECT, INSERT, UPDATE, DELETE` on the tables and `USAGE, SELECT, UPDATE` on the sequences, read-only on `alembic_version`, and nothing else: it cannot create, alter, truncate or drop anything.
+
+On start the API migrates as the owner and then creates or updates the app role with the password from its secret and grants it every table (`tsp.db.provision_app_role`; default privileges cover tables the owner creates later). It runs after every migration, so new tables and a rotated app password are picked up on the next deploy. It refuses to make the app role the owner itself, and stops the start if the role ended up a superuser or `BYPASSRLS`. Outside `dev`, the API logs a warning at start when the role it connects as would skip the policies.
+
+Elsewhere: `tsp-db migrate --app-url <app URL>` (or `TSP_APP_DATABASE_URL`) does the same after a manual migration, and `tsp-worker migrate` does it when `MIGRATION_DATABASE_URL` is set. Locally you can keep one user (no `DB_MIGRATE_USER` / `MIGRATION_DATABASE_URL`): nothing is provisioned and the app connects as the owner, as before. The API and worker test suites run as a provisioned app role.
+
+**First deploy with this change on an existing database.** Nothing to do by hand: the deploy creates `AppSecret`, the new API task migrates as the owner, creates `tsp_app`, then connects as it. Code of your own that reads a tenant table without `tsp.db.scope_org` (or `scope_all_orgs`) now sees no rows, which is the point; run your suites as an app role first (see `python/apps/api/tests/api_support.py`). To roll back, redeploy the previous release: it connects as the owner again, and the unused role does no harm.
+
 ### Migrations
 Alembic migrations run in CI after the image is built, as a one-off ECS task using the same image (`tsp-db migrate`). A failing migration fails the deploy before traffic switches. Migrations must be backwards compatible with the previous release (expand, deploy, then contract in a later release), because the old container can still be serving while the migration runs.
 

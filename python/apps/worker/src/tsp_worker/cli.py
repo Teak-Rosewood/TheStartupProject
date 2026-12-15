@@ -134,7 +134,13 @@ def main(argv: list[str] | None = None) -> int:
         print("DATABASE_URL is required", file=sys.stderr)
         return 2
     if args.cmd == "migrate":
-        upgrade(settings.database_url, migrations_dir(), modules=MODULES)
+        owner = settings.migration_database_url
+        upgrade(
+            owner or settings.database_url,
+            migrations_dir(),
+            modules=MODULES,
+            app_url=settings.database_url if owner else None,
+        )
         return 0
 
     telemetry = setup(TelemetryConfig.from_env(), service_name="tsp-worker")

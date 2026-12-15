@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from sqlalchemy import text
 from tsp.ai import BatchRequest, BatchResult, BatchStatus, ChatCompletionResponse, ProviderHttpError
 from tsp.ai.models import Choice, ChoiceMessage
@@ -12,6 +12,7 @@ from tsp.db import Database, upgrade
 from tsp_api.ai_batches import batch_results, collect_batches, register_batch_jobs, submit_batch
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 
 
@@ -53,7 +54,7 @@ async def db():
     except Exception:
         pytest.skip("local services not running (docker compose up -d)")
     await _drop(d)
-    await asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=["tsp.jobs"])
+    await asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=["tsp.jobs"], app_url=APP_DB)
     yield d
     await _drop(d)
     await d.dispose()

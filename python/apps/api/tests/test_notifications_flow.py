@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from tsp.auth import Claims
@@ -16,6 +16,7 @@ from tsp_api import main as app_main
 from tsp_api.notifications import build_registry
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 MODULES = [
     "tsp.audit",
@@ -57,10 +58,10 @@ def client(monkeypatch, tmp_path):
         asyncio.run(_drop())
     except Exception:
         pytest.skip("local services not running (docker compose up -d)")
-    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES))
+    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES, app_url=APP_DB))
     capture = Capture()
     for k, v in {
-        "DATABASE_URL": DB,
+        "DATABASE_URL": APP_DB,
         "TSP_ENV": "dev",
         "APP_URL": "https://app.example.com",
         "TSP_JOBS_INLINE": "0",

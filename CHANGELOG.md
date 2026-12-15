@@ -3,6 +3,16 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Security
+- Row-level security now binds in the deployed stack: the API connects as its own ordinary database role (`tsp_app`, `database.app_username`) instead of the owner, which is a superuser. On start it migrates as the owner (`DB_MIGRATE_USER`, `DB_MIGRATE_PASSWORD`) and then creates or updates the app role with row access only (`SELECT, INSERT, UPDATE, DELETE` on tables, sequences, read-only `alembic_version`, no schema changes), from a new `AppSecret` in Secrets Manager ([docs/aws/05](docs/aws/05-sql.md#database-roles)). Outside `dev` the API logs a warning at start when its role would skip the policies. The API and worker test suites now run as a provisioned app role.
+
+### Added
+- `tsp.db.provision_app_role(owner_url, app_url)`, `upgrade(..., app_url=...)`, `tsp-db migrate --app-url` (or `TSP_APP_DATABASE_URL`), `role_problems`, `role_of` and `url_as`.
+- `Settings.migration_database_url` (`MIGRATION_DATABASE_URL`, or `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD` with the shared `DB_HOST`, `DB_PORT`, `DB_NAME`); the sample worker reads `MIGRATION_DATABASE_URL` for `tsp-worker migrate`.
+
+### Changed
+- Infra: `DB_USER` and `DB_PASSWORD` in the API task now come from the app role's secret; the owner's credentials move to `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`. Code of your own that reads a tenant table without `tsp.db.scope_org` or `scope_all_orgs` sees no rows once deployed.
+
 ### Fixed
 - `GdeltVolumeSignal` returned nothing for a topic with a single keyword: it sent `("keyword")`, which GDELT refuses because it only accepts parentheses around OR'd terms. The query is now built by `tsp.trends.gdelt_query`, which leaves one keyword bare. The nightly live check now tests the query the signal sends, for one and two keywords.
 

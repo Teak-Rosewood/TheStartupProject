@@ -18,6 +18,9 @@ class Settings:
     """What the worker needs to know. Every field has an environment variable (see ``from_env``)."""
 
     database_url: str = ""
+    # The schema owner, for ``migrate`` only; with it, the DATABASE_URL user becomes an ordinary
+    # role with row access only, so row-level security binds (tsp.db.roles).
+    migration_database_url: str = ""
     org_id: str = "sample"  # the organization whose topics, graph and published items the jobs use
     site_url: str = "http://localhost:8000"
     site_name: str = "Sample site"
@@ -47,6 +50,7 @@ class Settings:
         default_lang = e.get("SITE_DEFAULT_LANG", languages[0] if languages else d.default_lang)
         return cls(
             database_url=e.get("DATABASE_URL", ""),
+            migration_database_url=e.get("MIGRATION_DATABASE_URL", ""),
             org_id=e.get("WORKER_ORG_ID", d.org_id),
             site_url=e.get("SITE_URL", d.site_url).rstrip("/"),
             site_name=e.get("SITE_NAME", d.site_name),
