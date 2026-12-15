@@ -52,6 +52,7 @@ The sample source points at an invented site, `https://recipes.example.com`. Set
 | Variable | Default | |
 |---|---|---|
 | `DATABASE_URL` | (required) | |
+| `MIGRATION_DATABASE_URL` | (none) | the schema owner, for `migrate` only; with it, `migrate` then makes the `DATABASE_URL` user an ordinary role with row access only, so row-level security binds |
 | `WORKER_ORG_ID` | `sample` | the organization whose topics, graph and published items the jobs use |
 | `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | for sitemaps, cards and the newsletter |
 | `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | |

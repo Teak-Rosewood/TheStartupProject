@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 import redis.asyncio as redis
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from tsp.accounts import Accounts
@@ -29,6 +29,7 @@ from tsp.server import Settings, create_app
 from tsp_api.ai import AiGateway, build_router
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 CACHE = os.environ.get("TSP_TEST_CACHE_URL", "redis://127.0.0.1:56379/0")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 MODULES = ["tsp.audit", "tsp.accounts", "tsp.payments", "tsp.flags", "tsp.metering"]
@@ -122,13 +123,13 @@ def ctx():
         asyncio.run(flush())
     except Exception:
         pytest.skip("local services not running (docker compose up -d)")
-    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES))
+    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES, app_url=APP_DB))
     llm, accounts, flags = FakeLLM(), Accounts(), Flags(ttl=0)
     pay = Payments(
         {"razorpay": object()}, default_provider="razorpay"
     )  # only credits and entitlements are used here
     gw = AiGateway(llm, accounts, flags, pay, rates=Rates(1, 3, 1), default_rpm=3)
-    app = create_app(Settings(database_url=DB, cache_url=CACHE))
+    app = create_app(Settings(database_url=APP_DB, cache_url=CACHE))
     app.include_router(build_router(gw), prefix="/api")
 
     async def seed():

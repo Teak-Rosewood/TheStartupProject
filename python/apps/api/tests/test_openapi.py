@@ -59,3 +59,16 @@ def test_shadowed_routes_are_left_out():
     routes = openapi.served_routes(app.routes)
     me = [r for r in routes if r.path == "/me"]
     assert len(me) == 1 and me[0].endpoint is first
+
+
+def test_public_story_responses_are_typed():
+    schema = openapi.build_schema()
+    paths = schema["paths"]
+    for path, model in (
+        ("/api/public/cms/stories", "PublicStoryPage"),
+        ("/api/public/cms/stories/{slug}", "PublicStory"),
+    ):
+        ok = paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert ok["$ref"] == f"#/components/schemas/{model}"
+        assert set(paths[path]) == {"get"}  # read-only
+    assert "access" in schema["components"]["schemas"]["PublicStory"]["properties"]

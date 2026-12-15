@@ -168,6 +168,48 @@ class CmsService:
         ).all()
         return [(i, v) for i, v in rows], total
 
+    async def list_published(
+        self,
+        org_id: str,
+        *,
+        types: Sequence[str] = (),
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[tuple[Item, Version]], int]:
+        """What readers can open: published items, newest first, each with its published version
+        (in its primary language), and how many there are in all. ``types`` narrows the list."""
+        await rescope_org(self.s, org_id)
+        where = [
+            Item.org_id == org_id,
+            Item.state == "published",
+            Item.published_version_id.is_not(None),
+        ]
+        if types:
+            where.append(Item.type.in_(list(types)))
+        total = (
+            await self.s.execute(select(func.count()).select_from(Item).where(*where))
+        ).scalar_one()
+        rows = (
+            await self.s.execute(
+                select(Item, Version)
+                .join(Version, Version.id == Item.published_version_id)
+                .where(*where)
+                .order_by(Item.published_at.desc().nulls_last(), Item.id)
+                .limit(limit)
+                .offset(offset)
+            )
+        ).all()
+        return [(i, v) for i, v in rows], total
+
+    async def published_langs(self, item: Item) -> list[str]:
+        """The languages readers can read ``item`` in: its primary language first."""
+        others = sorted(
+            lang
+            for lang, v in (await self.variants(item.id)).items()
+            if v.state == "published" and lang != item.primary_lang
+        )
+        return [item.primary_lang, *others]
+
     async def variants(self, item_id: uuid.UUID) -> dict[str, Variant]:
         rows = (await self.s.execute(select(Variant).where(Variant.item_id == item_id))).scalars()
         return {v.lang: v for v in rows}

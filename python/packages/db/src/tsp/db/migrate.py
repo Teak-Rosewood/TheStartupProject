@@ -31,11 +31,14 @@ def upgrade(
     revision: str | None = None,
     *,
     modules: Sequence[str] = (),
+    app_url: str | None = None,
 ) -> None:
     """Apply migrations: the app's own plus those of ``modules`` (e.g. ``["tsp.audit"]``).
 
     Every module keeps its migrations on its own Alembic branch, so ``heads`` are upgraded together.
-    Called by ``tsp-db migrate`` and by the API on start.
+    ``url`` is the owner's connection. With ``app_url`` (the URL the app itself connects with, as a
+    different user), the app's role is then created or updated and granted the new tables
+    (:func:`tsp.db.provision_app_role`). Called by ``tsp-db migrate`` and by the API on start.
     """
     cfg = Config()
     cfg.set_main_option("script_location", str(script_location))
@@ -48,6 +51,10 @@ def upgrade(
         )
     cfg.set_main_option("sqlalchemy.url", normalize_url(url).replace("%", "%%"))
     command.upgrade(cfg, revision or ("heads" if extra else "head"))
+    if app_url:
+        from .roles import provision_app_role
+
+        provision_app_role(url, app_url)
 
 
 def run_alembic_env(target_metadata: Any = None) -> None:

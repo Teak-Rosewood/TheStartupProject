@@ -179,6 +179,19 @@ def test_database_url_built_from_injected_parts():
     assert Settings.from_env({"DB_HOST": "h"}).database_url is None
 
 
+def test_migration_owner_url_is_separate_from_the_app_role():
+    parts = {"DB_HOST": "h", "DB_NAME": "db", "DB_USER": "tsp_app", "DB_PASSWORD": "a"}
+    s = Settings.from_env({**parts, "DB_MIGRATE_USER": "app", "DB_MIGRATE_PASSWORD": "o/w"})
+    assert s.database_url == "postgresql://tsp_app:a@h:5432/db"
+    assert s.migration_database_url == "postgresql://app:o%2Fw@h:5432/db"
+    assert Settings.from_env(parts).migration_database_url is None
+    assert (
+        Settings.from_env({"MIGRATION_DATABASE_URL": "postgresql://o"}).migration_database_url
+        == "postgresql://o"
+    )
+    assert "o%2Fw" not in repr(s)
+
+
 def test_structured_http_errors_keep_their_fields():
     from fastapi import HTTPException
 
@@ -216,3 +229,24 @@ def test_request_id_is_available_to_handlers():
 
     with TestClient(app) as c:
         assert c.get("/api/rid", headers={"x-request-id": "abc123"}).json() == {"rid": "abc123"}
+
+
+async def test_warns_when_the_app_role_would_skip_row_level_security(caplog):
+    from tsp.db import Database
+    from tsp.server.app import warn_if_rls_bypassed
+
+    db = Database(
+        os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+    )
+    try:
+        await db.ping()
+    except Exception:
+        pytest.skip("no Postgres at TSP_TEST_DATABASE_URL")
+    try:
+        assert "is a superuser" in await warn_if_rls_bypassed(db)  # the test user is the owner
+        assert "row-level security is not enforced" in caplog.text
+    finally:
+        await db.dispose()
+    unreachable = Database("postgresql://x:y@127.0.0.1:1/none")
+    assert await warn_if_rls_bypassed(unreachable) == []
+    await unreachable.dispose()

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from tsp.auth import Claims
@@ -14,6 +14,7 @@ from tsp.db import Database, upgrade
 from tsp.server import current_user
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 MODULES = [
     "tsp.audit", "tsp.compliance", "tsp.accounts", "tsp.payments", "tsp.jobs", "tsp.notify",
@@ -54,10 +55,10 @@ def client(monkeypatch):
         asyncio.run(_drop())
     except Exception:
         pytest.skip("local services not running (docker compose up -d)")
-    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES))
+    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES, app_url=APP_DB))
     import tsp_api.main as main
 
-    monkeypatch.setenv("DATABASE_URL", DB)
+    monkeypatch.setenv("DATABASE_URL", APP_DB)
     monkeypatch.setattr(main, "build_llm", lambda: None)
     monkeypatch.setenv("CMS_EDITOR_EMAILS", "desk@example.com")
     monkeypatch.setenv("CMS_COMPLAINT_LEVELS", "desk:10,chief:5")
@@ -126,10 +127,10 @@ def test_public_intake_creates_a_complaint_and_emails_the_reader_and_the_desk(mo
         asyncio.run(_drop())
     except Exception:
         pytest.skip("local services not running (docker compose up -d)")
-    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES))
+    asyncio.run(asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=MODULES, app_url=APP_DB))
     import tsp_api.main as main
 
-    monkeypatch.setenv("DATABASE_URL", DB)
+    monkeypatch.setenv("DATABASE_URL", APP_DB)
     monkeypatch.setattr(main, "build_llm", lambda: None)
     monkeypatch.setenv("CMS_EDITOR_EMAILS", "desk@example.com")
     monkeypatch.setenv("CMS_PUBLIC_ORG", "pub-org")

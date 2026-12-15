@@ -108,6 +108,58 @@ def test_db_credentials_come_from_secrets_manager_not_plaintext():
     assert "DB_PASSWORD" not in {e["Name"] for e in api["Environment"]}
 
 
+def _api_secret_refs(t) -> dict[str, str]:
+    """Each API secret variable and the logical id of the Secrets Manager secret it reads."""
+    out = {}
+    for r in t.find_resources("AWS::ECS::TaskDefinition").values():
+        c = r["Properties"]["ContainerDefinitions"][0]
+        if any(s["Name"] == "DB_MIGRATE_USER" for s in c.get("Secrets", [])):
+            for s in c["Secrets"]:
+                out[s["Name"]] = json.dumps(s["ValueFrom"])
+    return out
+
+
+def _secret_id(t, username: str) -> str:
+    return next(
+        k
+        for k, r in t.find_resources("AWS::SecretsManager::Secret").items()
+        if json.loads(
+            r["Properties"].get("GenerateSecretString", {}).get("SecretStringTemplate", "{}")
+        ).get("username")
+        == username
+    )
+
+
+@pytest.mark.parametrize("mode", ["host", "rds"])
+def test_the_api_connects_as_its_own_role_and_migrates_as_the_owner(mode):
+    t = backend(database=DatabaseConfig(mode=mode))
+    refs = _api_secret_refs(t)
+    app_secret = _secret_id(t, "tsp_app")
+    assert app_secret in refs["DB_USER"] and app_secret in refs["DB_PASSWORD"]
+    for owner_var in ("DB_MIGRATE_USER", "DB_MIGRATE_PASSWORD"):
+        assert app_secret not in refs[owner_var]
+    if mode == "host":
+        owner_secret = _secret_id(t, "app")
+        assert (
+            owner_secret in refs["DB_MIGRATE_USER"] and owner_secret in refs["DB_MIGRATE_PASSWORD"]
+        )
+        # the Postgres container itself is still created by the owner
+        pg = next(
+            c
+            for r in t.find_resources("AWS::ECS::TaskDefinition").values()
+            for c in r["Properties"]["ContainerDefinitions"]
+            if any(s["Name"] == "POSTGRES_USER" for s in c.get("Secrets", []))
+        )
+        assert owner_secret in json.dumps(pg["Secrets"])
+
+
+def test_the_app_role_must_differ_from_the_owner():
+    with pytest.raises(ValueError, match="must differ"):
+        DatabaseConfig(username="app", app_username="app")
+    with pytest.raises(ValueError):
+        DatabaseConfig(app_username="App-Role")
+
+
 def test_instance_role_cannot_reach_other_buckets():
     blob = json.dumps(backend().find_resources("AWS::IAM::Policy"))
     assert "s3:*" not in blob

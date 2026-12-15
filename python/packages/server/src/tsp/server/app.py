@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from tsp.auth import CognitoVerifier
 from tsp.cache import cache_from_url
-from tsp.db import Database
+from tsp.db import Database, role_problems
 from tsp.nosql import Table
 from tsp.telemetry import report_error, setup, span
 
@@ -32,6 +32,23 @@ def _error(status: int, kind: str, message: str, request_id: str | None = None) 
     if request_id:
         body["error"]["request_id"] = request_id
     return JSONResponse(body, status_code=status)
+
+
+async def warn_if_rls_bypassed(db: Database) -> list[str]:
+    """Log a warning when the app's database role skips row-level security (a superuser or
+    ``BYPASSRLS``), which would leave every tenant table's policies unenforced. Never raises."""
+    try:
+        async with db.engine.connect() as conn:
+            problems = await role_problems(conn)
+    except Exception:  # the database may not be up yet; requests will say so
+        return []
+    if problems:
+        log.warning(
+            "database role %s, so row-level security is not enforced; connect as the app role "
+            "(DB_USER) and migrate as the owner (DB_MIGRATE_USER)",
+            " and ".join(problems),
+        )
+    return problems
 
 
 def create_app(
@@ -50,6 +67,8 @@ def create_app(
         # Off unless TSP_TRACING / TSP_ERROR_TRACKER say otherwise (docs/aws/08-observability.md).
         telemetry = setup(settings.telemetry, service_name="tsp-api")
         app.state.db = Database(settings.database_url) if settings.database_url else None
+        if app.state.db and settings.env != "dev":
+            await warn_if_rls_bypassed(app.state.db)
         app.state.cache = cache_from_url(settings.cache_url)
         app.state.table = (
             Table(

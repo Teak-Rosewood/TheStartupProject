@@ -298,11 +298,14 @@ class Runner:
     # -- internals -------------------------------------------------------------------------------
 
     async def _lock(self, s: AsyncSession, run_id: uuid.UUID) -> Run:
+        # FOR NO KEY UPDATE, not FOR UPDATE: every step and trace row written earlier in this
+        # transaction holds a key-share lock on the run through its foreign key, and FOR UPDATE
+        # waits on those. Two parallel steps finishing together then deadlock on each other.
         run = (
             await s.execute(
                 select(Run)
                 .where(Run.id == run_id)
-                .with_for_update()
+                .with_for_update(key_share=True)
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()

@@ -89,7 +89,7 @@ from .ai import AiGateway, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
-from .cms import Cms, cms_settings, principal_dependency
+from .cms import Cms, cms_settings, principal_dependency, story_access
 from .engage import EngageModeration, engage_config, subscriber_check
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
@@ -98,13 +98,21 @@ from .routes import erase_notes, export_notes, gated, router
 
 def migrate_on_start(settings: Settings) -> None:
     """Apply migrations before serving. A failure crashes the container, so ECS's deployment
-    circuit breaker rolls the release back and the previous version keeps running."""
+    circuit breaker rolls the release back and the previous version keeps running.
+
+    With a separate owner (``DB_MIGRATE_USER`` or ``MIGRATION_DATABASE_URL``), migrations run as
+    the owner and the role the app connects as (``DB_USER``) is then created or updated as an
+    ordinary role with row access only, so row-level security binds (tsp.db.roles)."""
     from tsp.db import upgrade
 
     if os.environ.get("TSP_MIGRATE_ON_START") == "1" and settings.database_url:
         modules = [m for m in os.environ.get("TSP_MIGRATE_MODULES", "").split(",") if m]
+        owner = settings.migration_database_url
         upgrade(
-            settings.database_url, os.environ.get("TSP_MIGRATIONS", "migrations"), modules=modules
+            owner or settings.database_url,
+            os.environ.get("TSP_MIGRATIONS", "migrations"),
+            modules=modules,
+            app_url=settings.database_url if owner else None,
         )
 
 
@@ -466,6 +474,13 @@ def build_app() -> FastAPI:
                 cms.settings.public_org,
                 base_url=notifier.base_url,
                 service_factory=cms.service,
+                access=(
+                    story_access(
+                        paywall, optional_sub, db_session, secure_cookie=settings.env != "dev"
+                    )
+                    if paywall is not None
+                    else None
+                ),
             ),
             prefix=settings.api_prefix,
         )

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import math
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -137,6 +138,85 @@ class PublicCorrection(BaseModel):
 
 class CorrectionsLog(BaseModel):
     corrections: list[PublicCorrection]
+
+
+class StoryAccess(BaseModel):
+    """Whether this reader gets the whole story, as the app's access check decided (a paywall)."""
+
+    full: bool
+    reason: str = Field(description="why, e.g. free_quota, entitled, gift, crawler or wall")
+    remaining: int = Field(
+        default=-1, description="further new stories this window; -1 = unmetered"
+    )
+    wall: Literal["hard", "soft"] | None = None
+    require_account: bool = Field(default=False, description="the wall is: create a free account")
+
+
+class PublicStorySummary(BaseModel):
+    """A published story in a list, in its primary language."""
+
+    id: str
+    slug: str
+    type: str
+    lang: str
+    title: str
+    summary: str
+    published_at: datetime | None
+    reading_seconds: int
+
+
+class PublicStoryPage(BaseModel):
+    stories: list[PublicStorySummary]
+    total: int
+
+
+class PublicStory(PublicStorySummary):
+    """A published story as readers see it: never a draft, the internal notes or who saved it."""
+
+    version_id: str
+    langs: list[str] = Field(description="languages it is published in, the primary one first")
+    updated_at: datetime = Field(description="when the published version was saved")
+    author_kind: str = Field(description="human, ai or mixed")
+    disclosures: list[dict[str, Any]]
+    body: list[dict[str, Any]] = Field(description="every block, or the first few when preview")
+    preview: bool = False
+    access: StoryAccess | None = Field(
+        default=None, description="the access check's decision; absent when the app has none"
+    )
+
+
+@dataclass(frozen=True)
+class ServedStory:
+    """What an access check gets to decide on (see ``build_public_router``)."""
+
+    item_id: str
+    org_id: str
+    type: str
+    version_id: str
+    lang: str
+    reading_seconds: int
+
+
+StoryCheck = Callable[[ServedStory], Awaitable[StoryAccess | None]]
+
+
+def _words(block: Any) -> int:
+    if isinstance(block, str):
+        return len(block.split())
+    if isinstance(block, list):
+        return sum(_words(b) for b in block)
+    if isinstance(block, dict):
+        return sum(_words(block.get(k)) for k in ("text", "items", "caption") if block.get(k))
+    return 0
+
+
+def reading_seconds(body: list[Any], *, wpm: int = 200, minimum: int = 30) -> int:
+    """About how long ``body`` takes to read at ``wpm`` words a minute, and never under ``minimum``."""
+    return max(minimum, math.ceil(_words(body) * 60 / wpm))
+
+
+async def _no_check() -> None:
+    return None
 
 
 class NoteRef(BaseModel):
@@ -443,11 +523,24 @@ def build_public_router(
     base_url: str,
     title: str = "Corrections and updates",
     service_factory: Callable[[AsyncSession], CmsService] = CmsService,
+    access: Callable[..., Any] | None = None,
+    preview_blocks: int = 2,
 ) -> APIRouter:
-    """Unauthenticated, cacheable corrections log for readers and feed readers. ``org`` is the
-    publishing organization (a fixed id, or a function of the request such as the Host header).
-    Only entries of published items appear, and never the internal note."""
+    """Unauthenticated routes for readers: published stories and the corrections log (with RSS).
+    ``org`` is the publishing organization (a fixed id, or a function of the request such as the
+    Host header). Only published items appear, and never a draft, an internal note or who saved it.
+
+    ``GET /public/cms/stories`` lists published stories, newest first; ``GET
+    /public/cms/stories/{slug}?lang=`` returns one (its published variant in ``lang`` when there is
+    one, else the primary language). Nothing here writes content.
+
+    ``access`` is an optional FastAPI dependency that returns a :data:`StoryCheck`: given the story
+    about to be served, it says whether this reader gets all of it (a paywall), and may record the
+    read or start a reading receipt. When it says no, only the first ``preview_blocks`` blocks are
+    sent, with ``preview`` true. With an ``access`` check the story responses are private; without
+    one they are cacheable for a minute."""
     r = APIRouter(prefix="/public/cms")
+    check_dependency = access or _no_check
 
     def org_of(request: Request) -> str:
         return org(request) if callable(org) else org
@@ -463,6 +556,80 @@ def build_public_router(
 
     def cache(resp: Response) -> None:
         resp.headers["Cache-Control"] = "public, max-age=300"
+
+    def summary(item: Item, v: Version) -> dict[str, Any]:
+        return {
+            "id": str(item.id),
+            "slug": item.slug,
+            "type": item.type,
+            "lang": v.lang,
+            "title": v.title,
+            "summary": v.summary,
+            "published_at": item.published_at,
+            "reading_seconds": reading_seconds(v.body or []),
+        }
+
+    @r.get("/stories")
+    async def stories(
+        request: Request,
+        response: Response,
+        type: Annotated[list[str] | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=50)] = 20,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        s: AsyncSession = Depends(session),
+    ) -> PublicStoryPage:
+        rows, total = await service_factory(s).list_published(
+            org_of(request), types=type or (), limit=limit, offset=offset
+        )
+        response.headers["Cache-Control"] = "public, max-age=60"
+        return PublicStoryPage.model_validate(
+            {"stories": [summary(i, v) for i, v in rows], "total": total}
+        )
+
+    @r.get("/stories/{slug}")
+    async def story(
+        slug: str,
+        request: Request,
+        response: Response,
+        lang: str | None = None,
+        s: AsyncSession = Depends(session),
+        check: StoryCheck | None = Depends(check_dependency),
+    ) -> PublicStory:
+        cms, org_id = service_factory(s), org_of(request)
+        try:
+            item = await cms.by_slug(org_id, slug)
+        except LookupError as e:
+            raise HTTPException(404, "not found") from e
+        if item.state != "published" or item.published_version_id is None:
+            raise HTTPException(404, "not found")
+        v = await cms.get_published(org_id, slug, lang) if lang else None
+        if v is None:
+            v = await cms.get_published(org_id, slug)
+        if v is None:
+            raise HTTPException(404, "not found")
+        out = {
+            **summary(item, v),
+            "version_id": str(v.id),
+            "langs": await cms.published_langs(item),
+            "updated_at": v.created_at,
+            "author_kind": v.author_kind,
+            "disclosures": v.disclosures or [],
+            "body": v.body or [],
+        }
+        decided = None
+        if check is not None:
+            decided = await check(
+                ServedStory(
+                    str(item.id), org_id, item.type, str(v.id), v.lang, out["reading_seconds"]
+                )
+            )
+        if decided is not None and not decided.full:
+            out["body"], out["preview"] = out["body"][: max(0, preview_blocks)], True
+        out["access"] = decided
+        response.headers["Cache-Control"] = (
+            "public, max-age=60" if access is None else "private, no-store"
+        )
+        return PublicStory.model_validate(out)
 
     @r.get("/corrections")
     async def feed(

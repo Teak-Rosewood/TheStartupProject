@@ -6,7 +6,7 @@
 | `tsp-server` (`tsp.server`) | runtime | `create_app(settings)` FastAPI factory: health and readiness, origin check, CORS, JSON logs, error envelope; FastAPI dependencies `current_user`, `require_groups`, `db_session` (one session per request, committed before the response is sent), `get_cache`, `get_table` |
 | `tsp-telemetry` (`tsp.telemetry`) | runtime | optional OpenTelemetry tracing for the API and job workers and an error-tracker hook (Sentry built in); off by default, no-op without its extras; see [08 Observability](08-observability.md) |
 | `tsp-auth` (`tsp.auth`) | runtime | verify Cognito JWTs (JWKS cache, key rotation); framework-free |
-| `tsp-db` (`tsp.db`) | runtime | async SQLAlchemy engine and session, Alembic helper, `tsp-db migrate` |
+| `tsp-db` (`tsp.db`) | runtime | async SQLAlchemy engine and session, Alembic helper, `tsp-db migrate`, the app's own database role (`provision_app_role`) |
 | `tsp-nosql` (`tsp.nosql`) | runtime | typed DynamoDB single-table helper |
 | `tsp-cache` (`tsp.cache`) | runtime | Valkey/Redis client, `@cached`, rate limiter, lock |
 | `tsp-accounts` (`tsp.accounts`) | runtime | users, organizations, roles, invites, customer API keys |

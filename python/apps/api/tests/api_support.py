@@ -1,4 +1,15 @@
-"""One list of every table any module creates, so each test starts from a clean database."""
+"""One list of every table any module creates, so each test starts from a clean database, and the
+ordinary role the app connects as."""
+
+from tsp.db import url_as
+
+
+def app_db(owner_url: str) -> str:
+    """The URL the API connects with in these tests: an ordinary role provisioned by ``upgrade``
+    (``app_url=``) from the owner, as in production, so row-level security binds and a missing
+    scope call or grant fails here instead of live."""
+    return url_as(owner_url, "tsp_app_test", "app-test")
+
 
 ALL_TABLES = (
     "leads, events, referral_codes, referrals, emails, email_suppressions, email_preferences, device_tokens, "

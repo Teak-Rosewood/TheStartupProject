@@ -1812,6 +1812,203 @@
         "title": "PublicCorrection",
         "type": "object"
       },
+      "PublicStory": {
+        "description": "A published story as readers see it: never a draft, the internal notes or who saved it.",
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoryAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the access check's decision; absent when the app has none"
+          },
+          "author_kind": {
+            "description": "human, ai or mixed",
+            "title": "Author Kind",
+            "type": "string"
+          },
+          "body": {
+            "description": "every block, or the first few when preview",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Body",
+            "type": "array"
+          },
+          "disclosures": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Disclosures",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "langs": {
+            "description": "languages it is published in, the primary one first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Langs",
+            "type": "array"
+          },
+          "preview": {
+            "default": false,
+            "title": "Preview",
+            "type": "boolean"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "reading_seconds": {
+            "title": "Reading Seconds",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "when the published version was saved",
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "type",
+          "lang",
+          "title",
+          "summary",
+          "published_at",
+          "reading_seconds",
+          "version_id",
+          "langs",
+          "updated_at",
+          "author_kind",
+          "disclosures",
+          "body"
+        ],
+        "title": "PublicStory",
+        "type": "object"
+      },
+      "PublicStoryPage": {
+        "properties": {
+          "stories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicStorySummary"
+            },
+            "title": "Stories",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stories",
+          "total"
+        ],
+        "title": "PublicStoryPage",
+        "type": "object"
+      },
+      "PublicStorySummary": {
+        "description": "A published story in a list, in its primary language.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "reading_seconds": {
+            "title": "Reading Seconds",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "type",
+          "lang",
+          "title",
+          "summary",
+          "published_at",
+          "reading_seconds"
+        ],
+        "title": "PublicStorySummary",
+        "type": "object"
+      },
       "PublicTake": {
         "properties": {
           "at": {
@@ -2138,6 +2335,53 @@
           "status"
         ],
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "StoryAccess": {
+        "description": "Whether this reader gets the whole story, as the app's access check decided (a paywall).",
+        "properties": {
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "why, e.g. free_quota, entitled, gift, crawler or wall",
+            "title": "Reason",
+            "type": "string"
+          },
+          "remaining": {
+            "default": -1,
+            "description": "further new stories this window; -1 = unmetered",
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "require_account": {
+            "default": false,
+            "description": "the wall is: create a free account",
+            "title": "Require Account",
+            "type": "boolean"
+          },
+          "wall": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hard",
+                  "soft"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall"
+          }
+        },
+        "required": [
+          "full",
+          "reason"
+        ],
+        "title": "StoryAccess",
         "type": "object"
       },
       "SubmissionRef": {
@@ -8157,6 +8401,133 @@
           }
         },
         "summary": "Item Rss"
+      }
+    },
+    "/api/public/cms/stories": {
+      "get": {
+        "operationId": "stories_api_public_cms_stories_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories"
+      }
+    },
+    "/api/public/cms/stories/{slug}": {
+      "get": {
+        "operationId": "story_api_public_cms_stories__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Story"
       }
     },
     "/api/ready": {

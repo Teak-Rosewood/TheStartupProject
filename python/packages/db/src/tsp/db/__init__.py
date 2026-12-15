@@ -14,8 +14,10 @@ from .rls import (
     scope_engine_to_all_orgs,
     scope_org,
 )
+from .roles import AppRoleError, provision_app_role, role_of, role_problems, url_as
 
 __all__ = [
+    "AppRoleError",
     "Base",
     "Database",
     "adopt_org",
@@ -24,11 +26,15 @@ __all__ = [
     "normalize_url",
     "org_policy_sql",
     "org_scope",
+    "provision_app_role",
     "rescope_all_orgs",
     "rescope_org",
+    "role_of",
+    "role_problems",
     "run_alembic_env",
     "scope_all_orgs",
     "scope_engine_to_all_orgs",
     "scope_org",
     "upgrade",
+    "url_as",
 ]

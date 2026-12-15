@@ -50,7 +50,11 @@ class DatabaseConfig(BaseModel):
     # Keep the host container running next to a managed database during a migration window.
     keep_host_container: bool = False
     name: str = "app"
+    # The owner: creates the database, runs migrations, owns every table (a superuser in the host
+    # container). The API itself connects as app_username, an ordinary role the API provisions
+    # after migrating, so row-level security binds (tsp.db.roles, docs/aws/05-sql.md).
     username: str = "app"
+    app_username: str = Field(default="tsp_app", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
     memory_mib: int = 768
     full_backup_retention: int = Field(default=4, ge=1, description="weekly full backups kept")
     snapshot_retention: int = Field(
@@ -58,6 +62,12 @@ class DatabaseConfig(BaseModel):
     )
     rds_instance_class: str = "db.t4g.micro"
     rds_storage_gb: int = Field(default=20, ge=20)
+
+    @model_validator(mode="after")
+    def _app_role_is_not_the_owner(self) -> DatabaseConfig:
+        if self.app_username == self.username:
+            raise ValueError("database.app_username must differ from the owner's username")
+        return self
 
 
 class CacheConfig(BaseModel):

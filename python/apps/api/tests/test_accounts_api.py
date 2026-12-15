@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import pytest
-from api_support import ALL_TABLES
+from api_support import ALL_TABLES, app_db
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -14,6 +14,7 @@ from tsp.db import Database, upgrade
 from tsp.server import Settings, create_app, current_user, db_session
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_DB = app_db(DB)
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 TABLES = ALL_TABLES
 ANN, BEA = "aaaaaaaa-0000-0000-0000-00000000000a", "bbbbbbbb-0000-0000-0000-00000000000b"
@@ -36,12 +37,16 @@ def client():
         pytest.skip("local services not running (docker compose up -d)")
     asyncio.run(
         asyncio.to_thread(
-            upgrade, DB, MIGRATIONS, modules=["tsp.audit", "tsp.compliance", "tsp.accounts"]
+            upgrade,
+            DB,
+            MIGRATIONS,
+            modules=["tsp.audit", "tsp.compliance", "tsp.accounts"],
+            app_url=APP_DB,
         )
     )
     accounts = Accounts()
     api = accounts_api.build(accounts, current_user, db_session)
-    app = create_app(Settings(database_url=DB))
+    app = create_app(Settings(database_url=APP_DB))
     app.include_router(api.router, prefix="/api")
 
     @app.get("/api/keyed")
