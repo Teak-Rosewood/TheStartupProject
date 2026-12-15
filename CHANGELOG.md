@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Infra: `DB_USER` and `DB_PASSWORD` in the API task now come from the app role's secret; the owner's credentials move to `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`. Code of your own that reads a tenant table without `tsp.db.scope_org` or `scope_all_orgs` sees no rows once deployed.
 
 ### Fixed
+- Two pipeline steps running in parallel could deadlock when they finished at the same moment, failing one of them for a retry (seen as a flaky `test_parallel_branches_join_and_fan_out_keeps_order` on master). The runner now locks the run with `FOR NO KEY UPDATE`, which does not wait on the key-share locks its own step and trace rows hold through their foreign keys.
 - `GdeltVolumeSignal` returned nothing for a topic with a single keyword: it sent `("keyword")`, which GDELT refuses because it only accepts parentheses around OR'd terms. The query is now built by `tsp.trends.gdelt_query`, which leaves one keyword bare. The nightly live check now tests the query the signal sends, for one and two keywords.
 
 ## 0.2.0 — 2026-12-14

@@ -280,6 +280,29 @@ async def test_parallel_branches_join_and_fan_out_keeps_order(db, make):
     assert run.output == {"join": {"double": [0, 3, 6], "square": 9}}
 
 
+async def test_locking_a_run_does_not_wait_on_another_steps_trace_rows(db, make):
+    """Parallel steps each write trace rows (a key-share lock on the run through the foreign key)
+    before they lock the run to schedule what comes next. The run lock must not wait on those
+    rows, or two steps finishing together deadlock."""
+    wf = Workflow("one")
+
+    @wf.step("only")
+    async def only(ctx, inp):
+        return inp
+
+    h = make([wf])
+    run_id = await h.runner.start(ORG, wf, {"n": 1})
+    async with db.session() as other, db.session() as s:
+        await scope_org(other, ORG)
+        other.add(Event(run_id=run_id, step="only", kind="step.started", data={}))
+        await other.flush()  # holds the key-share lock until it ends
+        await scope_org(s, ORG)
+        await s.execute(text("SET LOCAL lock_timeout = '2s'"))
+        run = await h.runner._lock(s, run_id)
+        assert run.id == run_id
+        await other.rollback()
+
+
 async def test_structured_output_is_validated_repaired_and_costed(db, make):
     class Summary(BaseModel):
         title: str
