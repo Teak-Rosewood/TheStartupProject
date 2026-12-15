@@ -14,7 +14,7 @@ Collects interest signals for a set of topics, scores them against a 28-day base
 ## Built-in signals
 
 - `FeedVolumeSignal(feeds)`: items per hour in RSS/Atom feeds whose title matches a topic's keywords.
-- `GdeltVolumeSignal()`: coverage volume per topic from the free GDELT DOC API (no key). The response parser follows GDELT's documented `timelinevol` format but has not been run against the live service.
+- `GdeltVolumeSignal()`: coverage volume per topic from the free GDELT DOC API (no key). The query is built by `gdelt_query(keywords)` (one keyword bare, several as `("a" OR "b")`, since GDELT refuses parentheses around a single term). The response parser follows GDELT's documented `timelinevol` format but has not been run against the live service.
 - `SearchTrendsSignal(rungs)`: search interest, cheapest method first. Each rung is tried in order and the first that answers wins, like the K1 ladder. `scrape_rung(url_for_region, regions)` reads a public "trending searches" RSS through `tsp.crawl` (robots.txt, limits, SSRF guard); add your own API rung after it for when the page is blocked.
 - `CustomFeedSignal(source_key, stream)`: counts items a `tsp.sources` stream stored per hour, matched to topics by keyword in the item title, or by your `classify(title, metadata)` hook.
 - `EmergingTermsSignal(feeds)`: phrases (1-3 words) that recur in feed titles and match no topic. They are stored with no topic and become candidates labelled with the phrase. When a shorter phrase only appears inside a longer one, the longer one is kept.

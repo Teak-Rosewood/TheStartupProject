@@ -18,6 +18,7 @@ from .signals import (
     SignalUnavailable,
     Topic,
     TrendsContext,
+    gdelt_query,
     parse_feed,
     scrape_rung,
 )
@@ -29,6 +30,7 @@ __all__ = [
     "EmergingTermsSignal",
     "FeedVolumeSignal",
     "GdeltVolumeSignal",
+    "gdelt_query",
     "NotFound",
     "Point",
     "Scored",

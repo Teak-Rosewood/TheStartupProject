@@ -3,6 +3,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Fixed
+- `GdeltVolumeSignal` returned nothing for a topic with a single keyword: it sent `("keyword")`, which GDELT refuses because it only accepts parentheses around OR'd terms. The query is now built by `tsp.trends.gdelt_query`, which leaves one keyword bare. The nightly live check now tests the query the signal sends, for one and two keywords.
+
 ## 0.2.0 — 2026-12-14
 First tagged release. From here on, every release is a tag `vX.Y.Z` with one version for all packages ([ADR 0002](docs/adr/0002-versioning-and-releases.md)). Release notes: [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
 

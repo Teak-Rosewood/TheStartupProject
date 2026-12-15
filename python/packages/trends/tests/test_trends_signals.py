@@ -10,6 +10,7 @@ from tsp.trends import (
     SignalUnavailable,
     Topic,
     TrendsContext,
+    gdelt_query,
     parse_feed,
     scrape_rung,
 )
@@ -116,6 +117,25 @@ async def test_gdelt_timeline_parsed(web):
     c.get_text = get_text
     pts = await sig.collect(c, TOPICS[:1], datetime(2026, 2, 28, tzinfo=UTC))
     assert [(p.topic_id, p.value) for p in pts] == [("t1", 0.5)]
+
+
+def test_gdelt_query_puts_parentheses_only_around_or():
+    # GDELT refuses ("budget") with "Parentheses may only be used around OR'd statements."
+    assert gdelt_query(["budget"]) == '"budget"'
+    assert gdelt_query(["air fryer", "air fryers"]) == '("air fryer" OR "air fryers")'
+
+
+async def test_gdelt_single_keyword_topic_sends_no_parentheses(web):
+    urls = []
+
+    async def get_text(url):
+        urls.append(url)
+        return json.dumps({"timeline": []})
+
+    c = ctx(web)
+    c.get_text = get_text
+    await GdeltVolumeSignal().collect(c, [Topic("t2", "budget", "Budget", ("budget",))], SINCE)
+    assert len(urls) == 1 and "query=%22budget%22&" in urls[0]
 
 
 TRENDING = (
