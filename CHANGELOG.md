@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Added
 - `tsp.db.provision_app_role(owner_url, app_url)`, `upgrade(..., app_url=...)`, `tsp-db migrate --app-url` (or `TSP_APP_DATABASE_URL`), `role_problems`, `role_of` and `url_as`.
+- Public story routes for reader sites: `GET /public/cms/stories` (published stories, newest first, filter by type, paged) and `GET /public/cms/stories/{slug}?lang=` (the published version, in the asked language when there is a published variant), with typed responses (`PublicStoryPage`, `PublicStory`) in the generated API client. An optional `access` check on `build_public_router` gates the story for a paywall and sends only a preview when it says no; the sample API wires the paywall in when `PAYWALL_SECRET` is set ([docs/modules/cms.md](docs/modules/cms.md#published-stories-for-readers)). `CmsService.list_published`, `published_langs` and `tsp.cms.reading_seconds` back them.
 - `Settings.migration_database_url` (`MIGRATION_DATABASE_URL`, or `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD` with the shared `DB_HOST`, `DB_PORT`, `DB_NAME`); the sample worker reads `MIGRATION_DATABASE_URL` for `tsp-worker migrate`.
 
 ### Changed

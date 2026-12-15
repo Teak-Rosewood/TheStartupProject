@@ -1783,6 +1783,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/cms/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stories */
+        get: operations["stories_api_public_cms_stories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/cms/stories/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Story */
+        get: operations["story_api_public_cms_stories__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ready": {
         parameters: {
             query?: never;
@@ -2498,6 +2532,93 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * PublicStory
+         * @description A published story as readers see it: never a draft, the internal notes or who saved it.
+         */
+        PublicStory: {
+            /** @description the access check's decision; absent when the app has none */
+            access?: components["schemas"]["StoryAccess"] | null;
+            /**
+             * Author Kind
+             * @description human, ai or mixed
+             */
+            author_kind: string;
+            /**
+             * Body
+             * @description every block, or the first few when preview
+             */
+            body: {
+                [key: string]: unknown;
+            }[];
+            /** Disclosures */
+            disclosures: {
+                [key: string]: unknown;
+            }[];
+            /** Id */
+            id: string;
+            /** Lang */
+            lang: string;
+            /**
+             * Langs
+             * @description languages it is published in, the primary one first
+             */
+            langs: string[];
+            /**
+             * Preview
+             * @default false
+             */
+            preview?: boolean;
+            /** Published At */
+            published_at: string | null;
+            /** Reading Seconds */
+            reading_seconds: number;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description when the published version was saved
+             */
+            updated_at: string;
+            /** Version Id */
+            version_id: string;
+        };
+        /** PublicStoryPage */
+        PublicStoryPage: {
+            /** Stories */
+            stories: components["schemas"]["PublicStorySummary"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * PublicStorySummary
+         * @description A published story in a list, in its primary language.
+         */
+        PublicStorySummary: {
+            /** Id */
+            id: string;
+            /** Lang */
+            lang: string;
+            /** Published At */
+            published_at: string | null;
+            /** Reading Seconds */
+            reading_seconds: number;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+        };
         /** PublicTake */
         PublicTake: {
             /** At */
@@ -2622,6 +2743,33 @@ export interface components {
         SourcePatch: {
             /** Status */
             status: string;
+        };
+        /**
+         * StoryAccess
+         * @description Whether this reader gets the whole story, as the app's access check decided (a paywall).
+         */
+        StoryAccess: {
+            /** Full */
+            full: boolean;
+            /**
+             * Reason
+             * @description why, e.g. free_quota, entitled, gift, crawler or wall
+             */
+            reason: string;
+            /**
+             * Remaining
+             * @description further new stories this window; -1 = unmetered
+             * @default -1
+             */
+            remaining?: number;
+            /**
+             * Require Account
+             * @description the wall is: create a free account
+             * @default false
+             */
+            require_account?: boolean;
+            /** Wall */
+            wall?: ("hard" | "soft") | null;
         };
         /** SubmissionRef */
         SubmissionRef: {
@@ -6687,6 +6835,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stories_api_public_cms_stories_get: {
+        parameters: {
+            query?: {
+                type?: string[] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStoryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    story_api_public_cms_stories__slug__get: {
+        parameters: {
+            query?: {
+                lang?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStory"];
                 };
             };
             /** @description Validation Error */

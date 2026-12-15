@@ -89,7 +89,7 @@ from .ai import AiGateway, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
-from .cms import Cms, cms_settings, principal_dependency
+from .cms import Cms, cms_settings, principal_dependency, story_access
 from .engage import EngageModeration, engage_config, subscriber_check
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
@@ -474,6 +474,13 @@ def build_app() -> FastAPI:
                 cms.settings.public_org,
                 base_url=notifier.base_url,
                 service_factory=cms.service,
+                access=(
+                    story_access(
+                        paywall, optional_sub, db_session, secure_cookie=settings.env != "dev"
+                    )
+                    if paywall is not None
+                    else None
+                ),
             ),
             prefix=settings.api_prefix,
         )

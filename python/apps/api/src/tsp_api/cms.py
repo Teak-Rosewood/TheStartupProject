@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Accounts
 from tsp.cms import (
@@ -18,11 +18,17 @@ from tsp.cms import (
     Level,
     LifecycleConfig,
     Principal,
+    ServedStory,
+    StoryAccess,
+    StoryCheck,
     WindowRules,
     default_registry,
 )
 from tsp.cms.models import Complaint, Item
 from tsp.notify import Notifier
+from tsp.paywall import COOKIE, Paywall, visitor_from_request
+from tsp.paywall import Item as PaywallItem
+from tsp.paywall.meter import MAX_AGE_S
 
 HEADLINES = {
     "received": "new complaint",
@@ -155,3 +161,43 @@ def principal_dependency(accounts: Accounts, account: Any, session: Any) -> Any:
         return Principal(org.id, u.sub, frozenset(roles))
 
     return principal
+
+
+def story_access(
+    pw: Paywall, optional_user: Any, session: Any, *, secure_cookie: bool = True
+) -> Any:
+    """The paywall in front of the public story route: a FastAPI dependency giving the CMS a
+    :data:`~tsp.cms.StoryCheck`. Each full or walled view counts as a read against the reader's meter,
+    exactly as ``POST /paywall/read`` would, so the reader site needs no second call."""
+
+    async def dependency(
+        request: Request,
+        response: Response,
+        uid: str | None = Depends(optional_user),
+        s: AsyncSession = Depends(session),
+    ) -> StoryCheck:
+        async def check(story: ServedStory) -> StoryAccess:
+            visitor = visitor_from_request(request, uid)
+            item = PaywallItem(str(story.item_id), story.org_id, story.type)
+            d = await pw.check(s, visitor, item)
+            await pw.record_read(s, visitor, item, d)
+            if d.set_cookie:
+                response.set_cookie(
+                    COOKIE,
+                    d.set_cookie,
+                    max_age=MAX_AGE_S,
+                    httponly=True,
+                    samesite="lax",
+                    secure=secure_cookie,
+                )
+            return StoryAccess(
+                full=d.allowed,
+                reason=d.reason,
+                remaining=d.remaining,
+                wall=d.wall,
+                require_account=d.require_account,
+            )
+
+        return check
+
+    return dependency
