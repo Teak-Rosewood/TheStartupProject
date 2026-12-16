@@ -54,7 +54,7 @@ class ScheduleBody(CorrectionBody):
 
 
 class ReviewBody(BaseModel):
-    decision: str
+    decision: Literal["living", "frozen"]
     reason: str = ""
 
 
@@ -328,16 +328,18 @@ def build_router(
     @r.get("/items")
     async def list_items(
         state: Annotated[list[ItemState] | None, Query()] = None,
+        review_due: bool = False,
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
     ) -> ItemPage:
         """The organization's items, newest first. Repeat ``state`` to filter, e.g.
-        ``?state=in_review`` for the review queue."""
+        ``?state=in_review`` for the review queue. ``?review_due=true`` lists published stories
+        whose review date has passed, the longest overdue first."""
         can_read(p)
         rows, total = await service_factory(s).list_items(
-            p.org_id, states=state or (), limit=limit, offset=offset
+            p.org_id, states=state or (), review_due=review_due, limit=limit, offset=offset
         )
         return ItemPage(
             items=[

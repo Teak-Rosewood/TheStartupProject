@@ -13,14 +13,15 @@ import {
   type Version,
 } from "./cms";
 import { useSession } from "./session";
+import { PublishedActions } from "./lifecycle";
 
 export const PAGE_SIZE = 25;
 /** What a change to a published story is, for the public corrections log (tsp.cms KINDS). */
-const CORRECTION_KINDS = ["correction", "clarification", "update"] as const;
+export const CORRECTION_KINDS = ["correction", "clarification", "update"] as const;
 const FILTERS: ItemState[] = ["draft", "in_review", "approved", "scheduled", "published", "unpublished"];
 
-const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "");
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "");
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The editor API for the organization in the URL, and whether the signed-in person reviews there. */
 export function useCms(): { orgId: string; cms: CmsApi; reviewer: boolean; orgName: string } {
@@ -55,7 +56,7 @@ export function StateBadge({ state }: { state: string }) {
 }
 
 /** A table of items with paging; `link` says where each title goes. */
-function ItemTable({
+export function ItemTable({
   page,
   offset,
   setOffset,
@@ -126,7 +127,8 @@ export function Stories() {
     <section>
       <h1>Stories</h1>
       <p>
-        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link>
+        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/review-due`}>Due for review</Link>
       </p>
       <p className="filters" role="group" aria-label="Filter by state">
         <button aria-pressed={!state} onClick={() => pick(null)}>
@@ -349,6 +351,7 @@ export function ReviewStory() {
           </button>
         </div>
       )}
+      {it.state === "published" && <PublishedActions item={it} onChange={item.reload} />}
       <h2>Versions</h2>
       {it.versions.length > 1 && (
         <p>

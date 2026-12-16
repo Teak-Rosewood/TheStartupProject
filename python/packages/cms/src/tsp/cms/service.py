@@ -146,23 +146,34 @@ class CmsService:
         org_id: str,
         *,
         states: Sequence[str] = (),
+        review_due: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[Item, Version | None]], int]:
         """The organization's items, newest first, each with its current version (``None`` before
         the first save), and how many match in all. ``states`` narrows the list, e.g.
-        ``("in_review",)`` for the review queue."""
+        ``("in_review",)`` for the review queue. ``review_due`` keeps the published, unfrozen items
+        whose review date has passed, the longest overdue first."""
         await rescope_org(self.s, org_id)
         where = [Item.org_id == org_id]
         if states:
             where.append(Item.state.in_(list(states)))
+        order: list[Any] = [Item.created_at.desc(), Item.id]
+        if review_due:
+            where += [
+                Item.state == "published",
+                Item.lifecycle != "frozen",
+                Item.review_due_at.is_not(None),
+                Item.review_due_at <= self.now(),
+            ]
+            order = [Item.review_due_at, Item.id]
         total = (await self.s.execute(select(func.count()).where(*where))).scalar_one()
         rows = (
             await self.s.execute(
                 select(Item, Version)
                 .outerjoin(Version, Version.id == Item.current_version_id)
                 .where(*where)
-                .order_by(Item.created_at.desc(), Item.id)
+                .order_by(*order)
                 .limit(limit)
                 .offset(offset)
             )

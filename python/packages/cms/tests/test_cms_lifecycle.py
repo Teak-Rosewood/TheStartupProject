@@ -164,6 +164,24 @@ async def test_publishing_sets_the_review_date_per_type(session, clock):
     assert recipe.lifecycle == "open"
 
 
+async def test_list_items_review_due(session, clock):
+    cfg = LifecycleConfig(review_after_days=30, auto_freeze_after_days=7, by_type={"news": (7, 3)})
+    svc = CmsService(session, clock=clock, lifecycle=cfg)
+    recipe = await published(svc, "r")
+    news = await published(svc, "n", "news")
+    frozen = await published(svc, "f", "news")
+    await svc.decide_review(ORG, frozen.id, "frozen", BO, "out of date")
+    rows, n = await svc.list_items(ORG, review_due=True)
+    assert n == 0 and rows == []
+    clock.at += timedelta(days=8)
+    rows, n = await svc.list_items(ORG, review_due=True)
+    assert n == 1 and [i.id for i, _ in rows] == [news.id]
+    clock.at += timedelta(days=30)
+    rows, _ = await svc.list_items(ORG, review_due=True)
+    assert [i.id for i, _ in rows] == [news.id, recipe.id]  # the longest overdue first
+    assert (await svc.list_items(OTHER, review_due=True))[1] == 0
+
+
 async def test_a_due_review_notifies_once_and_freezes_after_the_grace_period(
     svc, session, clock, notified
 ):

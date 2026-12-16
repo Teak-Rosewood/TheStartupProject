@@ -59,8 +59,9 @@ export class CmsApi {
     return { header: this.header, path: { item_id: itemId } };
   }
 
-  list(opts: { states?: ItemState[]; limit?: number; offset?: number } = {}): Promise<ItemPage> {
-    const query = { state: opts.states, limit: opts.limit, offset: opts.offset };
+  /** `reviewDue` lists published stories whose review date has passed, the longest overdue first. */
+  list(opts: { states?: ItemState[]; reviewDue?: boolean; limit?: number; offset?: number } = {}): Promise<ItemPage> {
+    const query = { state: opts.states, review_due: opts.reviewDue, limit: opts.limit, offset: opts.offset };
     return call(this.client.GET("/api/cms/items", { params: { header: this.header, query } }));
   }
 
@@ -115,6 +116,31 @@ export class CmsApi {
         body: { at, ...(correction ?? {}) },
       }),
     );
+  }
+
+  /** A due review: keep the story `living` (a new cycle starts) or `frozen` (readers see why). */
+  decideReview(itemId: string, decision: "living" | "frozen", reason = ""): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/review", { params: this.item(itemId), body: { decision, reason } }),
+    );
+  }
+
+  unfreeze(itemId: string, reason: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unfreeze", { params: this.item(itemId), body: { reason } }));
+  }
+
+  /** A correction, clarification or update note for readers, without a new version. */
+  addNote(itemId: string, kind: string, publicNote: string): Promise<Schemas["NoteRef"]> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/notes", {
+        params: this.item(itemId),
+        body: { kind, public_note: publicNote },
+      }),
+    );
+  }
+
+  unpublish(itemId: string, reason: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unpublish", { params: this.item(itemId), body: { reason } }));
   }
 
   /** Take a scheduled story off the schedule; it is approved again. */

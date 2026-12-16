@@ -5790,6 +5790,10 @@
       "tsp__cms__api__ReviewBody": {
         "properties": {
           "decision": {
+            "enum": [
+              "living",
+              "frozen"
+            ],
             "title": "Decision",
             "type": "string"
           },
@@ -6622,7 +6626,7 @@
     },
     "/api/cms/items": {
       "get": {
-        "description": "The organization's items, newest first. Repeat ``state`` to filter, e.g.\n``?state=in_review`` for the review queue.",
+        "description": "The organization's items, newest first. Repeat ``state`` to filter, e.g.\n``?state=in_review`` for the review queue. ``?review_due=true`` lists published stories\nwhose review date has passed, the longest overdue first.",
         "operationId": "list_items_api_cms_items_get",
         "parameters": [
           {
@@ -6650,6 +6654,16 @@
                 }
               ],
               "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review_due",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review Due",
+              "type": "boolean"
             }
           },
           {

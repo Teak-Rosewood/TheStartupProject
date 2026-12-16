@@ -218,7 +218,8 @@ export interface paths {
         /**
          * List Items
          * @description The organization's items, newest first. Repeat ``state`` to filter, e.g.
-         *     ``?state=in_review`` for the review queue.
+         *     ``?state=in_review`` for the review queue. ``?review_due=true`` lists published stories
+         *     whose review date has passed, the longest overdue first.
          */
         get: operations["list_items_api_cms_items_get"];
         put?: never;
@@ -4177,8 +4178,11 @@ export interface components {
         };
         /** ReviewBody */
         tsp__cms__api__ReviewBody: {
-            /** Decision */
-            decision: string;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "living" | "frozen";
             /**
              * Reason
              * @default
@@ -4634,6 +4638,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: ("draft" | "in_review" | "approved" | "scheduled" | "published" | "unpublished")[] | null;
+                review_due?: boolean;
                 limit?: number;
                 offset?: number;
             };

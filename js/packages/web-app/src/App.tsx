@@ -7,6 +7,7 @@ import { SessionProvider, useSession } from "./session";
 import { NewStory, StoryEditor } from "./editor";
 import { ReviewQueue, ReviewStory, Stories } from "./stories";
 import { CompareVersions } from "./compare";
+import { DueReviews } from "./lifecycle";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -39,6 +40,7 @@ function Shell() {
           <Route path="/orgs/:orgId/stories/:itemId/review" element={<ReviewStory />} />
           <Route path="/orgs/:orgId/stories/:itemId/compare" element={<CompareVersions />} />
           <Route path="/orgs/:orgId/review" element={<ReviewQueue />} />
+          <Route path="/orgs/:orgId/review-due" element={<DueReviews />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
