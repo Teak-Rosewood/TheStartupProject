@@ -40,3 +40,6 @@ tsp-telemetry = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tsp_api"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "tsp_api/migrations"

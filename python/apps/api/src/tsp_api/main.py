@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -96,10 +97,76 @@ from .notifications import Hooks, build_notifier, build_registry
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
+# Modules the sample API migrates when ``TSP_MIGRATE_MODULES`` is unset (the Dockerfile sets the
+# same list).
+MIGRATE_MODULES = (
+    "tsp.audit",
+    "tsp.compliance",
+    "tsp.accounts",
+    "tsp.payments",
+    "tsp.jobs",
+    "tsp.notify",
+    "tsp.growth",
+    "tsp.flags",
+    "tsp.storage",
+    "tsp.metering",
+    "tsp.vector",
+    "tsp.paywall",
+    "tsp.crawl",
+    "tsp.cms",
+    "tsp.pipeline",
+    "tsp.engage",
+)
+
+
+def _has_env(folder: Path) -> bool:
+    return (folder / "env.py").is_file()
+
+
+def migrations_location(env: Mapping[str, str] | None = None) -> Path:
+    """The Alembic folder migrate-on-start runs: ``TSP_MIGRATIONS`` when set, else ``./migrations``,
+    else the copy that ships inside the installed ``tsp_api`` package (a wheel or a tag install),
+    else the checkout's ``apps/api/migrations``. Raises with what is missing when none has an
+    ``env.py``."""
+    env = os.environ if env is None else env
+    named = env.get("TSP_MIGRATIONS")
+    if named:
+        if not _has_env(Path(named)):
+            raise RuntimeError(
+                f"TSP_MIGRATIONS={named} has no env.py; point it at an Alembic folder or unset it "
+                "to use the migrations that ship with the API"
+            )
+        return Path(named)
+    candidates = [
+        Path("migrations"),
+        Path(str(files("tsp_api") / "migrations")),
+        Path(__file__).resolve().parents[2] / "migrations",
+    ]
+    for folder in candidates:
+        if _has_env(folder):
+            return folder
+    raise RuntimeError(
+        "TSP_MIGRATE_ON_START=1 but no migrations folder was found (looked in "
+        + ", ".join(str(c) for c in candidates)
+        + "); set TSP_MIGRATIONS to an Alembic folder with an env.py"
+    )
+
+
+def migrate_modules(env: Mapping[str, str] | None = None) -> list[str]:
+    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`."""
+    env = os.environ if env is None else env
+    named = env.get("TSP_MIGRATE_MODULES")
+    if named is None:
+        return list(MIGRATE_MODULES)
+    return [m.strip() for m in named.split(",") if m.strip()]
+
 
 def migrate_on_start(settings: Settings) -> None:
     """Apply migrations before serving. A failure crashes the container, so ECS's deployment
     circuit breaker rolls the release back and the previous version keeps running.
+
+    Works from a checkout and from an installed package: the API's own migrations ship inside
+    ``tsp_api`` and each module's inside its package (:func:`migrations_location`).
 
     With a separate owner (``DB_MIGRATE_USER`` or ``MIGRATION_DATABASE_URL``), migrations run as
     the owner and the role the app connects as (``DB_USER``) is then created or updated as an
@@ -107,12 +174,11 @@ def migrate_on_start(settings: Settings) -> None:
     from tsp.db import upgrade
 
     if os.environ.get("TSP_MIGRATE_ON_START") == "1" and settings.database_url:
-        modules = [m for m in os.environ.get("TSP_MIGRATE_MODULES", "").split(",") if m]
         owner = settings.migration_database_url
         upgrade(
             owner or settings.database_url,
-            os.environ.get("TSP_MIGRATIONS", "migrations"),
-            modules=modules,
+            migrations_location(),
+            modules=migrate_modules(),
             app_url=settings.database_url if owner else None,
         )
 
