@@ -24,6 +24,8 @@ Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's back
 
 **Plan limits** come from a `limits(session, org_id)` callable (the sample API reads them from the plan's features): `crawl_pages_month`, `crawl_depth`, `crawl_refresh_min_hours`. The monthly page cap is checked before each fetch and again when the page is stored, under a per-organization lock, so parallel workers never count past it; a page fetched once the cap is used is marked `monthly page limit reached` and not stored or metered.
 
+**Row-level security.** `crawl_sources` and `crawl_pages` have a Postgres policy (migration `crawl_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `CrawlService` methods that take an organization scope the session to it; the plan, fetch, render and purge jobs find their source or page by id and scope to its organization; the refresh schedule and account export and erasure look across organizations. The crawl suite runs as an ordinary role. Rollback: downgrading `crawl_0002` drops the policies and touches no data.
+
 **API** (`build_router`, under `/api/orgs/{org_id}/crawl`): `POST/GET /sources`, `GET /sources/{id}/pages?status=`, `POST /sources/{id}/recrawl`, `PATCH /sources/{id}` (`active` or `paused`), `DELETE /sources/{id}`. Members read, admins change. The kill switch is the flag `kill:crawl`. Seeds that resolve to internal addresses are refused with 422.
 
 **Compliance:** the sources a user added are exported with their page URLs and erased (through the purge job) when the user leaves.

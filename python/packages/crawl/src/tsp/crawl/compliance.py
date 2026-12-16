@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_all_orgs
 
 from .models import CrawlPage, CrawlSource
 from .service import CrawlService
@@ -14,6 +15,7 @@ def register_with_compliance(compliance: Any, service: CrawlService) -> None:
     documents, through the purge job) when the user leaves."""
 
     async def export(session: AsyncSession, sub: str) -> list[dict[str, Any]]:
+        await rescope_all_orgs(session)  # a user may have added sources in several organizations
         sources = (
             await session.execute(select(CrawlSource).where(CrawlSource.created_by == sub))
         ).scalars()
@@ -34,6 +36,7 @@ def register_with_compliance(compliance: Any, service: CrawlService) -> None:
 
         from .service import PURGE_JOB
 
+        await rescope_all_orgs(session)
         sources = (
             await session.execute(select(CrawlSource).where(CrawlSource.created_by == sub))
         ).scalars()

@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cache import Cache
-from tsp.db import Database, rescope_org
+from tsp.db import Database, adopt_org, rescope_all_orgs, rescope_org, scope_org
 from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
 from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
@@ -188,12 +188,14 @@ class CrawlService:
         return src
 
     async def source(self, session: AsyncSession, org_id: str, source_id: str) -> CrawlSource:
+        await rescope_org(session, org_id)  # crawl sources and pages have row-level security
         src = await session.get(CrawlSource, source_id)
         if src is None or src.org_id != org_id or src.status == "deleting":
             raise NotFound("no such source")
         return src
 
     async def sources(self, session: AsyncSession, org_id: str) -> list[CrawlSource]:
+        await rescope_org(session, org_id)
         q = select(CrawlSource).where(
             CrawlSource.org_id == org_id, CrawlSource.status != "deleting"
         )
@@ -269,6 +271,7 @@ class CrawlService:
         now = datetime.now(UTC)
         n = 0
         async with self._session() as s:
+            await rescope_all_orgs(s)  # the schedule covers every organization's sources
             rows = (
                 await s.execute(select(CrawlSource).where(CrawlSource.status == "active"))
             ).scalars()
@@ -308,7 +311,7 @@ class CrawlService:
         """Expand a source into pages and queue a fetch for each. Safe to run twice."""
         now = datetime.now(UTC)
         async with self._session() as s:
-            src = await s.get(CrawlSource, source_id)
+            src = await adopt_org(s, CrawlSource, source_id)  # the job knows only the id
             if src is None or src.status != "active":
                 return 0
             candidates = [src.seed_url, *await self._sitemap_urls(src)]
@@ -399,6 +402,8 @@ class CrawlService:
         """Load what a fetch needs. ``None`` when there is nothing to do: the page or source is gone
         or paused, or the organization has used its monthly pages (the page is marked then)."""
         async with self._session() as s:
+            if await adopt_org(s, CrawlPage, page_id) is None:
+                return None
             row = (
                 await s.execute(
                     select(CrawlPage, CrawlSource)
@@ -473,6 +478,7 @@ class CrawlService:
 
     async def _apply(self, s: AsyncSession, job: _Job, outcome: tuple[str, Any]) -> str | None:
         """Write the fetch result. Returns an error message when the job should be retried."""
+        await scope_org(s, job.org_id)
         page = await s.get(CrawlPage, job.page_id)
         if page is None:
             return None  # the source was purged while we were fetching
@@ -694,7 +700,7 @@ class CrawlService:
         """Delete a source's documents in batches, then the source and its pages."""
         while True:
             async with self._session() as s:
-                src = await s.get(CrawlSource, source_id)
+                src = await adopt_org(s, CrawlSource, source_id)
                 if src is None or src.status != "deleting":
                     return
                 batch = (

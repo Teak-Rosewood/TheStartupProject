@@ -21,8 +21,6 @@ KNOWN_WITHOUT_POLICY = frozenset(
         "ai_batches",
         "api_keys",
         "billing_profiles",
-        "crawl_pages",
-        "crawl_sources",
         "credit_accounts",
         "credit_ledger",
         "events",
