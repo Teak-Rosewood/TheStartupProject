@@ -1,12 +1,16 @@
-"""Alarms (SNS email), the monthly budget, and the API's tracing settings. See docs/aws/08."""
+"""Alarms (SNS email), the monthly budget, the overview dashboard, and the API's tracing settings.
+See docs/aws/08."""
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 import aws_cdk as cdk
 import aws_cdk.aws_budgets as budgets
 import aws_cdk.aws_cloudwatch as cloudwatch
 import aws_cdk.aws_cloudwatch_actions as actions
 import aws_cdk.aws_ecs as ecs
+import aws_cdk.aws_logs as logs
 import aws_cdk.aws_secretsmanager as secretsmanager
 import aws_cdk.aws_sns as sns
 import aws_cdk.aws_sns_subscriptions as subs
@@ -231,6 +235,153 @@ class Alarms(Construct):
             description="Indexing jobs died after all retries in the last 24 hours: some documents "
             "are not searchable. Check the API logs for vector.ingest",
         )
+
+    def add_dashboard(
+        self,
+        config: EnvConfig,
+        *,
+        asg_name: str,
+        api_log_group: logs.ILogGroup | None = None,
+        extra_alarms: Sequence[cloudwatch.IAlarm | None] = (),
+        backups: bool = False,
+    ) -> cloudwatch.Dashboard:
+        """One page for the environment: every alarm, the host, the API's requests from its JSON
+        log, and vector, crawl and backup metrics when those are on."""
+        five_min = cdk.Duration.minutes(5)
+        alarms: list[cloudwatch.IAlarm] = [
+            c for c in self.node.children if isinstance(c, cloudwatch.Alarm)
+        ]
+        alarms += [a for a in extra_alarms if a is not None]
+        dash = cloudwatch.Dashboard(
+            self,
+            "Dashboard",
+            dashboard_name=f"{config.prefix}-overview",
+            default_interval=cdk.Duration.hours(6),
+        )
+        dash.add_widgets(
+            cloudwatch.AlarmStatusWidget(title="Alarms", alarms=alarms, width=24, height=4)
+        )
+
+        def host(name: str, namespace: str, label: str, dims: dict[str, str]) -> cloudwatch.Metric:
+            return cloudwatch.Metric(
+                namespace=namespace,
+                metric_name=name,
+                dimensions_map=dims,
+                statistic="Average",
+                period=five_min,
+                label=label,
+            )
+
+        dash.add_widgets(
+            cloudwatch.GraphWidget(
+                title="Host (%)",
+                left=[
+                    host("CPUUtilization", "AWS/EC2", "CPU", {"AutoScalingGroupName": asg_name}),
+                    host("mem_used_percent", "TSP/Host", "Memory", {}),
+                    host("disk_used_percent", "TSP/Host", "Disk /data", {"path": "/data"}),
+                ],
+                left_y_axis=cloudwatch.YAxisProps(min=0, max=100),
+                width=12,
+            ),
+            *self._api_widgets(api_log_group),
+        )
+        if api_log_group is not None:
+            dash.add_widgets(
+                cloudwatch.LogQueryWidget(
+                    title="Slowest and most failing routes",
+                    log_group_names=[api_log_group.log_group_name],
+                    query_lines=[
+                        "filter msg = 'request'",
+                        "fields if(status >= 500, 1, 0) as is_5xx",
+                        "stats count(*) as requests, sum(is_5xx) as errors, "
+                        "pct(ms, 95) as p95_ms by method, path",
+                        "sort p95_ms desc",
+                        "limit 20",
+                    ],
+                    view=cloudwatch.LogQueryVisualizationType.TABLE,
+                    width=24,
+                    height=6,
+                )
+            )
+
+        rows: list[cloudwatch.IWidget] = []
+        if config.vector.metrics:
+            rows.append(
+                cloudwatch.GraphWidget(
+                    title="Vector search",
+                    left=[self._custom("TSP/Vector", "SearchLatency", "p95", "Search p95 (ms)")],
+                    right=[
+                        self._custom(
+                            "TSP/Vector", "IngestQueueAgeSeconds", "Maximum", "Ingest queue age (s)"
+                        )
+                    ],
+                    width=12,
+                )
+            )
+        if config.crawl.render == "fargate":
+            rows.append(
+                cloudwatch.GraphWidget(
+                    title="Crawl render worker",
+                    left=[
+                        self._custom(
+                            "TSP/Crawl", "RenderQueueAgeSeconds", "Maximum", "Queue age (s)"
+                        )
+                    ],
+                    right=[self._custom("TSP/Crawl", "RenderJobsDead", "Maximum", "Dead jobs")],
+                    width=12,
+                )
+            )
+        if backups:
+            rows.append(
+                cloudwatch.GraphWidget(
+                    title="Hours since the last backup",
+                    left=[
+                        cloudwatch.Metric(
+                            namespace="TSP/Backup",
+                            metric_name="HoursSinceLastBackup",
+                            dimensions_map={"Environment": config.name},
+                            statistic="Maximum",
+                            period=cdk.Duration.hours(1),
+                            label="Hours",
+                        )
+                    ],
+                    width=12,
+                )
+            )
+        for i in range(0, len(rows), 2):
+            dash.add_widgets(*rows[i : i + 2])
+        return dash
+
+    @staticmethod
+    def _custom(namespace: str, name: str, stat: str, label: str) -> cloudwatch.Metric:
+        return cloudwatch.Metric(
+            namespace=namespace,
+            metric_name=name,
+            statistic=stat,
+            period=cdk.Duration.minutes(5),
+            label=label,
+        )
+
+    @staticmethod
+    def _api_widgets(api_log_group: logs.ILogGroup | None) -> list[cloudwatch.IWidget]:
+        """Requests, server errors and latency from the API's JSON request log (one line per
+        request with ``status`` and ``ms``), so nothing extra is sent to CloudWatch."""
+        if api_log_group is None:
+            return []
+        return [
+            cloudwatch.LogQueryWidget(
+                title="API requests, 5xx and latency",
+                log_group_names=[api_log_group.log_group_name],
+                query_lines=[
+                    "filter msg = 'request'",
+                    "fields if(status >= 500, 1, 0) as is_5xx",
+                    "stats count(*) as requests, sum(is_5xx) as errors_5xx, "
+                    "pct(ms, 50) as p50_ms, pct(ms, 95) as p95_ms by bin(5m)",
+                ],
+                view=cloudwatch.LogQueryVisualizationType.LINE,
+                width=12,
+            )
+        ]
 
 
 class EdgeAlarms(Construct):

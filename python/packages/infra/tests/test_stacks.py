@@ -239,3 +239,43 @@ def test_tracing_needs_an_https_endpoint():
         TelemetryConfig(tracing=True)
     with pytest.raises(ValueError, match="otlp_endpoint"):
         TelemetryConfig(tracing=True, otlp_endpoint="http://collector:4318")
+
+
+def _dashboard_body(template: Template) -> dict:
+    import json
+
+    (dash,) = template.find_resources("AWS::CloudWatch::Dashboard").values()
+    body = dash["Properties"]["DashboardBody"]
+    parts = body["Fn::Join"][1] if isinstance(body, dict) else [body]
+    # Tokens (log group and alarm ARNs) become placeholders so the JSON parses.
+    text = "".join(p if isinstance(p, str) else "TOKEN" for p in parts)
+    return {"name": dash["Properties"]["DashboardName"], "body": json.loads(text)}
+
+
+def test_one_overview_dashboard_with_alarms_host_and_api_log(stage, backend):
+    backend.resource_count_is("AWS::CloudWatch::Dashboard", 1)
+    dash = _dashboard_body(backend)
+    assert dash["name"] == f"{make_config().prefix}-overview"
+    widgets = dash["body"]["widgets"]
+    titles = [w["properties"].get("title") for w in widgets]
+    assert titles[:3] == ["Alarms", "Host (%)", "API requests, 5xx and latency"]
+    assert "Slowest and most failing routes" in titles
+    alarm_count = len(backend.find_resources("AWS::CloudWatch::Alarm"))
+    assert len(widgets[0]["properties"]["alarms"]) == alarm_count
+    queries = [w["properties"]["query"] for w in widgets if w["type"] == "log"]
+    assert queries and all("filter msg = 'request'" in q for q in queries)
+    # Vector and crawl rows appear only when their metrics are on.
+    assert "Vector search" not in titles and "Crawl render worker" not in titles
+
+
+def test_dashboard_adds_vector_rows_and_can_be_turned_off():
+    from tsp.infra import VectorConfig
+
+    on = Template.from_stack(
+        AppStage(new_app(), "v", config=make_config(vector=VectorConfig(metrics=True))).backend
+    )
+    titles = [w["properties"].get("title") for w in _dashboard_body(on)["body"]["widgets"]]
+    assert "Vector search" in titles
+
+    off = Template.from_stack(AppStage(new_app(), "n", config=make_config(dashboard=False)).backend)
+    off.resource_count_is("AWS::CloudWatch::Dashboard", 0)

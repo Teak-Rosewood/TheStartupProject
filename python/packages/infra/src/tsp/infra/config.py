@@ -279,6 +279,9 @@ class EnvConfig(BaseModel):
     # CloudWatch log retention. 14 days is the cheap default; Indian CERT-In directions expect
     # security-relevant logs for a rolling 180 days (docs/aws/08-observability.md, verify).
     log_retention_days: int = 14
+    # One CloudWatch dashboard, <prefix>-overview (docs/aws/08-observability.md#dashboard). The first
+    # three dashboards in an account are free; its log queries scan the API log when someone views it.
+    dashboard: bool = True
 
     @field_validator("log_retention_days")
     @classmethod

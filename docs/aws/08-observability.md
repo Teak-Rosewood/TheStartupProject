@@ -15,6 +15,17 @@ Containers log to CloudWatch Logs with **14-day retention** by default (log stor
 | CloudFront 5xx rate above 5% | users are seeing errors (this alarm and its topic are in us-east-1) |
 | Host memory above 90% | outgrown the instance |
 
+## Dashboard
+Each environment has one CloudWatch dashboard, `<prefix>-overview` (for example `tsp-prod-overview`), so after an alarm email there is one page to open:
+
+- **Alarms**: every alarm in the region, with its state.
+- **Host (%)**: CPU, memory and `/data` disk.
+- **API requests, 5xx and latency**: requests, server errors, and p50 and p95 latency in five-minute steps, read from the API's JSON request log with Logs Insights, so the API sends no extra metrics.
+- **Slowest and most failing routes**: a table of method and path by p95 latency, with request and error counts.
+- **Hours since the last backup** when backups are on, and vector search and the crawl render worker when their metrics are on.
+
+The first three dashboards in an account are free. The two log widgets run a Logs Insights query each time someone opens or refreshes the dashboard, charged by the log data scanned (about half a US cent a GB); at stage-0 volumes that is a fraction of a cent a view. Set `dashboard=False` in the environment's config to leave it out. The CloudFront error rate stays on its own alarm in us-east-1.
+
 ## Budgets
 An AWS Budget for the monthly limit you choose, alerting at 50, 80 and 100% (actual) and 100% (forecast), plus Cost Anomaly Detection. The cost drivers to watch are public IPv4, NAT (not used), CloudWatch logs, data transfer out, and SES/SMS volume.
 

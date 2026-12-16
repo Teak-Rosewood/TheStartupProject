@@ -245,7 +245,15 @@ class BackendStack(cdk.Stack):
             config=config,
             asg_name=self.host.asg.auto_scaling_group_name,
         )
-        self.postgres.backup_age_alarm(config, self.alarms.topic)
+        backup_alarm = self.postgres.backup_age_alarm(config, self.alarms.topic)
+        if config.dashboard:
+            self.alarms.add_dashboard(
+                config,
+                asg_name=self.host.asg.auto_scaling_group_name,
+                api_log_group=self.api.log_group,
+                extra_alarms=[backup_alarm],
+                backups=backup_alarm is not None,
+            )
 
         cdk.CfnOutput(self, "ClusterName", value=self.host.cluster.cluster_name)
         cdk.CfnOutput(self, "HostPublicDns", value=self.host.public_dns)
