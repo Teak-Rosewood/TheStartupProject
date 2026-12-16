@@ -22,6 +22,14 @@ class FakeBatches:
         self.errors = set(errors)
         self.submitted: list[list] = []
         self.polls: dict[str, int] = {}
+        self.cancelled: list[str] = []
+        self.cancel_error: Exception | None = None
+
+    async def cancel(self, batch_id):
+        if self.cancel_error is not None:
+            raise self.cancel_error
+        self.cancelled.append(batch_id)
+        return BatchStatus(batch_id, "canceling", {})
 
     async def submit(self, requests):
         self.submitted.append(list(requests))
@@ -244,3 +252,56 @@ async def test_a_bad_request_id_or_a_client_without_batches_is_refused(db, make)
     run_id = await plain.runner.start(ORG, wf, {"id": "ok"})
     await plain.drain()
     assert "message batches" in (await run_of(db, run_id)).error
+
+
+async def test_cancelling_the_run_stops_its_outstanding_batch(db, make):
+    batches = FakeBatches(looks=5)
+    wf = batch_workflow([])
+    h = make([wf], llm=llm_with(batches))
+    run_id = await h.runner.start(ORG, wf, {"texts": ["a", "b"]}, budget_usd=1.0)
+    await h.worker.run_once()  # submits the batch
+    held = Decimal(str((await run_of(db, run_id)).spent_usd))
+    await h.runner.cancel(run_id)
+    await h.drain()
+
+    run = await run_of(db, run_id)
+    assert run.status == "cancelled" and batches.cancelled == ["msgbatch_1"]
+    assert Decimal(str(run.spent_usd)) == held  # finished requests are still billed
+    ev = [e for e in await events_of(db, run_id) if e.kind == "batch.cancelled"]
+    assert len(ev) == 1 and ev[0].step == "rate"
+    assert ev[0].data == {"batch_id": "msgbatch_1", "status": "canceling"}
+    await h.runner.cancel(run_id)  # cancelling again asks nothing more of the provider
+    assert batches.cancelled == ["msgbatch_1"]
+
+
+async def test_a_collected_batch_is_not_cancelled(db, make):
+    batches = FakeBatches({"r0": "x"}, looks=0)
+    wf = Workflow("then-wait")
+
+    @wf.step("rate", model="m-cheap")
+    async def rate(ctx, inp):
+        return await ctx.batch({"r0": [{"role": "user", "content": "a"}]}, poll_every=timedelta(0))
+
+    @wf.step("ask", after=["rate"], kind="human")
+    async def ask(ctx, rated):
+        return None
+
+    h = make([wf], llm=llm_with(batches))
+    run_id = await h.runner.start(ORG, wf, {})
+    await h.drain()
+    await h.runner.cancel(run_id)
+    assert batches.cancelled == []
+    assert (await run_of(db, run_id)).status == "cancelled"
+
+
+async def test_a_provider_error_on_cancel_is_recorded_and_the_run_stays_cancelled(db, make):
+    batches = FakeBatches(looks=5)
+    batches.cancel_error = RuntimeError("batch already ended")
+    wf = batch_workflow([])
+    h = make([wf], llm=llm_with(batches))
+    run_id = await h.runner.start(ORG, wf, {"texts": ["a"]})
+    await h.worker.run_once()
+    await h.runner.cancel(run_id)
+    assert (await run_of(db, run_id)).status == "cancelled"
+    ev = [e for e in await events_of(db, run_id) if e.kind == "batch.cancel_failed"]
+    assert len(ev) == 1 and ev[0].data["error"] == "batch already ended"

@@ -58,7 +58,7 @@ async def rate(ctx, reviews: dict) -> dict:
 - The result is `{id: reply text}`, or validated `response_schema` models (the schema is asked for as in `ctx.llm`, with no repair round trip). A request that errored, expired, was cancelled or did not match the schema raises `BatchFailed` with each id and its reason; the step fails and its retry sends a new batch. With `allow_errors=True` those ids are left out of the result instead.
 - **Everything in the step before the call runs again on every look**, so put `ctx.batch` first, or in a step of its own. Do not catch `BatchPending`: it is how the step tells the runner to look later.
 - The batch is found again by a key made from the requests, the model and prompt named in the step or the call, their parameters and the schema, so looking again never sends a second batch, and activating a new prompt version while one is out does not either. The batch id is kept in the trace (`batch.submitted`, then `step.batch_waiting` for each look and `batch.collected` with tokens and cost).
-- **Budget.** Before submitting, the run holds the batch's projected cost (estimated input plus `max_tokens` for every request) at the batch discount; when the results come back the held amount is swapped for the real cost, once. Cancelling a run does not cancel a batch already sent; its held amount stays on the run.
+- **Budget.** Before submitting, the run holds the batch's projected cost (estimated input plus `max_tokens` for every request) at the batch discount; when the results come back the held amount is swapped for the real cost, once. Cancelling the run asks Anthropic to stop any batch a step is still waiting on (`batch.cancelled`, or `batch.cancel_failed` with the error, in the trace; the run stays cancelled either way). Requests that finished before the cancel are still billed, so the held amount stays on the run.
 
 ## Prompts
 
@@ -104,4 +104,4 @@ Each case renders the prompt with the case `input` as variables and scores the r
 
 ## Not built yet
 
-Cancelling an outstanding batch when its run is cancelled. The rest of the K3 brief is in `tsp.ai` (see [the AI client](ai.md)).
+The rest of the K3 brief is in `tsp.ai` (see [the AI client](ai.md)).

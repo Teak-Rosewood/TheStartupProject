@@ -481,6 +481,10 @@ class AnthropicProvider(BaseProvider):
     async def batch_status(self, api_key: str, batch_id: str) -> dict[str, Any]:
         return await self._batch_call("GET", f"/v1/messages/batches/{batch_id}", api_key)
 
+    async def batch_cancel(self, api_key: str, batch_id: str) -> dict[str, Any]:
+        """Ask the provider to stop a batch; requests already processed are still billed."""
+        return await self._batch_call("POST", f"/v1/messages/batches/{batch_id}/cancel", api_key)
+
     async def batch_results(self, api_key: str, batch_id: str) -> list[dict[str, Any]]:
         """One decoded JSON object per result line (``custom_id`` and ``result``)."""
         text = await self._batch_call(

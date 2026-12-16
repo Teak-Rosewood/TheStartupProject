@@ -114,3 +114,20 @@ async def test_validation_and_missing_provider():
         await LLMClient().batches.submit([BatchRequest("a", "m", [])])
     assert e.value.status == 404
     assert BATCH_DISCOUNT == 0.5
+
+
+async def test_cancel_posts_to_the_cancel_path():
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "msgbatch_1",
+                "processing_status": "canceling",
+                "request_counts": {"processing": 3},
+            },
+        )
+
+    client, seen = client_with(handler)
+    st = await client.batches.cancel("msgbatch_1")
+    assert (seen[0].method, seen[0].url.path) == ("POST", "/v1/messages/batches/msgbatch_1/cancel")
+    assert st.status == "canceling" and not st.done and st.counts["processing"] == 3

@@ -119,6 +119,7 @@ verdict = await client.chat.create(model="auto", messages=msgs, response_schema=
 batch_id = await client.batches.submit([BatchRequest("a", "claude-sonnet-5-5", msgs, {"max_tokens": 500})])
 status = await client.batches.poll(batch_id)          # .done once ended; can take up to 24 hours
 results = await client.batches.results(batch_id)      # BatchResult(custom_id, status, response, error)
+await client.batches.cancel(batch_id)                 # stops it; finished requests are still billed
 
 # Translation that keeps your terms: each glossary term found in the source must appear in its required
 # form; one retry names the missing ones, and what is still missing is reported, not hidden.

@@ -17,7 +17,7 @@ from tsp.db import adopt_org, rescope_org, scope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from . import trace
-from .batch import BatchPending, run_batch
+from .batch import BatchPending, outstanding_batches, run_batch
 from .budget import BudgetExceeded, Price, UnpricedModel, estimate_tokens
 from .models import Run, Step
 from .prompts import PromptRegistry
@@ -384,14 +384,39 @@ class Runner:
             await self._schedule(s, run)
 
     async def cancel(self, run_id: uuid.UUID, *, session: AsyncSession | None = None) -> None:
+        """Mark the run cancelled, then ask the provider to stop any Message Batch a step is still
+        waiting on (``batch.cancelled`` or ``batch.cancel_failed`` in the trace). Requests that
+        finished before the cancel are still billed, so the amount held for them stays spent."""
+        outstanding: list[tuple[str | None, str]] = []
         async with self._use(session) as s:
             await adopt_org(s, Run, run_id)
             run = await self._lock(s, run_id)
             if run.status not in TERMINAL:
                 run.status, run.finished_at = "cancelled", _now()
                 await trace.emit(s, run_id, "run.cancelled")
+                outstanding = await outstanding_batches(s, run_id)
+            org_id = run.org_id
+        await self._cancel_batches(org_id, run_id, outstanding)
 
     # -- internals -------------------------------------------------------------------------------
+
+    async def _cancel_batches(
+        self, org_id: str, run_id: uuid.UUID, batches: list[tuple[str | None, str]]
+    ) -> None:
+        if not batches:
+            return
+        api = getattr(self.llm, "batches", None)
+        for step, batch_id in batches:
+            try:
+                if api is None:
+                    raise TypeError("the runner's llm client has no message batches")
+                status = await api.cancel(batch_id)
+                kind, data = "batch.cancelled", {"status": status.status}
+            except Exception as e:  # the run stays cancelled whatever the provider says
+                kind, data = "batch.cancel_failed", {"error": str(e)[:300]}
+            async with self.db.session() as s:
+                await scope_org(s, org_id)
+                await trace.emit(s, run_id, kind, step, batch_id=batch_id, **data)
 
     async def _lock(self, s: AsyncSession, run_id: uuid.UUID) -> Run:
         # FOR NO KEY UPDATE, not FOR UPDATE: every step and trace row written earlier in this

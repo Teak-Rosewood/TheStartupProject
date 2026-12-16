@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.ai.batches import BATCH_DISCOUNT, BatchRequest, BatchResult
 from tsp.ai.structured import parse_json_object, schema_instruction
 from tsp.db import scope_org
@@ -98,6 +100,24 @@ async def _events(ctx: StepContext, kind: str, key: str) -> list[Event]:
             )
         ).scalars()
     )
+
+
+async def outstanding_batches(s: AsyncSession, run_id: uuid.UUID) -> list[tuple[str | None, str]]:
+    """``(step, batch_id)`` for each batch the run submitted and never collected."""
+    rows = (
+        await s.execute(
+            select(Event.step, Event.kind, Event.data)
+            .where(Event.run_id == run_id, Event.kind.in_(("batch.submitted", "batch.collected")))
+            .order_by(Event.id)
+        )
+    ).all()
+    collected = {d.get("batch_id") for _, k, d in rows if k == "batch.collected"}
+    out: list[tuple[str | None, str]] = []
+    for step, k, d in rows:
+        bid = d.get("batch_id")
+        if k == "batch.submitted" and bid not in collected and (step, bid) not in out:
+            out.append((step, str(bid)))
+    return out
 
 
 async def _emit_now(ctx: StepContext, kind: str, **data: Any) -> None:
