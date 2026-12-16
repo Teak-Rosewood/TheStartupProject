@@ -106,13 +106,13 @@ async def db(tmp_path):
 
 async def test_summary_counts_only_successful_calls_of_one_org(db):
     async with db.session() as s:
-        for org, model, tin, tout, credits, status in (
-            ("o1", "llama", 100, 200, 3, "ok"),
-            ("o1", "llama", 50, 50, 1, "ok"),
-            ("o1", "gpt", 10, 10, 1, "ok"),
-            ("o1", "gpt", 0, 0, 0, "error"),
-            ("o1", "gpt", 0, 0, 0, "blocked"),
-            ("o2", "llama", 999, 999, 9, "ok"),
+        for org, model, tin, tout, credits, status, ms in (
+            ("o1", "llama", 100, 200, 3, "ok", 100),
+            ("o1", "llama", 50, 50, 1, "ok", 300),
+            ("o1", "gpt", 10, 10, 1, "ok", None),
+            ("o1", "gpt", 0, 0, 0, "error", 5000),
+            ("o1", None, 0, 0, 0, "blocked", None),
+            ("o2", "llama", 999, 999, 9, "ok", 1),
         ):
             await record_usage(
                 s,
@@ -123,17 +123,39 @@ async def test_summary_counts_only_successful_calls_of_one_org(db):
                 units_out=tout,
                 credits=credits,
                 status=status,
+                latency_ms=ms,
             )
+        await record_usage(s, org_id="o1", kind="ai.embed", model="e5", units_in=40, credits=1)
     async with db.session() as s:
         got = await summary(s, "o1", 30)
     assert (got["requests"], got["tokens_in"], got["tokens_out"], got["credits"]) == (
-        3,
-        160,
+        4,
+        200,
         260,
-        5,
+        6,
     )
-    assert got["by_model"][0] == {"model": "llama", "requests": 2, "credits": 4}
-    assert len(got["by_day"]) == 1 and got["by_day"][0]["requests"] == 3
+    assert (got["errors"], got["blocked"]) == (1, 1)
+    by = {m["model"]: m for m in got["by_model"]}
+    assert got["by_model"][0]["model"] == "llama"
+    assert by["llama"] == {
+        "model": "llama",
+        "requests": 2,
+        "credits": 4,
+        "tokens_in": 150,
+        "tokens_out": 250,
+        "errors": 0,
+        "p50_ms": 200,
+        "p95_ms": 290,
+    }
+    # failed calls count as errors, never in latency; no latency recorded reads None
+    assert (by["gpt"]["requests"], by["gpt"]["errors"], by["gpt"]["p95_ms"]) == (1, 1, None)
+    assert "unknown" not in by  # the blocked call had no model and is only in "blocked"
+    assert got["by_kind"] == [
+        {"kind": "ai.chat", "requests": 3, "credits": 5},
+        {"kind": "ai.embed", "requests": 1, "credits": 1},
+    ]
+    (day,) = got["by_day"]
+    assert (day["requests"], day["credits"], day["errors"]) == (4, 6, 1)
 
 
 async def settings(s) -> tuple[str | None, str | None]:

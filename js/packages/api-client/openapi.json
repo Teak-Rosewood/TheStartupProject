@@ -1460,6 +1460,11 @@
             "title": "Day",
             "type": "string"
           },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
           "requests": {
             "title": "Requests",
             "type": "integer"
@@ -3229,6 +3234,29 @@
         "title": "KeyIn",
         "type": "object"
       },
+      "KindUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "requests",
+          "credits"
+        ],
+        "title": "KindUsage",
+        "type": "object"
+      },
       "KvIn": {
         "properties": {
           "value": {
@@ -3576,12 +3604,49 @@
             "title": "Credits",
             "type": "integer"
           },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
           "model": {
             "title": "Model",
             "type": "string"
           },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
           "requests": {
             "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "default": 0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "default": 0,
+            "title": "Tokens Out",
             "type": "integer"
           }
         },
@@ -6017,11 +6082,24 @@
       },
       "UsageSummary": {
         "properties": {
+          "blocked": {
+            "default": 0,
+            "title": "Blocked",
+            "type": "integer"
+          },
           "by_day": {
             "items": {
               "$ref": "#/components/schemas/DayUsage"
             },
             "title": "By Day",
+            "type": "array"
+          },
+          "by_kind": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KindUsage"
+            },
+            "title": "By Kind",
             "type": "array"
           },
           "by_model": {
@@ -6037,6 +6115,11 @@
           },
           "days": {
             "title": "Days",
+            "type": "integer"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
             "type": "integer"
           },
           "requests": {

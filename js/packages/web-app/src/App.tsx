@@ -10,6 +10,7 @@ import { CompareVersions } from "./compare";
 import { DueReviews } from "./lifecycle";
 import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 import { Windows } from "./windows";
+import { Usage } from "./usage";
 import { Webhooks } from "./webhooks";
 
 function Callback({ auth }: { auth: UserManager }) {
@@ -49,6 +50,7 @@ function Shell() {
           <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
           <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
+          <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

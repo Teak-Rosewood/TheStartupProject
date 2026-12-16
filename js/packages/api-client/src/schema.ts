@@ -2743,6 +2743,11 @@ export interface components {
             credits: number;
             /** Day */
             day: string;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Requests */
             requests: number;
         };
@@ -3424,6 +3429,15 @@ export interface components {
              */
             scopes?: string[];
         };
+        /** KindUsage */
+        KindUsage: {
+            /** Credits */
+            credits: number;
+            /** Kind */
+            kind: string;
+            /** Requests */
+            requests: number;
+        };
         /** KvIn */
         KvIn: {
             /** Value */
@@ -3566,10 +3580,29 @@ export interface components {
         ModelUsage: {
             /** Credits */
             credits: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Model */
             model: string;
+            /** P50 Ms */
+            p50_ms?: number | null;
+            /** P95 Ms */
+            p95_ms?: number | null;
             /** Requests */
             requests: number;
+            /**
+             * Tokens In
+             * @default 0
+             */
+            tokens_in?: number;
+            /**
+             * Tokens Out
+             * @default 0
+             */
+            tokens_out?: number;
         };
         /**
          * MySubmission
@@ -4561,14 +4594,29 @@ export interface components {
         };
         /** UsageSummary */
         UsageSummary: {
+            /**
+             * Blocked
+             * @default 0
+             */
+            blocked?: number;
             /** By Day */
             by_day: components["schemas"]["DayUsage"][];
+            /**
+             * By Kind
+             * @default []
+             */
+            by_kind?: components["schemas"]["KindUsage"][];
             /** By Model */
             by_model: components["schemas"]["ModelUsage"][];
             /** Credits */
             credits: number;
             /** Days */
             days: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Requests */
             requests: number;
             /** Tokens In */

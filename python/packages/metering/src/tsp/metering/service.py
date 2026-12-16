@@ -155,40 +155,89 @@ async def summary(session: AsyncSession, org_id: str, days: int = 30) -> dict[st
 
 
 async def _summary(session: AsyncSession, org_id: str, days: int) -> dict[str, Any]:
+    """Requests, tokens and credits count successful calls only; ``errors`` and ``blocked`` count
+    the rest. Latency percentiles come from successful calls that recorded one."""
     days = max(1, min(days, 366))
+    window = "WHERE org_id = :o AND ts > now() - make_interval(days => :d)"
+    args = {"o": org_id, "d": days}
     totals = (
         await session.execute(
             text(
-                "SELECT count(*), COALESCE(sum(units_in),0), COALESCE(sum(units_out),0), COALESCE(sum(credits),0) FROM usage_records "
-                "WHERE org_id = :o AND ts > now() - make_interval(days => :d) AND status = 'ok'"
+                "SELECT count(*) FILTER (WHERE status = 'ok'), "
+                "COALESCE(sum(units_in) FILTER (WHERE status = 'ok'), 0), "
+                "COALESCE(sum(units_out) FILTER (WHERE status = 'ok'), 0), "
+                "COALESCE(sum(credits) FILTER (WHERE status = 'ok'), 0), "
+                "count(*) FILTER (WHERE status = 'error'), "
+                f"count(*) FILTER (WHERE status = 'blocked') FROM usage_records {window}"
             ),
-            {"o": org_id, "d": days},
+            args,
         )
     ).one()
+    ok_latency = "FILTER (WHERE status = 'ok' AND latency_ms IS NOT NULL)"
     by_model = (
         await session.execute(
             text(
-                "SELECT COALESCE(model,'unknown'), count(*), sum(credits) FROM usage_records WHERE org_id = :o AND ts > now() - make_interval(days => :d) "
-                "AND status = 'ok' GROUP BY 1 ORDER BY 3 DESC LIMIT 20"
+                "SELECT COALESCE(model, 'unknown'), count(*) FILTER (WHERE status = 'ok'), "
+                "COALESCE(sum(credits) FILTER (WHERE status = 'ok'), 0), "
+                "COALESCE(sum(units_in) FILTER (WHERE status = 'ok'), 0), "
+                "COALESCE(sum(units_out) FILTER (WHERE status = 'ok'), 0), "
+                "count(*) FILTER (WHERE status = 'error'), "
+                f"percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms) {ok_latency}, "
+                f"percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) {ok_latency} "
+                f"FROM usage_records {window} AND status IN ('ok', 'error') "
+                "GROUP BY 1 ORDER BY 3 DESC, 2 DESC LIMIT 20"
             ),
-            {"o": org_id, "d": days},
+            args,
+        )
+    ).all()
+    by_kind = (
+        await session.execute(
+            text(
+                "SELECT kind, count(*), sum(credits) "
+                f"FROM usage_records {window} AND status = 'ok' GROUP BY 1 ORDER BY 3 DESC, 1"
+            ),
+            args,
         )
     ).all()
     by_day = (
         await session.execute(
             text(
-                "SELECT ts::date, count(*), sum(credits) FROM usage_records WHERE org_id = :o AND ts > now() - make_interval(days => :d) "
-                "AND status = 'ok' GROUP BY 1 ORDER BY 1"
+                "SELECT ts::date, count(*) FILTER (WHERE status = 'ok'), "
+                "COALESCE(sum(credits) FILTER (WHERE status = 'ok'), 0), "
+                "count(*) FILTER (WHERE status = 'error') "
+                f"FROM usage_records {window} AND status IN ('ok', 'error') GROUP BY 1 ORDER BY 1"
             ),
-            {"o": org_id, "d": days},
+            args,
         )
     ).all()
+
+    def ms(v: Any) -> int | None:
+        return None if v is None else round(float(v))
+
     return {
         "days": days,
         "requests": int(totals[0]),
         "tokens_in": int(totals[1]),
         "tokens_out": int(totals[2]),
         "credits": int(totals[3]),
-        "by_model": [{"model": m, "requests": int(n), "credits": int(c)} for m, n, c in by_model],
-        "by_day": [{"day": str(d), "requests": int(n), "credits": int(c)} for d, n, c in by_day],
+        "errors": int(totals[4]),
+        "blocked": int(totals[5]),
+        "by_model": [
+            {
+                "model": m,
+                "requests": int(n),
+                "credits": int(c),
+                "tokens_in": int(ti),
+                "tokens_out": int(to),
+                "errors": int(e),
+                "p50_ms": ms(p50),
+                "p95_ms": ms(p95),
+            }
+            for m, n, c, ti, to, e, p50, p95 in by_model
+        ],
+        "by_kind": [{"kind": k, "requests": int(n), "credits": int(c)} for k, n, c in by_kind],
+        "by_day": [
+            {"day": str(d), "requests": int(n), "credits": int(c), "errors": int(e)}
+            for d, n, c, e in by_day
+        ],
     }
