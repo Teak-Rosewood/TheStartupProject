@@ -1,6 +1,6 @@
 """Every organization-scoped table the image migrates must have row-level security, except the
-ones listed below, which predate the policies (docs/status.md, Known issues). A new module that
-adds an ``org_id`` table without a policy fails here instead of leaking across tenants live."""
+few listed below that are shared by design. A new module that adds an ``org_id`` table without a
+policy fails here instead of leaking across tenants live."""
 
 import asyncio
 import os
@@ -14,13 +14,14 @@ from tsp.db import Database, upgrade
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
 
-# Organization-scoped tables still without row-level security. Their services filter by
-# organization in every query. Remove a table from this list when its module adds a policy.
-KNOWN_WITHOUT_POLICY = frozenset(
-    {
-        "events",
-    }
-)
+# Tables with an org_id column that are not tenant data, and why. Adding one here needs a reason
+# a reviewer can check; anything holding a customer's own records gets a policy instead.
+SHARED_BY_DESIGN = {
+    "events": (
+        "first-party product analytics: org_id is optional attribution, the collect route stores "
+        "anonymous events with none, and only the staff metrics page and the retention job read it"
+    ),
+}
 
 TENANT_TABLES = text(
     """
@@ -68,11 +69,11 @@ def test_every_org_scoped_table_has_row_level_security():
     found = asyncio.run(tables())
     assert found, "no organization-scoped tables found; did the migrations run?"
     unprotected = {t for t, ok in found.items() if not ok}
-    new = sorted(unprotected - KNOWN_WITHOUT_POLICY)
+    new = sorted(unprotected - SHARED_BY_DESIGN.keys())
     assert not new, (
         f"{new} have an org_id column but no row-level security policy. Add one in the module's "
         "migration (see the paywall_0002 or engage_0003 migrations) and scope its queries with "
         "tsp.db.scope_org."
     )
-    fixed = sorted(KNOWN_WITHOUT_POLICY - unprotected)
-    assert not fixed, f"{fixed} are protected now (or gone); remove them from KNOWN_WITHOUT_POLICY"
+    stale = sorted(SHARED_BY_DESIGN.keys() - unprotected)
+    assert not stale, f"{stale} are protected now (or gone); remove them from SHARED_BY_DESIGN"
