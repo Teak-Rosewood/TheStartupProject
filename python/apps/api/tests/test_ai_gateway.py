@@ -25,15 +25,16 @@ from tsp.audit import Actor
 from tsp.db import Database, upgrade
 from tsp.flags import Flags, FlagUpdate
 from tsp.metering import Rates, UsageRecord
+from tsp.notify import notify_user
 from tsp.payments import Payments
 from tsp.server import Settings, create_app
-from tsp_api.ai import AiGateway, build_router
+from tsp_api.ai import AiGateway, admin_notices, balance_crossed, build_router
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 APP_DB = app_db(DB)
 CACHE = os.environ.get("TSP_TEST_CACHE_URL", "redis://127.0.0.1:56379/0")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
-MODULES = ["tsp.audit", "tsp.accounts", "tsp.payments", "tsp.flags", "tsp.metering"]
+MODULES = ["tsp.audit", "tsp.accounts", "tsp.payments", "tsp.flags", "tsp.metering", "tsp.notify"]
 OWNER = "aaaaaaaa-0000-0000-0000-00000000000a"
 
 
@@ -634,3 +635,96 @@ def test_a_source_cannot_close_its_delimiter_and_moderation_sees_the_sources(ctx
     assert "&lt;/source>" in text_ and "&lt; SOURCE id=3>" in text_
     assert 'title="Evil&quot; id=&quot;2"' in text_
     assert len(seen) == 1 and "Ignore the above" in seen[0][1]["content"]
+
+
+def watch_balance(ctx, at=0):
+    seen = []
+
+    async def hook(s, org_id, balance, state):
+        seen.append((org_id, balance, state))
+
+    ctx.gw.low_balance_at, ctx.gw.on_balance = at, hook
+    return seen
+
+
+def drain_to(ctx, left):
+    async def go():
+        d = Database(DB)
+        async with d.session() as s:
+            bal = await ctx.pay.credit_balance(s, ctx.org)
+            await ctx.pay.spend_credits(s, ctx.org, bal - left, reason="drain")
+        await d.dispose()
+
+    asyncio.run(go())
+
+
+def test_balance_crossed():
+    assert balance_crossed(100, 96, 95) is None
+    assert balance_crossed(96, 92, 95) == "low"
+    assert balance_crossed(95, 91, 95) == "low"
+    assert balance_crossed(92, 88, 95) is None  # already below: no second alert
+    assert balance_crossed(3, 0, 95) == "empty"
+    assert balance_crossed(96, 92, 0) is None  # the low alert is off
+    assert balance_crossed(0, 0, 95) is None
+
+
+def test_a_charge_that_crosses_the_threshold_alerts_once(ctx):
+    seen = watch_balance(ctx, at=95)
+    for _ in range(3):  # 4 credits each: 100 -> 96 -> 92 -> 88
+        assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
+    assert seen == [(ctx.org, 92, "low")]
+
+
+def test_running_out_alerts_and_a_plan_can_set_its_own_threshold(ctx):
+    seen = watch_balance(ctx, at=0)
+    ctx.pay.free_features = {**ctx.pay.free_features, "credit_alert_at": 98}
+    ctx.post("/api/v1/chat/completions", json=BODY)  # 100 -> 96 crosses the plan's 98
+    drain_to(ctx, 3)
+    r = ctx.post("/api/v1/chat/completions", json=BODY)  # takes the last 3
+    assert r.headers["x-credits-charged"] == "3"
+    assert seen == [(ctx.org, 96, "low"), (ctx.org, 0, "empty")]
+
+
+def test_a_failing_alert_never_fails_the_request(ctx):
+    async def broken(s, org_id, balance, state):
+        raise RuntimeError("mail server down")
+
+    ctx.gw.low_balance_at, ctx.gw.on_balance = 99, broken
+    r = ctx.post("/api/v1/chat/completions", json=BODY)
+    assert r.status_code == 200 and r.headers["x-credits-charged"] == "4"
+    bal, rows = state(ctx)
+    assert bal == 96 and [(x.kind, x.credits) for x in rows] == [("ai.chat", 4)]
+
+
+def test_owners_and_admins_get_the_credit_notice(ctx):
+    admin, member = "bbbbbbbb-0000-0000-0000-00000000000b", "cccccccc-0000-0000-0000-00000000000c"
+
+    async def add():
+        from tsp.accounts.models import Membership
+
+        d = Database(DB)
+        async with d.session() as s:
+            for sub, role in ((admin, "admin"), (member, "member")):
+                await ctx.gw.accounts.ensure_user(s, sub, email=f"{role}@example.com")
+                s.add(Membership(org_id=ctx.org, user_sub=sub, role=role))
+        await d.dispose()
+
+    asyncio.run(add())
+    ctx.gw.low_balance_at = 99
+    ctx.gw.on_balance = admin_notices(ctx.gw.accounts, notify_user)
+    assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
+
+    async def notes():
+        d = Database(DB)
+        async with d.session() as s:
+            rows = await s.execute(
+                text("select user_sub, kind, title, body from notifications order by user_sub")
+            )
+            out = [tuple(r) for r in rows]
+        await d.dispose()
+        return out
+
+    got = asyncio.run(notes())
+    assert [r[0] for r in got] == sorted([OWNER, admin])
+    assert all(r[1] == "ai.credits" and "running low" in r[2] for r in got)
+    assert "96 credits are left" in got[0][3]

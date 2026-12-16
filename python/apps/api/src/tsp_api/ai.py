@@ -14,11 +14,13 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Accounts, ApiKeyInfo
 from tsp.ai import EmbeddingDimensionError, LLMClient, ProviderHttpError
 from tsp.ai.models import ChatCompletionChunk, ChatCompletionResponse
 from tsp.ai.server import ChatRequest, error_body, http_status, sse_frame
 from tsp.cache import Cache
+from tsp.db import rescope_org
 from tsp.flags import Flags
 from tsp.metering import Rates, estimate_tokens, price_credits, record_usage
 from tsp.payments import InsufficientCredits, Payments
@@ -202,6 +204,42 @@ _CHAT_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+BalanceState = Literal["low", "empty"]
+OnBalance = Callable[[AsyncSession, str, int, BalanceState], Awaitable[None]]
+CREDITS_KIND = "ai.credits"
+
+
+def balance_crossed(before: int, after: int, threshold: int) -> BalanceState | None:
+    """What a charge from ``before`` to ``after`` credits crossed: the bottom, the threshold, or
+    neither. Firing on the crossing alone keeps a balance that stays low from alerting again."""
+    if after <= 0 < before:
+        return "empty"
+    if threshold > 0 and before >= threshold > after:
+        return "low"
+    return None
+
+
+def admin_notices(accounts: Accounts, notify: Any) -> OnBalance:
+    """An ``on_balance`` hook that sends each owner and admin of the organization an in-app
+    notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``."""
+
+    async def hook(s: AsyncSession, org_id: str, balance: int, state: BalanceState) -> None:
+        if state == "empty":
+            title = "Your AI credits have run out"
+            body = "AI requests are refused until you buy a credit pack or upgrade your plan."
+        else:
+            title = "Your AI credits are running low"
+            body = (
+                f"{balance} credits are left. AI requests stop when the balance reaches zero; "
+                "buy a credit pack or upgrade your plan to keep them running."
+            )
+        for m, _user in await accounts.members(s, org_id):
+            if m.role in ("owner", "admin"):
+                await notify(s, m.user_sub, CREDITS_KIND, title, body, None)
+
+    return hook
+
+
 @dataclass
 class AiGateway:
     client: LLMClient
@@ -215,6 +253,10 @@ class AiGateway:
     moderate: Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None = None
     # A tsp.vector VectorService: turns on POST /v1/retrieve.
     vector: Any = None
+    # Called once when a charge takes the balance below `low_balance_at` (plan feature
+    # `credit_alert_at` overrides it; 0 turns the low alert off) and once when it empties.
+    low_balance_at: int = 0
+    on_balance: OnBalance | None = None
 
 
 def _err(status: int, kind: str, message: str) -> HTTPException:
@@ -316,6 +358,8 @@ def build_router(gw: AiGateway) -> APIRouter:
                         )
                     except InsufficientCredits:  # raced with another request
                         charged = 0
+                if charged and gw.on_balance:
+                    await alert(s, key.org_id, balance, balance - charged)
             await record_usage(
                 s,
                 org_id=key.org_id,
@@ -331,6 +375,21 @@ def build_router(gw: AiGateway) -> APIRouter:
                 request_id=rid,
             )
         return charged
+
+    async def alert(s: AsyncSession, org_id: str, before: int, after: int) -> None:
+        assert gw.on_balance is not None and gw.payments is not None
+        ent = await gw.payments.entitlements(s, org_id)
+        feature = ent.features.get("credit_alert_at") if ent else None
+        threshold = int(feature) if feature is not None else gw.low_balance_at
+        state = balance_crossed(before, after, threshold)
+        if state is None:
+            return
+        try:
+            async with s.begin_nested():
+                await gw.on_balance(s, org_id, after, state)
+        except Exception:
+            log.exception("credit alert for org %s failed", org_id)
+        await rescope_org(s, org_id)
 
     @r.post("/v1/chat/completions", response_model=None, responses=_CHAT_RESPONSES)
     async def chat(body: GatewayChatRequest, request: Request) -> Any:

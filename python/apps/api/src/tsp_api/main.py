@@ -60,6 +60,7 @@ from tsp.jobs import worker_lifespan
 from tsp.metering import Rates
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
+from tsp.notify import notify_user
 from tsp.notify import register_with_compliance as notify_register
 from tsp.payments import api as payments_api
 from tsp.paywall import Paywall
@@ -91,7 +92,7 @@ from tsp.vector import build_router as vector_router
 from tsp.vector import register_jobs as vector_jobs
 from tsp.vector import register_with_compliance as vector_compliance
 
-from .ai import AiGateway, catalog_lifespan, register_catalog_jobs
+from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
@@ -567,6 +568,8 @@ def build_app(
             rates=build_rates(),
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
             vector=vector,
+            low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
+            on_balance=admin_notices(accounts, notify_user),
         )
         app.state.ai_gateway = gateway
         app.include_router(build_ai_router(gateway), prefix=settings.api_prefix)
