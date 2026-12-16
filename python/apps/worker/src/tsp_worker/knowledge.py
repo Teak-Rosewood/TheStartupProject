@@ -17,7 +17,7 @@ from datetime import date
 
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.db import Database
+from tsp.db import Database, rescope_org
 from tsp.graph import Document, Entity, GraphService, SeriesService
 from tsp.sources import Source
 from tsp.sources.models import Item as SourceItem
@@ -55,6 +55,7 @@ async def ingest_source_items(
 
     Safe to repeat: an item is matched to its document by ``source_ref`` and only rewritten when its
     checksum changed. Links are added for new items only, so a re-fetch does not duplicate them."""
+    await rescope_org(session, org_id)  # the graph's rows are protected per organization
     ref = func.concat(REF_PREFIX, cast(SourceItem.id, Text))
     rows = (
         await session.execute(

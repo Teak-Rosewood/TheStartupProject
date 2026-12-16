@@ -2,7 +2,9 @@
 
 A Postgres-only graph for products that need to remember **who or what is related to what, when, and on what evidence**: entities with names in several languages, claims that point at the sentence they came from, links that are valid between two dates, positions people take over time, and numeric time series that keep every revision. Examples below use products, companies and reviews; nothing in the package is specific to one domain.
 
-Install `tsp-graph`, add `tsp.graph` to `TSP_MIGRATE_MODULES` (the migration also runs `CREATE EXTENSION pg_trgm`, which RDS and Aurora allow), and build a `GraphService(session)` per request. Every method takes an `org_id` and filters on it; tables carry `org_id` and an index on it. Row-level security is not part of this module yet (the `tsp.vector` package defines the shared pattern).
+Install `tsp-graph`, add `tsp.graph` to `TSP_MIGRATE_MODULES` (the migration also runs `CREATE EXTENSION pg_trgm`, which RDS and Aurora allow), and build a `GraphService(session)` per request. Every method takes an `org_id` and filters on it; tables carry `org_id` and an index on it.
+
+**Row-level security.** Every `g_*` table has the shared organization policy (migration `graph_0002`): a transaction sees only the rows of the organization set with `tsp.db.scope_org`, or every organization's after `scope_all_orgs`. `GraphService`, `SeriesService` and `enrich_on_demand` scope their session to the `org_id` they are given (moving between organizations in one transaction is safe, because pending changes are written first), so the read-only API needs nothing more. Code of your own that queries `g_*` tables directly must scope first, or it sees no rows; the sample worker's ingest does. The policy binds only a role that is not a superuser, and the graph tests run as one. Rollback: downgrading `graph_0002` drops the policies and touches no data.
 
 ## Data model
 
@@ -68,7 +70,7 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 ## Not built yet
 
-Row-level security, staff console views and the data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
+Staff console views and the data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
 
 ## In the sample worker
 

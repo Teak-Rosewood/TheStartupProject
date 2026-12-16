@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 from graph_support import ORG, OTHER_ORG
 from sqlalchemy import select
+from tsp.db import scope_all_orgs
 from tsp.graph import Claim, Entity, GraphService, normalise
 
 D = date
@@ -218,5 +219,6 @@ async def test_delete_org_removes_only_that_org(g, session):
     await ceo_fixture(g)
     other = await g.upsert_entity(OTHER_ORG, "x", "keep")
     await g.delete_org(ORG)
+    await scope_all_orgs(session)  # look across organizations, as maintenance code would
     left = (await session.execute(select(Entity))).scalars().all()
     assert [e.id for e in left] == [other.id]

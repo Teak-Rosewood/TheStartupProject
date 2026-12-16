@@ -8,6 +8,7 @@ from typing import Any, Literal
 from sqlalchemy import and_, delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
 from .resolve import normalise
@@ -78,6 +79,7 @@ class GraphService:
 
         Attributes and external ids are merged into an existing entity; aliases are added.
         """
+        await rescope_org(self.s, org_id)
         entity = await self._find_entity(org_id, kind, name, external_ids or {})
         if entity is None:
             entity = Entity(
@@ -124,6 +126,7 @@ class GraphService:
     async def add_aliases(
         self, org_id: str, entity_id: uuid.UUID, aliases: Iterable[AliasInput]
     ) -> None:
+        await rescope_org(self.s, org_id)
         rows: dict[str, dict[str, Any]] = {}
         for a in aliases:
             alias, lang = (a, None) if isinstance(a, str) else a
@@ -157,6 +160,7 @@ class GraphService:
         Matches in ``lang`` rank above equal matches in other languages. Returns candidates; deciding
         between several is the caller's job (or an LLM's).
         """
+        await rescope_org(self.s, org_id)
         norm = normalise(mention)
         if not norm:
             return []
@@ -196,6 +200,7 @@ class GraphService:
     # -- documents, claims, stances ----------------------------------------------------------------
 
     async def add_document(self, org_id: str, **fields: Any) -> Document:
+        await rescope_org(self.s, org_id)
         doc = Document(org_id=org_id, **fields)
         self.s.add(doc)
         await self.s.flush()
@@ -218,6 +223,7 @@ class GraphService:
         status: str = "auto",
     ) -> Claim:
         """A statement with its source: the document, the chunk and the character range quoted."""
+        await rescope_org(self.s, org_id)
         if object_id is not None and object_value is not None:
             raise ValueError("a claim has an object entity or an object value, not both")
         claim = Claim(
@@ -240,6 +246,7 @@ class GraphService:
         return claim
 
     async def set_status(self, org_id: str, claim_id: uuid.UUID, status: str) -> None:
+        await rescope_org(self.s, org_id)
         await self.s.execute(
             update(Claim).where(Claim.org_id == org_id, Claim.id == claim_id).values(status=status)
         )
@@ -256,6 +263,7 @@ class GraphService:
         confidence: float | None = None,
     ) -> Stance:
         """Record where ``holder_id`` stood on a topic on ``as_of``; earlier stances are kept."""
+        await rescope_org(self.s, org_id)
         stance = Stance(
             org_id=org_id,
             holder_id=holder_id,
@@ -272,6 +280,7 @@ class GraphService:
 
     async def stances(self, org_id: str, topic_key: str, at: date | None = None) -> list[Stance]:
         """Each holder's latest stance on the topic (as of ``at`` when given)."""
+        await rescope_org(self.s, org_id)
         q = select(Stance).where(Stance.org_id == org_id, Stance.topic_key == topic_key)
         if at:
             q = q.where(Stance.as_of <= at)
@@ -296,6 +305,7 @@ class GraphService:
         For relations listed in ``exclusive``, links that are still open on ``valid_from`` and share
         the exclusive end are closed on that date.
         """
+        await rescope_org(self.s, org_id)
         s_kind, s_id = as_node(src)
         d_kind, d_id = as_node(dst)
         if valid_from and valid_to and valid_to < valid_from:
@@ -332,6 +342,7 @@ class GraphService:
         return row
 
     async def end_link(self, org_id: str, link_id: uuid.UUID, on: date) -> None:
+        await rescope_org(self.s, org_id)
         await self.s.execute(
             update(Link).where(Link.org_id == org_id, Link.id == link_id).values(valid_to=on)
         )
@@ -346,6 +357,7 @@ class GraphService:
         at: date,
     ) -> list[Edge]:
         """Edges of ``rel`` touching ``node`` that were valid on ``at``."""
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(node)
         rows = await self.s.execute(
             text(
@@ -368,6 +380,7 @@ class GraphService:
         rel: str = "holds_role",
     ) -> list[Entity]:
         """Entities linked to ``role`` by ``rel`` on ``at``: who held the position on that date."""
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(role)
         q = (
             select(Entity)
@@ -396,6 +409,7 @@ class GraphService:
 
         Each node is visited once per route, so cycles end. ``at`` keeps only edges valid on that date.
         """
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(node)
         rows = await self.s.execute(
             text(
@@ -443,6 +457,7 @@ class GraphService:
         limit: int = 10,
     ) -> list[Path]:
         """Shortest routes from ``a`` to ``b`` (up to ``max_hops`` edges), never revisiting a node."""
+        await rescope_org(self.s, org_id)
         (ak, ai), (bk, bi) = as_node(a), as_node(b)
         rows = (
             await self.s.execute(
@@ -503,6 +518,7 @@ class GraphService:
         self, org_id: str, q: str, kind: str | None = None, limit: int = 20
     ) -> list[Entity]:
         """Entities whose alias contains the text (case and accent insensitive)."""
+        await rescope_org(self.s, org_id)
         norm = normalise(q)
         stmt = (
             select(Entity)
@@ -521,6 +537,7 @@ class GraphService:
 
     async def delete_org(self, org_id: str) -> None:
         """Remove everything an organization has in the graph (organization deletion)."""
+        await rescope_org(self.s, org_id)
         from .models import Enrichment, Observation, Series
 
         for model in (
