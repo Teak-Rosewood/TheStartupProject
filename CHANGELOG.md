@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Security
+- The webhook tests run as an ordinary database role, so row-level security on `webhook_endpoints` and `webhook_deliveries` is checked, with a test that one organization cannot see, change, test or resend another's endpoints and deliveries (#124). No scope was missing.
 - Row-level security on the knowledge graph (`g_*` tables, migration `graph_0002`, #91). `GraphService`, `SeriesService` and `enrich_on_demand` scope their session to the organization they are given, and the sample worker's ingest scopes before it reads documents. The graph tests run as an ordinary role, with a test that an unscoped transaction sees nothing and one organization cannot see or write another's rows. Code that queries `g_*` tables directly must call `tsp.db.scope_org` first.
 - Row-level security now binds in the deployed stack: the API connects as its own ordinary database role (`tsp_app`, `database.app_username`) instead of the owner, which is a superuser. On start it migrates as the owner (`DB_MIGRATE_USER`, `DB_MIGRATE_PASSWORD`) and then creates or updates the app role with row access only (`SELECT, INSERT, UPDATE, DELETE` on tables, sequences, read-only `alembic_version`, no schema changes), from a new `AppSecret` in Secrets Manager ([docs/aws/05](docs/aws/05-sql.md#database-roles)). Outside `dev` the API logs a warning at start when its role would skip the policies. The API and worker test suites now run as a provisioned app role.
 

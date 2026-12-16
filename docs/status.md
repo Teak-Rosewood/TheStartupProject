@@ -1,6 +1,6 @@
 # Status
 
-The one place that says what is built, what has never met the real world, and what is known to be broken. Update it in the same pull request as the change. Last updated 2026-12-13.
+The one place that says what is built, what has never met the real world, and what is known to be broken. Update it in the same pull request as the change. Last updated 2026-12-16.
 
 ## Built
 
@@ -32,7 +32,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 
 ## Known issues
 
-- The library suites that touch no tenant table (audit, compliance, flags, jobs, notify and the rest) still run as the superuser test user; the API suite covers them as the app role through the composed app.
+- The library suites that touch no tenant table (audit, compliance, flags, jobs, the rest of notify and so on) still run as the superuser test user; the API suite covers them as the app role through the composed app. The notify webhook tests (`webhook_endpoints`, `webhook_deliveries`) run as an ordinary role.
 - Upgrade every job worker before enabling the render queue: a worker from before the `queue` column claims jobs from all queues.
 
 ## Running things

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 from tsp.db import Database, scope_org, upgrade
 from tsp.jobs import Job, JobRegistry
 from tsp.notify import (
@@ -51,6 +51,31 @@ async def db(tmp_path):
     yield d
     await _drop(d)
     await d.dispose()
+
+
+APP_ROLE = "tsp_notify_app"  # an ordinary role, so row-level security binds as in production
+
+
+@pytest.fixture(autouse=True)
+async def as_app_role(db):
+    """Every transaction runs as an ordinary role: the superuser the tests connect as skips the
+    policies, so a missing organization scope would otherwise pass here and fail live."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def switch(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", switch)
+    yield
+    event.remove(db.engine.sync_engine, "begin", switch)
 
 
 @dataclass
@@ -127,6 +152,7 @@ async def test_emit_queues_one_delivery_per_subscribed_endpoint_and_keeps_the_ca
         assert scope == "someone-else"
     assert len(ids) == 2
     async with db.session() as s:
+        await scope_org(s, "org-a")
         rows = (
             await s.scalars(select(WebhookDelivery).order_by(WebhookDelivery.endpoint_id))
         ).all()
@@ -161,6 +187,7 @@ async def test_delivery_is_signed_and_connects_to_the_checked_address(db):
     assert not verify_signature("whsec_other", sig, body, now=NOW.timestamp())
     assert not verify_signature(secret, sig, body, now=NOW.timestamp() + 301)
     async with db.session() as s:
+        await scope_org(s, "org-a")
         d = await s.get(WebhookDelivery, did)
         assert d.attempts == 1 and d.last_status == 200 and d.delivered_at == NOW
         assert await w.deliver(s, did) is None  # delivered once only
@@ -440,12 +467,14 @@ async def test_prune_keeps_pending_and_recent_deliveries(db):
         [waiting] = await w.emit(s, "org-a", "invoice.paid", {})
     async with db.session() as s:
         await w.deliver(s, old)
+        await scope_org(s, "org-a")
         await s.execute(
             text("UPDATE webhook_deliveries SET created_at = :t"), {"t": NOW - timedelta(days=31)}
         )
     async with db.session() as s:
         assert await w.prune(s) == 1
     async with db.session() as s:
+        await scope_org(s, "org-a")
         assert await s.get(WebhookDelivery, old) is None
         assert (await s.get(WebhookDelivery, waiting)).status == "pending"
     reg = JobRegistry()
@@ -511,3 +540,40 @@ async def test_deliveries_filter_by_status_and_event_and_page_back(db):
     assert got(await t.get("/orgs/org-a/webhook-deliveries", params={"before": theirs})) == []
     bad = await t.get("/orgs/org-a/webhook-deliveries", params={"status": "lost"})
     assert bad.status_code == 400
+
+
+async def test_one_organization_cannot_see_or_change_anothers_webhooks(db):
+    w = hooks(Receiver(500), retry_after=())
+    async with db.session() as s:
+        ep, _ = await w.add_endpoint(s, "org-a", "https://hooks.example.com/a", ["*"])
+        did = await w.send_test(s, "org-a", ep.id)
+    async with db.session() as s:
+        assert await w.deliver(s, did) == "failed"  # the job finds its row without a scope
+    async with db.session() as s:
+        assert await w.list_endpoints(s, "org-b") == []
+        assert await w.list_deliveries(s, "org-b") == []
+        assert await w.emit(s, "org-b", "invoice.paid", {}) == []
+        for attempt in (
+            w.remove_endpoint(s, "org-b", ep.id),
+            w.rotate_secret(s, "org-b", ep.id),
+            w.set_enabled(s, "org-b", ep.id, False),
+            w.send_test(s, "org-b", ep.id),
+        ):
+            with pytest.raises(NoSuchEndpoint):
+                await attempt
+        with pytest.raises(NoSuchDelivery):
+            await w.resend(s, "org-b", did)
+    async with db.session() as s:  # nothing scoped: the policies hide every row
+        assert (await s.execute(text("SELECT count(*) FROM webhook_endpoints"))).scalar() == 0
+        assert (await s.execute(text("SELECT count(*) FROM webhook_deliveries"))).scalar() == 0
+        with pytest.raises(Exception, match="row-level security"):
+            await s.execute(
+                text(
+                    "INSERT INTO webhook_endpoints (id, org_id, url, events, secret) "
+                    "VALUES ('x', 'org-b', 'https://x.example.com/', '{}', 's')"
+                )
+            )
+    async with db.session() as s:
+        await scope_org(s, "org-a")
+        got = await s.get(type(ep), ep.id)
+        assert got.disabled_at is None and len(await w.list_deliveries(s, "org-a")) == 1
