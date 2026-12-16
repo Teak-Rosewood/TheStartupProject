@@ -62,6 +62,7 @@ def client():
     )
     with TestClient(app) as c:
         c.who = who
+        c.accounts = accounts
         yield c
     asyncio.run(_drop())
 
@@ -161,6 +162,18 @@ def test_team_routes_declare_their_shapes(client):
     assert ref("/api/invites/accept", "post") == "AcceptedOut"
     assert ref("/api/orgs/{org_id}/api-keys", "post", "201") == "NewApiKeyOut"
     assert ref("/api/orgs/{org_id}/api-keys", "get") == "ApiKeyOut"
+
+
+def test_invites_past_the_daily_cap_are_refused(client, monkeypatch):
+    from tsp_api.main import invites_per_day
+
+    assert invites_per_day({}) == 50 and invites_per_day({"INVITES_PER_DAY": "0"}) is None
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    monkeypatch.setattr(client.accounts, "invites_per_day", 1)
+    url = f"/api/orgs/{org['id']}/invites"
+    assert client.post(url, json={"email": "a@example.com"}).status_code == 201
+    r = client.post(url, json={"email": "b@example.com"})
+    assert r.status_code == 429 and r.json()["error"]["type"] == "rate_limited"
 
 
 def test_invite_for_someone_else_is_refused(client):

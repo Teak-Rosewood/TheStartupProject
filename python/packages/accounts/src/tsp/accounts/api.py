@@ -18,11 +18,18 @@ from .service import (
     ApiKeyInfo,
     ForbiddenError,
     InviteError,
+    InviteLimitError,
     NotFoundError,
     OwnershipError,
 )
 
-_STATUS = {NotFoundError: 404, ForbiddenError: 403, OwnershipError: 409, InviteError: 400}
+_STATUS = {
+    NotFoundError: 404,
+    ForbiddenError: 403,
+    OwnershipError: 409,
+    InviteError: 400,
+    InviteLimitError: 429,
+}
 
 
 def to_http(e: AccountsError) -> HTTPException:

@@ -385,6 +385,14 @@ def build_admin_settings(env: dict[str, str] | None = None) -> AdminSettings | N
     )
 
 
+def invites_per_day(env: Mapping[str, str] | None = None) -> int | None:
+    """``INVITES_PER_DAY``: invites one organization may create in any 24 hours (default 50);
+    ``0`` turns the cap off. Each invite can send an email to any address."""
+    e = os.environ if env is None else env
+    n = int(e.get("INVITES_PER_DAY", "50"))
+    return n if n > 0 else None
+
+
 def build_app(
     *,
     engage_moderators: Sequence[Moderator] | None = None,
@@ -399,7 +407,11 @@ def build_app(
     notifier = build_notifier()
     hooks = Hooks(notifier, notifier.base_url)
     compliance = build_compliance(settings, on_deletion_requested=hooks.deletion_requested)
-    accounts = Accounts(invite_hook=hooks.invite, user_created_hook=hooks.user_created)
+    accounts = Accounts(
+        invite_hook=hooks.invite,
+        user_created_hook=hooks.user_created,
+        invites_per_day=invites_per_day(),
+    )
     accounts.register_with_compliance(compliance)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
     llm = build_llm()
