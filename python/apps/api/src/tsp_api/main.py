@@ -474,7 +474,7 @@ def build_app(
         )
         register_batch_jobs(registry, llm)
     flags = Flags()
-    cms = Cms(cms_settings(), notifier)
+    cms = Cms(cms_settings(), notifier, push=send_push)
     cms_jobs(
         registry,
         flags=flags,
