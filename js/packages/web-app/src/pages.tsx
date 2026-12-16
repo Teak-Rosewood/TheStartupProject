@@ -7,6 +7,7 @@ import { canSeeUsage } from "./usage";
 import { canManageWebhooks } from "./webhooks";
 import { canSeeOnboarding, Onboarding } from "./onboarding";
 import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
+import { referralLink } from "./attribution";
 
 const money = (minor: number, cur: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(minor / 100);
@@ -206,6 +207,7 @@ export function Settings() {
   const [consent, , refreshConsent] = useLoad<ConsentStatus>(() => api.consents(), []);
   const [prefs, , refreshPrefs] = useLoad(() => api.emailPrefs(), []);
   const [del, , refreshDel] = useLoad(() => api.deletionStatus(), []);
+  const [referral] = useLoad(() => api.referral(), []);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const run = (fn: () => Promise<unknown>) => async () => {
@@ -237,6 +239,22 @@ export function Settings() {
           onChange={run(async () => { await api.setMarketing(!prefs?.marketing); refreshPrefs(); })} />{" "}
         Product news and offers (account and billing emails are always sent)
       </label>
+
+      {referral && (
+        <>
+          <h2>Refer a friend</h2>
+          <p>
+            Share your link:{" "}
+            <input readOnly value={referralLink(window.location.origin, referral.code)} aria-label="Your referral link" size={40}
+              onFocus={(e) => e.target.select()} />
+          </p>
+          <p>
+            {referral.referred === 0
+              ? "Nobody has joined with it yet."
+              : `${referral.referred} ${referral.referred === 1 ? "person has" : "people have"} joined with it.`}
+          </p>
+        </>
+      )}
 
       <h2>Your data</h2>
       <button onClick={run(async () => setExportUrl((await api.requestExport()).url))}>Export my data</button>

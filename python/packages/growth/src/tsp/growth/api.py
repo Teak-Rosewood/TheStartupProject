@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import html
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -95,7 +96,12 @@ def build_router(
     set_attribution: Callable[[AsyncSession, str, dict[str, Any]], Any] | None = None,
     on_referral: Callable[[AsyncSession, str, str], Any] | None = None,
     on_feedback: fb.OnFeedback | None = None,
+    signed_up_at: Callable[[AsyncSession, str], Awaitable[datetime | None]] | None = None,
+    signup_window: timedelta = timedelta(days=7),
 ) -> APIRouter:
+    """``signed_up_at`` returns when an account was created; with it, ``/me/attribution`` only
+    saves first touch and credits a referral within ``signup_window`` of that, so an older
+    account that later opens a friend's link is not counted as referred."""
     r = APIRouter()
 
     async def limit(c: Cache, key: str, n: int, window: int) -> None:
@@ -206,6 +212,10 @@ def build_router(
         """First-touch attribution and referral credit, sent once after sign-up."""
         from .leads import _clean_attribution
 
+        if signed_up_at is not None:
+            joined = await signed_up_at(s, u.sub)
+            if joined is not None and datetime.now(UTC) - joined > signup_window:
+                return AttributionOut(attribution_saved=False, referral_credited=False)
         clean = _clean_attribution(body.attribution)
         if set_attribution and clean:
             await set_attribution(s, u.sub, clean)

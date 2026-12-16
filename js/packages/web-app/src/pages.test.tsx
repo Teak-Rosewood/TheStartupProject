@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { AccountApi } from "./account";
-import { BillingPage, Keys, Orgs } from "./pages";
+import { BillingPage, Keys, Orgs, Settings } from "./pages";
 import * as session from "./session";
 
 function withSession(api: Partial<AccountApi>, orgs = [{ id: "o1", name: "Acme", slug: "acme", role: "owner" }]) {
@@ -146,5 +146,18 @@ describe("pages", () => {
     await screen.findByText("pro_monthly");
     expect(screen.queryByRole("button", { name: "Cancel subscription" })).toBeNull();
     expect(screen.queryByLabelText("Legal name")).toBeNull();
+  });
+
+  it("shows the referral link and how many joined with it", async () => {
+    withSession({
+      consents: async () => ({ up_to_date: true, required: [] }) as never,
+      emailPrefs: async () => ({ marketing: false }) as never,
+      deletionStatus: async () => ({ pending: false, scheduled_for: null }),
+      referral: async () => ({ code: "ABCD2345", referred: 2 }),
+    });
+    render(<MemoryRouter><Settings /></MemoryRouter>);
+    const link = (await screen.findByLabelText("Your referral link")) as HTMLInputElement;
+    expect(link.value).toBe(`${window.location.origin}/?ref=ABCD2345`);
+    expect(screen.getByText("2 people have joined with it.")).toBeTruthy();
   });
 });

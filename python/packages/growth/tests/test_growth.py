@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -220,10 +220,13 @@ async def client(db):
             )
         ),
     )
-    state = {"sub": None}
+    state = {"sub": None, "account": "user-1", "joined": None}
 
     async def account():
-        return SimpleNamespace(sub="user-1")
+        return SimpleNamespace(sub=state["account"])
+
+    async def signed_up_at(session, sub):
+        return state["joined"]
 
     async def optional_sub(request: Request):
         return state["sub"]
@@ -253,6 +256,7 @@ async def client(db):
             db_session,
             set_attribution=set_attr,
             on_feedback=on_feedback,
+            signed_up_at=signed_up_at,
         ),
         prefix="/api",
     )
@@ -328,6 +332,26 @@ def test_attribution_and_referral_endpoints(client):
     assert r.json() == {"attribution_saved": True, "referral_credited": False}
     assert client.saved == [("user-1", {"utm_source": "newsletter"})]
     assert client.get("/api/me/referral").json() == {"code": code, "referred": 0}
+
+
+def test_attribution_and_referrals_count_only_just_after_sign_up(client):
+    client.state["account"] = f"friend-{uuid.uuid4().hex[:6]}"
+    code = client.get("/api/me/referral").json()["code"]
+    body = {"attribution": {"utm_source": "friend"}, "referral_code": code}
+    client.state["account"] = f"old-{uuid.uuid4().hex[:6]}"
+    client.state["joined"] = datetime.now(UTC) - timedelta(days=30)
+    assert client.post("/api/me/attribution", json=body).json() == {
+        "attribution_saved": False,
+        "referral_credited": False,
+    }
+    assert client.saved == []
+    client.state["account"] = new = f"new-{uuid.uuid4().hex[:6]}"
+    client.state["joined"] = datetime.now(UTC) - timedelta(hours=1)
+    assert client.post("/api/me/attribution", json=body).json() == {
+        "attribution_saved": True,
+        "referral_credited": True,
+    }
+    assert client.saved == [(new, {"utm_source": "friend"})]
 
 
 def test_feedback_is_stored_mailed_validated_and_rate_limited(client):

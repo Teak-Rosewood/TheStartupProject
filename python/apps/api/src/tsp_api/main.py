@@ -112,7 +112,7 @@ from .cms import (
     story_access,
 )
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
-from .growth import build_feedback_hook, build_leads, optional_sub, set_first_touch
+from .growth import build_feedback_hook, build_leads, optional_sub, set_first_touch, signed_up_at
 from .notifications import (
     Hooks,
     build_notifier,
@@ -662,6 +662,7 @@ def build_app(
             optional_sub,
             db_session,
             set_attribution=set_first_touch,
+            signed_up_at=signed_up_at,
             on_feedback=build_feedback_hook(notifier),
         ),
         prefix=settings.api_prefix,

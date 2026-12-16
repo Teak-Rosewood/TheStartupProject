@@ -17,6 +17,7 @@ import { WhatsNew } from "./whatsNew";
 import { AcceptInvite, Members } from "./members";
 import { CheckoutReturn } from "./checkoutReturn";
 import { Notifications } from "./notifications";
+import { sendSignupAttribution } from "./attribution";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -30,7 +31,10 @@ function Callback({ auth }: { auth: UserManager }) {
 }
 
 function Shell() {
-  const { me, signOut } = useSession();
+  const { me, signOut, client } = useSession();
+  useEffect(() => {
+    void sendSignupAttribution(client, me.sub);
+  }, [client, me.sub]);
   return (
     <>
       <nav>

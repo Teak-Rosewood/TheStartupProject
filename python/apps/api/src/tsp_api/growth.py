@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 from fastapi import Request
@@ -82,6 +83,12 @@ async def optional_sub(request: Request) -> str | None:
         return str((await verifier.verify(auth[7:])).sub)
     except Exception:
         return None
+
+
+async def signed_up_at(session: AsyncSession, sub: str) -> datetime | None:
+    """When the local account was created, on its first signed-in request."""
+    user = await session.get(User, sub)
+    return user.created_at if user is not None else None
 
 
 async def set_first_touch(session: AsyncSession, sub: str, attribution: dict[str, Any]) -> None:

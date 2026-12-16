@@ -58,6 +58,8 @@ export function accountApi(client: ApiClient) {
     deletionStatus: () => unwrap(client.GET("/api/me/delete")),
     cancelDelete: () => unwrap(client.POST("/api/me/delete/cancel")),
 
+    referral: () => unwrap(client.GET("/api/me/referral")),
+
     emailPrefs: () => unwrap(client.GET("/api/me/email-preferences")),
     setMarketing: (marketing: boolean) => unwrap(client.PUT("/api/me/email-preferences", { body: { marketing } })),
   };
