@@ -48,12 +48,51 @@ afterEach(() => vi.restoreAllMocks());
 describe("blocks", () => {
   it("round-trips paragraphs and headings and keeps other blocks", () => {
     const { text, kept } = toText(version.body);
-    expect(text).toBe("## The vote\n\nIt passed 7 to 2.");
+    expect(text).toBe("## The vote\n\nIt passed 7 to 2.\n\n[[block 1: poll]]");
     expect(kept).toEqual([poll]);
     expect(fromText(text, kept)).toEqual(version.body);
     expect(fromText("one\r\n\r\n\n  two  \n\n")).toEqual([
       { type: "paragraph", text: "one" },
       { type: "paragraph", text: "two" },
+    ]);
+  });
+
+  it("writes quotes, lists and sub-headings as text in the reader's shapes", () => {
+    const body = [
+      { type: "heading", level: 3, text: "What they said" },
+      { type: "quote", text: "We kept every promise.\nEvery one.", cite: "The mayor" },
+      { type: "quote", text: "No source." },
+      { type: "list", items: ["Roads", "Schools"] },
+      { type: "list", ordered: true, items: ["Vote", "Count"] },
+    ];
+    const { text, kept } = toText(body);
+    expect(kept).toEqual([]);
+    expect(text).toBe(
+      "### What they said\n\n> We kept every promise.\n> Every one.\n> — The mayor\n\n> No source.\n\n- Roads\n- Schools\n\n1. Vote\n2. Count",
+    );
+    expect(fromText(text)).toEqual(body);
+    expect(fromText("* a\n* b\n\n1) x\n2) y\n\n> said it\n> -- Ann")).toEqual([
+      { type: "list", items: ["a", "b"] },
+      { type: "list", ordered: true, items: ["x", "y"] },
+      { type: "quote", text: "said it", cite: "Ann" },
+    ]);
+  });
+
+  it("keeps other blocks where they are, and never loses one", () => {
+    const image = { type: "image", src: "https://x.test/a.png", alt: "A" };
+    const odd = { type: "paragraph", text: "- looks like a list" }; // would come back as a list
+    const body = [{ type: "paragraph", text: "One." }, poll, { type: "paragraph", text: "Two." }, image, odd];
+    const { text, kept } = toText(body);
+    expect(text).toBe("One.\n\n[[block 1: poll]]\n\nTwo.\n\n[[block 2: image]]\n\n[[block 3: paragraph]]");
+    expect(fromText(text, kept)).toEqual(body);
+    // moving a marker moves the block; a removed or repeated marker never drops or doubles one
+    const moved = "[[block 2: image]]\n\nOne.\n\nTwo.\n\n[[block 2]]\n\n[[block 9: x]]";
+    expect(fromText(moved, kept)).toEqual([
+      image,
+      { type: "paragraph", text: "One." },
+      { type: "paragraph", text: "Two." },
+      poll,
+      odd,
     ]);
   });
 
@@ -96,12 +135,14 @@ describe("story editor", () => {
     });
     routes("/orgs/o1/stories/i1");
     const story = (await screen.findByLabelText("Story")) as HTMLTextAreaElement;
-    expect(story.value).toBe("## The vote\n\nIt passed 7 to 2.");
+    expect(story.value).toBe("## The vote\n\nIt passed 7 to 2.\n\n[[block 1: poll]]");
     expect(screen.getByText(/1 block the text editor cannot show \(poll\)/)).toBeTruthy();
     expect((screen.getByLabelText(/AI disclosure/) as HTMLTextAreaElement).value).toBe("AI drafted the summary.");
     expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.change(story, { target: { value: "## The vote\n\nIt passed 7 to 2.\n\nThe mayor abstained." } });
+    fireEvent.change(story, {
+      target: { value: "## The vote\n\nIt passed 7 to 2.\n\n[[block 1: poll]]\n\nThe mayor abstained." },
+    });
     fireEvent.change(screen.getByLabelText(/Change note/), { target: { value: "added the mayor" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByText("Saved as version 2.")).toBeTruthy());
@@ -113,8 +154,8 @@ describe("story editor", () => {
         body: [
           { type: "heading", text: "The vote" },
           { type: "paragraph", text: "It passed 7 to 2." },
-          { type: "paragraph", text: "The mayor abstained." },
           poll,
+          { type: "paragraph", text: "The mayor abstained." },
         ],
         author_kind: "mixed",
         disclosures: [{ type: "conflict", text: "None." }, { type: "ai_assistance", text: "AI drafted the summary." }],

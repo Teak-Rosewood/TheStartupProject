@@ -245,11 +245,12 @@ export function StoryEditor() {
             aria-describedby="body-help"
           />
         </label>
-        <small id="body-help">Leave a blank line between paragraphs. Start a line with "## " for a heading.</small>
+        <small id="body-help">Leave a blank line between paragraphs. Start a line with "## " for a heading ("### " for a smaller one), "&gt; " for a quote (a last line "&gt; — Name" says who said it), and "- " or "1. " for list items.</small>
         {kept.length > 0 && (
           <p className="note">
             This story also has {kept.length} block{kept.length === 1 ? "" : "s"} the text editor cannot show (
-            {[...new Set(kept.map((b) => String(b.type ?? "block")))].join(", ")}). They are kept after the text.
+            {[...new Set(kept.map((b) => String(b.type ?? "block")))].join(", ")}). Each shows as a [[block …]] line: move
+            the line to move the block. A block whose line is removed is kept at the end.
           </p>
         )}
         <label>
