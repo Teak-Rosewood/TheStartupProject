@@ -13,6 +13,7 @@ import { Windows } from "./windows";
 import { Usage } from "./usage";
 import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
+import { WhatsNew } from "./whatsNew";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -31,7 +32,7 @@ function Shell() {
     <>
       <nav>
         <Link to="/">Organizations</Link> · <Link to="/settings">Settings</Link> · {me.email}{" "}
-        <button onClick={signOut}>Sign out</button> <Feedback />
+        <button onClick={signOut}>Sign out</button> <WhatsNew /> <Feedback />
       </nav>
       <main>
         <Routes>
