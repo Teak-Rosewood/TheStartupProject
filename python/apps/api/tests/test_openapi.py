@@ -139,3 +139,17 @@ def test_complaints_and_staff_engage_responses_are_typed():
     assert detail["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ComplaintDetail"
     }
+
+
+def test_files_vector_and_crawl_responses_are_typed():
+    prefixes = (
+        "/api/orgs/{org_id}/files",
+        "/api/orgs/{org_id}/vector",
+        "/api/orgs/{org_id}/crawl",
+    )
+    assert untyped_responses(prefixes) == []
+    paths = openapi.build_schema()["paths"]
+    search = paths["/api/orgs/{org_id}/vector/search"]["post"]["responses"]["200"]
+    assert search["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/SearchOut"
+    }

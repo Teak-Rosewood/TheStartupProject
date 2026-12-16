@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -29,26 +30,62 @@ class SourcePatch(BaseModel):
     status: str
 
 
+class SourceOut(BaseModel):
+    id: str
+    collection_id: str
+    seed_url: str
+    sitemap_url: str | None
+    include: list[str]
+    exclude: list[str]
+    max_depth: int
+    max_pages: int
+    render: str
+    refresh_hours: int
+    status: str
+    last_run_at: datetime | None
+    created_at: datetime
+
+
+class PageOut(BaseModel):
+    id: str
+    url: str
+    final_url: str | None
+    depth: int
+    status: str
+    error: str | None
+    http_status: int | None
+    fetched_at: datetime | None
+    document_id: str | None = Field(description="The vector document made from the page, if any")
+
+
+class Queued(BaseModel):
+    queued: bool
+
+
+class Deleting(BaseModel):
+    deleting: bool
+
+
 def _http(e: VectorError) -> HTTPException:
     return HTTPException(e.status, detail={"type": e.type, "message": str(e)})
 
 
-def _source(s: CrawlSource) -> dict[str, Any]:
-    return {
+def _source(s: CrawlSource) -> SourceOut:
+    return SourceOut.model_validate({
         "id": s.id, "collection_id": s.collection_id, "seed_url": s.seed_url,
         "sitemap_url": s.sitemap_url, "include": s.include, "exclude": s.exclude,
         "max_depth": s.max_depth, "max_pages": s.max_pages, "render": s.render,
         "refresh_hours": s.refresh_hours, "status": s.status, "last_run_at": s.last_run_at,
         "created_at": s.created_at,
-    }  # fmt: skip
+    })  # fmt: skip
 
 
-def _page(p: CrawlPage) -> dict[str, Any]:
-    return {
+def _page(p: CrawlPage) -> PageOut:
+    return PageOut.model_validate({
         "id": p.id, "url": p.url, "final_url": p.final_url, "depth": p.depth, "status": p.status,
         "error": p.error, "http_status": p.http_status, "fetched_at": p.fetched_at,
         "document_id": p.vector_document_id,
-    }  # fmt: skip
+    })  # fmt: skip
 
 
 def build_router(
@@ -78,7 +115,7 @@ def build_router(
     async def create(
         org_id: str, body: SourceIn, request: Request, u: Any = Depends(account),
         _: Any = Depends(admin), s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:  # fmt: skip
+    ) -> SourceOut:  # fmt: skip
         await live(s)
         try:
             src = await svc.create_source(
@@ -91,14 +128,14 @@ def build_router(
     @r.get("/sources")
     async def list_sources(
         org_id: str, _: Any = Depends(member), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[SourceOut]:
         return [_source(x) for x in await svc.sources(s, org_id)]
 
     @r.get("/sources/{source_id}/pages")
     async def pages(
         org_id: str, source_id: str, status: str | None = None, limit: int = 100, offset: int = 0,
         _: Any = Depends(member), s: AsyncSession = Depends(session),
-    ) -> list[dict[str, Any]]:  # fmt: skip
+    ) -> list[PageOut]:  # fmt: skip
         try:
             rows = await svc.pages(s, org_id, source_id, status=status, limit=limit, offset=offset)
         except VectorError as e:
@@ -108,19 +145,19 @@ def build_router(
     @r.post("/sources/{source_id}/recrawl", status_code=202)
     async def recrawl(
         org_id: str, source_id: str, _: Any = Depends(admin), s: AsyncSession = Depends(session)
-    ) -> dict[str, bool]:
+    ) -> Queued:
         await live(s)
         try:
             await svc.recrawl(s, org_id, source_id)
         except VectorError as e:
             raise _http(e) from e
-        return {"queued": True}
+        return Queued(queued=True)
 
     @r.patch("/sources/{source_id}")
     async def patch(
         org_id: str, source_id: str, body: SourcePatch, u: Any = Depends(account),
         _: Any = Depends(admin), s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:  # fmt: skip
+    ) -> SourceOut:  # fmt: skip
         try:
             return _source(
                 await svc.set_status(s, org_id, source_id, body.status, actor=Actor(u.sub))
@@ -132,11 +169,11 @@ def build_router(
     async def delete(
         org_id: str, source_id: str, request: Request, u: Any = Depends(account),
         _: Any = Depends(admin), s: AsyncSession = Depends(session),
-    ) -> dict[str, bool]:  # fmt: skip
+    ) -> Deleting:  # fmt: skip
         try:
             await svc.delete_source(s, org_id, source_id, actor=Actor(u.sub), request=request)
         except VectorError as e:
             raise _http(e) from e
-        return {"deleting": True}
+        return Deleting(deleting=True)
 
     return r

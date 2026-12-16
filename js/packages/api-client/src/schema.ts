@@ -2164,6 +2164,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CollectionOut */
+        CollectionOut: {
+            /** Embed Model */
+            embed_model: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** ComplaintDetail */
         ComplaintDetail: {
             /** Ack Due At */
@@ -2381,6 +2390,11 @@ export interface components {
             /** Requests */
             requests: number;
         };
+        /** Deleting */
+        Deleting: {
+            /** Deleting */
+            deleting: boolean;
+        };
         /** DeletionCancelledOut */
         DeletionCancelledOut: {
             /** Cancelled */
@@ -2392,6 +2406,18 @@ export interface components {
             platform: string;
             /** Token */
             token: string;
+        };
+        /** DocumentAccepted */
+        DocumentAccepted: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @description pending until the document is chunked and embedded
+             */
+            status: string;
+            /** Title */
+            title: string;
         };
         /** DocumentIn */
         DocumentIn: {
@@ -2413,6 +2439,30 @@ export interface components {
              * @default
              */
             title?: string;
+        };
+        /** DocumentOut */
+        DocumentOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+        };
+        /** DownloadLink */
+        DownloadLink: {
+            /**
+             * Url
+             * @description A short-lived signed link to the file
+             */
+            url: string;
         };
         /** EligibilityOut */
         EligibilityOut: {
@@ -2999,6 +3049,30 @@ export interface components {
             /** Slug */
             slug: string;
         };
+        /** PageOut */
+        PageOut: {
+            /** Depth */
+            depth: number;
+            /**
+             * Document Id
+             * @description The vector document made from the page, if any
+             */
+            document_id: string | null;
+            /** Error */
+            error: string | null;
+            /** Fetched At */
+            fetched_at: string | null;
+            /** Final Url */
+            final_url: string | null;
+            /** Http Status */
+            http_status: number | null;
+            /** Id */
+            id: string;
+            /** Status */
+            status: string;
+            /** Url */
+            url: string;
+        };
         /** PingBody */
         PingBody: {
             /** Dwell */
@@ -3154,6 +3228,21 @@ export interface components {
             /** Marketing */
             marketing: boolean;
         };
+        /** PresignedPost */
+        PresignedPost: {
+            /**
+             * Fields
+             * @description Form fields to send before the file, unchanged
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * Url
+             * @description Post the file here as multipart form data
+             */
+            url: string;
+        };
         /** ProfileOut */
         ProfileOut: {
             /** Name */
@@ -3307,6 +3396,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Queued */
+        Queued: {
+            /** Queued */
+            queued: boolean;
+        };
         /** QueuedSubmission */
         QueuedSubmission: {
             /** Body */
@@ -3380,6 +3474,24 @@ export interface components {
             /** Public Note */
             public_note?: string | null;
         };
+        /** SearchHit */
+        SearchHit: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Content */
+            content: string;
+            /** Document Id */
+            document_id: string;
+            /** Score */
+            score: number;
+            /**
+             * Source
+             * @description Where the document came from, when it was added from one
+             */
+            source: string | null;
+            /** Title */
+            title: string;
+        };
         /** SearchIn */
         SearchIn: {
             /** Collection */
@@ -3395,6 +3507,11 @@ export interface components {
             k?: number;
             /** Query */
             query: string;
+        };
+        /** SearchOut */
+        SearchOut: {
+            /** Results */
+            results: components["schemas"]["SearchHit"][];
         };
         /** SourceIn */
         SourceIn: {
@@ -3434,6 +3551,38 @@ export interface components {
             seed_url: string;
             /** Sitemap Url */
             sitemap_url?: string | null;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Collection Id */
+            collection_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Exclude */
+            exclude: string[];
+            /** Id */
+            id: string;
+            /** Include */
+            include: string[];
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Max Depth */
+            max_depth: number;
+            /** Max Pages */
+            max_pages: number;
+            /** Refresh Hours */
+            refresh_hours: number;
+            /** Render */
+            render: string;
+            /** Seed Url */
+            seed_url: string;
+            /** Sitemap Url */
+            sitemap_url: string | null;
+            /** Status */
+            status: string;
         };
         /** SourcePatch */
         SourcePatch: {
@@ -3542,6 +3691,15 @@ export interface components {
             /** Unlocked */
             unlocked: boolean;
         };
+        /** UploadDone */
+        UploadDone: {
+            /** File Id */
+            file_id: string;
+            /** Size */
+            size: number;
+            /** Status */
+            status: string;
+        };
         /** UploadIn */
         UploadIn: {
             /** Content Type */
@@ -3550,6 +3708,12 @@ export interface components {
             filename: string;
             /** Size */
             size: number;
+        };
+        /** UploadTicket */
+        UploadTicket: {
+            /** File Id */
+            file_id: string;
+            upload: components["schemas"]["PresignedPost"];
         };
         /** UsageSummary */
         UsageSummary: {
@@ -6448,9 +6612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["SourceOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6485,9 +6647,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Validation Error */
@@ -6519,9 +6679,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Deleting"];
                 };
             };
             /** @description Validation Error */
@@ -6557,9 +6715,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Validation Error */
@@ -6595,9 +6751,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["PageOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6629,9 +6783,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Queued"];
                 };
             };
             /** @description Validation Error */
@@ -6666,9 +6818,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UploadTicket"];
                 };
             };
             /** @description Validation Error */
@@ -6730,9 +6880,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UploadDone"];
                 };
             };
             /** @description Validation Error */
@@ -6764,9 +6912,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["DownloadLink"];
                 };
             };
             /** @description Validation Error */
@@ -7055,9 +7201,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["CollectionOut"][];
                 };
             };
             /** @description Validation Error */
@@ -7092,9 +7236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CollectionOut"];
                 };
             };
             /** @description Validation Error */
@@ -7127,9 +7269,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["DocumentOut"][];
                 };
             };
             /** @description Validation Error */
@@ -7164,9 +7304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DocumentAccepted"];
                 };
             };
             /** @description Validation Error */
@@ -7231,9 +7369,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SearchOut"];
                 };
             };
             /** @description Validation Error */

@@ -16,6 +16,26 @@ class UploadIn(BaseModel):
     size: int = Field(gt=0)
 
 
+class PresignedPost(BaseModel):
+    url: str = Field(description="Post the file here as multipart form data")
+    fields: dict[str, str] = Field(description="Form fields to send before the file, unchanged")
+
+
+class UploadTicket(BaseModel):
+    file_id: str
+    upload: PresignedPost
+
+
+class UploadDone(BaseModel):
+    file_id: str
+    status: str
+    size: int
+
+
+class DownloadLink(BaseModel):
+    url: str = Field(description="A short-lived signed link to the file")
+
+
 def build_router(
     uploads: Uploads,
     account: Callable[..., Any],
@@ -34,9 +54,9 @@ def build_router(
         u: Any = Depends(account),
         _m: Any = Depends(member),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> UploadTicket:
         try:
-            return await uploads.request_upload(
+            ticket = await uploads.request_upload(
                 s, org_id, u.sub, body.filename, body.content_type, body.size, request=request
             )
         except QuotaExceeded as e:
@@ -45,11 +65,18 @@ def build_router(
             ) from e
         except UploadRejected as e:
             raise HTTPException(422, detail={"type": "upload_rejected", "message": str(e)}) from e
+        post = ticket["upload"]
+        return UploadTicket(
+            file_id=ticket["file_id"],
+            upload=PresignedPost(
+                url=post["url"], fields={k: str(v) for k, v in post["fields"].items()}
+            ),
+        )
 
     @r.post("/orgs/{org_id}/files/{file_id}/complete")
     async def complete(
         org_id: str, file_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> UploadDone:
         try:
             f = await uploads.complete(s, org_id, file_id)
         except LookupError as e:
@@ -67,14 +94,14 @@ def build_router(
                     "message": "the file could not be checked yet; try again shortly",
                 },
             ) from e
-        return {"file_id": f.id, "status": f.status, "size": f.size}
+        return UploadDone(file_id=f.id, status=f.status, size=f.size)
 
     @r.get("/orgs/{org_id}/files/{file_id}/download")
     async def download(
         org_id: str, file_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
-    ) -> dict[str, str]:
+    ) -> DownloadLink:
         try:
-            return {"url": await uploads.download_url(s, org_id, file_id)}
+            return DownloadLink(url=await uploads.download_url(s, org_id, file_id))
         except LookupError as e:
             raise HTTPException(404, "not found") from e
 

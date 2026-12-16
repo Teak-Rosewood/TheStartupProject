@@ -36,7 +36,7 @@ Migrate with `modules=[..., "tsp.vector"]` (creates the `vector` extension; the 
 | `GET /documents[?collection=]`, `DELETE /documents/{id}` | member / admin | list with status and error; delete with vectors |
 | `POST /search` | member | `{collection, query, k, filter}` returns passages with title, source and score |
 
-The brief in `docs/plans/08-vector.md` listed routes without the organization in the path; these follow the other modules (`/orgs/{org_id}/...`) so the existing role checks apply.
+The brief in `docs/plans/08-vector.md` listed routes without the organization in the path; these follow the other modules (`/orgs/{org_id}/...`) so the existing role checks apply. Every route declares its response model (`CollectionOut`, `DocumentAccepted`, `DocumentOut`, `SearchOut` with `SearchHit` rows), so the generated API client types them.
 
 ## Languages
 - **Full-text search by language.** Each passage stores a `lang` (a script check: Devanagari share of letters, 34% or more, is `hi`, otherwise `en`). English passages use Postgres's `english` configuration. Hindi passages use `simple` after a SQL function normalises spelling variants: nukta (plain, precomposed and combining forms), zero-width joiners, and chandrabindu versus anusvara. Postgres has no Hindi stemmer, so Hindi matches whole normalised words, not stems. Marathi and Nepali are Devanagari too and are indexed as Hindi. Passages indexed before migration `vector_0002` are tagged `en`; re-ingest Hindi documents to fix them.

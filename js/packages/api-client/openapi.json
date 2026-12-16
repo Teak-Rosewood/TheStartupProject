@@ -682,6 +682,29 @@
         "title": "CollectionIn",
         "type": "object"
       },
+      "CollectionOut": {
+        "properties": {
+          "embed_model": {
+            "title": "Embed Model",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "embed_model"
+        ],
+        "title": "CollectionOut",
+        "type": "object"
+      },
       "ComplaintDetail": {
         "properties": {
           "ack_due_at": {
@@ -1363,6 +1386,19 @@
         "title": "DayUsage",
         "type": "object"
       },
+      "Deleting": {
+        "properties": {
+          "deleting": {
+            "title": "Deleting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleting"
+        ],
+        "title": "Deleting",
+        "type": "object"
+      },
       "DeletionCancelledOut": {
         "properties": {
           "cancelled": {
@@ -1395,6 +1431,30 @@
           "platform"
         ],
         "title": "DeviceIn",
+        "type": "object"
+      },
+      "DocumentAccepted": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending until the document is chunked and embedded",
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "title"
+        ],
+        "title": "DocumentAccepted",
         "type": "object"
       },
       "DocumentIn": {
@@ -1443,6 +1503,61 @@
           "collection"
         ],
         "title": "DocumentIn",
+        "type": "object"
+      },
+      "DocumentOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "error",
+          "created_at"
+        ],
+        "title": "DocumentOut",
+        "type": "object"
+      },
+      "DownloadLink": {
+        "properties": {
+          "url": {
+            "description": "A short-lived signed link to the file",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "DownloadLink",
         "type": "object"
       },
       "EligibilityOut": {
@@ -2990,6 +3105,96 @@
         "title": "OrgOut",
         "type": "object"
       },
+      "PageOut": {
+        "properties": {
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vector document made from the page, if any",
+            "title": "Document Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "final_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Url"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "final_url",
+          "depth",
+          "status",
+          "error",
+          "http_status",
+          "fetched_at",
+          "document_id"
+        ],
+        "title": "PageOut",
+        "type": "object"
+      },
       "PingBody": {
         "properties": {
           "dwell": {
@@ -3470,6 +3675,29 @@
         "title": "PrefsIn",
         "type": "object"
       },
+      "PresignedPost": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Form fields to send before the file, unchanged",
+            "title": "Fields",
+            "type": "object"
+          },
+          "url": {
+            "description": "Post the file here as multipart form data",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "fields"
+        ],
+        "title": "PresignedPost",
+        "type": "object"
+      },
       "ProfileOut": {
         "properties": {
           "name": {
@@ -3861,6 +4089,19 @@
         "title": "PublicTakes",
         "type": "object"
       },
+      "Queued": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "Queued",
+        "type": "object"
+      },
       "QueuedSubmission": {
         "properties": {
           "body": {
@@ -4058,6 +4299,52 @@
         "title": "ScheduleBody",
         "type": "object"
       },
+      "SearchHit": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the document came from, when it was added from one",
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "document_id",
+          "title",
+          "source",
+          "score",
+          "content"
+        ],
+        "title": "SearchHit",
+        "type": "object"
+      },
       "SearchIn": {
         "properties": {
           "collection": {
@@ -4095,6 +4382,22 @@
           "query"
         ],
         "title": "SearchIn",
+        "type": "object"
+      },
+      "SearchOut": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "SearchOut",
         "type": "object"
       },
       "SourceIn": {
@@ -4167,6 +4470,101 @@
           "seed_url"
         ],
         "title": "SourceIn",
+        "type": "object"
+      },
+      "SourceOut": {
+        "properties": {
+          "collection_id": {
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exclude": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclude",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "include": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "max_pages": {
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "refresh_hours": {
+            "title": "Refresh Hours",
+            "type": "integer"
+          },
+          "render": {
+            "title": "Render",
+            "type": "string"
+          },
+          "seed_url": {
+            "title": "Seed Url",
+            "type": "string"
+          },
+          "sitemap_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitemap Url"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "seed_url",
+          "sitemap_url",
+          "include",
+          "exclude",
+          "max_depth",
+          "max_pages",
+          "render",
+          "refresh_hours",
+          "status",
+          "last_run_at",
+          "created_at"
+        ],
+        "title": "SourceOut",
         "type": "object"
       },
       "SourcePatch": {
@@ -4384,6 +4782,29 @@
         "title": "UnlockOut",
         "type": "object"
       },
+      "UploadDone": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "status",
+          "size"
+        ],
+        "title": "UploadDone",
+        "type": "object"
+      },
       "UploadIn": {
         "properties": {
           "content_type": {
@@ -4410,6 +4831,23 @@
           "size"
         ],
         "title": "UploadIn",
+        "type": "object"
+      },
+      "UploadTicket": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/PresignedPost"
+          }
+        },
+        "required": [
+          "file_id",
+          "upload"
+        ],
+        "title": "UploadTicket",
         "type": "object"
       },
       "UsageSummary": {
@@ -8794,8 +9232,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/SourceOut"
                   },
                   "title": "Response List Sources Api Orgs  Org Id  Crawl Sources Get",
                   "type": "array"
@@ -8845,9 +9282,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Api Orgs  Org Id  Crawl Sources Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SourceOut"
                 }
               }
             },
@@ -8895,11 +9330,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Delete Api Orgs  Org Id  Crawl Sources  Source Id  Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Deleting"
                 }
               }
             },
@@ -8955,9 +9386,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Patch Api Orgs  Org Id  Crawl Sources  Source Id  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SourceOut"
                 }
               }
             },
@@ -9042,8 +9471,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PageOut"
                   },
                   "title": "Response Pages Api Orgs  Org Id  Crawl Sources  Source Id  Pages Get",
                   "type": "array"
@@ -9094,11 +9522,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Recrawl Api Orgs  Org Id  Crawl Sources  Source Id  Recrawl Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Queued"
                 }
               }
             },
@@ -9147,9 +9571,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Request Upload Api Orgs  Org Id  Files Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UploadTicket"
                 }
               }
             },
@@ -9238,9 +9660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Complete Api Orgs  Org Id  Files  File Id  Complete Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UploadDone"
                 }
               }
             },
@@ -9288,11 +9708,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Download Api Orgs  Org Id  Files  File Id  Download Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DownloadLink"
                 }
               }
             },
@@ -9705,8 +10121,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CollectionOut"
                   },
                   "title": "Response List Collections Api Orgs  Org Id  Vector Collections Get",
                   "type": "array"
@@ -9756,9 +10171,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Collection Api Orgs  Org Id  Vector Collections Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CollectionOut"
                 }
               }
             },
@@ -9814,8 +10227,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/DocumentOut"
                   },
                   "title": "Response List Documents Api Orgs  Org Id  Vector Documents Get",
                   "type": "array"
@@ -9865,9 +10277,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Add Document Api Orgs  Org Id  Vector Documents Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DocumentAccepted"
                 }
               }
             },
@@ -9957,9 +10367,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Search Api Orgs  Org Id  Vector Search Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SearchOut"
                 }
               }
             },
