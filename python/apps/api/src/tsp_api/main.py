@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from importlib.resources import files
 from pathlib import Path
@@ -46,6 +46,7 @@ from tsp.crawl import (
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
+from tsp.engage import Moderator
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
 from tsp.engage import build_submissions_router as engage_submissions_router
@@ -65,6 +66,7 @@ from tsp.paywall import Paywall
 from tsp.paywall import build_router as paywall_router
 from tsp.paywall import register_jobs as paywall_jobs
 from tsp.paywall import register_with_compliance as paywall_compliance
+from tsp.pipeline import Price
 from tsp.server import (
     Settings,
     configure_logging,
@@ -383,7 +385,16 @@ def build_admin_settings(env: dict[str, str] | None = None) -> AdminSettings | N
     )
 
 
-def build_app() -> FastAPI:
+def build_app(
+    *,
+    engage_moderators: Sequence[Moderator] | None = None,
+    engage_prompt_dirs: Sequence[str | Path] = (),
+    engage_prices: Mapping[str, Price] | None = None,
+) -> FastAPI:
+    """The sample API. A product that installs the kit can pass its own engage moderation rubric:
+    ``engage_moderators`` (replacing the defaults), ``engage_prompt_dirs`` (prompt files for
+    their prompt keys) and ``engage_prices`` (any other model they call); see
+    :class:`tsp_api.engage.EngageModeration`."""
     settings = Settings.from_env()
     notifier = build_notifier()
     hooks = Hooks(notifier, notifier.base_url)
@@ -414,7 +425,18 @@ def build_app() -> FastAPI:
     # One subscriber check for the paywall and for submissions (None when payments are off).
     entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
-        EngageModeration(engage_cfg, llm, flags, cms.desk, entitled) if llm is not None else None
+        EngageModeration(
+            engage_cfg,
+            llm,
+            flags,
+            cms.desk,
+            entitled,
+            moderators=engage_moderators,
+            prompt_dirs=engage_prompt_dirs,
+            prices=engage_prices,
+        )
+        if llm is not None
+        else None
     )
     if moderation is not None:
         moderation.runner.register(registry)
@@ -459,6 +481,7 @@ def build_app() -> FastAPI:
         paywall_jobs(registry, paywall)
         background.insert(0, paywall_lifespan(paywall))
     app = create_app(settings, background=background)
+    app.state.engage_moderation = moderation
     app.state.compliance, app.state.accounts, app.state.payments, app.state.notifier = (
         compliance,
         accounts,
