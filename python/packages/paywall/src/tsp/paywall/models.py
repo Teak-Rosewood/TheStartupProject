@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from tsp.db import Base
@@ -13,6 +13,7 @@ class Policy(Base):
     """How much a reader gets free: ``free_items`` different items per ``window_days``."""
 
     __tablename__ = "pw_policies"
+    __mapper_args__ = {"eager_defaults": True}  # created_at is read back on insert
 
     id: Mapped[str] = mapped_column(Text, primary_key=True, default=lambda: uuid.uuid4().hex)
     org_id: Mapped[str] = mapped_column(Text)
@@ -25,6 +26,10 @@ class Policy(Base):
     )  # item types; empty = all
     require_account_after: Mapped[int | None] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    # clock_timestamp, not now(): two policies made in one transaction still keep their order
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
 
 
 class Read(Base):

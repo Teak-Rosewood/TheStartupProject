@@ -101,12 +101,21 @@ class Paywall:
         wall: Literal["hard", "soft"] = "hard",
         applies_to: list[str] | None = None,
         require_account_after: int | None = None,
+        replace: bool = False,
     ) -> Policy:
+        """Add a policy. With ``replace``, every other active policy of the organization is
+        deactivated in the same transaction, so this one is the only one that applies."""
         if free_items < 0 or window_days < 1:
             raise ValueError("free_items must be 0 or more and window_days at least 1")
         if require_account_after is not None and require_account_after < 0:
             raise ValueError("require_account_after cannot be negative")
         await rescope_org(session, org_id)
+        if replace:
+            await session.execute(
+                update(Policy)
+                .where(Policy.org_id == org_id, Policy.active.is_(True))
+                .values(active=False)
+            )
         p = Policy(
             org_id=org_id,
             name=name,
@@ -120,15 +129,40 @@ class Paywall:
         await session.flush()
         return p
 
+    async def deactivate_policy(self, session: AsyncSession, org_id: str, policy_id: str) -> bool:
+        """Stop applying a policy (kept for the record). False when the organization has no such
+        active policy."""
+        await rescope_org(session, org_id)
+        done = await session.execute(
+            update(Policy)
+            .where(Policy.org_id == org_id, Policy.id == policy_id, Policy.active.is_(True))
+            .values(active=False)
+        )
+        return bool(done.rowcount)  # type: ignore[attr-defined]
+
+    async def policies(
+        self, session: AsyncSession, org_id: str, *, active_only: bool = True
+    ) -> list[Policy]:
+        """The organization's policies, newest first."""
+        await rescope_org(session, org_id)
+        q = select(Policy).where(Policy.org_id == org_id)
+        if active_only:
+            q = q.where(Policy.active.is_(True))
+        return list(
+            (await session.execute(q.order_by(Policy.created_at.desc(), Policy.id))).scalars()
+        )
+
     async def _policy(self, session: AsyncSession, item: Item) -> Policy | None:
-        rows = (
-            await session.execute(
-                select(Policy)
-                .where(Policy.org_id == item.org_id, Policy.active.is_(True))
-                .order_by(Policy.id)
-            )
-        ).scalars()
-        return next((p for p in rows if not p.applies_to or item.type in p.applies_to), None)
+        """The policy for ``item``: among active ones that cover its type, one that names the type
+        beats a catch-all (empty ``applies_to``), and then the newest wins."""
+        covering = [
+            p
+            for p in await self.policies(session, item.org_id)
+            if not p.applies_to or item.type in p.applies_to
+        ]
+        named = [p for p in covering if p.applies_to]
+        best = named or covering
+        return best[0] if best else None
 
     # -- identity --------------------------------------------------------------------------
 
