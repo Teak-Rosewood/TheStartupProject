@@ -16,6 +16,7 @@ import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
 import { AcceptInvite, Members } from "./members";
 import { Crawl } from "./crawl";
+import { Files } from "./files";
 import { Search } from "./search";
 import { Takes } from "./takes";
 import { CheckoutReturn } from "./checkoutReturn";
@@ -65,6 +66,7 @@ function Shell() {
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/orgs/:orgId/members" element={<Members />} />
           <Route path="/orgs/:orgId/crawl" element={<Crawl />} />
+          <Route path="/orgs/:orgId/files" element={<Files />} />
           <Route path="/orgs/:orgId/search" element={<Search />} />
           <Route path="/orgs/:orgId/takes" element={<Takes />} />
           <Route path="/invite" element={<AcceptInvite />} />

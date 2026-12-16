@@ -2347,6 +2347,82 @@
         "title": "FeedbackOut",
         "type": "object"
       },
+      "FileList": {
+        "properties": {
+          "allowed_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Types",
+            "type": "array"
+          },
+          "files": {
+            "description": "Ready files, newest first",
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "max_bytes": {
+            "description": "The largest file accepted",
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "quota_bytes": {
+            "title": "Quota Bytes",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "description": "Bytes counted against the quota, pending uploads included",
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "used_bytes",
+          "quota_bytes",
+          "max_bytes",
+          "allowed_types"
+        ],
+        "title": "FileList",
+        "type": "object"
+      },
+      "FileOut": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "content_type",
+          "size",
+          "created_at"
+        ],
+        "title": "FileOut",
+        "type": "object"
+      },
       "FunctionCall": {
         "properties": {
           "arguments": {
@@ -11646,6 +11722,55 @@
       }
     },
     "/api/orgs/{org_id}/files": {
+      "get": {
+        "operationId": "list_files_api_orgs__org_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Files"
+      },
       "post": {
         "operationId": "request_upload_api_orgs__org_id__files_post",
         "parameters": [

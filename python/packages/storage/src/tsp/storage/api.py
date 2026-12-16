@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +31,22 @@ class UploadDone(BaseModel):
     file_id: str
     status: str
     size: int
+
+
+class FileOut(BaseModel):
+    id: str
+    filename: str
+    content_type: str
+    size: int
+    created_at: datetime
+
+
+class FileList(BaseModel):
+    files: list[FileOut] = Field(description="Ready files, newest first")
+    used_bytes: int = Field(description="Bytes counted against the quota, pending uploads included")
+    quota_bytes: int
+    max_bytes: int = Field(description="The largest file accepted")
+    allowed_types: list[str]
 
 
 class DownloadLink(BaseModel):
@@ -71,6 +88,32 @@ def build_router(
             upload=PresignedPost(
                 url=post["url"], fields={k: str(v) for k, v in post["fields"].items()}
             ),
+        )
+
+    @r.get("/orgs/{org_id}/files")
+    async def list_files(
+        org_id: str,
+        limit: int = Query(200, ge=1, le=500),
+        _m: Any = Depends(member),
+        s: AsyncSession = Depends(session),
+    ) -> FileList:
+        files = await uploads.list_files(s, org_id, limit=limit)
+        p = uploads.policy
+        return FileList(
+            files=[
+                FileOut(
+                    id=f.id,
+                    filename=f.filename,
+                    content_type=f.content_type,
+                    size=f.size,
+                    created_at=f.created_at,
+                )
+                for f in files
+            ],
+            used_bytes=await uploads.used_bytes(s, org_id),
+            quota_bytes=p.org_quota_bytes,
+            max_bytes=p.max_bytes,
+            allowed_types=sorted(p.allowed_types),
         )
 
     @r.post("/orgs/{org_id}/files/{file_id}/complete")

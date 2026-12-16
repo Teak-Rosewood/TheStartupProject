@@ -1551,7 +1551,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Files */
+        get: operations["list_files_api_orgs__org_id__files_get"];
         put?: never;
         /** Request Upload */
         post: operations["request_upload_api_orgs__org_id__files_post"];
@@ -3169,6 +3170,44 @@ export interface components {
              * @description received
              */
             status: string;
+        };
+        /** FileList */
+        FileList: {
+            /** Allowed Types */
+            allowed_types: string[];
+            /**
+             * Files
+             * @description Ready files, newest first
+             */
+            files: components["schemas"]["FileOut"][];
+            /**
+             * Max Bytes
+             * @description The largest file accepted
+             */
+            max_bytes: number;
+            /** Quota Bytes */
+            quota_bytes: number;
+            /**
+             * Used Bytes
+             * @description Bytes counted against the quota, pending uploads included
+             */
+            used_bytes: number;
+        };
+        /** FileOut */
+        FileOut: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: string;
+            /** Size */
+            size: number;
         };
         /** FunctionCall */
         FunctionCall: {
@@ -8163,6 +8202,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Queued"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_files_api_orgs__org_id__files_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileList"];
                 };
             };
             /** @description Validation Error */

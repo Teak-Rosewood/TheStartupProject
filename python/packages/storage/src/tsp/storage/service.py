@@ -290,6 +290,20 @@ class Uploads:
         f.status = "ready"
         return f
 
+    async def list_files(
+        self, session: AsyncSession, org_id: str, *, limit: int = 200
+    ) -> list[StoredFile]:
+        """The organization's ready files, newest first. Pending, rejected, abandoned and deleted
+        ones are left out: they cannot be downloaded."""
+        await rescope_org(session, org_id)
+        rows = await session.execute(
+            select(StoredFile)
+            .where(StoredFile.org_id == org_id, StoredFile.status == "ready")
+            .order_by(StoredFile.created_at.desc(), StoredFile.id)
+            .limit(limit)
+        )
+        return list(rows.scalars())
+
     async def download_url(self, session: AsyncSession, org_id: str, file_id: str) -> str:
         await rescope_org(session, org_id)
         f = await session.get(StoredFile, file_id)

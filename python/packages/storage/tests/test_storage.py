@@ -498,3 +498,37 @@ async def test_the_content_check_can_be_turned_off(db, store):
         r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 100)
         store.put(r["upload"]["fields"]["key"], b"not really a png")
         assert (await up.complete(s, "org1", r["file_id"])).status == "ready"
+
+
+async def test_members_can_list_their_organizations_ready_files(db, store):
+    up = uploads(store)
+    async with router_client(db, up) as c:
+        ids = []
+        for name in ("a.png", "b.png", "c.png"):
+            r = await c.post(
+                "/orgs/org1/files",
+                json={"filename": name, "content_type": "image/png", "size": 100},
+            )
+            ids.append((r.json()["file_id"], r.json()["upload"]["fields"]["key"]))
+        for fid, key in ids[:2]:
+            store.put(key, png(80))
+            assert (await c.post(f"/orgs/org1/files/{fid}/complete")).status_code == 200
+        r = await c.post(
+            "/orgs/org2/files", json={"filename": "z.png", "content_type": "image/png", "size": 50}
+        )
+        store.put(r.json()["upload"]["fields"]["key"], png(50))
+        await c.post(f"/orgs/org2/files/{r.json()['file_id']}/complete")
+        assert (await c.delete(f"/orgs/org1/files/{ids[1][0]}")).status_code == 204
+
+        r = await c.get("/orgs/org1/files")
+        assert r.status_code == 200
+        body = r.json()
+        # Only the ready file: the pending upload, the deleted file and org2's file are left out.
+        assert [(f["id"], f["filename"], f["size"]) for f in body["files"]] == [
+            (ids[0][0], "a.png", 80)
+        ]
+        assert body["used_bytes"] == 80 + 100  # the pending upload still holds its quota
+        assert body["quota_bytes"] == 2500 and body["max_bytes"] == 1000
+        assert "image/png" in body["allowed_types"]
+        assert body["allowed_types"] == sorted(body["allowed_types"])
+        assert (await c.get("/orgs/org1/files?limit=0")).status_code == 422
