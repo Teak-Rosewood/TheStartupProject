@@ -385,6 +385,24 @@ class Accounts:
             await self._hook(session, self.invite_hook, inv, token, org)
         return inv, token
 
+    async def pending_invites(
+        self, session: AsyncSession, org_id: str, actor_sub: str
+    ) -> list[Invite]:
+        """Invites not yet accepted, revoked or expired, newest first. Admins only."""
+        await rescope_org(session, org_id)
+        await self.require_membership(session, org_id, actor_sub, "admin")
+        rows = await session.execute(
+            select(Invite)
+            .where(
+                Invite.org_id == org_id,
+                Invite.accepted_at.is_(None),
+                Invite.revoked_at.is_(None),
+                Invite.expires_at > _now(),
+            )
+            .order_by(Invite.created_at.desc(), Invite.id)
+        )
+        return list(rows.scalars())
+
     async def accept_invite(
         self, session: AsyncSession, token: str, sub: str, email: str | None, *, request: Any = None
     ) -> Membership:

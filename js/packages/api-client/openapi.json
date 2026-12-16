@@ -4152,6 +4152,42 @@
         "title": "PageOut",
         "type": "object"
       },
+      "PendingInviteOut": {
+        "description": "An invite that has not been accepted, revoked or expired. The token is never listed.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PendingInviteOut",
+        "type": "object"
+      },
       "PingBody": {
         "properties": {
           "dwell": {
@@ -11687,6 +11723,47 @@
       }
     },
     "/api/orgs/{org_id}/invites": {
+      "get": {
+        "operationId": "pending_invites_api_orgs__org_id__invites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PendingInviteOut"
+                  },
+                  "title": "Response Pending Invites Api Orgs  Org Id  Invites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pending Invites"
+      },
       "post": {
         "operationId": "invite_api_orgs__org_id__invites_post",
         "parameters": [

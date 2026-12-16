@@ -105,6 +105,16 @@ class InviteOut(BaseModel):
     token: str = Field(description="Shown once: email it to the invitee or copy the link")
 
 
+class PendingInviteOut(BaseModel):
+    """An invite that has not been accepted, revoked or expired. The token is never listed."""
+
+    id: str
+    email: str
+    role: str
+    created_at: datetime
+    expires_at: datetime
+
+
 class AcceptedOut(BaseModel):
     org_id: str
     role: str
@@ -272,6 +282,24 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         return InviteOut(
             id=inv.id, email=inv.email, role=inv.role, expires_at=inv.expires_at, token=token
         )
+
+    @r.get("/orgs/{org_id}/invites", response_model=list[PendingInviteOut])
+    @guard
+    async def pending_invites(
+        org_id: str,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> list[PendingInviteOut]:
+        return [
+            PendingInviteOut(
+                id=i.id,
+                email=i.email,
+                role=i.role,
+                created_at=i.created_at,
+                expires_at=i.expires_at,
+            )
+            for i in await accounts.pending_invites(s, org_id, u.sub)
+        ]
 
     @r.delete("/orgs/{org_id}/invites/{invite_id}", status_code=204)
     @guard

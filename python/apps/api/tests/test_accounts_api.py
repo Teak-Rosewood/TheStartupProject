@@ -160,6 +160,7 @@ def test_team_routes_declare_their_shapes(client):
     assert ref("/api/orgs/{org_id}/members/{sub}", "patch") == "RoleOut"
     assert ref("/api/orgs/{org_id}/invites", "post", "201") == "InviteOut"
     assert ref("/api/invites/accept", "post") == "AcceptedOut"
+    assert ref("/api/orgs/{org_id}/invites", "get") == "PendingInviteOut"
     assert ref("/api/orgs/{org_id}/api-keys", "post", "201") == "NewApiKeyOut"
     assert ref("/api/orgs/{org_id}/api-keys", "get") == "ApiKeyOut"
 
@@ -218,3 +219,24 @@ def test_disabled_accounts_are_locked_out(client):
     asyncio.run(disable())
     r = client.get("/api/me")
     assert r.status_code == 403 and r.json()["error"]["type"] == "account_disabled"
+
+
+def test_admins_list_and_revoke_pending_invites(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}"
+    first = client.post(f"{base}/invites", json={"email": "bea@example.com"}).json()
+    second = client.post(
+        f"{base}/invites", json={"email": "cal@example.com", "role": "admin"}
+    ).json()
+    listed = client.get(f"{base}/invites").json()
+    assert [(i["id"], i["email"], i["role"]) for i in listed] == [
+        (second["id"], "cal@example.com", "admin"),
+        (first["id"], "bea@example.com", "member"),
+    ]
+    assert all("token" not in i for i in listed)
+    assert client.delete(f"{base}/invites/{first['id']}").status_code == 204
+    assert [i["id"] for i in client.get(f"{base}/invites").json()] == [second["id"]]
+    client.who.update(sub=BEA, email="cal@example.com")
+    client.post("/api/invites/accept", json={"token": second["token"]})
+    assert client.get(f"{base}/invites").status_code == 200  # Bea joined as an admin
+    assert client.get(f"{base}/invites").json() == []

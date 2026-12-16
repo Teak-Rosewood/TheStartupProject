@@ -1602,7 +1602,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Pending Invites */
+        get: operations["pending_invites_api_orgs__org_id__invites_get"];
         put?: never;
         /** Invite */
         post: operations["invite_api_orgs__org_id__invites_post"];
@@ -3824,6 +3825,28 @@ export interface components {
             status: string;
             /** Url */
             url: string;
+        };
+        /**
+         * PendingInviteOut
+         * @description An invite that has not been accepted, revoked or expired. The token is never listed.
+         */
+        PendingInviteOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
         };
         /** PingBody */
         PingBody: {
@@ -8185,6 +8208,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadLink"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_invites_api_orgs__org_id__invites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInviteOut"][];
                 };
             };
             /** @description Validation Error */
