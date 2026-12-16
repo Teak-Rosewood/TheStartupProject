@@ -22,7 +22,7 @@ An organization adds a **source** (seed URL, optional sitemap, include/exclude g
 
 Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's backoff; permanent failures are recorded on the page. Each fetched page writes a `crawl.page` usage record. Two pages with identical text share one vector document (the store de-duplicates by content), and the document is deleted only when no page points at it any more.
 
-**Plan limits** come from a `limits(session, org_id)` callable (the sample API reads them from the plan's features): `crawl_pages_month`, `crawl_depth`, `crawl_refresh_min_hours`. The monthly page cap is checked before each fetch, so concurrent workers can overshoot it by up to (concurrency − 1) pages.
+**Plan limits** come from a `limits(session, org_id)` callable (the sample API reads them from the plan's features): `crawl_pages_month`, `crawl_depth`, `crawl_refresh_min_hours`. The monthly page cap is checked before each fetch and again when the page is stored, under a per-organization lock, so parallel workers never count past it; a page fetched once the cap is used is marked `monthly page limit reached` and not stored or metered.
 
 **API** (`build_router`, under `/api/orgs/{org_id}/crawl`): `POST/GET /sources`, `GET /sources/{id}/pages?status=`, `POST /sources/{id}/recrawl`, `PATCH /sources/{id}` (`active` or `paused`), `DELETE /sources/{id}`. Members read, admins change. The kill switch is the flag `kill:crawl`. Seeds that resolve to internal addresses are refused with 422.
 

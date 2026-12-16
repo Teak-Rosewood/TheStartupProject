@@ -179,12 +179,24 @@ async def test_monthly_page_limit_stops_fetching(db, make_service, site):
 
     svc, registry = await setup(db, make_service, site, service={"limits": limits})
     sid = await add(db, svc)
-    # The cap is checked before each fetch, so concurrent workers can overshoot by up to
-    # (concurrency - 1) pages; one worker makes it exact.
     await drain(db, registry, concurrency=1)
     statuses = [p.status for p in (await pages(db, sid)).values()]
     assert statuses.count("ok") == 2
     assert "monthly page limit reached" in {p.error for p in (await pages(db, sid)).values()}
+
+
+async def test_parallel_fetches_never_pass_the_monthly_page_cap(db, make_service, site):
+    async def limits(session, org):
+        return {"crawl_pages_month": 2}
+
+    svc, registry = await setup(db, make_service, site, service={"limits": limits})
+    sid = await add(db, svc)
+    # After the seed page, its links are fetched side by side while one page of room is left.
+    await drain(db, registry, concurrency=8)
+    got = await pages(db, sid)
+    assert [p.status for p in got.values()].count("ok") == 2
+    async with db.session() as s:
+        assert await svc._pages_this_month(s, ORG) == 2
 
 
 async def test_max_pages_caps_the_frontier(db, make_service, site):

@@ -382,6 +382,19 @@ class CrawlService:
         month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return await usage_count(s, org_id, "crawl.page", month)
 
+    async def _over_cap(self, s: AsyncSession, org_id: str) -> bool:
+        """Whether the organization has used its monthly pages, checked under a per-organization
+        lock held until the transaction ends, so parallel fetches can't count past the cap."""
+        if self.limits is None:
+            return False
+        cap = (await self.limits(s, org_id)).get("crawl_pages_month")
+        if cap is None:
+            return False
+        await s.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"crawl.cap:{org_id}"}
+        )
+        return await self._pages_this_month(s, org_id) >= cap
+
     async def prepare(self, page_id: str) -> _Job | None:
         """Load what a fetch needs. ``None`` when there is nothing to do: the page or source is gone
         or paused, or the organization has used its monthly pages (the page is marked then)."""
@@ -397,7 +410,7 @@ class CrawlService:
                 return None
             page, src = row
             caps = await self.limits(s, src.org_id) if self.limits else {}
-            cap = caps.get("crawl_pages_month")  # soft under concurrency: see docs
+            cap = caps.get("crawl_pages_month")  # a quick early check; _store_page enforces it
             if cap is not None and await self._pages_this_month(s, src.org_id) >= cap:
                 page.status, page.error = "error", "monthly page limit reached"
                 return None
@@ -495,6 +508,9 @@ class CrawlService:
     ) -> None:
         page.final_url, page.etag, page.last_modified = got.final_url, got.etag, got.last_modified
         page.http_status, page.error = got.status, None
+        if await self._over_cap(s, job.org_id):
+            page.status, page.error = "error", "monthly page limit reached"
+            return
         await record_usage(
             s, org_id=job.org_id, kind="crawl.page", units_in=1, source_id=job.source_id
         )

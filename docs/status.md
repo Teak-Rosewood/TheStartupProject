@@ -32,7 +32,6 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 ## Known issues
 
 - The library suites that touch no tenant table (accounts, audit, compliance, flags, jobs, notify and the rest) still run as the superuser test user; the API suite covers them as the app role through the composed app.
-- The crawl monthly page cap can be overshot by up to (concurrency − 1) pages.
 - Upgrade every job worker before enabling the render queue: a worker from before the `queue` column claims jobs from all queues.
 
 ## Running things
