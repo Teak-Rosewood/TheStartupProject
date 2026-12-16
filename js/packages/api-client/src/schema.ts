@@ -451,6 +451,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/{item_id}/variants/{lang}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Variant Ready
+         * @description Mark the latest version in ``lang`` ready to ship. Publish checks such as
+         *     ``AllVariantsReady`` look at this; saving a new version in ``lang`` makes it a draft
+         *     again.
+         */
+        post: operations["variant_ready_api_cms_items__item_id__variants__lang__ready_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}/versions": {
         parameters: {
             query?: never;
@@ -2897,6 +2919,8 @@ export interface components {
             state: string;
             /** Type */
             type: string;
+            /** Variants */
+            variants: components["schemas"]["VariantOut"][];
             /** Versions */
             versions: components["schemas"]["VersionSummary"][];
         };
@@ -4068,6 +4092,21 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VariantOut
+         * @description The latest version of an item in one language: ``draft``, ``ready`` or ``published``.
+         */
+        VariantOut: {
+            /** Lang */
+            lang: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "ready" | "published";
+            /** Version Id */
+            version_id: string;
+        };
         /** VersionBody */
         VersionBody: {
             /**
@@ -5123,6 +5162,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    variant_ready_api_cms_items__item_id__variants__lang__ready_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantOut"];
                 };
             };
             /** @description Validation Error */

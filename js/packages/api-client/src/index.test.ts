@@ -8,7 +8,7 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const item: Schemas["ItemDetail"] = {
   id: "11111111-1111-1111-1111-111111111111", type: "article", slug: "pancakes", state: "draft", lang: "en",
   current_version_id: null, published_version_id: null, publish_at: null, lifecycle: "open",
-  review_due_at: null, frozen_at: null, frozen_reason: null, versions: [],
+  review_due_at: null, frozen_at: null, frozen_reason: null, versions: [], variants: [],
 };
 
 describe("createApiClient", () => {

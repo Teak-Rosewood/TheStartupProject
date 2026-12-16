@@ -14,6 +14,7 @@ import {
 } from "./cms";
 import { useSession } from "./session";
 import { PublishedActions } from "./lifecycle";
+import { Variants } from "./variants";
 
 export const PAGE_SIZE = 25;
 /** What a change to a published story is, for the public corrections log (tsp.cms KINDS). */
@@ -352,6 +353,7 @@ export function ReviewStory() {
         </div>
       )}
       {it.state === "published" && <PublishedActions item={it} onChange={item.reload} />}
+      <Variants item={it} onChange={item.reload} />
       <h2>Versions</h2>
       {it.versions.length > 1 && (
         <p>

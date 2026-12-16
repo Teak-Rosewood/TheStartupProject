@@ -7,12 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
-from .models import Item, Version
+from .models import Item, Variant, Version
 from .service import CmsError, CmsService, PublishBlocked
 
 
@@ -87,8 +87,17 @@ class VersionSummary(BaseModel):
     author_kind: str
 
 
+class VariantOut(BaseModel):
+    """The latest version of an item in one language: ``draft``, ``ready`` or ``published``."""
+
+    lang: str
+    state: Literal["draft", "ready", "published"]
+    version_id: str
+
+
 class ItemDetail(ItemOut):
     versions: list[VersionSummary]
+    variants: list[VariantOut]
 
 
 class TextChange(BaseModel):
@@ -263,6 +272,12 @@ def _item(i: Item) -> ItemOut:
     )  # fmt: skip
 
 
+def _variant(v: Variant) -> VariantOut:
+    return VariantOut.model_validate(
+        {"lang": v.lang, "state": v.state, "version_id": str(v.version_id)}
+    )
+
+
 def _summary(v: Version) -> VersionSummary:
     return VersionSummary(
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind
@@ -361,9 +376,29 @@ def build_router(
         svc = service_factory(s)
         item = await call(svc.get(p.org_id, item_id))
         vs = await svc.versions(p.org_id, item_id)
+        variants = sorted(
+            (await svc.variants(item.id)).values(),
+            key=lambda v: (v.lang != item.primary_lang, v.lang),
+        )
         return ItemDetail(
             **_item(item).model_dump(),
             versions=[_summary(v) for v in vs],
+            variants=[_variant(v) for v in variants],
+        )
+
+    @r.post("/items/{item_id}/variants/{lang}/ready")
+    async def variant_ready(
+        item_id: uuid.UUID,
+        lang: Annotated[str, Path(min_length=2, max_length=35)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VariantOut:
+        """Mark the latest version in ``lang`` ready to ship. Publish checks such as
+        ``AllVariantsReady`` look at this; saving a new version in ``lang`` makes it a draft
+        again."""
+        actor = need(p, "editor")
+        return _variant(
+            await call(service_factory(s).mark_variant_ready(p.org_id, item_id, lang, actor))
         )
 
     @r.get("/items/{item_id}/versions/{version_id}")

@@ -6,6 +6,7 @@ export type ItemDetail = Schemas["ItemDetail"];
 export type ItemOut = Schemas["ItemOut"];
 export type Version = Schemas["VersionOut"];
 export type VersionDiff = Schemas["VersionDiff"];
+export type Variant = Schemas["VariantOut"];
 type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
 export type ItemState = NonNullable<ListParams["state"]>[number];
 export type Block = Record<string, unknown> & { type?: string };
@@ -141,6 +142,15 @@ export class CmsApi {
 
   unpublish(itemId: string, reason: string): Promise<ItemOut> {
     return call(this.client.POST("/api/cms/items/{item_id}/unpublish", { params: this.item(itemId), body: { reason } }));
+  }
+
+  /** Say the latest version in `lang` is ready to ship; saving a new one in `lang` makes it a draft again. */
+  markVariantReady(itemId: string, lang: string): Promise<Variant> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/variants/{lang}/ready", {
+        params: { header: this.header, path: { item_id: itemId, lang } },
+      }),
+    );
   }
 
   /** Take a scheduled story off the schedule; it is approved again. */

@@ -311,13 +311,23 @@ class CmsService:
         await self.s.flush()
         return v
 
-    async def mark_variant_ready(self, org_id: str, item_id: uuid.UUID, lang: str) -> None:
+    async def mark_variant_ready(
+        self, org_id: str, item_id: uuid.UUID, lang: str, actor: Actor | None = None
+    ) -> Variant:
+        """Say the latest version in ``lang`` is ready to ship. A variant that is already ready or
+        published is left as it is. With ``actor`` the change is audited."""
         item = await self.get(org_id, item_id)
         var = (await self.variants(item.id)).get(lang)
         if var is None:
             raise CmsError(f"no {lang!r} variant")
         if var.state == "draft":
             var.state = "ready"
+            if actor is not None:
+                await self._audit(
+                    item, "variant_ready", actor, lang=lang, version=str(var.version_id)
+                )
+        await self.s.flush()
+        return var
 
     async def set_disclosure_template(self, org_id: str, type: str, lang: str, text: str) -> None:
         await rescope_org(self.s, org_id)

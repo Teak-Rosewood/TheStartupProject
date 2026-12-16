@@ -2495,6 +2495,13 @@
             "title": "Type",
             "type": "string"
           },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantOut"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
           "versions": {
             "items": {
               "$ref": "#/components/schemas/VersionSummary"
@@ -2516,7 +2523,8 @@
           "review_due_at",
           "frozen_at",
           "frozen_reason",
-          "versions"
+          "versions",
+          "variants"
         ],
         "title": "ItemDetail",
         "type": "object"
@@ -5525,6 +5533,35 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VariantOut": {
+        "description": "The latest version of an item in one language: ``draft``, ``ready`` or ``published``.",
+        "properties": {
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "ready",
+              "published"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lang",
+          "state",
+          "version_id"
+        ],
+        "title": "VariantOut",
+        "type": "object"
+      },
       "VersionBody": {
         "properties": {
           "author_kind": {
@@ -7568,6 +7605,74 @@
           }
         },
         "summary": "Unschedule"
+      }
+    },
+    "/api/cms/items/{item_id}/variants/{lang}/ready": {
+      "post": {
+        "description": "Mark the latest version in ``lang`` ready to ship. Publish checks such as\n``AllVariantsReady`` look at this; saving a new version in ``lang`` makes it a draft\nagain.",
+        "operationId": "variant_ready_api_cms_items__item_id__variants__lang__ready_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 2,
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Variant Ready"
       }
     },
     "/api/cms/items/{item_id}/versions": {

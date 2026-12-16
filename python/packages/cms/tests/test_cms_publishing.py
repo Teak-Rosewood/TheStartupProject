@@ -448,3 +448,64 @@ async def test_editor_api_compares_two_versions(db):
     who["p"] = Principal(OTHER, "zed", frozenset({"editor"}))
     params = {"from_version": v1, "to_version": v2}
     assert c.get(f"/api/cms/items/{iid}/diff", params=params).status_code == 404
+
+
+async def test_editor_api_lists_variants_and_marks_them_ready(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "dosa"}).json()["id"]
+    hi = {"lang": "hi", "title": "डोसा", "body": BODY}
+    hv = c.post(f"/api/cms/items/{iid}/versions", json=hi).json()["id"]
+    ev = c.post(
+        f"/api/cms/items/{iid}/versions", json={"lang": "en", "title": "Dosa", "body": BODY}
+    ).json()["id"]
+
+    item = c.get(f"/api/cms/items/{iid}").json()
+    assert item["current_version_id"] == ev  # the primary language sets the current version
+    assert item["variants"] == [  # primary language first
+        {"lang": "en", "state": "draft", "version_id": ev},
+        {"lang": "hi", "state": "draft", "version_id": hv},
+    ]
+    ready = c.post(f"/api/cms/items/{iid}/variants/hi/ready")
+    assert ready.status_code == 200, ready.text
+    assert ready.json() == {"lang": "hi", "state": "ready", "version_id": hv}
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").json()["state"] == "ready"
+    assert c.post(f"/api/cms/items/{iid}/variants/fr/ready").status_code == 409
+    assert c.post(f"/api/cms/items/{iid}/variants/x/ready").status_code == 422
+    # a new Hindi version is a draft again
+    hv2 = c.post(f"/api/cms/items/{iid}/versions", json={**hi, "title": "मसाला डोसा"}).json()
+    variants = c.get(f"/api/cms/items/{iid}").json()["variants"]
+    assert variants[1] == {"lang": "hi", "state": "draft", "version_id": hv2["id"]}
+
+    who["p"] = Principal(ORG, "x", frozenset())
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").status_code == 403
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor"}))
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").status_code == 404
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            rows = (
+                (
+                    await s.execute(
+                        select(AuditLog).where(AuditLog.action == "cms.item.variant_ready")
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert [(r.actor_sub, r.meta["lang"]) for r in rows] == [("ann", "hi")]
+    finally:
+        await d.dispose()

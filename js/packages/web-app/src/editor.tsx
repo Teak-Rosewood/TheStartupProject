@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { fromText, slugify, toText } from "./blocks";
 import type { Block, ItemDetail } from "./cms";
 import { StateBadge, useAsync, useCms } from "./stories";
+import { AddLanguage, Variants } from "./variants";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const AUTHOR_KINDS = [
@@ -87,13 +88,25 @@ interface Draft {
   changeNote: string;
 }
 
-/** Edit a story's content: each save stores a new version; submitting sends it to review. */
+/**
+ * Edit a story's content in one language (`?lang=`, the primary language by default): each save
+ * stores a new version; submitting sends it to review. A language the story does not have yet
+ * starts from the primary language's text.
+ */
 export function StoryEditor() {
   const { itemId = "" } = useParams();
   const { orgId, cms } = useCms();
   const location = useLocation();
   const item = useAsync<ItemDetail>(() => cms.get(itemId), [cms, itemId]);
-  const versionId = item.data?.current_version_id ?? null;
+  const [params] = useSearchParams();
+  const primary = item.data?.lang;
+  const lang = params.get("lang") || primary;
+  const variant = item.data?.variants?.find((v) => v.lang === lang);
+  const versionId = (lang === primary ? item.data?.current_version_id : variant?.version_id) ?? null;
+  // A new language starts from the primary language's current text.
+  const translating = !!item.data && lang !== primary && !variant;
+  const sourceId = translating ? (item.data?.current_version_id ?? null) : versionId;
+  const formKey = `${lang}:${versionId ?? (translating ? `from:${sourceId}` : "new")}`;
   const [loadedFor, setLoadedFor] = useState<string | null | undefined>(undefined);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [kept, setKept] = useState<Block[]>([]);
@@ -106,21 +119,22 @@ export function StoryEditor() {
 
   // Load the current version into the form once per version the form has not seen yet.
   useEffect(() => {
-    if (!item.data || loadedFor === versionId) return;
+    if (!item.data || loadedFor === formKey) return;
     if (versionId && savedHere.current.has(versionId)) {
-      setLoadedFor(versionId);
+      setLoadedFor(formKey);
       return;
     }
     let live = true;
     const fresh = (title: string): Draft => ({ title, summary: "", text: "", authorKind: "human", aiNote: "", changeNote: "" });
-    if (!versionId) {
-      setDraft(fresh((location.state as { title?: string } | null)?.title ?? ""));
+    if (!sourceId) {
+      setDraft(fresh(translating ? "" : ((location.state as { title?: string } | null)?.title ?? "")));
       setKept([]);
       setDisclosures([]);
-      setLoadedFor(versionId);
+      setLoadedFor(formKey);
+      setDirty(false);
       return;
     }
-    cms.version(itemId, versionId).then(
+    cms.version(itemId, sourceId).then(
       (v) => {
         if (!live) return;
         const { text, kept } = toText(v.body as Block[]);
@@ -135,15 +149,16 @@ export function StoryEditor() {
         });
         setKept(kept);
         setDisclosures(v.disclosures as Block[]);
-        setLoadedFor(versionId);
-        setDirty(false);
+        setLoadedFor(formKey);
+        setDirty(translating);
+        if (translating) setStatus(`This ${lang} version starts from the ${v.lang} text. Translate it, then save.`);
       },
       (e) => live && setErr(message(e)),
     );
     return () => {
       live = false;
     };
-  }, [cms, itemId, item.data, versionId, loadedFor, location.state]);
+  }, [cms, itemId, item.data, versionId, sourceId, translating, formKey, lang, loadedFor, location.state]);
 
   const edit = (patch: Partial<Draft>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));
@@ -157,7 +172,7 @@ export function StoryEditor() {
     const others = disclosures.filter((x) => x.type !== "ai_assistance");
     const ai = d.authorKind !== "human" && d.aiNote.trim() ? [{ type: "ai_assistance", text: d.aiNote.trim() }] : [];
     const ref = await cms.save(itemId, {
-      lang: it.lang,
+      lang: lang ?? it.lang,
       title: d.title,
       summary: d.summary,
       body: fromText(d.text, kept),
@@ -205,6 +220,7 @@ export function StoryEditor() {
       <p>
         <StateBadge state={it.state} /> · {it.type} · {it.slug} · {it.versions.length} saved version
         {it.versions.length === 1 ? "" : "s"}
+        {lang && lang !== it.lang && <> · editing the <strong>{lang}</strong> version</>}
         {dirty && <> · <strong>unsaved changes</strong></>}
       </p>
       {RESETS_REVIEW.includes(it.state) && (
@@ -266,6 +282,8 @@ export function StoryEditor() {
           )}
         </p>
       </form>
+      <Variants item={it} onChange={item.reload} current={lang} busy={busy || dirty} />
+      <AddLanguage item={it} />
     </section>
   );
 }
