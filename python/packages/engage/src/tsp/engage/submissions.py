@@ -15,6 +15,7 @@ from tsp.pipeline import Runner, Workflow
 from .config import EngageConfig
 from .models import Submission
 from .moderation import Draft, award_for_acceptance, body_hash
+from .notices import Decided, tell
 from .onboarding import Onboarding
 from .receipts import Receipts
 from .scope import adopt, scope, scope_all
@@ -60,6 +61,7 @@ class Submissions:
         item_title: Callable[[str, str], Awaitable[str]] | None = None,
         clock: Callable[[], datetime] = _now,
         budget_usd: float | None = 0.05,
+        on_decided: Decided | None = None,
     ):
         self.s, self.cfg, self.runner, self.wf = session, cfg, runner, workflow
         self.entitled, self.desk, self._title, self.now, self.budget = (
@@ -69,6 +71,7 @@ class Submissions:
             clock,
             budget_usd,
         )
+        self.on_decided = on_decided  # told after a staff review or an appeal decides a take
         self.onboarding = Onboarding(session, cfg)
         self.receipts = Receipts(session, clock=clock)
 
@@ -199,6 +202,7 @@ class Submissions:
             target=("en_submission", str(sub.id)),
             accepted=accept,
         )
+        await tell(self.on_decided, self.s, sub, "review")
         return sub
 
     # -- appeals ---------------------------------------------------------------------------------------
@@ -255,6 +259,7 @@ class Submissions:
             target=("en_submission", str(sub.id)),
             upheld=upheld,
         )
+        await tell(self.on_decided, self.s, sub, "appeal")
         return sub
 
     # -- reading ----------------------------------------------------------------------------------------

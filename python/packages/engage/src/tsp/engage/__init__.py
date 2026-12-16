@@ -19,6 +19,7 @@ from .moderation import (
     default_moderators,
     push_prompts,
 )
+from .notices import Decided, TakeNotice, inapp_notices, take_notice
 from .onboarding import Onboarding
 from .points import Points
 from .polls import PollError, Polls
@@ -30,6 +31,10 @@ from .submissions import APPEAL_CATEGORY, Eligibility, SubmissionError, Submissi
 __all__ = [
     "APPEAL_CATEGORY",
     "Badge",
+    "Decided",
+    "TakeNotice",
+    "inapp_notices",
+    "take_notice",
     "Blocklist",
     "Draft",
     "Eligibility",

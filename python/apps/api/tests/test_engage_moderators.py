@@ -25,7 +25,15 @@ from tsp_api.engage import (
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
-MODULES = ["tsp.audit", "tsp.accounts", "tsp.jobs", "tsp.cms", "tsp.pipeline", "tsp.engage"]
+MODULES = [
+    "tsp.audit",
+    "tsp.accounts",
+    "tsp.jobs",
+    "tsp.notify",
+    "tsp.cms",
+    "tsp.pipeline",
+    "tsp.engage",
+]
 ORG = "pub"
 
 TONE_PROMPT = """---
@@ -216,5 +224,15 @@ async def test_a_custom_moderator_uses_its_own_prompt_and_threshold(db, tmp_path
             {"tone": 0.3},
         )
         assert (kind.status, kind.scores) == ("accepted", {"tone": 0.9})
+        # Each author hears the decision in their in-app notifications.
+        notes = (
+            await s.execute(
+                text("SELECT user_sub, kind, title FROM notifications ORDER BY user_sub")
+            )
+        ).all()
+        assert [tuple(n) for n in notes] == [
+            ("u1", "engage.take", "Your take wasn't published"),
+            ("u2", "engage.take", "Your take is published"),
+        ]
     assert llm.calls and all("Judge only TONE" in t for _, t in llm.calls)
     assert all(model == MODERATION_MODEL for model, _ in llm.calls)

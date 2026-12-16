@@ -18,8 +18,10 @@ from tsp.engage import (
     Submissions,
     build_workflow,
     default_moderators,
+    inapp_notices,
     push_prompts,
 )
+from tsp.notify import notify_user
 from tsp.pipeline import Price, Runner
 
 from .subscribers import subscriber_check
@@ -163,7 +165,9 @@ class EngageModeration:
         self.cfg, self.desk_factory, self.entitled = cfg, desk, entitled
         self.moderators = mods
         self.prompt_dirs = [Path(d) for d in prompt_dirs] or engage_prompt_dirs(env)
-        self.workflow = build_workflow(mods, cfg)
+        # Each decision on a take reaches its author as an in-app notification (/me/notifications).
+        self.notices = inapp_notices(notify_user)
+        self.workflow = build_workflow(mods, cfg, on_decided=self.notices)
         self.runner = Runner(
             None, [self.workflow], llm=llm, flags=flags, prices={model: price, **(prices or {})}
         )
@@ -176,6 +180,7 @@ class EngageModeration:
             self.workflow,
             entitled=self.entitled,
             desk=self.desk_factory(session),
+            on_decided=self.notices,
         )
 
     def lifespan(self) -> Any:
