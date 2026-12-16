@@ -156,6 +156,7 @@ def test_the_paywall_meters_stories_and_walls_after_the_free_ones(monkeypatch):
         first = c.get("/api/public/cms/stories/pancakes")
         assert first.headers["cache-control"] == "private, no-store"
         assert first.json()["body"] == BODY and first.json()["access"]["full"] is True
+        assert first.json()["access"]["receipt"] is False  # nobody signed in, so no receipt
         assert "pw_m" in c.cookies  # the meter follows the reader
         again = c.get("/api/public/cms/stories/pancakes")  # a story already read stays open
         assert again.json()["preview"] is False
