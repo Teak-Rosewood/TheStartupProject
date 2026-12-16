@@ -58,6 +58,9 @@ class Settings(BaseModel):
     # task: 1). Only the entry this many from the right is trusted as the viewer's address; 0 means
     # nothing is in front and the header is ignored.
     trusted_proxy_hops: int = Field(default=1, ge=0)
+    # Largest request body the app reads (TSP_MAX_BODY_BYTES); bigger ones get 413. 0: no cap.
+    # Uploads go straight to S3, so API bodies are JSON and small.
+    max_body_bytes: int = Field(default=1024 * 1024, ge=0)
     # Tracing and the error-tracker hook; everything off unless the environment turns it on.
     telemetry: TelemetryConfig = TelemetryConfig()
 
@@ -81,5 +84,6 @@ class Settings(BaseModel):
             auth_client_ids=_split(e.get("AUTH_CLIENT_IDS")),
             cors_origins=_split(e.get("CORS_ORIGINS")),
             trusted_proxy_hops=int(e.get("TSP_TRUSTED_PROXY_HOPS") or 1),
+            max_body_bytes=int(e.get("TSP_MAX_BODY_BYTES") or 1024 * 1024),
             telemetry=TelemetryConfig.from_env(e),
         )

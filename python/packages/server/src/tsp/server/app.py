@@ -20,6 +20,7 @@ from tsp.db import Database, role_problems
 from tsp.nosql import Table
 from tsp.telemetry import report_error, setup, span
 
+from .body import BodyLimitMiddleware
 from .proxy import TrustedProxyMiddleware
 from .settings import Settings
 
@@ -112,6 +113,10 @@ def create_app(
             allow_headers=["*"],
             allow_credentials=False,
         )
+
+    # Inside the edge middleware (added before it), so the route reads the body through the cap
+    # and a body that passes it is answered by the app's own 413 handler.
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
 
     @app.middleware("http")
     async def edge(
