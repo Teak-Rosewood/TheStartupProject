@@ -2454,6 +2454,25 @@ export interface components {
             /** Model */
             model: string;
         };
+        /**
+         * EngageMeOut
+         * @description The reader's private history with one publisher (polls cover every publisher).
+         */
+        EngageMeOut: {
+            /** Badges */
+            badges: string[];
+            onboarding: components["schemas"]["OnboardingState"];
+            /** Points */
+            points: number;
+            /** Polls */
+            polls: components["schemas"]["PollHistory"][];
+            /**
+             * Reads
+             * @description items finished with this publisher
+             */
+            reads: number;
+            streak: components["schemas"]["StreakOut"];
+        };
         /** EventsIn */
         EventsIn: {
             /** Events */
@@ -2795,6 +2814,20 @@ export interface components {
         MarkedReadOut: {
             /** Marked */
             marked: number;
+        };
+        /** MeOut */
+        MeOut: {
+            /**
+             * Email
+             * @description Set only when the identity provider verified it
+             */
+            email: string | null;
+            /** Name */
+            name: string | null;
+            /** Organizations */
+            organizations: components["schemas"]["OrgMembership"][];
+            /** Sub */
+            sub: string;
         };
         /** MeanShift */
         MeanShift: {
@@ -3643,20 +3676,6 @@ export interface components {
             /** Processed */
             processed: number;
         };
-        /** MeOut */
-        tsp__accounts__api__MeOut: {
-            /**
-             * Email
-             * @description Set only when the identity provider verified it
-             */
-            email: string | null;
-            /** Name */
-            name: string | null;
-            /** Organizations */
-            organizations: components["schemas"]["OrgMembership"][];
-            /** Sub */
-            sub: string;
-        };
         /** ProfileIn */
         tsp__accounts__api__ProfileIn: {
             /** Name */
@@ -3671,25 +3690,6 @@ export interface components {
              * @default
              */
             reason?: string;
-        };
-        /**
-         * MeOut
-         * @description The reader's private history with one publisher (polls cover every publisher).
-         */
-        tsp__engage__api__MeOut: {
-            /** Badges */
-            badges: string[];
-            onboarding: components["schemas"]["OnboardingState"];
-            /** Points */
-            points: number;
-            /** Polls */
-            polls: components["schemas"]["PollHistory"][];
-            /**
-             * Reads
-             * @description items finished with this publisher
-             */
-            reads: number;
-            streak: components["schemas"]["StreakOut"];
         };
         /** ReviewBody */
         tsp__engage__api__ReviewBody: {
@@ -4782,7 +4782,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["tsp__engage__api__MeOut"];
+                    "application/json": components["schemas"]["EngageMeOut"];
                 };
             };
             /** @description Validation Error */
@@ -5586,7 +5586,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["tsp__accounts__api__MeOut"];
+                    "application/json": components["schemas"]["MeOut"];
                 };
             };
         };

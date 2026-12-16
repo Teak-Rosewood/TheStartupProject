@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { ApiKey, Billing, ConsentStatus, Invoice, Plan } from "./api";
+import type { ApiKey, Billing, ConsentStatus, Invoice, Plan } from "./account";
 import { openRazorpay } from "./checkout";
 import { useSession } from "./session";
 
@@ -97,11 +97,16 @@ export function BillingPage() {
       setMsg((e as Error).message);
     }
   };
-  const pdf = async (id: string, number: string) => {
-    const url = URL.createObjectURL(await api.invoicePdf(orgId, id));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${number}.pdf` });
-    a.click();
-    URL.revokeObjectURL(url);
+  /** The API answers with a short-lived signed link to the PDF, which opens without the bearer token. */
+  const pdf = async (id: string) => {
+    setMsg(null);
+    try {
+      const url = await api.invoicePdfUrl(orgId, id);
+      if (!url) return setMsg("That invoice's PDF is not ready yet. Try again in a minute.");
+      Object.assign(document.createElement("a"), { href: url, target: "_blank", rel: "noopener" }).click();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
   };
 
   return (
@@ -132,7 +137,7 @@ export function BillingPage() {
         {invoices?.map((i) => (
           <li key={i.id}>
             {i.number} · {money(i.total, i.currency)} · {new Date(i.issued_at).toLocaleDateString()}{" "}
-            <button onClick={() => pdf(i.id, i.number)}>PDF</button>
+            <button onClick={() => pdf(i.id)}>PDF</button>
           </li>
         ))}
       </ul>

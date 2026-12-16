@@ -173,7 +173,7 @@ class OnboardingState(BaseModel):
     remaining: list[str]
 
 
-class MeOut(BaseModel):
+class EngageMeOut(BaseModel):
     """The reader's private history with one publisher (polls cover every publisher)."""
 
     polls: list[PollHistory]
@@ -216,8 +216,8 @@ def build_router(
     @r.get("/me")
     async def me(
         org_id: str, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> MeOut:
-        return MeOut.model_validate(await engage(s).me(u.sub, org_id))
+    ) -> EngageMeOut:
+        return EngageMeOut.model_validate(await engage(s).me(u.sub, org_id))
 
     @r.post("/receipts/{item_id}/ping")
     async def ping(

@@ -1553,6 +1553,50 @@
         "title": "EmbeddingRequest",
         "type": "object"
       },
+      "EngageMeOut": {
+        "description": "The reader's private history with one publisher (polls cover every publisher).",
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollHistory"
+            },
+            "title": "Polls",
+            "type": "array"
+          },
+          "reads": {
+            "description": "items finished with this publisher",
+            "title": "Reads",
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "polls",
+          "streak",
+          "points",
+          "badges",
+          "onboarding",
+          "reads"
+        ],
+        "title": "EngageMeOut",
+        "type": "object"
+      },
       "EventsIn": {
         "properties": {
           "events": {
@@ -2474,6 +2518,52 @@
           "marked"
         ],
         "title": "MarkedReadOut",
+        "type": "object"
+      },
+      "MeOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only when the identity provider verified it",
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/OrgMembership"
+            },
+            "title": "Organizations",
+            "type": "array"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "email",
+          "name",
+          "organizations"
+        ],
+        "title": "MeOut",
         "type": "object"
       },
       "MeanShift": {
@@ -4611,52 +4701,6 @@
         "title": "WebhookOut",
         "type": "object"
       },
-      "tsp__accounts__api__MeOut": {
-        "properties": {
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Set only when the identity provider verified it",
-            "title": "Email"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "organizations": {
-            "items": {
-              "$ref": "#/components/schemas/OrgMembership"
-            },
-            "title": "Organizations",
-            "type": "array"
-          },
-          "sub": {
-            "title": "Sub",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sub",
-          "email",
-          "name",
-          "organizations"
-        ],
-        "title": "MeOut",
-        "type": "object"
-      },
       "tsp__accounts__api__ProfileIn": {
         "properties": {
           "name": {
@@ -4688,50 +4732,6 @@
           "decision"
         ],
         "title": "ReviewBody",
-        "type": "object"
-      },
-      "tsp__engage__api__MeOut": {
-        "description": "The reader's private history with one publisher (polls cover every publisher).",
-        "properties": {
-          "badges": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Badges",
-            "type": "array"
-          },
-          "onboarding": {
-            "$ref": "#/components/schemas/OnboardingState"
-          },
-          "points": {
-            "title": "Points",
-            "type": "integer"
-          },
-          "polls": {
-            "items": {
-              "$ref": "#/components/schemas/PollHistory"
-            },
-            "title": "Polls",
-            "type": "array"
-          },
-          "reads": {
-            "description": "items finished with this publisher",
-            "title": "Reads",
-            "type": "integer"
-          },
-          "streak": {
-            "$ref": "#/components/schemas/StreakOut"
-          }
-        },
-        "required": [
-          "polls",
-          "streak",
-          "points",
-          "badges",
-          "onboarding",
-          "reads"
-        ],
-        "title": "MeOut",
         "type": "object"
       },
       "tsp__engage__api__ReviewBody": {
@@ -6665,7 +6665,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tsp__engage__api__MeOut"
+                  "$ref": "#/components/schemas/EngageMeOut"
                 }
               }
             },
@@ -7766,7 +7766,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tsp__accounts__api__MeOut"
+                  "$ref": "#/components/schemas/MeOut"
                 }
               }
             },

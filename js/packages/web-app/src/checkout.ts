@@ -1,4 +1,4 @@
-import type { Checkout } from "./api";
+import type { Checkout } from "./account";
 
 declare global {
   interface Window {
