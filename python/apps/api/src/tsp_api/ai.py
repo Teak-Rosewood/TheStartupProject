@@ -37,6 +37,48 @@ class EmbeddingRequest(BaseModel):
     input_type: Literal["document", "query"] = "document"
 
 
+class EmbeddingData(BaseModel):
+    object: Literal["embedding"] = "embedding"
+    index: int
+    embedding: list[float]
+
+
+class EmbeddingUsage(BaseModel):
+    prompt_tokens: int
+    total_tokens: int
+
+
+class EmbeddingList(BaseModel):
+    """Answer of ``POST /v1/embeddings``, in the OpenAI shape."""
+
+    object: Literal["list"] = "list"
+    model: str
+    data: list[EmbeddingData]
+    usage: EmbeddingUsage
+
+
+class ModelEntry(BaseModel):
+    id: str
+    object: Literal["model"] = "model"
+    owned_by: str = Field(description="The provider that serves the model")
+
+
+class ModelList(BaseModel):
+    """Answer of ``GET /v1/models``, in the OpenAI shape."""
+
+    object: Literal["list"] = "list"
+    data: list[ModelEntry]
+
+
+_CHAT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "model": ChatCompletionResponse,
+        "description": "The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]`",
+        "content": {"text/event-stream": {"schema": {"type": "string"}}},
+    }
+}
+
+
 @dataclass
 class AiGateway:
     client: LLMClient
@@ -153,7 +195,7 @@ def build_router(gw: AiGateway) -> APIRouter:
             )
         return charged
 
-    @r.post("/v1/chat/completions")
+    @r.post("/v1/chat/completions", response_model=None, responses=_CHAT_RESPONSES)
     async def chat(body: ChatRequest, request: Request) -> Any:
         key = await authenticate(request)
         await preflight(request, key, body.messages)
@@ -260,7 +302,7 @@ def build_router(gw: AiGateway) -> APIRouter:
 
         return StreamingResponse(frames(), media_type="text/event-stream")
 
-    @r.post("/v1/embeddings")
+    @r.post("/v1/embeddings", response_model=None, responses={200: {"model": EmbeddingList}})
     async def embeddings(body: EmbeddingRequest, request: Request) -> Any:
         key = await authenticate(request, "embed")
         texts = [body.input] if isinstance(body.input, str) else body.input
@@ -293,30 +335,21 @@ def build_router(gw: AiGateway) -> APIRouter:
             request, key, model=resp.model, provider=resp.provider, tin=tokens, tout=0,
             started=started, kind=EMBED_KIND,
         )  # fmt: skip
-        return JSONResponse(
-            {
-                "object": "list",
-                "model": resp.model,
-                "data": [
-                    {"object": "embedding", "index": d.index, "embedding": d.embedding}
-                    for d in resp.data
-                ],
-                "usage": {"prompt_tokens": tokens, "total_tokens": tokens},
-            },
-            headers={"x-credits-charged": str(charged)},
+        out = EmbeddingList(
+            model=resp.model,
+            data=[EmbeddingData(index=d.index, embedding=d.embedding) for d in resp.data],
+            usage=EmbeddingUsage(prompt_tokens=tokens, total_tokens=tokens),
         )
+        return JSONResponse(out.model_dump(), headers={"x-credits-charged": str(charged)})
 
     @r.get("/v1/models")
-    async def models(request: Request) -> dict[str, Any]:
+    async def models(request: Request) -> ModelList:
         await authenticate(request)
         seen: dict[str, str] = {}
         for m in gw.client.get_models():
             if not m.get("disabled"):
                 seen.setdefault(m["model_id"], m["platform"])
-        return {
-            "object": "list",
-            "data": [{"id": i, "object": "model", "owned_by": p} for i, p in sorted(seen.items())],
-        }
+        return ModelList(data=[ModelEntry(id=i, owned_by=p) for i, p in sorted(seen.items())])
 
     return r
 

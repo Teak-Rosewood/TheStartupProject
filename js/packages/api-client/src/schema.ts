@@ -2099,6 +2099,27 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ChatCompletionResponse */
+        ChatCompletionResponse: {
+            /** Choices */
+            choices: components["schemas"]["Choice"][];
+            /** Citations */
+            citations?: components["schemas"]["Citation"][] | null;
+            /** Created */
+            created?: number;
+            /** Id */
+            id?: string;
+            /** Model */
+            model: string;
+            /**
+             * Object
+             * @default chat.completion
+             */
+            object?: string;
+            /** Routed Via */
+            routed_via?: string | null;
+            usage?: components["schemas"]["Usage"] | null;
+        };
         /**
          * ChatRequest
          * @description Body of ``POST /v1/chat/completions``. Unknown OpenAI params pass through to providers.
@@ -2133,6 +2154,17 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ChatToolCall */
+        ChatToolCall: {
+            function: components["schemas"]["FunctionCall"];
+            /** Id */
+            id?: string;
+            /**
+             * Type
+             * @default function
+             */
+            type?: string;
+        };
         /** CheckoutIn */
         CheckoutIn: {
             /** Plan Code */
@@ -2156,6 +2188,43 @@ export interface components {
             kind: string;
             /** Provider */
             provider: string;
+        };
+        /** Choice */
+        Choice: {
+            /**
+             * Finish Reason
+             * @default stop
+             */
+            finish_reason?: string | null;
+            /**
+             * Index
+             * @default 0
+             */
+            index?: number;
+            message: components["schemas"]["ChoiceMessage"];
+        };
+        /** ChoiceMessage */
+        ChoiceMessage: {
+            /** Content */
+            content?: string | null;
+            /**
+             * Role
+             * @default assistant
+             */
+            role?: string;
+            /** Tool Calls */
+            tool_calls?: components["schemas"]["ChatToolCall"][] | null;
+        };
+        /** Citation */
+        Citation: {
+            /** Doc Id */
+            doc_id: string;
+            /** End */
+            end: number;
+            /** Quoted Text */
+            quoted_text: string;
+            /** Start */
+            start: number;
         };
         /** CollectionIn */
         CollectionIn: {
@@ -2486,6 +2555,36 @@ export interface components {
             /** Marketing */
             marketing: boolean;
         };
+        /** EmbeddingData */
+        EmbeddingData: {
+            /** Embedding */
+            embedding: number[];
+            /** Index */
+            index: number;
+            /**
+             * Object
+             * @default embedding
+             * @constant
+             */
+            object?: "embedding";
+        };
+        /**
+         * EmbeddingList
+         * @description Answer of ``POST /v1/embeddings``, in the OpenAI shape.
+         */
+        EmbeddingList: {
+            /** Data */
+            data: components["schemas"]["EmbeddingData"][];
+            /** Model */
+            model: string;
+            /**
+             * Object
+             * @default list
+             * @constant
+             */
+            object?: "list";
+            usage: components["schemas"]["EmbeddingUsage"];
+        };
         /**
          * EmbeddingRequest
          * @description Body of ``POST /v1/embeddings`` (OpenAI shape, plus ``input_type`` for retrieval models).
@@ -2503,6 +2602,13 @@ export interface components {
             input_type?: "document" | "query";
             /** Model */
             model: string;
+        };
+        /** EmbeddingUsage */
+        EmbeddingUsage: {
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
         };
         /**
          * EngageMeOut
@@ -2529,6 +2635,13 @@ export interface components {
             events: {
                 [key: string]: unknown;
             }[];
+        };
+        /** FunctionCall */
+        FunctionCall: {
+            /** Arguments */
+            arguments: string;
+            /** Name */
+            name: string;
         };
         /** GiftIn */
         GiftIn: {
@@ -2901,6 +3014,36 @@ export interface components {
             role: string;
             /** Sub */
             sub: string;
+        };
+        /** ModelEntry */
+        ModelEntry: {
+            /** Id */
+            id: string;
+            /**
+             * Object
+             * @default model
+             * @constant
+             */
+            object?: "model";
+            /**
+             * Owned By
+             * @description The provider that serves the model
+             */
+            owned_by: string;
+        };
+        /**
+         * ModelList
+         * @description Answer of ``GET /v1/models``, in the OpenAI shape.
+         */
+        ModelList: {
+            /** Data */
+            data: components["schemas"]["ModelEntry"][];
+            /**
+             * Object
+             * @default list
+             * @constant
+             */
+            object?: "list";
         };
         /** ModelUsage */
         ModelUsage: {
@@ -3714,6 +3857,38 @@ export interface components {
             /** File Id */
             file_id: string;
             upload: components["schemas"]["PresignedPost"];
+        };
+        /**
+         * Usage
+         * @description ``prompt_tokens`` counts every input token, cached or not (the OpenAI convention); the two
+         *     cache fields say how many of them were written to or read from the provider's prompt cache.
+         */
+        Usage: {
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens?: number;
+            /**
+             * Cache Write Tokens
+             * @default 0
+             */
+            cache_write_tokens?: number;
+            /**
+             * Completion Tokens
+             * @default 0
+             */
+            completion_tokens?: number;
+            /**
+             * Prompt Tokens
+             * @default 0
+             */
+            prompt_tokens?: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens?: number;
         };
         /** UsageSummary */
         UsageSummary: {
@@ -7749,13 +7924,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "text/event-stream": string;
                 };
             };
             /** @description Validation Error */
@@ -7788,7 +7964,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["EmbeddingList"];
                 };
             };
             /** @description Validation Error */
@@ -7817,9 +7993,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ModelList"];
                 };
             };
         };

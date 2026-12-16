@@ -524,6 +524,75 @@
         "title": "CancelOut",
         "type": "object"
       },
+      "ChatCompletionResponse": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "citations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Citation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citations"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "default": "chat.completion",
+            "title": "Object",
+            "type": "string"
+          },
+          "routed_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routed Via"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "choices"
+        ],
+        "title": "ChatCompletionResponse",
+        "type": "object"
+      },
       "ChatRequest": {
         "additionalProperties": true,
         "description": "Body of ``POST /v1/chat/completions``. Unknown OpenAI params pass through to providers.",
@@ -606,6 +675,27 @@
         "title": "ChatRequest",
         "type": "object"
       },
+      "ChatToolCall": {
+        "properties": {
+          "function": {
+            "$ref": "#/components/schemas/FunctionCall"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "default": "function",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "title": "ChatToolCall",
+        "type": "object"
+      },
       "CheckoutIn": {
         "properties": {
           "plan_code": {
@@ -654,6 +744,99 @@
           "checkout"
         ],
         "title": "CheckoutOut",
+        "type": "object"
+      },
+      "Choice": {
+        "properties": {
+          "finish_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "stop",
+            "title": "Finish Reason"
+          },
+          "index": {
+            "default": 0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChoiceMessage"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "Choice",
+        "type": "object"
+      },
+      "ChoiceMessage": {
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "role": {
+            "default": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "tool_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatToolCall"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calls"
+          }
+        },
+        "title": "ChoiceMessage",
+        "type": "object"
+      },
+      "Citation": {
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "quoted_text": {
+            "title": "Quoted Text",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc_id",
+          "start",
+          "end",
+          "quoted_text"
+        ],
+        "title": "Citation",
         "type": "object"
       },
       "CollectionIn": {
@@ -1616,6 +1799,65 @@
         "title": "EmailPreferencesOut",
         "type": "object"
       },
+      "EmbeddingData": {
+        "properties": {
+          "embedding": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Embedding",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "object": {
+            "const": "embedding",
+            "default": "embedding",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "embedding"
+        ],
+        "title": "EmbeddingData",
+        "type": "object"
+      },
+      "EmbeddingList": {
+        "description": "Answer of ``POST /v1/embeddings``, in the OpenAI shape.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingData"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/EmbeddingUsage"
+          }
+        },
+        "required": [
+          "model",
+          "data",
+          "usage"
+        ],
+        "title": "EmbeddingList",
+        "type": "object"
+      },
       "EmbeddingRequest": {
         "description": "Body of ``POST /v1/embeddings`` (OpenAI shape, plus ``input_type`` for retrieval models).",
         "properties": {
@@ -1666,6 +1908,24 @@
           "input"
         ],
         "title": "EmbeddingRequest",
+        "type": "object"
+      },
+      "EmbeddingUsage": {
+        "properties": {
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "total_tokens"
+        ],
+        "title": "EmbeddingUsage",
         "type": "object"
       },
       "EngageMeOut": {
@@ -1728,6 +1988,24 @@
           "events"
         ],
         "title": "EventsIn",
+        "type": "object"
+      },
+      "FunctionCall": {
+        "properties": {
+          "arguments": {
+            "title": "Arguments",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments"
+        ],
+        "title": "FunctionCall",
         "type": "object"
       },
       "GiftIn": {
@@ -2752,6 +3030,54 @@
           "name"
         ],
         "title": "MemberOut",
+        "type": "object"
+      },
+      "ModelEntry": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "model",
+            "default": "model",
+            "title": "Object",
+            "type": "string"
+          },
+          "owned_by": {
+            "description": "The provider that serves the model",
+            "title": "Owned By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owned_by"
+        ],
+        "title": "ModelEntry",
+        "type": "object"
+      },
+      "ModelList": {
+        "description": "Answer of ``GET /v1/models``, in the OpenAI shape.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ModelList",
         "type": "object"
       },
       "ModelUsage": {
@@ -4848,6 +5174,38 @@
           "upload"
         ],
         "title": "UploadTicket",
+        "type": "object"
+      },
+      "Usage": {
+        "description": "``prompt_tokens`` counts every input token, cached or not (the OpenAI convention); the two\ncache fields say how many of them were written to or read from the provider's prompt cache.",
+        "properties": {
+          "cache_read_tokens": {
+            "default": 0,
+            "title": "Cache Read Tokens",
+            "type": "integer"
+          },
+          "cache_write_tokens": {
+            "default": 0,
+            "title": "Cache Write Tokens",
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "default": 0,
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "default": 0,
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "default": 0,
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "Usage",
         "type": "object"
       },
       "UsageSummary": {
@@ -10869,11 +11227,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Chat Api V1 Chat Completions Post"
+                  "$ref": "#/components/schemas/ChatCompletionResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]`"
           },
           "422": {
             "content": {
@@ -10907,7 +11270,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Embeddings Api V1 Embeddings Post"
+                  "$ref": "#/components/schemas/EmbeddingList"
                 }
               }
             },
@@ -10935,9 +11298,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Models Api V1 Models Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ModelList"
                 }
               }
             },

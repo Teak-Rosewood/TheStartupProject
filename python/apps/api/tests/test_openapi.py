@@ -153,3 +153,13 @@ def test_files_vector_and_crawl_responses_are_typed():
     assert search["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/SearchOut"
     }
+
+
+def test_ai_gateway_responses_are_typed():
+    assert untyped_responses(("/api/v1/",)) == []
+    paths = openapi.build_schema()["paths"]
+    chat = paths["/api/v1/chat/completions"]["post"]["responses"]["200"]["content"]
+    assert chat["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ChatCompletionResponse"
+    }
+    assert "text/event-stream" in chat
