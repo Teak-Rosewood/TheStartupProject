@@ -398,6 +398,17 @@ class CmsService:
         await self._audit(item, "schedule", actor, at=at.isoformat())
         return item
 
+    async def unschedule(self, org_id: str, item_id: uuid.UUID, actor: Actor) -> Item:
+        """Take a scheduled item off the schedule: it is approved again, with no time and no
+        pending correction note, and can be published or scheduled anew."""
+        item = await self.get(org_id, item_id)
+        self._need(item, "scheduled")
+        at, item.state, item.publish_at = item.publish_at, "approved", None
+        if "pending_correction" in item.attrs:
+            item.attrs = {k: v for k, v in item.attrs.items() if k != "pending_correction"}
+        await self._audit(item, "unschedule", actor, was=at.isoformat() if at else None)
+        return item
+
     async def run_checks(self, item: Item, version: Version) -> list[tuple[bool, str, CheckResult]]:
         """Run every check for the item's type and store the results. Returns ``(blocking, name, result)``."""
         await rescope_org(self.s, item.org_id)

@@ -183,3 +183,75 @@ describe("review screen", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 });
+
+describe("scheduling", () => {
+  const route = "/orgs/:orgId/stories/:itemId/review";
+
+  it("schedules an approved story for a time in the future", async () => {
+    const sent: unknown[] = [];
+    let state = "approved";
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST") {
+        sent.push([path, await req.json()]);
+        state = "scheduled";
+        return json(item({ state, publish_at: "2030-01-02T03:04:00Z" }));
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json({ ...item({ state, publish_at: state === "scheduled" ? "2030-01-02T03:04:00Z" : null }), versions: [] });
+    });
+    at("/orgs/o1/stories/i1/review", route, <ReviewStory />);
+    fireEvent.click(await screen.findByRole("button", { name: "Schedule" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/Pick a date and time/);
+    fireEvent.change(screen.getByLabelText("Publish at"), { target: { value: "2000-01-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/in the future/);
+    fireEvent.change(screen.getByLabelText("Publish at"), { target: { value: "2030-01-02T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() => expect(screen.getByText(/Scheduled to publish/)).toBeTruthy());
+    expect(sent).toEqual([["/api/cms/items/i1/schedule", { at: new Date("2030-01-02T09:00").toISOString() }]]);
+  });
+
+  it("asks for the reader note before scheduling a republish", async () => {
+    const sent: unknown[] = [];
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST") {
+        sent.push(await req.json());
+        return json(item({ state: "scheduled", publish_at: "2030-01-02T03:04:00Z", published_version_id: "v0" }));
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json({ ...item({ state: "approved", published_version_id: "v0" }), versions: [] });
+    });
+    at("/orgs/o1/stories/i1/review", route, <ReviewStory />);
+    fireEvent.change(await screen.findByLabelText("Publish at"), { target: { value: "2030-01-02T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/note for readers/);
+    fireEvent.change(screen.getByLabelText("Note for readers"), { target: { value: "Updated the totals." } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { at: new Date("2030-01-02T09:00").toISOString(), kind: "correction", public_note: "Updated the totals." },
+      ]),
+    );
+  });
+
+  it("cancels a schedule or publishes a scheduled story now", async () => {
+    const posts: string[] = [];
+    withSession((req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST") {
+        posts.push(path);
+        return json(item({ state: "scheduled", publish_at: "2030-01-02T03:04:00Z" }));
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json({ ...item({ state: "scheduled", publish_at: "2030-01-02T03:04:00Z" }), versions: [] });
+    });
+    at("/orgs/o1/stories/i1/review", route, <ReviewStory />);
+    expect(await screen.findByText(/Scheduled to publish/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel schedule" }));
+    await waitFor(() => expect(posts).toEqual(["/api/cms/items/i1/unschedule"]));
+    fireEvent.click(screen.getByRole("button", { name: "Publish now" }));
+    await waitFor(() => expect(posts).toEqual(["/api/cms/items/i1/unschedule", "/api/cms/items/i1/publish"]));
+  });
+});

@@ -88,6 +88,7 @@ function ItemTable({
               </td>
               <td>
                 <StateBadge state={i.state} />
+                {i.state === "scheduled" && i.publish_at && <small> {when(i.publish_at)}</small>}
               </td>
               <td>{when(i.updated_at)}</td>
             </tr>
@@ -227,6 +228,7 @@ export function ReviewStory() {
   const [failed, setFailed] = useState<FailedCheck[]>([]);
   const [kind, setKind] = useState<string>(CORRECTION_KINDS[0]);
   const [note, setNote] = useState("");
+  const [publishAt, setPublishAt] = useState("");
 
   const act = (fn: () => Promise<unknown>) => async () => {
     setBusy(true);
@@ -251,10 +253,21 @@ export function ReviewStory() {
     })();
   };
 
+  const correction = () => (item.data?.published_version_id ? { kind, public_note: note } : undefined);
   const publish = async (e: FormEvent) => {
     e.preventDefault();
-    const correction = item.data?.published_version_id ? { kind, public_note: note } : undefined;
-    await act(() => cms.publish(itemId, correction))();
+    await act(() => cms.publish(itemId, correction()))();
+  };
+
+  const schedule = async () => {
+    const at = publishAt ? new Date(publishAt) : null;
+    if (!at || Number.isNaN(at.getTime())) return setErr("Pick a date and time to publish.");
+    if (at.getTime() <= Date.now()) return setErr("Pick a time in the future, or publish now.");
+    if (item.data?.published_version_id && !note.trim()) return setErr("Add a note for readers first.");
+    await act(async () => {
+      await cms.schedule(itemId, at.toISOString(), correction());
+      setPublishAt("");
+    })();
   };
 
   if (item.error) return <p role="alert">{item.error}</p>;
@@ -316,7 +329,25 @@ export function ReviewStory() {
             </>
           )}
           <button disabled={busy}>Publish now</button>
+          <label>
+            Publish at{" "}
+            <input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
+          </label>
+          <button type="button" disabled={busy} onClick={schedule}>
+            Schedule
+          </button>
         </form>
+      )}
+      {it.state === "scheduled" && it.publish_at && <p>Scheduled to publish {when(it.publish_at)}.</p>}
+      {reviewer && it.state === "scheduled" && (
+        <div className="actions">
+          <button disabled={busy} onClick={act(() => cms.publish(itemId))}>
+            Publish now
+          </button>
+          <button disabled={busy} onClick={act(() => cms.unschedule(itemId))}>
+            Cancel schedule
+          </button>
+        </div>
       )}
       <h2>Versions</h2>
       <ol>

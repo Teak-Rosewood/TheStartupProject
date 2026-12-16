@@ -97,6 +97,21 @@ export class CmsApi {
     );
   }
 
+  /** Publish later. `at` is an ISO time with its offset; a republish needs the correction fields. */
+  schedule(itemId: string, at: string, correction?: Schemas["CorrectionBody"]): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/schedule", {
+        params: this.item(itemId),
+        body: { at, ...(correction ?? {}) },
+      }),
+    );
+  }
+
+  /** Take a scheduled story off the schedule; it is approved again. */
+  unschedule(itemId: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unschedule", { params: this.item(itemId) }));
+  }
+
   /** Throws with `failedChecks(e)` set when publishing is blocked. */
   publish(itemId: string, correction?: Schemas["CorrectionBody"]): Promise<ItemOut> {
     return call(

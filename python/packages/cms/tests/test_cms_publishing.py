@@ -375,3 +375,33 @@ async def test_editor_api_lists_items_and_reads_versions(db):
     who["p"] = Principal(ORG, "x", frozenset())
     assert c.get("/api/cms/items").status_code == 403
     assert c.get(f"/api/cms/items/{iid}/versions/{vid}").status_code == 403
+
+
+async def test_editor_api_schedules_and_unschedules(db, clock):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "scones"}).json()["id"]
+    c.post(f"/api/cms/items/{iid}/versions", json={"lang": "en", "title": "Scones", "body": BODY})
+    c.post(f"/api/cms/items/{iid}/submit")
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    c.post(f"/api/cms/items/{iid}/approve")
+    at = (clock.at + timedelta(days=1)).isoformat()
+    scheduled = c.post(f"/api/cms/items/{iid}/schedule", json={"at": at}).json()
+    assert scheduled["state"] == "scheduled" and scheduled["publish_at"] is not None
+    who["p"] = Principal(ORG, "ann", frozenset({"editor"}))
+    assert c.post(f"/api/cms/items/{iid}/unschedule").status_code == 403
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    back = c.post(f"/api/cms/items/{iid}/unschedule").json()
+    assert back["state"] == "approved" and back["publish_at"] is None
+    assert c.post(f"/api/cms/items/{iid}/unschedule").status_code == 409

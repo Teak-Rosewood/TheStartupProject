@@ -416,6 +416,15 @@ def build_router(
             )
         )
 
+    @r.post("/items/{item_id}/unschedule")
+    async def unschedule(
+        item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> ItemOut:
+        """Take a scheduled item off the schedule; it goes back to ``approved``."""
+        return _item(
+            await call(service_factory(s).unschedule(p.org_id, item_id, need(p, "reviewer")))
+        )
+
     @r.post("/items/{item_id}/publish")
     async def publish(
         item_id: uuid.UUID,
