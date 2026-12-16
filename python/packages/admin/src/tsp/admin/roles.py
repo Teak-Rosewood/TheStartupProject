@@ -34,6 +34,11 @@ GRANTS: dict[str, set[tuple[str, str]]] = {
             "cms-window",
             "engage-poll",
             "engage-take",
+            "pipeline-run",
+            "pipeline-step",
+            "pipeline-event",
+            "pipeline-prompt",
+            "pipeline-eval",
         )
         for act in _READ
     }

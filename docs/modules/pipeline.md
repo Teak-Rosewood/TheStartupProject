@@ -72,7 +72,7 @@ The first version of a key becomes active; later ones wait for `activate`, so a 
 
 ## Trace, cost and API
 
-`pl_runs` holds status, budget and spend; `pl_steps` one row per attempt with model, prompt version, tokens, cost and error; `pl_events` the ordered trace (`run.started`, `step.queued`, `llm.call` with tokens and cost, `step.failed`, ...). `build_router(runner, org_of, session)` serves `GET /pipeline/runs`, `GET /pipeline/runs/{id}` (steps and events) and `POST /pipeline/runs/{id}/resume`, limited to the caller's organization. Use an `org_of` that requires an admin role: resuming approves work.
+`pl_runs` holds status, budget and spend; `pl_steps` one row per attempt with model, prompt version, tokens, cost and error; `pl_events` the ordered trace (`run.started`, `step.queued`, `llm.call` with tokens and cost, `step.failed`, ...). `build_router(runner, org_of, session)` serves `GET /pipeline/runs`, `GET /pipeline/runs/{id}` (steps and events) and `POST /pipeline/runs/{id}/resume`, limited to the caller's organization. Use an `org_of` that requires an admin role: resuming approves work. `tsp.pipeline.admin.PIPELINE_VIEWS` (extra `admin`) are read-only staff console views of runs, steps, events, prompt versions and prompt evaluations, across organizations, for the support and superadmin roles; the sample API mounts them.
 
 **Row-level security.** `pl_runs` has a Postgres policy (migration `pipeline_0003`), and steps and events follow their run: a transaction sees only the organization set with `tsp.db.scope_org`. `start` scopes to the run's organization; `resume`, `cancel` and each step job find the run by id in any organization and then scope to its own, so a step function's `ctx.session` is scoped to the run's organization (and the runner scopes back after the step, in case the function moved it). Prompts and eval runs are shared by every organization and have no policy. The pipeline tests run entirely as an ordinary role. Rollback: downgrading `pipeline_0003` drops the policies and touches no data.
 
@@ -88,4 +88,4 @@ Each case renders the prompt with the case `input` as variables and scores the r
 
 ## Not built yet
 
-Staff console views of runs and prompts (the API returns the same data), `ctx.batch` (waiting on a Message Batch from inside a step; the batches client exists in `tsp.ai`). The rest of the K3 brief is in `tsp.ai` (see [the AI client](ai.md)).
+`ctx.batch` (waiting on a Message Batch from inside a step; the batches client exists in `tsp.ai`). The rest of the K3 brief is in `tsp.ai` (see [the AI client](ai.md)).

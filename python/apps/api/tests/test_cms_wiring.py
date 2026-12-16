@@ -183,3 +183,21 @@ def test_cms_admin_views_are_registered_for_staff_roles():
     assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
     assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
     assert all(allowed("superadmin", i, "list") for i in ids)
+
+
+def test_pipeline_admin_views_are_registered_for_staff_roles():
+    from tsp.admin.roles import allowed
+    from tsp.pipeline.admin import PIPELINE_VIEWS
+
+    ids = {v.identity for v in PIPELINE_VIEWS}
+    assert ids == {
+        "pipeline-run",
+        "pipeline-step",
+        "pipeline-event",
+        "pipeline-prompt",
+        "pipeline-eval",
+    }
+    assert all(not (v.can_create or v.can_edit or v.can_delete) for v in PIPELINE_VIEWS)
+    assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
+    assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
+    assert all(allowed("superadmin", i, "list") for i in ids)
