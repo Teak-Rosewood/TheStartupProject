@@ -18,7 +18,6 @@ MIGRATIONS = Path(__file__).parents[1] / "migrations"
 # organization in every query. Remove a table from this list when its module adds a policy.
 KNOWN_WITHOUT_POLICY = frozenset(
     {
-        "ai_batches",
         "api_keys",
         "billing_profiles",
         "credit_accounts",

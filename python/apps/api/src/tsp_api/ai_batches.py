@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.ai import BatchRequest, LLMClient
+from tsp.db import rescope_all_orgs, rescope_org
 
 log = logging.getLogger("tsp_api.ai_batches")
 COLLECT = "ai.batch.collect"
@@ -24,6 +25,7 @@ async def submit_batch(
     """Submit to the provider and record the batch in the caller's transaction. Poll with
     :func:`batch_results`; the ``ai.batch.collect`` job fills the results in once the batch ends."""
     batch_id = await client.batches.submit(requests)
+    await rescope_org(session, org_id)  # ai_batches has row-level security
     await session.execute(
         text("INSERT INTO ai_batches (id, org_id, note) VALUES (:i, :o, :n)"),
         {"i": batch_id, "o": org_id, "n": note},
@@ -33,6 +35,7 @@ async def submit_batch(
 
 async def batch_results(session: AsyncSession, org_id: str, batch_id: str) -> dict[str, Any] | None:
     """The stored row for one of the organization's batches (status, counts, results), or None."""
+    await rescope_org(session, org_id)
     row = (
         await session.execute(
             text(
@@ -49,6 +52,7 @@ async def collect_batches(session: AsyncSession, client: LLMClient, limit: int =
 
     A batch the provider no longer knows is marked ``failed`` rather than polled forever.
     """
+    await rescope_all_orgs(session)  # the collector serves every organization's batches
     rows = (
         await session.execute(
             text(

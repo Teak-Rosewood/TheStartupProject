@@ -55,7 +55,9 @@ async def db():
         pytest.skip("local services not running (docker compose up -d)")
     await _drop(d)
     await asyncio.to_thread(upgrade, DB, MIGRATIONS, modules=["tsp.jobs"], app_url=APP_DB)
-    yield d
+    app = Database(APP_DB)  # the ordinary role the app connects as, so row-level security binds
+    yield app
+    await app.dispose()
     await _drop(d)
     await d.dispose()
 
@@ -98,6 +100,26 @@ async def test_a_batch_the_provider_forgot_is_marked_failed_not_polled_forever(d
         assert await collect_batches(s, llm) == 0
         row = await batch_results(s, "org-1", bid)
     assert row["status"] == "failed" and "not found" in row["results"]["error"]
+
+
+async def test_batches_are_isolated_by_organization_in_the_database(db, llm):
+    from sqlalchemy.exc import DBAPIError
+    from tsp.db import scope_all_orgs, scope_org
+
+    async with db.session() as s:
+        await submit_batch(s, llm, "org-1", [BatchRequest("a", "m", [])])
+        await submit_batch(s, llm, "org-2", [BatchRequest("b", "m", [])])
+    orgs = text("SELECT org_id FROM ai_batches ORDER BY org_id")
+    async with db.session() as s:
+        assert (await s.execute(orgs)).scalars().all() == []  # no scope: nothing
+        await scope_org(s, "org-1")
+        assert (await s.execute(orgs)).scalars().all() == ["org-1"]
+        await scope_all_orgs(s)
+        assert (await s.execute(orgs)).scalars().all() == ["org-1", "org-2"]
+    async with db.session() as s:
+        await scope_org(s, "org-1")
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.execute(text("INSERT INTO ai_batches (id, org_id) VALUES ('x', 'org-2')"))
 
 
 def test_the_collect_job_is_scheduled_every_five_minutes(llm):
