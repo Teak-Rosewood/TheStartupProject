@@ -4,7 +4,15 @@ from pathlib import Path
 
 from .compliance import register as register_with_compliance
 from .events import poll_ses_events
-from .inapp import forget_tokens, mark_read, notify_user, register_device, unread_count, user_tokens
+from .inapp import (
+    forget_tokens,
+    mark_read,
+    notify_user,
+    push_to_user,
+    register_device,
+    unread_count,
+    user_tokens,
+)
 from .mailer import (
     MARKETING,
     SEND_JOB,
@@ -45,6 +53,7 @@ __all__ = [
     "mark_read",
     "migrations_path",
     "notify_user",
+    "push_to_user",
     "poll_ses_events",
     "register_device",
     "register_with_compliance",

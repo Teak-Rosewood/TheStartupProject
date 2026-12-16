@@ -12,11 +12,13 @@ from tsp.notify import (
     Email,
     EmailPreference,
     FcmPush,
+    PushResult,
     Suppression,
     Templates,
     TransportError,
     mark_read,
     notify_user,
+    push_to_user,
     register_device,
     register_jobs,
     register_with_compliance,
@@ -73,6 +75,21 @@ def test_values_are_html_escaped_and_missing_ones_are_errors():
         t.render(
             "invite", {"brand": "Acme", "footer": "", "unsubscribe_url": None}
         )  # no inviter/org/...
+
+
+def test_subject_and_text_are_plain_text():
+    r = Templates().render(
+        "welcome",
+        {
+            "brand": "Ben & Jerry's",
+            "footer": "",
+            "unsubscribe_url": None,
+            "name": "O'Neil",
+            "cta_url": None,
+        },
+    )
+    assert r.subject == "Welcome to Ben & Jerry's"
+    assert "Hi O'Neil," in r.text and "&#39;" not in r.text and "&amp;" in r.html
 
 
 def test_links_survive_in_the_plain_text_part():
@@ -244,6 +261,26 @@ async def test_in_app_notifications_and_devices(db):
         await register_device(s, "u1", "tok-aaaaaaaaaa", "android")
         await register_device(s, "u2", "tok-aaaaaaaaaa", "android")  # same phone, new user
         assert await user_tokens(s, "u1") == [] and await user_tokens(s, "u2") == ["tok-aaaaaaaaaa"]
+
+
+async def test_push_to_user_reaches_their_devices_and_forgets_dead_ones(db):
+    class FakePush:
+        def __init__(self):
+            self.calls = []
+
+        async def send(self, tokens, title, body, data=None):
+            self.calls.append((sorted(tokens), title, body, data))
+            return PushResult(len(tokens) - 1, ["tok-dead000000"])
+
+    push = FakePush()
+    send = push_to_user(push)
+    async with db.session() as s:
+        await register_device(s, "u1", "tok-live000000", "android")
+        await register_device(s, "u1", "tok-dead000000", "ios")
+        assert await send(s, "u1", "Hi", "There", {"kind": "x"}) == 1
+        assert push.calls == [(["tok-dead000000", "tok-live000000"], "Hi", "There", {"kind": "x"})]
+        assert await user_tokens(s, "u1") == ["tok-live000000"]
+        assert await send(s, "nobody", "Hi", "There") == 0 and len(push.calls) == 1
 
 
 async def test_compliance_export_and_erasure(db, notifier):

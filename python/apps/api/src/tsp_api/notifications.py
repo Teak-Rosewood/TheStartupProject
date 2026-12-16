@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Invite, Org, User
 from tsp.cms import templates_dir as cms_templates_dir
 from tsp.compliance import DataRequest
+from tsp.engage import templates_dir as engage_templates_dir
 from tsp.jobs import JobRegistry
 from tsp.notify import Notifier, Outgoing, SesTransport, Templates
 from tsp.notify import register_jobs as register_notify_jobs
@@ -43,7 +44,7 @@ def build_notifier(env: Mapping[str, str] | None = None) -> Notifier:
     )
     return Notifier(
         transport,
-        Templates(cms_templates_dir()),
+        Templates(cms_templates_dir(), engage_templates_dir()),
         sender=e.get("SES_FROM", "dev <no-reply@localhost>"),
         brand=e.get("BRAND_NAME", "Your product"),
         base_url=app_url,

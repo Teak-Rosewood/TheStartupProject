@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
+from typing import Any, Protocol
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -65,3 +67,34 @@ async def user_tokens(session: AsyncSession, user_sub: str) -> list[str]:
 async def forget_tokens(session: AsyncSession, tokens: list[str]) -> None:
     if tokens:
         await session.execute(DeviceToken.__table__.delete().where(DeviceToken.token.in_(tokens)))  # type: ignore[attr-defined]
+
+
+class _Pusher(Protocol):
+    async def send(
+        self, tokens: list[str], title: str, body: str, data: Mapping[str, str] | None = None
+    ) -> Any: ...
+
+
+def push_to_user(
+    push: _Pusher,
+) -> Callable[[AsyncSession, str, str, str, Mapping[str, str] | None], Awaitable[int]]:
+    """A ``send(session, user_sub, title, body, data)`` function that pushes to every device the
+    user registered (``FcmPush`` or anything with its ``send``) and forgets the tokens the push
+    service reports as invalid. Returns how many devices it reached; a user with no devices is 0."""
+
+    async def send(
+        session: AsyncSession,
+        user_sub: str,
+        title: str,
+        body: str,
+        data: Mapping[str, str] | None = None,
+    ) -> int:
+        tokens = await user_tokens(session, user_sub)
+        if not tokens:
+            return 0
+        result = await push.send(tokens, title, body, data)
+        if result.invalid_tokens:
+            await forget_tokens(session, list(result.invalid_tokens))
+        return int(result.sent)
+
+    return send

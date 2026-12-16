@@ -1,11 +1,22 @@
 """Readers hear what moderation, a reviewer or an appeal decided about their take."""
 
 import uuid
+from pathlib import Path
 
 from engage_support import ORG
 from sqlalchemy import text
 from test_engage_submissions import STAFF, Env, make_eligible, send
-from tsp.engage import Submission, inapp_notices, push_prompts, take_notice
+from tsp.engage import (
+    Submission,
+    all_notices,
+    email_notices,
+    inapp_notices,
+    push_notices,
+    push_prompts,
+    take_notice,
+    templates_dir,
+)
+from tsp.notify import Templates
 
 UNCIVIL = "Only an idiot would bake this, I made it twice and it was awful."
 
@@ -114,3 +125,77 @@ def test_notice_wording_follows_the_decision():
     assert n is not None and n.body.endswith("You can edit it and send it again.")
     sub.status = "pending"
     assert take_notice(sub, "moderation") is None
+
+
+class Outbox:
+    """Stands in for ``Notifier.queue`` and checks the template renders with what it was given."""
+
+    def __init__(self):
+        self.sent, self.templates = [], Templates(templates_dir())
+
+    async def __call__(self, s, to, template, ctx):
+        r = self.templates.render(
+            template, {"brand": "Acme", "footer": "", "unsubscribe_url": None, **ctx}
+        )
+        self.sent.append((to, r.subject, r.text))
+        return "mail-1"
+
+
+async def test_email_and_push_carry_the_same_words_and_one_failure_stops_neither(db, clock):
+    inbox, outbox, pushed = Inbox(), Outbox(), []
+
+    async def email_of(s, user):
+        return {"u1": "asha@example.com"}.get(user)
+
+    async def push(s, user, title, body, data):
+        pushed.append((user, title, body, data))
+
+    async def url(org, item):
+        return f"https://news.example/stories/{item}"
+
+    async def broken(s, sub, how):
+        await s.execute(text("SELECT 1/0"))
+
+    hook = all_notices(
+        broken,
+        inapp_notices(inbox),
+        email_notices(outbox, email_of, item_url=url),
+        push_notices(push),
+    )
+    env = await env_with(db, hook)
+    await make_eligible(db, clock)
+    ok = await send(env, clock)
+    assert ok.status == "accepted"
+    head, body = inbox.sent[0][2:4]
+    to, subject, mail = outbox.sent[0]
+    assert (to, subject) == ("asha@example.com", head) and body in mail
+    assert "https://news.example/stories/pancakes" in mail
+    assert pushed == [("u1", head, body, {"kind": "engage.take"})]
+
+
+async def test_an_author_without_an_email_gets_none(db, clock):
+    outbox = Outbox()
+
+    async def no_email(s, user):
+        return None
+
+    env = await env_with(db, email_notices(outbox, no_email))
+    await make_eligible(db, clock)
+    assert (await send(env, clock)).status == "accepted" and outbox.sent == []
+
+
+def test_the_take_email_renders_without_a_link():
+    r = Templates(templates_dir()).render(
+        "engage_take",
+        {
+            "brand": "Acme",
+            "unsubscribe_url": None,
+            "footer": "",
+            "title": "Your take wasn't published",
+            "body": "It's <b>off</b> & late.",
+            "url": None,
+        },
+    )
+    assert r.subject == "Your take wasn't published"  # plain text, not HTML-escaped
+    assert "&lt;b&gt;off&lt;/b&gt; &amp; late" in r.html and "It's <b>off</b> & late." in r.text
+    assert "Open the story" not in r.text and Path(templates_dir(), "engage_take.html").exists()

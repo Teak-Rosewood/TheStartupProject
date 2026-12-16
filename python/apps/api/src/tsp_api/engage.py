@@ -11,13 +11,16 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.accounts import User
 from tsp.cms import ComplaintsDesk
 from tsp.engage import (
     EngageConfig,
     Moderator,
     Submissions,
+    all_notices,
     build_workflow,
     default_moderators,
+    email_notices,
     inapp_notices,
     push_prompts,
 )
@@ -34,6 +37,7 @@ __all__ = [
     "engage_limits",
     "engage_prompt_dirs",
     "engage_thresholds",
+    "user_email",
     "subscriber_check",
 ]
 
@@ -124,6 +128,14 @@ def engage_prompt_dirs(env: Mapping[str, str] | None = None) -> list[Path]:
     return [Path(d.strip()) for d in e.get("ENGAGE_PROMPT_DIRS", "").split(",") if d.strip()]
 
 
+async def user_email(session: AsyncSession, sub: str) -> str | None:
+    """The address to tell a reader at: none for a closed or disabled account."""
+    user = await session.get(User, sub)
+    if user is None or user.deleted_at is not None or user.disabled_at is not None:
+        return None
+    return user.email
+
+
 class EngageModeration:
     """The moderation workflow, its runner and the factory for ``Submissions``.
 
@@ -144,6 +156,7 @@ class EngageModeration:
         moderators: Sequence[Moderator] | None = None,
         prompt_dirs: Sequence[str | Path] = (),
         prices: Mapping[str, Price] | None = None,
+        email: Any = None,
     ):
         env = os.environ
         model = env.get("ENGAGE_MODERATION_MODEL", MODERATION_MODEL)
@@ -165,8 +178,11 @@ class EngageModeration:
         self.cfg, self.desk_factory, self.entitled = cfg, desk, entitled
         self.moderators = mods
         self.prompt_dirs = [Path(d) for d in prompt_dirs] or engage_prompt_dirs(env)
-        # Each decision on a take reaches its author as an in-app notification (/me/notifications).
+        # Each decision on a take reaches its author as an in-app notification (/me/notifications),
+        # and by email too with ENGAGE_EMAIL_NOTICES=1 and a notifier (``email``: Notifier.queue).
         self.notices = inapp_notices(notify_user)
+        if email is not None and env.get("ENGAGE_EMAIL_NOTICES", "0") == "1":
+            self.notices = all_notices(self.notices, email_notices(email, user_email))
         self.workflow = build_workflow(mods, cfg, on_decided=self.notices)
         self.runner = Runner(
             None, [self.workflow], llm=llm, flags=flags, prices={model: price, **(prices or {})}

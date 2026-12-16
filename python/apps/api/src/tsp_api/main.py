@@ -455,6 +455,7 @@ def build_app(
             moderators=engage_moderators,
             prompt_dirs=engage_prompt_dirs,
             prices=engage_prices,
+            email=notifier.queue,
         )
         if llm is not None
         else None
