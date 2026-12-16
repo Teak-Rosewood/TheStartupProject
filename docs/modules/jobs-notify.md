@@ -14,6 +14,7 @@ registry.schedule("nightly-report", "daily 02:30", "send_report", {"kind": "usag
 
 await enqueue(session, "send_report", {"org": org_id}, unique_key=f"report:{org_id}:2026-10")
 ```
+- **Handler context.** `ctx.session` is the job's own transaction; `ctx.database` is the worker's `Database`, for a handler that opens sessions of its own (the SES bounce poller commits one per event).
 - **Transactional enqueue.** `enqueue` writes in *your* transaction: if the request rolls back, the job never existed; if it commits, the job is guaranteed to run. This is the outbox pattern for free.
 - **At-least-once.** Workers claim jobs with `FOR UPDATE SKIP LOCKED`, so any number can run side by side and each job runs on exactly one at a time (the test runs 4 workers over 40 jobs: every job once). A worker that dies loses its lease after 10 minutes and the job is taken again, so write handlers to survive a repeat (use `unique_key`, idempotency refs).
 - **Retries.** Failures re-queue with exponential backoff (10 s doubling, capped at an hour, jittered) up to `max_attempts` (default 5), then the job is `dead` and keeps its error for you to read in the database. A job with no registered handler goes straight to `dead`.

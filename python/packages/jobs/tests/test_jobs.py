@@ -237,3 +237,19 @@ async def test_worker_runs_inside_an_app_lifespan(db):
             await enqueue(s, "ping")
         await asyncio.wait_for(done.wait(), timeout=5)
     assert (await rows(db))[0].status == "done"
+
+
+async def test_handlers_get_the_workers_database(db):
+    reg = JobRegistry()
+    seen = []
+
+    @reg.job("own_sessions")
+    async def own_sessions(ctx, payload):
+        seen.append(ctx.database)
+        async with ctx.database.session() as s:  # a session of its own, as pollers use
+            assert (await s.execute(text("SELECT 1"))).scalar() == 1
+
+    async with db.session() as s:
+        await enqueue(s, "own_sessions")
+    assert await Worker(reg, db).run_once() == 1
+    assert seen == [db]

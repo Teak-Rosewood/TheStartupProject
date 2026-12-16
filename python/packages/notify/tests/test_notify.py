@@ -6,7 +6,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select, text
-from tsp.jobs import JobRegistry, Worker
+from tsp.jobs import Job, JobRegistry, Worker, enqueue
 from tsp.notify import (
     MARKETING,
     Email,
@@ -334,10 +334,8 @@ def test_sms_uses_dlt_attributes_and_validates_numbers():
         asyncio.run(sms.send("9876543210", "hello"))
 
 
-async def test_sqs_poller_deletes_only_what_it_handled(db, notifier, monkeypatch):
+def _fake_sqs(monkeypatch, deleted):
     from tsp.notify import events
-
-    deleted = []
 
     class FakeSqs:
         async def __aenter__(self):
@@ -366,7 +364,30 @@ async def test_sqs_poller_deletes_only_what_it_handled(db, notifier, monkeypatch
             return FakeSqs()
 
     monkeypatch.setattr(events.aioboto3, "Session", FakeSession)
+
+
+async def test_sqs_poller_deletes_only_what_it_handled(db, notifier, monkeypatch):
+    from tsp.notify import events
+
+    deleted: list[str] = []
+    _fake_sqs(monkeypatch, deleted)
     assert await events.poll_ses_events(notifier, db, "https://sqs/queue") == 1
     assert deleted == ["h1"]  # the unparseable message stays for the dead-letter queue
     async with db.session() as s:
         assert (await s.get(Suppression, "c@example.com")).reason == "complaint"
+
+
+async def test_the_scheduled_poll_job_run_by_the_worker_suppresses(db, notifier, monkeypatch):
+    deleted: list[str] = []
+    _fake_sqs(monkeypatch, deleted)
+    reg = JobRegistry()
+    register_jobs(reg, notifier, ses_queue_url="https://sqs/queue", region="ap-south-1")
+    async with db.session() as s:
+        await enqueue(s, "notify.poll_ses_events")
+    worker = Worker(reg, db)
+    assert await worker.run_once() == 1
+    async with db.session() as s:
+        (job,) = (await s.execute(select(Job))).scalars()
+        assert (job.status, job.last_error) == ("done", None)
+        assert (await s.get(Suppression, "c@example.com")).reason == "complaint"
+    assert deleted == ["h1"]

@@ -175,9 +175,8 @@ class Worker:
                     raise LookupError(f"no handler registered for job {job['name']!r}")
                 # The handler's session commits only if it returns normally.
                 async with self.db.session() as s:
-                    await handler(
-                        JobContext(s, job["id"], job["attempts"], job["name"]), job["payload"]
-                    )
+                    ctx = JobContext(s, job["id"], job["attempts"], job["name"], database=self.db)
+                    await handler(ctx, job["payload"])
             except Exception as e:
                 sp.record_error(e)
                 log.warning(
