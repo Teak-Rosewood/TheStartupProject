@@ -7,6 +7,7 @@ import asyncio
 import importlib
 import logging
 import os
+import signal
 import sys
 
 from tsp.db import Database
@@ -32,6 +33,12 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         help="queue to run (repeatable; default: the default queue)",
     )
+    w.add_argument(
+        "--grace",
+        type=float,
+        default=float(os.environ.get("TSP_JOBS_STOP_GRACE", "30")),
+        help="seconds running jobs get to finish on SIGTERM before they are handed back",
+    )
     args = p.parse_args(argv)
     if not args.url or not args.registry:
         print(
@@ -50,10 +57,14 @@ def main(argv: list[str] | None = None) -> int:
 
     async def go() -> None:
         db = Database(args.url)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):  # finish or hand back running jobs, then exit
+            loop.add_signal_handler(sig, stop.set)
         try:
             await Worker(
                 registry, db, concurrency=args.concurrency, queues=args.queue or ["default"]
-            ).run_forever()
+            ).run_forever(stop, grace=args.grace)
         finally:
             await db.dispose()
 

@@ -87,6 +87,21 @@ async def renew_lease(db: Database, job_id: int, worker_id: str, attempt: int) -
         return bool(r.rowcount)  # type: ignore[attr-defined]
 
 
+async def release_job(db: Database, job: dict[str, Any], worker_id: str) -> bool:
+    """Hand a job this worker is running back to the queue at once, without using up the attempt
+    (the worker is stopping, the job did not fail)."""
+    async with db.session() as s:
+        r = await s.execute(
+            text(
+                "UPDATE jobs SET status = 'queued', attempts = attempts - 1, run_at = now(), "
+                "locked_at = NULL, locked_by = NULL WHERE id = :id AND status = 'running' "
+                "AND locked_by = :w AND attempts = :a"
+            ),
+            {"id": job["id"], "w": worker_id, "a": job["attempts"]},
+        )
+        return bool(r.rowcount)  # type: ignore[attr-defined]
+
+
 async def fail_job(
     db: Database,
     job: dict[str, Any],
@@ -242,6 +257,11 @@ class Worker:
                 async with self._holding(job), self.db.session() as s:
                     ctx = JobContext(s, job["id"], job["attempts"], job["name"], database=self.db)
                     await handler(ctx, job["payload"])
+            except asyncio.CancelledError:
+                # The worker is stopping: give the job back now rather than after the lease.
+                with contextlib.suppress(Exception):
+                    await asyncio.shield(release_job(self.db, job, self.id))
+                raise
             except Exception as e:
                 sp.record_error(e)
                 log.warning(
@@ -276,19 +296,50 @@ class Worker:
         await asyncio.gather(*(self._run(j) for j in jobs))
         return len(jobs)
 
-    async def run_forever(self, stop: asyncio.Event | None = None) -> None:
+    async def run_forever(self, stop: asyncio.Event | None = None, *, grace: float = 30.0) -> None:
+        """Run until ``stop`` is set. Then no new job is claimed; running jobs get ``grace``
+        seconds to finish, and any still running are handed back to the queue (as they are when
+        this coroutine is cancelled)."""
         stop = stop or asyncio.Event()
         await self.sync_schedules()
         while not stop.is_set():
+            batch = asyncio.create_task(self._batch(), name="tsp-jobs-batch")
             try:
-                busy = await self.run_once()
-            except Exception as e:
-                log.exception("worker loop error; continuing")
-                report_error(e, worker=self.id)
-                busy = 0
-            if not busy:
+                busy = await self._settle(batch, stop, grace)
+            except asyncio.CancelledError:
+                await _abandon(batch)
+                raise
+            if not busy and not stop.is_set():
                 with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=self.poll)
+
+    async def _batch(self) -> int:
+        try:
+            return await self.run_once()
+        except Exception as e:
+            log.exception("worker loop error; continuing")
+            report_error(e, worker=self.id)
+            return 0
+
+    async def _settle(self, batch: asyncio.Task[int], stop: asyncio.Event, grace: float) -> int:
+        stopping = asyncio.create_task(stop.wait())
+        try:
+            await asyncio.wait({batch, stopping}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            stopping.cancel()
+        if not batch.done():  # asked to stop while jobs run
+            await asyncio.wait({batch}, timeout=grace)
+            if not batch.done():
+                log.warning("stopping: handing unfinished jobs back to the queue")
+                await _abandon(batch)
+                return 0
+        return batch.result()
+
+
+async def _abandon(batch: asyncio.Task[int]) -> None:
+    batch.cancel()
+    with contextlib.suppress(asyncio.CancelledError, Exception):
+        await batch
 
 
 def worker_lifespan(registry: JobRegistry, **worker_kwargs: Any) -> Callable[[Any], Any]:
@@ -307,14 +358,13 @@ def worker_lifespan(registry: JobRegistry, **worker_kwargs: Any) -> Callable[[An
         worker = Worker(registry, db, **worker_kwargs)
         app.state.job_worker = worker
         stop = asyncio.Event()
-        task = asyncio.create_task(worker.run_forever(stop), name="tsp-jobs-worker")
+        task = asyncio.create_task(worker.run_forever(stop, grace=10), name="tsp-jobs-worker")
         try:
             yield
         finally:
             stop.set()
-            try:
+            # Running jobs get 10 s; a job still running after that is handed back to the queue.
+            with contextlib.suppress(TimeoutError, asyncio.CancelledError):
                 await asyncio.wait_for(task, timeout=15)
-            except (TimeoutError, asyncio.CancelledError):
-                task.cancel()
 
     return run

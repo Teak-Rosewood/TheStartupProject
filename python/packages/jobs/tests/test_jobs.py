@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -309,3 +310,92 @@ async def test_a_worker_that_lost_its_lease_cannot_finish_or_fail_the_job(db):
             2,
             None,
         )  # left to the worker that holds it now
+
+
+def _slow_registry(seconds: float):
+    reg = JobRegistry()
+    started = asyncio.Event()
+
+    @reg.job("slow")
+    async def slow(ctx, payload):
+        started.set()
+        await asyncio.sleep(seconds)
+
+    return reg, started
+
+
+async def test_stopping_lets_running_jobs_finish_within_the_grace_period(db):
+    reg, started = _slow_registry(0.3)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    stop = asyncio.Event()
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever(stop, grace=5))
+    await started.wait()
+    stop.set()
+    await asyncio.wait_for(run, 5)
+    assert (await rows(db))[0].status == "done"
+
+
+async def test_a_job_still_running_when_the_grace_ends_goes_back_to_the_queue(db):
+    reg, started = _slow_registry(30)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    stop = asyncio.Event()
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever(stop, grace=0.2))
+    await started.wait()
+    stop.set()
+    await asyncio.wait_for(run, 5)
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)  # no attempt used
+    assert job.run_at <= datetime.now(UTC)  # free to run again at once
+
+
+async def test_cancelling_the_worker_hands_its_jobs_back(db):
+    reg, started = _slow_registry(30)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever())
+    await started.wait()
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)
+
+
+async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
+    import signal
+    import subprocess
+    import sys
+
+    from conftest import URL
+
+    (tmp_path / "slow_jobs.py").write_text(
+        "import asyncio\n"
+        "from tsp.jobs import JobRegistry\n"
+        "registry = JobRegistry()\n"
+        "@registry.job('slow')\n"
+        "async def slow(ctx, payload):\n"
+        "    await asyncio.sleep(30)\n"
+    )
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    env = {**os.environ, "PYTHONPATH": str(tmp_path), "DATABASE_URL": URL}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "tsp.jobs.cli", "worker", "--registry", "slow_jobs:registry",
+         "--grace", "0.5"],
+        env=env, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if (await rows(db))[0].status == "running":
+                break
+        else:
+            raise AssertionError("the worker never started the job")
+        proc.send_signal(signal.SIGTERM)
+        assert await asyncio.to_thread(proc.wait, 15) == 0, proc.stderr.read()
+    finally:
+        proc.kill()
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)
