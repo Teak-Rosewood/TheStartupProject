@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
+from .content import content_matches
 from .jobs import SWEEP, register_jobs
 from .models import StoredFile
 from .scan import ClamdScanner
@@ -31,6 +32,7 @@ __all__ = [
     "UploadRejected",
     "Uploads",
     "build_router",
+    "content_matches",
     "migrations_path",
     "register_jobs",
     "safe_filename",

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
+from .content import CHECKS, content_matches
 from .models import StoredFile
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -52,6 +53,9 @@ class UploadPolicy:
     # An upload still pending this long after it was requested is abandoned: the sweep deletes any
     # object that arrived and stops counting it against the quota. Never shorter than the link.
     abandon_after_seconds: int = 3600
+    # Read each upload before it is marked ready and reject it when its bytes are not the declared
+    # type (tsp.storage.content). Off only for types the product checks some other way.
+    check_content: bool = True
 
 
 class ObjectStore(Protocol):
@@ -274,6 +278,11 @@ class Uploads:
             f.status = "rejected"
             raise UploadRejected("the uploaded file does not match what was declared")
         f.size = size
+        if self.policy.check_content and f.content_type in CHECKS:
+            if not content_matches(f.content_type, await self.store.get(f.key)):
+                await self.store.delete(f.key)
+                f.status = "rejected"
+                raise UploadRejected(f"the uploaded file is not a {f.content_type} file")
         if self.scan is not None and not await self.scan(f):
             await self.store.delete(f.key)
             f.status = "rejected"
