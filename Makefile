@@ -14,12 +14,12 @@ test:        ## run all tests (start `make up` first for the integration tests)
 	$(PY) pytest -q
 
 lint:        ## ruff + mypy
-	$(PY) ruff check . && $(PY) ruff format --check . && $(PY) mypy packages apps/api/src apps/worker/src
+	$(PY) ruff check . && uv run ruff format --check . && uv run mypy packages apps/api/src apps/worker/src
 
 check: lint test  ## everything CI runs for Python
 
 synth:       ## synthesize the CDK app (cdk-nag runs in the infra tests)
-	$(PY) pytest packages/infra -q && cd python/apps/infra && npx --yes aws-cdk@2 synth --quiet
+	$(PY) pytest packages/infra -q && cd apps/infra && npx --yes aws-cdk@2 synth --quiet
 
 backup-test: ## prove backup and point-in-time restore end to end (needs docker)
 	docker build -t tsp-postgres:test docker/postgres && docker/postgres/test_backup.sh
@@ -27,10 +27,11 @@ backup-test: ## prove backup and point-in-time restore end to end (needs docker)
 legal-check: ## every {{placeholder}} in docs/legal is defined in company.example.toml
 	python3 docs/legal/check_placeholders.py
 
-docs-check:  ## doc links resolve, every package is listed in the docs, versions agree
+docs-check:  ## doc links resolve, every package is listed in the docs, versions agree, make recipes run
 	python3 docs/check_links.py
 	python3 docs/check_modules.py
 	python3 scripts/version.py check
+	python3 scripts/check_makefile.py
 
 legal-render: ## render docs/legal into python/apps/api/legal (uses docs/legal/company.toml, else the example)
 	cd python && C=../docs/legal/company.toml; [ -f $$C ] || C=../docs/legal/company.example.toml; \

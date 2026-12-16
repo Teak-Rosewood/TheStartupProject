@@ -38,6 +38,6 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 
 - Local services: `docker compose -p thestartupproject up -d postgres valkey dynamodb`. They stop by themselves now and then; if many tests skip, start them again.
 - Tests: other suites drop shared tables, so give each run its own database: create one `TEMPLATE template0` and set `TSP_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/<name>`. New test packages use a private database and uniquely named test files and helper modules (not `conftest` imports across packages).
-- Gate: `cd python && uv run ruff check . && uv run ruff format --check . && uv run mypy packages apps/api/src apps/worker/src && uv run pytest`; from the repository root `make docs-check`.
+- Gate: `make check` (ruff, the format check, mypy and pytest) and `make docs-check`, both from the repository root.
 - Shared files that conflict on every merge: `python/uv.lock` (keep both sides, then `uv lock`), `python/pyproject.toml` `mypy_path`, `CHANGELOG.md`, `python/apps/api/Dockerfile` (`TSP_MIGRATE_MODULES`), `python/apps/api/tests/api_support.py` (`ALL_TABLES`).
 - Every module the sample API imports must be a dependency in `python/apps/api/pyproject.toml`: the image installs only those, and CI checks the import in a package-only environment.
