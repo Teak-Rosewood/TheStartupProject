@@ -45,6 +45,14 @@ async def test_browser_render_with_crawl4ai():
 
 
 @NEEDS_BROWSER
+async def test_browser_request_guard_stops_private_addresses():
+    """The request guard is wired into the real browser: it stops the request to 127.0.0.1."""
+    from render_check import check_guarded, render_guarded
+
+    check_guarded(await render_guarded())
+
+
+@NEEDS_BROWSER
 async def test_browser_fetcher_on_a_public_page():
     """The whole BrowserFetcher path on a real page; structure only, the wording is not ours."""
     from render_check import check_public, fetch_public
