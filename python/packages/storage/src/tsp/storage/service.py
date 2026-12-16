@@ -11,6 +11,7 @@ import aioboto3
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
+from tsp.db import rescope_all_orgs, rescope_org
 
 from .models import StoredFile
 
@@ -182,6 +183,7 @@ class Uploads:
     scan: Callable[[StoredFile], Awaitable[bool]] | None = None
 
     async def used_bytes(self, session: AsyncSession, org_id: str) -> int:
+        await rescope_org(session, org_id)  # the files table has row-level security
         return int(
             (
                 await session.execute(
@@ -243,6 +245,7 @@ class Uploads:
 
     async def complete(self, session: AsyncSession, org_id: str, file_id: str) -> StoredFile:
         """Confirm the object arrived with the size and type that were declared, then mark it ready."""
+        await rescope_org(session, org_id)
         f = await session.get(StoredFile, file_id)
         if f is None or f.org_id != org_id:
             raise LookupError("file")
@@ -269,6 +272,7 @@ class Uploads:
         return f
 
     async def download_url(self, session: AsyncSession, org_id: str, file_id: str) -> str:
+        await rescope_org(session, org_id)
         f = await session.get(StoredFile, file_id)
         if f is None or f.org_id != org_id or f.status != "ready":
             raise LookupError("file")
@@ -283,6 +287,7 @@ class Uploads:
         *,
         request: Any = None,
     ) -> None:
+        await rescope_org(session, org_id)
         f = await session.get(StoredFile, file_id)
         if f is None or f.org_id != org_id or f.status == "deleted":
             raise LookupError("file")
@@ -301,6 +306,7 @@ class Uploads:
         """Include a user's uploads in their export and delete them with the account."""
 
         async def export(session: AsyncSession, sub: str) -> list[dict[str, Any]]:
+            await rescope_all_orgs(session)  # a user's uploads may sit with several organizations
             rows = (
                 (
                     await session.execute(
@@ -317,6 +323,7 @@ class Uploads:
             ]
 
         async def erase(session: AsyncSession, sub: str) -> None:
+            await rescope_all_orgs(session)
             rows = (
                 (
                     await session.execute(

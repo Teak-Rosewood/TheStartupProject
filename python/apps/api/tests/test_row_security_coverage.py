@@ -26,7 +26,6 @@ KNOWN_WITHOUT_POLICY = frozenset(
         "credit_accounts",
         "credit_ledger",
         "events",
-        "files",
         "invites",
         "invoices",
         "memberships",

@@ -14,6 +14,7 @@ Four small modules that most products need once real customers arrive. All are w
 - A scan hook lets you plug in malware scanning before a file becomes available. None is bundled; add one before accepting files from untrusted users.
 - Enable with `uploads=UploadsConfig(enabled=True)` in the environment config. The bucket is private, retained on stack deletion, and CORS allows only your app origin.
 - Files are exported and erased with the user's other data (see [compliance](compliance.md)).
+- `files` has a Postgres policy (migration `storage_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `Uploads` method scopes the session to the organization it is given (so the caller's later queries on other protected tables see that organization too); the export and erasure hooks look across organizations, because one user's uploads can sit with several. Rollback: downgrading `storage_0002` drops the policy and touches no data.
 
 ## Usage metering (`tsp.metering`)
 - `usage_records` is an append-only log of metered events per organization. `Rates` converts tokens to credits (rounded up, with a minimum charge). `GET /api/orgs/{id}/usage` shows recent usage.
