@@ -17,6 +17,7 @@ from tsp.db import adopt_org, rescope_org, scope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from . import trace
+from .batch import BatchPending, run_batch
 from .budget import BudgetExceeded, Price, UnpricedModel, estimate_tokens
 from .models import Run, Step
 from .prompts import PromptRegistry
@@ -214,6 +215,40 @@ class StepContext:
         )
         return cost
 
+    async def batch(
+        self,
+        requests: Mapping[str, Mapping[str, Any] | list[dict[str, Any]]],
+        *,
+        model: str | None = None,
+        prompt: str | None = None,
+        response_schema: type[M] | None = None,
+        allow_errors: bool = False,
+        poll_every: timedelta = timedelta(minutes=5),
+        **params: Any,
+    ) -> dict[str, Any]:
+        """Send ``requests`` as one Message Batch (about half the price of single calls) and wait
+        for it without holding a worker. Keys are your ids for the requests (1-64 letters, digits,
+        ``-`` or ``_``). With a prompt (the step's or ``prompt=``) each value is a dict of its
+        variables; without one, a list of messages.
+
+        Returns ``{id: reply text}``, or validated ``response_schema`` models. While the batch
+        runs the step goes back in the queue and runs again after ``poll_every``, so everything
+        before this call repeats: put it first, or in a step of its own. A request that errored,
+        expired or did not match the schema raises :class:`BatchFailed` (the step fails and may
+        retry with a new batch); with ``allow_errors=True`` it is left out of the result instead.
+        The budget holds the batch's projected cost at the batch discount until results arrive.
+        """
+        return await run_batch(
+            self,
+            requests,
+            model=model,
+            prompt=prompt,
+            response_schema=response_schema,
+            allow_errors=allow_errors,
+            poll_every=poll_every,
+            params=params,
+        )
+
     async def map(
         self,
         items: Iterable[T],
@@ -403,13 +438,14 @@ class Runner:
         name: str,
         attempt: int,
         at: datetime | None = None,
+        look: str | None = None,
     ) -> None:
         await enqueue(
             s,
             JOB,
             {"run_id": str(run_id), "step": name, "attempt": attempt},
             run_at=at,
-            unique_key=f"{run_id}:{name}:{attempt}",
+            unique_key=f"{run_id}:{name}:{attempt}" + (f":{look}" if look else ""),
             max_attempts=5,
         )
 
@@ -529,6 +565,22 @@ class Runner:
             s, run_id
         )  # short critical section: the model calls are already done
         # The run's spend was recorded call by call (StepContext._reserve and _settle).
+        if isinstance(error, BatchPending):
+            # Not a failure: the step looks at its batch again later, in the same attempt.
+            step.status, step.finished_at = "queued", None
+            await trace.emit(
+                s, run_id, "step.batch_waiting", step.name, batch_id=error.batch_id, at=error.at
+            )
+            await self._enqueue_step(
+                s,
+                run_id,
+                step.name,
+                step.attempt,
+                error.at,
+                look=f"{error.batch_id}:{error.at.timestamp():.6f}",
+            )
+            await self._schedule(s, run)
+            return
         if error is None:
             step.status, step.output = "succeeded", output
             await trace.emit(s, run_id, "step.succeeded", step.name, cost_usd=str(ctx.cost))

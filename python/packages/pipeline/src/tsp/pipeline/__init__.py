@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
+from .batch import BatchFailed, BatchPending
 from .budget import BudgetExceeded, Price, UnpricedModel
 from .evals import Case, EvalReport, Suite, load_suite, prompt_target, run_eval
 from .models import EvalRun, Event, Prompt, PromptActive, Run, Step
@@ -11,6 +12,8 @@ from .runner import PipelineDisabled, Runner, StepContext
 from .workflow import Workflow
 
 __all__ = [
+    "BatchFailed",
+    "BatchPending",
     "BudgetExceeded",
     "Case",
     "EvalReport",
