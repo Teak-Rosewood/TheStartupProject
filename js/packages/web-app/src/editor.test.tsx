@@ -78,6 +78,20 @@ describe("blocks", () => {
     ]);
   });
 
+  it("edits blocks as text whatever order their keys come back in", () => {
+    // Postgres jsonb returns keys shortest first, so "text" comes before "type".
+    const body = [
+      { text: "Trains ran late.", type: "paragraph" },
+      { text: "Why", type: "heading", level: 3 },
+      { cite: "Ann", text: "Late again.", type: "quote" },
+      { type: "list", items: ["a", "b"], ordered: true },
+    ];
+    const { text, kept } = toText(body);
+    expect(kept).toEqual([]);
+    expect(text).toBe("Trains ran late.\n\n### Why\n\n> Late again.\n> — Ann\n\n1. a\n2. b");
+    expect(fromText(text)).toEqual(body);
+  });
+
   it("keeps other blocks where they are, and never loses one", () => {
     const image = { type: "image", src: "https://x.test/a.png", alt: "A" };
     const odd = { type: "paragraph", text: "- looks like a list" }; // would come back as a list
