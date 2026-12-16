@@ -251,3 +251,98 @@ def test_sentry_events_carry_no_local_variables(monkeypatch):
     assert all("vars" not in f for f in frames)
     assert "sk-DO-NOT-SEND" not in json.dumps(events)
     assert events[0]["tags"]["request_id"] == "r1"
+
+
+# --- automatic spans --------------------------------------------------------------------------
+
+
+def test_auto_spans_config():
+    assert TelemetryConfig().auto_spans
+    assert not TelemetryConfig.from_env({"TSP_TRACE_AUTO": "0"}).auto_spans
+    assert TelemetryConfig.from_env({}).auto_spans
+
+
+def test_sql_statements_are_traced_without_parameters(spans):
+    import sqlalchemy as sa
+
+    engine = sa.create_engine("sqlite://")
+    with span("request"), engine.begin() as conn:
+        conn.execute(sa.text("create table t (secret text)"))
+        conn.execute(sa.text("insert into t values (:v)"), {"v": "hunter2"})
+        with pytest.raises(sa.exc.OperationalError):
+            conn.execute(sa.text("select * from missing"))
+    by_name = {s.name: s for s in spans.get_finished_spans()}
+    request = by_name["request"]
+    insert = by_name["INSERT"]
+    assert insert.kind is SpanKind.CLIENT
+    assert insert.parent.span_id == request.context.span_id
+    assert insert.attributes["db.system.name"] == "sqlite"
+    assert insert.attributes["db.query.text"] == "insert into t values (?)"
+    assert "hunter2" not in json.dumps([dict(s.attributes) for s in spans.get_finished_spans()])
+    failed = by_name["SELECT"]
+    assert failed.status.status_code is StatusCode.ERROR
+    assert failed.events[0].name == "exception"
+
+
+async def test_async_engine_spans_join_the_current_trace(spans):
+    import sqlalchemy as sa
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    with span("request"):
+        async with engine.connect() as conn:
+            await conn.execute(sa.text("select 1"))
+    await engine.dispose()
+    select = next(s for s in spans.get_finished_spans() if s.name == "SELECT")
+    request = next(s for s in spans.get_finished_spans() if s.name == "request")
+    assert select.context.trace_id == request.context.trace_id
+    assert select.parent.span_id == request.context.span_id
+
+
+async def test_http_calls_are_traced_without_the_query(spans):
+    import httpx
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert "traceparent" not in request.headers  # nothing extra goes to third parties
+        return httpx.Response(503 if request.url.path == "/down" else 200)
+
+    transport = httpx.MockTransport(answer)
+    with httpx.Client(transport=transport) as c:
+        c.get("https://api.example.com/v1/charges?key=sk_live_secret")
+    async with httpx.AsyncClient(transport=transport) as ac:
+        await ac.post("https://api.example.com:8443/down")
+    ok, down = spans.get_finished_spans()
+    assert ok.name == "GET api.example.com" and ok.kind is SpanKind.CLIENT
+    assert ok.attributes["url.full"] == "https://api.example.com/v1/charges"
+    assert ok.attributes["http.response.status_code"] == 200
+    assert ok.status.status_code is not StatusCode.ERROR
+    assert down.attributes["server.port"] == 8443
+    assert down.status.status_code is StatusCode.ERROR
+
+
+def test_shutdown_removes_the_hooks():
+    import httpx
+    import sqlalchemy as sa
+    from tsp.telemetry import auto
+
+    original = httpx.Client.send
+    exporter = InMemorySpanExporter()
+    first = setup(TelemetryConfig(tracing="console"), exporter=exporter)
+    second = setup(TelemetryConfig(tracing="console"), exporter=exporter)
+    assert auto.installed() and httpx.Client.send is not original
+    second.shutdown()
+    assert auto.installed()  # the first owner still uses them
+    first.shutdown()
+    assert not auto.installed() and httpx.Client.send is original
+    with sa.create_engine("sqlite://").connect() as conn:
+        conn.execute(sa.text("select 1"))
+    assert exporter.get_finished_spans() == ()
+
+
+def test_auto_spans_can_be_turned_off():
+    import httpx
+
+    original = httpx.Client.send
+    t = setup(TelemetryConfig(tracing="console", auto_spans=False), exporter=InMemorySpanExporter())
+    assert httpx.Client.send is original
+    t.shutdown()

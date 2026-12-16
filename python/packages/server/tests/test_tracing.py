@@ -111,3 +111,22 @@ def test_request_log_line_carries_the_trace_id(spans, caplog):
     line = json.loads(JsonFormatter().format(record))
     (s,) = [s for s in spans.get_finished_spans() if s.kind is SpanKind.SERVER]
     assert line["trace_id"] == f"{s.context.trace_id:032x}"
+
+
+def test_queries_inside_a_request_are_child_spans(spans):
+    import sqlalchemy as sa
+
+    app = create_app(Settings(telemetry=ON))
+    engine = sa.create_engine("sqlite://")
+
+    @app.get("/api/count")
+    def count():
+        with engine.connect() as conn:
+            return {"n": conn.execute(sa.text("select 1")).scalar()}
+
+    with TestClient(app) as c:
+        assert c.get("/api/count").json() == {"n": 1}
+    (server,) = [s for s in spans.get_finished_spans() if s.kind is SpanKind.SERVER]
+    (query,) = [s for s in spans.get_finished_spans() if s.name == "SELECT"]
+    assert query.context.trace_id == server.context.trace_id
+    assert query.attributes["db.query.text"] == "select 1"
