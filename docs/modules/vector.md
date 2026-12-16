@@ -21,6 +21,7 @@ service = VectorService(
     db=db,
     config=VectorConfig(dims=1024, embed_model="text-embedding-3-small"),
     reader=uploads.store.get,                  # lets the job read uploaded files
+    on_status=None,                            # async (session, document): called on ready or failed
 )
 register_jobs(registry, service)               # vector.ingest, vector.reembed
 register_with_compliance(compliance, service)
@@ -66,6 +67,8 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 | `VECTOR_BACKEND` | `pgvector` (default) or `s3vectors` (needs `VECTOR_S3_BUCKET`) |
 | `VECTOR_MAX_CHUNKS_PER_ORG` | cap on stored passages per organization when the plan sets none |
 | `VECTOR_METRICS` | `cloudwatch` sends search latency and the indexing queue to CloudWatch (see Metrics and alarms) |
+
+When a document finishes indexing the sample API sends `document.indexed` (or `document.failed`) to the organization's webhooks through `on_status`; see [jobs-notify.md](jobs-notify.md#outbound-webhooks). A failing `on_status` is logged and never undoes the document's status.
 
 Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents and passages per plan. The flag `kill:vector` switches the routes off. In AWS set these through `EnvConfig.vector` (`VectorConfig`): `mode="s3vectors"` adds a retained vector bucket and gives the API task access to it only.
 

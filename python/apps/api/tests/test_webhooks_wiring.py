@@ -71,6 +71,8 @@ def app(monkeypatch):
 def test_admins_register_endpoints_and_deliveries_are_signed(app):
     with TestClient(app) as c:
         org = c.post("/api/orgs", json={"name": "Food Co"}).json()["id"]
+        events = c.get(f"/api/orgs/{org}/webhooks/events").json()["events"]
+        assert {"invoice.paid", "document.indexed", "credits.low"} <= set(events), events
         private = c.post(f"/api/orgs/{org}/webhooks", json={"url": "https://127.0.0.1/hook",
                                                             "events": ["*"]})  # fmt: skip
         assert private.status_code == 400 and "non-public" in private.json()["error"]["message"]

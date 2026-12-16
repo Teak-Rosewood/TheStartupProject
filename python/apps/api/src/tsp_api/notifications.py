@@ -77,8 +77,8 @@ def build_push(env: Mapping[str, str] | None = None) -> FcmPush | None:
 class Hooks:
     """Email sent when things happen. Each hook runs in a savepoint and can never break the action itself."""
 
-    def __init__(self, notifier: Notifier, app_url: str):
-        self.n, self.app_url = notifier, app_url.rstrip("/")
+    def __init__(self, notifier: Notifier, app_url: str, webhooks: Webhooks | None = None):
+        self.n, self.app_url, self.webhooks = notifier, app_url.rstrip("/"), webhooks
 
     async def user_created(self, s: AsyncSession, user: User) -> None:
         if user.email:
@@ -116,6 +116,8 @@ class Hooks:
                     "invoice_url": None,
                 },
             )
+        if self.webhooks is not None:
+            await self.webhooks.emit(s, inv.org_id, "invoice.paid", invoice_paid(pay, inv))
 
     async def payment_failed(self, s: AsyncSession, pay: Payment) -> None:
         profile = await s.get(BillingProfile, pay.org_id)
@@ -129,6 +131,8 @@ class Hooks:
                     "billing_url": f"{self.app_url}/billing",
                 },
             )
+        if self.webhooks is not None:
+            await self.webhooks.emit(s, pay.org_id, "payment.failed", payment_failed(pay))
 
     async def deletion_requested(self, s: AsyncSession, sub: str, req: DataRequest) -> None:
         user = await s.get(User, sub)
@@ -199,7 +203,60 @@ def build_registry(
 
 
 # Events organizations can subscribe their webhook endpoints to (``webhook.test`` is always allowed).
-WEBHOOK_EVENTS: tuple[str, ...] = ()
+# docs/modules/jobs-notify.md lists each payload.
+WEBHOOK_EVENTS: tuple[str, ...] = (
+    "invoice.paid",
+    "payment.failed",
+    "document.indexed",
+    "document.failed",
+    "credits.low",
+    "credits.empty",
+)
+
+
+def invoice_paid(pay: Payment, inv: Invoice) -> dict[str, Any]:
+    """The ``invoice.paid`` payload. Amounts are in the currency's smallest unit (paise, cents)."""
+    return {
+        "invoice_id": inv.id,
+        "number": inv.number,
+        "total": inv.total,
+        "currency": inv.currency,
+        "payment_id": pay.id,
+        "plan": pay.plan_code,
+        "issued_at": inv.issued_at.isoformat() if inv.issued_at else None,
+    }
+
+
+def payment_failed(pay: Payment) -> dict[str, Any]:
+    """The ``payment.failed`` payload."""
+    return {
+        "payment_id": pay.id,
+        "amount": pay.amount,
+        "currency": pay.currency,
+        "plan": pay.plan_code,
+        "reason": pay.failure_reason,
+    }
+
+
+def document_webhooks(webhooks: Webhooks) -> Any:
+    """A ``VectorService.on_status`` hook: ``document.indexed`` or ``document.failed``."""
+
+    async def hook(s: AsyncSession, doc: Any) -> None:
+        if doc.status not in ("ready", "failed"):
+            return
+        await webhooks.emit(
+            s,
+            doc.org_id,
+            "document.indexed" if doc.status == "ready" else "document.failed",
+            {
+                "document_id": doc.id,
+                "collection_id": doc.collection_id,
+                "title": doc.title,
+                "error": doc.error,
+            },
+        )
+
+    return hook
 
 
 async def webhook_guard(url: str) -> Any:

@@ -110,7 +110,14 @@ from .cms import (
 )
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
-from .notifications import Hooks, build_notifier, build_push, build_registry, build_webhooks
+from .notifications import (
+    Hooks,
+    build_notifier,
+    build_push,
+    build_registry,
+    build_webhooks,
+    document_webhooks,
+)
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -297,6 +304,7 @@ def build_vector(
     uploads: Uploads,
     flags: Flags,
     payments: Any | None,
+    webhooks: Any = None,
 ) -> VectorService:
     """Vector search over the app database (default) or S3 Vectors (VECTOR_BACKEND=s3vectors)."""
     cfg = VectorConfig(
@@ -325,6 +333,7 @@ def build_vector(
         reader=uploads.store.get,
         limits=limits,
         metrics=SearchMetrics(cloudwatch(settings)) if vector_metrics_on() else None,
+        on_status=document_webhooks(webhooks) if webhooks is not None else None,
     )
 
 
@@ -479,7 +488,10 @@ def build_app(
     # Push (FCM_SERVICE_ACCOUNT): take decisions and credit alerts also reach registered devices.
     push = build_push()
     send_push = push_to_user(push) if push is not None else None
-    hooks = Hooks(notifier, notifier.base_url)
+    # Signed, retried webhooks to the URLs an organization's admins register (/orgs/{id}/webhooks);
+    # payments, vector documents and AI credits send their events to them.
+    webhooks = build_webhooks()
+    hooks = Hooks(notifier, notifier.base_url, webhooks)
     compliance = build_compliance(settings, on_deletion_requested=hooks.deletion_requested)
     accounts = Accounts(
         invite_hook=hooks.invite,
@@ -536,7 +548,9 @@ def build_app(
     uploads = build_uploads(settings)
     uploads.register_with_compliance(compliance)
     storage_jobs(registry, uploads)
-    vector = build_vector(settings, llm, uploads, flags, payments) if llm is not None else None
+    vector = (
+        build_vector(settings, llm, uploads, flags, payments, webhooks) if llm is not None else None
+    )
     if vector is not None:
         vector_jobs(registry, vector)
         vector_compliance(compliance, vector)
@@ -582,8 +596,6 @@ def build_app(
         background.insert(0, paywall_lifespan(paywall))
     if push is not None:
         background.append(push_lifespan(push))
-    # Signed, retried webhooks to the URLs an organization's admins register (/orgs/{id}/webhooks).
-    webhooks = build_webhooks()
     webhooks.register_jobs(registry)
     background.append(push_lifespan(webhooks))
     app = create_app(settings, background=background)
@@ -666,6 +678,7 @@ def build_app(
                 email=notifier.queue if os.environ.get("AI_CREDIT_EMAILS", "0") == "1" else None,
                 url=f"{notifier.base_url.rstrip('/')}/billing",
                 push=send_push,
+                webhooks=webhooks,
             ),
         )
         app.state.ai_gateway = gateway

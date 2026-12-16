@@ -1,0 +1,149 @@
+"""The product events the sample API sends to organization webhooks, and their payloads."""
+
+import asyncio
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+from tsp.notify import Webhooks
+from tsp_api.ai import admin_notices
+from tsp_api.notifications import (
+    WEBHOOK_EVENTS,
+    Hooks,
+    build_webhooks,
+    document_webhooks,
+)
+
+
+class FakeWebhooks:
+    def __init__(self):
+        self.sent: list[tuple[str, str, dict]] = []
+
+    async def emit(self, s, org_id, event, data):
+        assert event in WEBHOOK_EVENTS
+        self.sent.append((org_id, event, data))
+        return ["d1"]
+
+
+class FakeNotifier:
+    def __init__(self):
+        self.queued: list[tuple[str, str]] = []
+
+    async def queue(self, s, to, template, ctx):
+        self.queued.append((to, template))
+
+
+PAY = SimpleNamespace(
+    id="pay1", org_id="org1", amount=49900, currency="INR", plan_code="pro", failure_reason=None
+)
+INV = SimpleNamespace(
+    id="inv1",
+    org_id="org1",
+    number="TSP/2026-27/0007",
+    total=49900,
+    currency="INR",
+    description="Pro plan",
+    buyer={"email": "billing@food.example"},
+    issued_at=datetime(2026, 12, 16, 9, 30, tzinfo=UTC),
+)
+
+
+class FakeSession:
+    async def get(self, model, key):
+        return SimpleNamespace(email="billing@food.example")
+
+
+def test_every_event_is_one_webhooks_accepts():
+    hooks = build_webhooks()
+    assert hooks.events == {*WEBHOOK_EVENTS, "webhook.test"}
+    assert isinstance(hooks, Webhooks)
+    asyncio.run(hooks.aclose())
+
+
+def test_a_receipt_sends_invoice_paid_after_the_email():
+    sent, notifier = FakeWebhooks(), FakeNotifier()
+    asyncio.run(Hooks(notifier, "https://app.test", sent).receipt(None, PAY, INV))
+    assert notifier.queued == [("billing@food.example", "receipt")]
+    assert sent.sent == [
+        (
+            "org1",
+            "invoice.paid",
+            {
+                "invoice_id": "inv1",
+                "number": "TSP/2026-27/0007",
+                "total": 49900,
+                "currency": "INR",
+                "payment_id": "pay1",
+                "plan": "pro",
+                "issued_at": "2026-12-16T09:30:00+00:00",
+            },
+        )
+    ]
+
+
+def test_a_failed_payment_sends_payment_failed():
+    sent = FakeWebhooks()
+    failed = SimpleNamespace(**{**vars(PAY), "failure_reason": "card declined"})
+    asyncio.run(
+        Hooks(FakeNotifier(), "https://app.test", sent).payment_failed(FakeSession(), failed)
+    )
+    assert sent.sent == [
+        (
+            "org1",
+            "payment.failed",
+            {
+                "payment_id": "pay1",
+                "amount": 49900,
+                "currency": "INR",
+                "plan": "pro",
+                "reason": "card declined",
+            },
+        )
+    ]
+
+
+def test_without_webhooks_the_hooks_only_send_email():
+    notifier = FakeNotifier()
+    asyncio.run(Hooks(notifier, "https://app.test").receipt(None, PAY, INV))
+    assert notifier.queued == [("billing@food.example", "receipt")]
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "event"),
+    [("ready", None, "document.indexed"), ("failed", "no text found", "document.failed")],
+)
+def test_documents_send_indexed_or_failed(status, error, event):
+    sent = FakeWebhooks()
+    doc = SimpleNamespace(
+        id="doc1", org_id="org1", collection_id="col1", title="Menu", status=status, error=error
+    )
+    asyncio.run(document_webhooks(sent)(None, doc))
+    assert sent.sent == [
+        (
+            "org1",
+            event,
+            {"document_id": "doc1", "collection_id": "col1", "title": "Menu", "error": error},
+        )
+    ]
+
+
+def test_other_document_states_send_nothing():
+    sent = FakeWebhooks()
+    doc = SimpleNamespace(
+        id="d", org_id="o", collection_id="c", title="", status="pending", error=None
+    )
+    asyncio.run(document_webhooks(sent)(None, doc))
+    assert sent.sent == []
+
+
+@pytest.mark.parametrize(("state", "event"), [("low", "credits.low"), ("empty", "credits.empty")])
+def test_credit_alerts_send_the_balance(state, event):
+    sent = FakeWebhooks()
+
+    class NoMembers:
+        async def members(self, s, org_id):
+            return []
+
+    hook = admin_notices(NoMembers(), None, webhooks=sent)
+    asyncio.run(hook(None, "org1", 12 if state == "low" else 0, state))
+    assert sent.sent == [("org1", event, {"balance": 12 if state == "low" else 0})]

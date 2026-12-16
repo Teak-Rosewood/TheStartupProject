@@ -57,6 +57,8 @@ Embedder = Callable[
 ]  # (texts, model, "document"|"query")
 Reader = Callable[[str], Awaitable[bytes]]  # object key -> bytes
 Limits = Callable[[AsyncSession, str], Awaitable[dict[str, int | None]]]
+# Called when a document becomes ``ready`` or ``failed``, in that transaction (inside a savepoint).
+OnStatus = Callable[[AsyncSession, Document], Awaitable[None]]
 
 
 def ai_embedder(client: Any, *, batch_size: int = 96) -> Embedder:
@@ -88,6 +90,7 @@ class VectorService:
     limits: Limits | None = None
     reranker: Reranker | None = None
     metrics: Any = None  # with ``observe(seconds)``, e.g. ``SearchMetrics``: times each search
+    on_status: OnStatus | None = None  # e.g. to send ``document.indexed`` to webhooks
 
     def bind(self, db: Database) -> None:
         """Attach the app's database (created at startup) to the service and to a store that needs it."""
@@ -351,6 +354,17 @@ class VectorService:
                 units_in=tokens,
                 document_id=document_id,
             )
+            await self._status_changed(s, doc)
+
+    async def _status_changed(self, session: AsyncSession, doc: Document) -> None:
+        """Run ``on_status``; a failure is logged and never undoes the document's new status."""
+        if self.on_status is None:
+            return
+        try:
+            async with session.begin_nested():
+                await self.on_status(session, doc)
+        except Exception:
+            log.exception("on_status failed for document %s", doc.id)
 
     async def _check_chunk_limit(self, session: AsyncSession, org_id: str, new: int) -> None:
         if self.limits is None:
@@ -364,6 +378,7 @@ class VectorService:
             doc = await adopt_org(s, Document, document_id)
             if doc is not None and doc.status != "deleting":
                 doc.status, doc.error = status, error
+                await self._status_changed(s, doc)
 
     async def _embed(
         self, texts: list[str], model: str, kind: str

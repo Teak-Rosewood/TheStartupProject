@@ -150,6 +150,31 @@ async def test_empty_and_unreadable_documents_fail_cleanly(db, embedder):
     assert d.status == "failed" and "no text" in d.error
 
 
+async def test_on_status_sees_each_document_finish_and_cannot_undo_it(db, embedder):
+    seen = []
+
+    async def on_status(s, doc):
+        seen.append((doc.id, doc.status, doc.org_id))
+
+    svc, ok = await indexed(db, embedder, on_status=on_status)
+    async with db.session() as s:
+        empty = await svc.add_document(s, ORG, "kb", text_="   ")
+    await svc.ingest(empty.id)
+    await svc.ingest(ok)  # already ready: no second call
+    assert seen == [(ok, "ready", ORG), (empty.id, "failed", ORG)]
+
+    async def broken(s, doc):
+        raise RuntimeError("webhook store down")
+
+    svc.on_status = broken
+    async with db.session() as s:
+        doc = await svc.add_document(s, ORG, "kb", text_="Broken hooks keep the index.")
+    await svc.ingest(doc.id)
+    async with as_org(db) as s:
+        d = await s.get(__import__("tsp.vector", fromlist=["Document"]).Document, doc.id)
+    assert d.status == "ready"
+
+
 async def test_uploaded_files_are_read_from_object_storage(db, embedder, tmp_path):
     store = LocalObjectStore(tmp_path)
     store.put("uploads/org1/f1.txt", b"Bananas are rich in potassium.")

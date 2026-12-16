@@ -228,6 +228,7 @@ def admin_notices(
     email: Any = None,
     url: str | None = None,
     push: Any = None,
+    webhooks: Any = None,
 ) -> OnBalance:
     """An ``on_balance`` hook that sends each owner and admin of the organization an in-app
     notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``.
@@ -237,7 +238,8 @@ def admin_notices(
     or change plan when given. Closed and disabled accounts get no email. With ``push`` (the
     ``send`` that ``tsp.notify.push_to_user`` returns) each of them also gets a push notification
     on the devices they registered, with data ``kind`` ``ai.credits`` (closed and disabled accounts
-    get none)."""
+    get none). With ``webhooks`` (a ``tsp.notify.Webhooks``) the organization's endpoints get
+    ``credits.low`` or ``credits.empty`` with the balance."""
 
     async def hook(s: AsyncSession, org_id: str, balance: int, state: BalanceState) -> None:
         if state == "empty":
@@ -259,6 +261,9 @@ def admin_notices(
                 )
             if push is not None and _open(user):
                 await push(s, m.user_sub, title, body, {"kind": CREDITS_KIND})
+        if webhooks is not None:
+            event = "credits.empty" if state == "empty" else "credits.low"
+            await webhooks.emit(s, org_id, event, {"balance": balance})
 
     return hook
 
