@@ -70,8 +70,8 @@ def served_routes(routes: Sequence[BaseRoute]) -> list[RouteContext]:
     """Every route, minus the ones an earlier route already answers.
 
     Starlette serves the first match, while FastAPI's schema keeps the last one, so a shadowed
-    route (the demo ``GET /me`` behind the accounts one, for example) would otherwise describe a
-    response the API never sends.
+    route (a demo route behind a module's route at the same path, for example) would otherwise
+    describe a response the API never sends.
     """
     seen: set[tuple[str, str]] = set()
     out: list[RouteContext] = []

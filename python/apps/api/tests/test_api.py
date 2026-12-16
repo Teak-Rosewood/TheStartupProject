@@ -73,10 +73,6 @@ def client(monkeypatch):
         yield c
 
 
-def test_me(client):
-    assert client.get("/api/me").json()["sub"] == "u1"
-
-
 def test_notes_are_per_user_and_persisted(client):
     assert client.post("/api/notes", json={"text": "hello"}).status_code == 201
     assert [n["text"] for n in client.get("/api/notes").json()] == ["hello"]

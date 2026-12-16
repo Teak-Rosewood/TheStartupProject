@@ -18,6 +18,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Infra: `DB_USER` and `DB_PASSWORD` in the API task now come from the app role's secret; the owner's credentials move to `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`. Code of your own that reads a tenant table without `tsp.db.scope_org` or `scope_all_orgs` sees no rows once deployed.
 
 ### Fixed
+- The sample API's demo `GET /api/me` is gone: the accounts route at the same path always answered first, so it was never served. A test now checks that no route of the sample app is hidden behind another.
 - With more than one active paywall policy, the one applied depended on the policies' random ids. Now a policy naming the item's type beats a catch-all one, and then the newest wins.
 - The engage subscriber check missed readers who should count: it looked only for `active` or `trialing`, so a Razorpay subscription still `authenticated`, one in the grace period after a failed renewal, or one cancelled with paid-for time left could not submit takes. It now follows `Payments.entitlements`.
 - Two pipeline steps running in parallel could deadlock when they finished at the same moment, failing one of them for a retry (seen as a flaky `test_parallel_branches_join_and_fan_out_keeps_order` on master). The runner now locks the run with `FOR NO KEY UPDATE`, which does not wait on the key-share locks its own step and trace rows hold through their foreign keys.
