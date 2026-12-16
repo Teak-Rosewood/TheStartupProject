@@ -46,6 +46,18 @@ await g.valid_at(org, ann, "holds_role", date(2021, 6, 1))   # []  (valid_to is 
 
 `add_claim(org, subject_id, predicate, text, document_id=, chunk_id=, quote=(start, end), confidence=, extracted_by=)` stores the statement with its provenance. A claim has an object entity or an object value, not both. `set_stance` appends; `stances(org, topic_key, at=None)` returns each holder's latest stance as of a date.
 
+## Document versions
+
+```python
+v2 = await g.add_document(org, title="Returns policy (2025)", published_at=date(2025, 1, 1))
+await g.supersede(org, v1, v2)                       # from v2's published_at, else today
+await g.current(org, v1)                             # v2: the version that stands now
+await g.current(org, v1, at=date(2024, 6, 1))        # v1: what stood then
+await g.versions(org, v2)                            # [v1, v2], oldest first
+```
+
+`supersede(org, old, new, on=None)` adds a `supersedes` link (`tsp.graph.SUPERSEDES`) from the new document to the old one, valid from `on`. An older document has one successor at a time: superseding it again from a later date closes the earlier link on that date. A document cannot supersede itself, and a link that would close a loop is refused. `current` follows the links forward to the version that stood on a date, and `versions` returns the whole chain as it stood then. Claims on an older version are kept, so a product can show what a source said at the time and still point readers to the current one.
+
 ## Time series
 
 ```python
@@ -74,7 +86,7 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 ## Not built yet
 
-Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
+Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
 ## In the sample worker
 

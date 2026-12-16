@@ -15,6 +15,8 @@ from .resolve import normalise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")
+SUPERSEDES = "supersedes"  # a link from a newer document to the one it replaces
+_MAX_VERSIONS = 200  # how far a chain of versions is followed
 _VALID = (
     "(CAST(:at AS date) IS NULL OR ((l.valid_from IS NULL OR l.valid_from <= CAST(:at AS date)) "
     "AND (l.valid_to IS NULL OR CAST(:at AS date) < l.valid_to)))"
@@ -511,6 +513,149 @@ class GraphService:
             )
         }
         return [Path([_parse_key(k) for k in r.nodes], [edges[i] for i in r.links]) for r in rows]
+
+    # -- document versions ------------------------------------------------------------------------
+
+    async def supersede(
+        self,
+        org_id: str,
+        old: Document | uuid.UUID,
+        new: Document | uuid.UUID,
+        on: date | None = None,
+        attrs: Mapping[str, Any] | None = None,
+    ) -> Link:
+        """Record that ``new`` replaces ``old`` from ``on`` (default: ``new``'s ``published_at``,
+        else today): a ``supersedes`` link from the new document to the old one.
+
+        An older document has one successor at a time, so superseding it again from a later date
+        closes the earlier link on that date. A document cannot supersede itself, and a link that
+        would close a loop (the old one already replaces the new one, directly or through others)
+        is refused. Claims on the old document are kept; use :meth:`current` and :meth:`versions`
+        to find which version stands.
+        """
+        await rescope_org(self.s, org_id)
+        old_doc, new_doc = await self._document(org_id, old), await self._document(org_id, new)
+        if old_doc.id == new_doc.id:
+            raise ValueError("a document cannot supersede itself")
+        if old_doc.id in {d.id for d in await self._successors(org_id, new_doc.id, None)}:
+            raise ValueError(
+                "that would make a loop: the old document already replaces the new one"
+            )
+        start = on or new_doc.published_at or date.today()
+        await self.s.execute(
+            update(Link)
+            .where(
+                Link.org_id == org_id,
+                Link.rel == SUPERSEDES,
+                Link.dst_kind == "document",
+                Link.dst_id == old_doc.id,
+                or_(Link.valid_to.is_(None), Link.valid_to > start),
+                or_(Link.valid_from.is_(None), Link.valid_from < start),
+            )
+            .values(valid_to=start)
+        )
+        row = Link(
+            org_id=org_id,
+            src_kind="document",
+            src_id=new_doc.id,
+            rel=SUPERSEDES,
+            dst_kind="document",
+            dst_id=old_doc.id,
+            valid_from=start,
+            attrs=dict(attrs or {}),
+        )
+        self.s.add(row)
+        await self.s.flush()
+        return row
+
+    async def current(
+        self, org_id: str, doc: Document | uuid.UUID, at: date | None = None
+    ) -> Document:
+        """The version of ``doc`` that stood on ``at`` (default: now): follows ``supersedes`` links
+        forward from it. A document nothing replaces is its own current version."""
+        await rescope_org(self.s, org_id)
+        start = await self._document(org_id, doc)
+        chain = await self._successors(org_id, start.id, at or date.today())
+        return chain[-1] if chain else start
+
+    async def versions(
+        self, org_id: str, doc: Document | uuid.UUID, at: date | None = None
+    ) -> list[Document]:
+        """Every version in ``doc``'s chain as it stood on ``at`` (default: now), oldest first."""
+        await rescope_org(self.s, org_id)
+        when = at or date.today()
+        start = await self._document(org_id, doc)
+        older: list[Document] = []
+        seen = {start.id}
+        cur = start.id
+        for _ in range(_MAX_VERSIONS):
+            row = (
+                await self.s.execute(
+                    select(Document)
+                    .join(Link, and_(Link.dst_kind == "document", Link.dst_id == Document.id))
+                    .where(
+                        Link.org_id == org_id,
+                        Link.rel == SUPERSEDES,
+                        Link.src_kind == "document",
+                        Link.src_id == cur,
+                        or_(Link.valid_from.is_(None), Link.valid_from <= when),
+                        or_(Link.valid_to.is_(None), Link.valid_to > when),
+                    )
+                    .order_by(Link.valid_from.desc().nulls_last(), Link.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if row is None or row.id in seen:
+                break
+            older.append(row)
+            seen.add(row.id)
+            cur = row.id
+        return [*reversed(older), start, *await self._successors(org_id, start.id, when)]
+
+    async def _document(self, org_id: str, doc: Document | uuid.UUID) -> Document:
+        doc_id = doc.id if isinstance(doc, Document) else doc
+        found = (
+            await self.s.execute(
+                select(Document).where(Document.org_id == org_id, Document.id == doc_id)
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise LookupError(f"no document {doc_id} in this organization")
+        return found
+
+    async def _successors(self, org_id: str, doc_id: uuid.UUID, at: date | None) -> list[Document]:
+        """Documents that replace ``doc_id`` in turn, nearest first. With ``at`` None, links still
+        open (no end date) count, whatever their start."""
+        out: list[Document] = []
+        seen = {doc_id}
+        cur = doc_id
+        for _ in range(_MAX_VERSIONS):
+            q = (
+                select(Document)
+                .join(Link, and_(Link.src_kind == "document", Link.src_id == Document.id))
+                .where(
+                    Link.org_id == org_id,
+                    Link.rel == SUPERSEDES,
+                    Link.dst_kind == "document",
+                    Link.dst_id == cur,
+                )
+                .order_by(Link.valid_from.desc().nulls_last(), Link.created_at.desc())
+                .limit(1)
+            )
+            if at is None:
+                q = q.where(Link.valid_to.is_(None))
+            else:
+                q = q.where(
+                    or_(Link.valid_from.is_(None), Link.valid_from <= at),
+                    or_(Link.valid_to.is_(None), Link.valid_to > at),
+                )
+            nxt = (await self.s.execute(q)).scalar_one_or_none()
+            if nxt is None or nxt.id in seen:
+                break
+            out.append(nxt)
+            seen.add(nxt.id)
+            cur = nxt.id
+        return out
 
     # -- search and deletion -----------------------------------------------------------------------
 
