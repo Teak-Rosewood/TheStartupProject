@@ -4,6 +4,7 @@
 One distribution, your domain, two behaviors:
 - default path → S3 frontend bucket (private, reached through Origin Access Control). A small CloudFront Function rewrites unknown paths to `index.html` for single-page apps and adds security headers.
 - `/api/*` → the host (stage 0) or the load balancer through a VPC origin (stage 2). Caching is off for the API unless you opt specific paths in; all headers needed for auth (`Authorization`) are forwarded.
+- CloudFront appends the viewer's address to `X-Forwarded-For`, after anything the viewer sent itself. The API trusts only the entry its own proxies added: `TSP_TRUSTED_PROXY_HOPS` from the right (1 for CloudFront straight to the host, 2 with the stage 2 load balancer; the stack sets it). Rate limits, the audit log and the staff console's IP allowlist all use that address.
 
 CloudFront is also your edge layer. There are no separate edge compute nodes. Add CloudFront Functions or Lambda@Edge only if you measure a need (A/B routing, per-country logic).
 

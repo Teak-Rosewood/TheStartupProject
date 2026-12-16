@@ -106,6 +106,8 @@ def test_db_credentials_come_from_secrets_manager_not_plaintext():
     )
     assert {"DB_USER", "DB_PASSWORD"} <= {s["Name"] for s in api["Secrets"]}
     assert "DB_PASSWORD" not in {e["Name"] for e in api["Environment"]}
+    # CloudFront straight to the task: only the last X-Forwarded-For entry is the viewer.
+    assert {e["Name"]: e["Value"] for e in api["Environment"]}["TSP_TRUSTED_PROXY_HOPS"] == "1"
 
 
 def _api_secret_refs(t) -> dict[str, str]:

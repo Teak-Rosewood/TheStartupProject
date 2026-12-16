@@ -5,7 +5,7 @@ The code side of the [legal templates](../legal/README.md): what the product mus
 ## `tsp.audit` — append-only audit log
 - `audit_log` table written with `record(session, "user.disabled", actor=Actor(sub, role), target=("user", id), request=request, reason="…")`. The row joins the caller's transaction, so it commits or rolls back with the change.
 - A Postgres trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`. (A database owner can still drop the trigger; give the application a separate, less privileged role as you grow.)
-- Records the viewer IP (first `X-Forwarded-For` entry, valid because the origin is reachable only through CloudFront) and the request id that `tsp.server` puts on `request.state`.
+- Records the viewer IP (the `X-Forwarded-For` entry CloudFront appended, `TSP_TRUSTED_PROXY_HOPS` from the right; entries further left are whatever the client sent) and the request id that `tsp.server` puts on `request.state`.
 
 ## `tsp.compliance`
 | Piece | What it does |

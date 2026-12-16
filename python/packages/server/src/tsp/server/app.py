@@ -20,6 +20,7 @@ from tsp.db import Database, role_problems
 from tsp.nosql import Table
 from tsp.telemetry import report_error, setup, span
 
+from .proxy import TrustedProxyMiddleware
 from .settings import Settings
 
 log = logging.getLogger("tsp.server")
@@ -230,4 +231,6 @@ def create_app(
         )
 
     app.include_router(router, prefix=settings.api_prefix)
+    # Added last, so it runs first: everything after it sees the viewer's real address.
+    app.add_middleware(TrustedProxyMiddleware, hops=settings.trusted_proxy_hops)
     return app

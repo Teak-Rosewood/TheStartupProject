@@ -154,6 +154,8 @@ class BackendStack(cdk.Stack):
             "TSP_ENV": config.name,
             "TSP_ORIGIN_VERIFY": config.origin_verify_secret,
             "TSP_PORT": str(cfg.container_port),
+            # Proxies that append to X-Forwarded-For: CloudFront, plus the load balancer at stage 2.
+            "TSP_TRUSTED_PROXY_HOPS": "2" if cfg.load_balancer else "1",
             "AWS_REGION": config.region,
             "TSP_MIGRATE_ON_START": "1",  # schema first, under an advisory lock; failure rolls back
             "DYNAMODB_TABLE": self.store.table.table_name,

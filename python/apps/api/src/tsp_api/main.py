@@ -703,8 +703,9 @@ def main() -> None:
         ),  # reachable only via the CloudFront-restricted SG
         port=int(os.environ.get("TSP_PORT", "8000")),
         log_config=None,
-        proxy_headers=True,
-        forwarded_allow_ips="*",
+        # tsp.server's TrustedProxyMiddleware reads the forwarding headers; uvicorn's own handling
+        # with every proxy trusted would take the client-chosen leftmost X-Forwarded-For entry.
+        proxy_headers=False,
     )
 
 

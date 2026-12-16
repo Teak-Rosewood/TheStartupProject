@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,15 +28,21 @@ class AuditEntry:
     meta: dict[str, Any] | None = None
 
 
-def client_ip(request: Any) -> str | None:
-    """Viewer IP. Behind CloudFront the first ``X-Forwarded-For`` entry is the viewer.
+def client_ip(request: Any, *, hops: int | None = None) -> str | None:
+    """The viewer's IP address.
 
-    Only trust this when the origin is reachable solely through the edge (it is, in this stack:
-    the security group admits CloudFront and the app checks the origin-verify header).
+    Each proxy appends the address it received the request from to ``X-Forwarded-For``, so only
+    the entry ``hops`` from the right was added by our own edge; anything left of it came from the
+    client and can say anything. ``hops`` defaults to ``TSP_TRUSTED_PROXY_HOPS`` (1: CloudFront
+    straight to the task). With 0, or no header, the connection's peer address is used.
     """
+    if hops is None:
+        hops = int(os.environ.get("TSP_TRUSTED_PROXY_HOPS") or 1)
     xff = request.headers.get("x-forwarded-for")
-    if xff:
-        return str(xff.split(",")[0].strip()) or None
+    if xff and hops > 0:
+        entries = [e.strip() for e in str(xff).split(",") if e.strip()]
+        if entries:
+            return entries[-hops] if len(entries) >= hops else entries[0]
     return request.client.host if request.client else None
 
 
