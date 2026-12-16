@@ -183,3 +183,148 @@ def test_cms_admin_views_are_registered_for_staff_roles():
     assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
     assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
     assert all(allowed("superadmin", i, "list") for i in ids)
+
+
+def test_pipeline_admin_views_are_registered_for_staff_roles():
+    from tsp.admin.roles import allowed
+    from tsp.pipeline.admin import PIPELINE_VIEWS
+
+    ids = {v.identity for v in PIPELINE_VIEWS}
+    assert ids == {
+        "pipeline-run",
+        "pipeline-step",
+        "pipeline-event",
+        "pipeline-prompt",
+        "pipeline-eval",
+    }
+    assert all(not (v.can_create or v.can_edit or v.can_delete) for v in PIPELINE_VIEWS)
+    assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
+    assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
+    assert all(allowed("superadmin", i, "list") for i in ids)
+
+
+def test_paywall_admin_views_are_registered_for_staff_roles():
+    from tsp.admin.roles import allowed
+    from tsp.paywall.admin import PAYWALL_VIEWS
+
+    ids = {v.identity for v in PAYWALL_VIEWS}
+    assert ids == {"paywall-policy", "paywall-read", "paywall-unlock", "paywall-credit"}
+    assert all(not (v.can_create or v.can_edit or v.can_delete) for v in PAYWALL_VIEWS)
+    assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
+    assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
+
+
+async def test_cms_translator_passes_languages_model_and_glossary(monkeypatch):
+    from types import SimpleNamespace
+
+    from tsp_api import cms as cms_mod
+
+    seen = {}
+
+    async def fake(llm, text, target, glossary, model, *, source_lang=None):
+        seen.update(llm=llm, target=target, glossary=glossary, model=model, source=source_lang)
+        return SimpleNamespace(text=f"<{text}>", missing=("sourdough",))
+
+    monkeypatch.setattr(cms_mod, "ai_translate", fake)
+    monkeypatch.setenv("CMS_TRANSLATE_MODEL", "small")
+    run = cms_mod.cms_translator("llm", glossary={"sourdough": "खट्टा आटा"})
+    assert await run("Bake it", "hi", "en") == ("<Bake it>", ["sourdough"])
+    assert seen == {
+        "llm": "llm",
+        "target": "hi",
+        "glossary": {"sourdough": "खट्टा आटा"},
+        "model": "small",
+        "source": "en",
+    }
+
+
+def test_staff_notices_are_pushed_to_the_editors_accounts(client):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from tsp.accounts import Accounts
+    from tsp.accounts.models import User
+    from tsp_api.cms import Cms, CmsSettings
+    from tsp_api.notifications import build_notifier
+
+    desk, off, reader = (
+        "dddddddd-0000-0000-0000-00000000000d",
+        "eeeeeeee-0000-0000-0000-00000000000e",
+        "ffffffff-0000-0000-0000-00000000000f",
+    )
+    pushed = []
+
+    async def push(s, sub, title, body, data):
+        pushed.append((sub, title, body, data))
+        return 1
+
+    async def go():
+        d = Database(DB)
+        async with d.session() as s:
+            for sub, email in (
+                (desk, "Desk@Example.com"),
+                (off, "off@example.com"),
+                (reader, "reader@example.com"),
+            ):
+                await Accounts().ensure_user(s, sub, email=email, email_verified=True)
+            await s.flush()
+            (await s.get(User, off)).disabled_at = datetime.now(UTC)
+        async with d.session() as s:
+            cms = Cms(
+                CmsSettings(editors=["desk@example.com", "off@example.com"]),
+                build_notifier({}),
+                push=push,
+            )
+            c = SimpleNamespace(
+                reference="C-7", category="accuracy", level=1, assigned_to=None,
+                acknowledged_at=None, ack_due_at=datetime(2026, 12, 18, 9, tzinfo=UTC),
+                resolve_due_at=None,
+            )  # fmt: skip
+            await cms.notify_staff(s, c, "received")
+            item = SimpleNamespace(id="i1", slug="pancakes")
+            await cms.notify_review_due(s, item, datetime(2026, 12, 20, tzinfo=UTC))
+        await d.dispose()
+
+    asyncio.run(go())
+    assert [(sub, title) for sub, title, _, _ in pushed] == [
+        (desk, "Complaint C-7: new complaint"),
+        (desk, "Review due: pancakes"),
+    ]
+    assert pushed[0][2] == "accuracy, level 1, due 18 December 2026 09:00 UTC"
+    assert pushed[0][3] == {"kind": "cms.complaint", "reference": "C-7"}
+    # the emails still go to both addresses
+    assert sorted(r[0] for r in rows("select to_addr from emails")) == [
+        "desk@example.com",
+        "desk@example.com",
+        "off@example.com",
+        "off@example.com",
+    ]
+
+
+def test_a_failed_staff_push_is_logged_and_the_email_still_goes(client, caplog):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from tsp.accounts import Accounts
+    from tsp_api.cms import Cms, CmsSettings
+    from tsp_api.notifications import build_notifier
+
+    async def push(s, sub, title, body, data):
+        raise RuntimeError("fcm down")
+
+    async def go():
+        d = Database(DB)
+        async with d.session() as s:
+            await Accounts().ensure_user(
+                s, "dddddddd-0000-0000-0000-00000000000d", email="desk@example.com",
+                email_verified=True,
+            )  # fmt: skip
+        async with d.session() as s:
+            cms = Cms(CmsSettings(editors=["desk@example.com"]), build_notifier({}), push=push)
+            item = SimpleNamespace(id="i1", slug="pancakes")
+            await cms.notify_review_due(s, item, datetime(2026, 12, 20, tzinfo=UTC))
+        await d.dispose()
+
+    asyncio.run(go())
+    assert "could not push a CMS notice" in caplog.text
+    assert rows("select to_addr, template from emails") == [("desk@example.com", "review_due")]

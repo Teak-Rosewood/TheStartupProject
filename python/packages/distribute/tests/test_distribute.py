@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -268,6 +269,54 @@ async def test_openai_style_adapter(monkeypatch):
     out = await g.generate("a dal", "flat", "512x512")
     assert out.data == b"PNGDATA" and seen["auth"] == "Bearer k"
     assert seen["body"]["prompt"].endswith("Style: flat") and seen["body"]["size"] == "512x512"
+
+
+class FakeBedrock:
+    def __init__(self, answer):
+        self.answer, self.calls = answer, []
+
+    def invoke_model(self, **kw):
+        self.calls.append(kw)
+        return {"body": io.BytesIO(json.dumps(self.answer).encode())}
+
+
+async def test_bedrock_images_are_generated_and_stored_with_provenance():
+    from tsp.distribute import BedrockImageGenerator, generate_image
+
+    client = FakeBedrock({"images": [base64.b64encode(b"PNGDATA").decode()]})
+    g = BedrockImageGenerator(client)
+    store = MemStore()
+    prov = await generate_image(g, store, "a dal", style="flat", size="1280x720")
+    call = client.calls[0]
+    body = json.loads(call["body"])
+    assert call["modelId"] == "amazon.nova-canvas-v1:0" and body["taskType"] == "TEXT_IMAGE"
+    assert body["textToImageParams"]["text"] == "a dal\n\nStyle: flat"
+    assert body["imageGenerationConfig"] == {
+        "numberOfImages": 1, "width": 1280, "height": 720, "quality": "standard",
+    }  # fmt: skip
+    assert prov.model == "amazon.nova-canvas-v1:0" and prov.provider == "bedrock"
+    assert store.objs[prov.key] == (b"PNGDATA", "image/png")
+
+
+async def test_bedrock_images_check_size_and_prompt_and_report_refusals():
+    from tsp.distribute import BedrockImageGenerator
+
+    g = BedrockImageGenerator(
+        FakeBedrock({}), "amazon.titan-image-generator-v2:0", max_prompt_chars=20
+    )
+    for size in ("big", "1000x1000", "256x256", "8192x1024"):
+        with pytest.raises(ValueError, match="size|multiple"):
+            await g.generate("a dal", "", size)
+    with pytest.raises(ValueError, match="takes 20"):
+        await g.generate("a dal with rice and pickle", "", "512x512")
+    with pytest.raises(ValueError, match="empty"):
+        await g.generate("  ", "", "512x512")
+    assert g.client.calls == []  # nothing was sent
+    with pytest.raises(ValueError, match="no image data"):
+        await g.generate("a dal", "", "512x512")
+    refused = BedrockImageGenerator(FakeBedrock({"images": [], "error": "blocked by filters"}))
+    with pytest.raises(ValueError, match="blocked by filters"):
+        await refused.generate("a dal", "", "512x512")
 
 
 async def test_public_routes():

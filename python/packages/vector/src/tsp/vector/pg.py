@@ -5,9 +5,9 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.db import Database
+from tsp.db import Database, scope_org
 
-from .lang import detect_lang
+from .lang import detect_lang, hindi_query_text
 from .store import Hit, VectorItem
 
 
@@ -16,8 +16,9 @@ def vec(v: list[float]) -> str:
 
 
 async def scope(session: AsyncSession, org_id: str) -> None:
-    """Bind this transaction to one organization for row-level security."""
-    await session.execute(text("SELECT set_config('app.org_id', :o, true)"), {"o": org_id})
+    """Bind this transaction to one organization for row-level security (``tsp.db.scope_org``,
+    which also clears an all-organizations scope)."""
+    await scope_org(session, org_id)
 
 
 _INSERT = text(
@@ -137,11 +138,14 @@ class PgVectorStore:
     ) -> list[Hit]:
         extra, params = self._where(filter, model)
         # Same configuration the index used for that language (see tsp_tsv in migration 0002).
+        hindi = (lang or detect_lang(text_)) == "hi"
         query = (
             "plainto_tsquery('simple', tsp_norm_devanagari(:t))"
-            if (lang or detect_lang(text_)) == "hi"
+            if hindi
             else "plainto_tsquery('english', :t)"
         )
+        if hindi:
+            text_ = hindi_query_text(text_)
         async with self.db.session() as s:
             await scope(s, org_id)
             rows = await s.execute(

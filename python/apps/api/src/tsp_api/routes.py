@@ -37,48 +37,66 @@ class KvIn(BaseModel):
     value: Any
 
 
+class NoteOut(BaseModel):
+    id: int
+    text: str
+
+
+class KvKey(BaseModel):
+    key: str
+
+
+class KvOut(BaseModel):
+    key: str
+    value: Any
+
+
+class Hits(BaseModel):
+    hits: int
+
+
 @gated.post("/notes", status_code=201)
 async def add_note(
     body: NoteIn, user: Claims = Depends(current_user), s: AsyncSession = Depends(db_session)
-) -> dict[str, Any]:
+) -> NoteOut:
     note = Note(owner=user.sub, text=body.text)
     s.add(note)
     await s.flush()
-    return {"id": note.id, "text": note.text}
+    return NoteOut(id=note.id, text=note.text)
 
 
 @router.get("/notes")
 async def list_notes(
     user: Claims = Depends(current_user), s: AsyncSession = Depends(db_session)
-) -> list[dict[str, Any]]:
+) -> list[NoteOut]:
     rows = (
         await s.scalars(
             select(Note).where(Note.owner == user.sub).order_by(Note.id.desc()).limit(50)
         )
     ).all()
-    return [{"id": n.id, "text": n.text} for n in rows]
+    return [NoteOut(id=n.id, text=n.text) for n in rows]
 
 
 @router.put("/kv/{key}")
 async def put_kv(
     key: str, body: KvIn, user: Claims = Depends(current_user), t: Table = Depends(get_table)
-) -> dict[str, str]:
+) -> KvKey:
     await t.put({"pk": f"USER#{user.sub}", "sk": f"KV#{key}", "value": body.value})
-    return {"key": key}
+    return KvKey(key=key)
 
 
 @router.get("/kv/{key}")
 async def get_kv(
     key: str, user: Claims = Depends(current_user), t: Table = Depends(get_table)
-) -> dict[str, Any]:
+) -> KvOut:
     from fastapi import HTTPException
 
     item = await t.get(f"USER#{user.sub}", f"KV#{key}")
     if item is None:
         raise HTTPException(404, "not found")
-    return {"key": key, "value": item["value"]}
+    return KvOut(key=key, value=item["value"])
 
 
 @router.get("/hits")
-async def hits(c: Cache = Depends(get_cache)) -> dict[str, int]:
-    return {"hits": await c.incr("hits")}
+async def hits(c: Cache = Depends(get_cache)) -> Hits:
+    return Hits(hits=await c.incr("hits"))

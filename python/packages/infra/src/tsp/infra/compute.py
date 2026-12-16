@@ -268,6 +268,9 @@ class AppService(Construct):
                     container_path=container_path, source_volume=f"v{i}", read_only=False
                 )
             )
+        log_driver = ecs.AwsLogDriver(
+            stream_prefix=name, log_retention=log_retention or host.log_retention
+        )
         container = self.task_definition.add_container(
             "main",
             image=image,
@@ -278,9 +281,7 @@ class AppService(Construct):
             environment=dict(environment or {}),
             secrets=dict(secrets or {}),
             essential=True,
-            logging=ecs.LogDrivers.aws_logs(
-                stream_prefix=name, log_retention=log_retention or host.log_retention
-            ),
+            logging=log_driver,
             health_check=ecs.HealthCheck(
                 command=["CMD-SHELL", *health_check] if health_check else ["CMD-SHELL", "exit 0"],
                 interval=cdk.Duration.seconds(15),
@@ -291,6 +292,8 @@ class AppService(Construct):
         )
         container.add_mount_points(*mounts)
         self.container = container
+        # Set once the driver is bound to the container above; the dashboard queries it.
+        self.log_group: logs.ILogGroup | None = log_driver.log_group
         if port:
             container.add_port_mappings(ecs.PortMapping(container_port=port))
         self.service = ecs.Ec2Service(

@@ -3,12 +3,16 @@
 from pathlib import Path
 
 from .api import build_router
+from .content import content_matches
+from .jobs import SWEEP, register_jobs
 from .models import StoredFile
+from .scan import ClamdScanner
 from .service import (
     LocalObjectStore,
     ObjectStore,
     QuotaExceeded,
     S3ObjectStore,
+    ScanUnavailable,
     UploadPolicy,
     UploadRejected,
     Uploads,
@@ -16,16 +20,21 @@ from .service import (
 )
 
 __all__ = [
+    "ClamdScanner",
     "LocalObjectStore",
     "ObjectStore",
     "QuotaExceeded",
     "S3ObjectStore",
+    "SWEEP",
+    "ScanUnavailable",
     "StoredFile",
     "UploadPolicy",
     "UploadRejected",
     "Uploads",
     "build_router",
+    "content_matches",
     "migrations_path",
+    "register_jobs",
     "safe_filename",
 ]
 

@@ -7,7 +7,7 @@ from tsp.db import Database, upgrade
 from tsp.notify import Notifier, Outgoing, Templates, TransportError
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
-TABLES = "emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
+TABLES = "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
 
 
 async def _drop(d):

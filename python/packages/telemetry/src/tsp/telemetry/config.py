@@ -10,6 +10,7 @@ ErrorTracker = Literal["off", "sentry"]
 
 _TRACING: tuple[Tracing, ...] = ("off", "otlp", "console")
 _TRACKERS: tuple[ErrorTracker, ...] = ("off", "sentry")
+_NO = {"0", "false", "no", "off"}
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,8 @@ class TelemetryConfig:
     error_tracker: ErrorTracker = "off"
     error_tracker_dsn: str | None = field(default=None, repr=False)
     environment: str | None = None
+    # With tracing on, also trace every SQL statement and outgoing httpx request (TSP_TRACE_AUTO).
+    auto_spans: bool = True
 
     def __post_init__(self) -> None:
         if self.tracing not in _TRACING:
@@ -58,4 +61,5 @@ class TelemetryConfig:
             error_tracker=(e.get("TSP_ERROR_TRACKER") or "off").strip().lower(),  # type: ignore[arg-type]
             error_tracker_dsn=e.get("SENTRY_DSN") or None,
             environment=e.get("TSP_ENV") or None,
+            auto_spans=(e.get("TSP_TRACE_AUTO") or "1").strip().lower() not in _NO,
         )

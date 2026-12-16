@@ -111,6 +111,13 @@ def test_ip_allowlist(env, staff):
         env.get("/api/admin/oidc/start").status_code == 403
     )  # no forwarded address: not on the list
     assert env.get("/api/admin/").status_code == 403
+    # An allowed address the client wrote in front of the one the edge appended does not count.
+    assert (
+        env.get(
+            "/api/admin/oidc/start", headers={"x-forwarded-for": "203.0.113.7, 198.51.100.1"}
+        ).status_code
+        == 403
+    )
     env.settings.allowed_cidrs = []
 
 

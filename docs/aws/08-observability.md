@@ -14,6 +14,18 @@ Containers log to CloudWatch Logs with **14-day retention** by default (log stor
 | Backup older than 26 hours, or no backup metric | backups silently stopped (the sidecar publishes `HoursSinceLastBackup`; missing data counts as a breach) |
 | CloudFront 5xx rate above 5% | users are seeing errors (this alarm and its topic are in us-east-1) |
 | Host memory above 90% | outgrown the instance |
+| Default job queue waiting over 15 minutes, or a job died (with `jobs.metrics`) | the job worker is stopped or cannot keep up; if it repeats, move it out of the API ([jobs](../modules/jobs-notify.md)) |
+
+## Dashboard
+Each environment has one CloudWatch dashboard, `<prefix>-overview` (for example `tsp-prod-overview`), so after an alarm email there is one page to open:
+
+- **Alarms**: every alarm in the region, with its state.
+- **Host (%)**: CPU, memory and `/data` disk.
+- **API requests, 5xx and latency**: requests, server errors, and p50 and p95 latency in five-minute steps, read from the API's JSON request log with Logs Insights, so the API sends no extra metrics.
+- **Slowest and most failing routes**: a table of method and path by p95 latency, with request and error counts.
+- **Hours since the last backup** when backups are on, and the default job queue, vector search and the crawl render worker when their metrics are on.
+
+The first three dashboards in an account are free. The two log widgets run a Logs Insights query each time someone opens or refreshes the dashboard, charged by the log data scanned (about half a US cent a GB); at stage-0 volumes that is a fraction of a cent a view. Set `dashboard=False` in the environment's config to leave it out. The CloudFront error rate stays on its own alarm in us-east-1.
 
 ## Budgets
 An AWS Budget for the monthly limit you choose, alerting at 50, 80 and 100% (actual) and 100% (forecast), plus Cost Anomaly Detection. The cost drivers to watch are public IPv4, NAT (not used), CloudWatch logs, data transfer out, and SES/SMS volume.
@@ -27,7 +39,7 @@ An AWS Budget for the monthly limit you choose, alerting at 50, 80 and 100% (act
 - The JSON request log line gets a `trace_id` field while tracing is on, so a CloudWatch Logs Insights query can jump to the trace.
 - Your own code can add spans with `with tsp.telemetry.span("score story", attributes={...}):`. Without the `otel` extra, or with tracing off, this is a no-op.
 
-**What gets reported to the error tracker.** Unhandled exceptions in the API (not 4xx errors) and the final failure of a job (not the retries before it, which are expected), each with the request ID or job name and the trace ID. Sentry's own automatic integrations stay off, so it receives only these, without request bodies or headers. Any other tracker plugs in with `tsp.telemetry.add_error_reporter(fn)`, where `fn(exc, context)` is called for each error.
+**What gets reported to the error tracker.** Unhandled exceptions in the API (not 4xx errors) and the final failure of a job (not the retries before it, which are expected), each with the request ID or job name and the trace ID. Sentry's own automatic integrations stay off, so it receives only these, without request bodies or headers. Stack frames go without their local variables, which could hold tokens, keys or request data, and no user data is attached. Exception messages and the code lines around each frame still go, so keep secrets out of exception messages. Any other tracker plugs in with `tsp.telemetry.add_error_reporter(fn)`, where `fn(exc, context)` is called for each error.
 
 **Turn it on in AWS.** In `config/prod.py` (or `dev.py`), then deploy:
 
@@ -57,8 +69,11 @@ telemetry=TelemetryConfig(
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` | where OTLP traces go, read by the OpenTelemetry exporter itself |
 | `OTEL_SERVICE_NAME` | service name on the spans (default `tsp-api`, or `tsp-jobs` for the standalone worker) |
 | `TSP_TRACE_SAMPLE_RATIO` | share of new traces kept, 0 to 1 (default 1 in code; the CDK config defaults to 0.1). A request that arrives with a sampled parent is always kept. |
+| `TSP_TRACE_AUTO` | `1` (default) or `0`: with tracing on, also trace every SQL statement and outgoing `httpx` request |
 | `TSP_ERROR_TRACKER` | `off` (default) or `sentry`, which needs `SENTRY_DSN` |
 
 The sample API's image installs `tsp-telemetry[otel,sentry]`, so turning either on is a configuration change, not a rebuild. A product built on the kit installs the extras it uses. A bad value (an unknown `TSP_TRACING`, a ratio outside 0 to 1, `sentry` without a DSN) stops the app at start-up rather than running without telemetry.
 
-**Not included.** Metrics and dashboards beyond the CloudWatch alarms above, and automatic spans for database and HTTP client calls. A product that wants those can add the OpenTelemetry instrumentation packages for SQLAlchemy or httpx and register them against the same provider. FastAPI's own built-in telemetry exports nothing unless you set a global OpenTelemetry provider or `FASTAPI_OTEL_AUTO_CONFIGURE=true`.
+**Database and HTTP calls.** With tracing on, every SQL statement and every request sent with `httpx` gets a client span under the request or job that made it, with no code change and no extra package (`tsp.telemetry.auto`, #84). A query span (`SELECT tsp`) carries the database, the operation and the statement text, never its bound parameters. An HTTP span (`POST api.stripe.com`) carries the method, host, path and status, never the query string, and a 5xx answer marks it as an error. No trace headers are added to outgoing requests, since most go to third parties. Set `TSP_TRACE_AUTO=0` to keep only the request and job spans, for example when a backend charges by span.
+
+**Not included.** Metrics and dashboards beyond the CloudWatch alarms above. FastAPI's own built-in telemetry exports nothing unless you set a global OpenTelemetry provider or `FASTAPI_OTEL_AUTO_CONFIGURE=true`.

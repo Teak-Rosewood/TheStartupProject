@@ -5,7 +5,7 @@ from distribute_support import URL
 from sqlalchemy import text
 from tsp.db import Database, upgrade
 
-TABLES = "emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
+TABLES = "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
 
 
 @pytest.fixture

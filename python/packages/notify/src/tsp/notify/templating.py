@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -22,9 +23,7 @@ def _to_text(html: str) -> str:
     html = re.sub(r"(?i)<br\s*/?>|</p>|</tr>|</h\d>", "\n", html)
     html = re.sub(r"(?is)<a [^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", r"\2 (\1)", html)
     text = re.sub(r"<[^>]+>", "", html)
-    text = (
-        re.sub(r"&nbsp;", " ", text).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-    )
+    text = unescape(text).replace("\xa0", " ")
     return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", text)).strip() + "\n"
 
 
@@ -44,6 +43,7 @@ class Templates:
     def render(self, name: str, ctx: dict[str, Any]) -> Rendered:
         tpl = self.env.get_template(f"{name}.html")
         context = tpl.new_context(ctx)
-        subject = "".join(tpl.blocks["subject"](context)).strip()
+        # The subject is plain text: undo the HTML escaping (an apostrophe or "&" in it)
+        subject = unescape("".join(tpl.blocks["subject"](context)).strip())
         html = tpl.render(ctx)
         return Rendered(" ".join(subject.split()), html, _to_text(html))

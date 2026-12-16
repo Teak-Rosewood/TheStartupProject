@@ -1,6 +1,6 @@
 import os
 
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.db import normalize_url
 
@@ -28,3 +28,31 @@ async def _ensure_database() -> None:
                 await c.execute(text("CREATE DATABASE tsp_graph_test TEMPLATE template0"))
     finally:
         await engine.dispose()
+
+
+APP_ROLE = "tsp_graph_app"  # an ordinary role, so row-level security binds
+
+
+async def grant_app_role(db) -> None:
+    """Create the ordinary role the tests run as and let it use the graph tables."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+
+def run_as_app_role(db):
+    """Run every transaction on ``db`` as the ordinary role, as production does. The tests connect
+    as a superuser, which skips row-level security, so a missing scope would otherwise pass here
+    and fail live. Returns the function that switches it off again."""
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)

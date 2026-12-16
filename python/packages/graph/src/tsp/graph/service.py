@@ -8,12 +8,15 @@ from typing import Any, Literal
 from sqlalchemy import and_, delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
 from .resolve import normalise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")
+SUPERSEDES = "supersedes"  # a link from a newer document to the one it replaces
+_MAX_VERSIONS = 200  # how far a chain of versions is followed
 _VALID = (
     "(CAST(:at AS date) IS NULL OR ((l.valid_from IS NULL OR l.valid_from <= CAST(:at AS date)) "
     "AND (l.valid_to IS NULL OR CAST(:at AS date) < l.valid_to)))"
@@ -78,6 +81,7 @@ class GraphService:
 
         Attributes and external ids are merged into an existing entity; aliases are added.
         """
+        await rescope_org(self.s, org_id)
         entity = await self._find_entity(org_id, kind, name, external_ids or {})
         if entity is None:
             entity = Entity(
@@ -124,6 +128,7 @@ class GraphService:
     async def add_aliases(
         self, org_id: str, entity_id: uuid.UUID, aliases: Iterable[AliasInput]
     ) -> None:
+        await rescope_org(self.s, org_id)
         rows: dict[str, dict[str, Any]] = {}
         for a in aliases:
             alias, lang = (a, None) if isinstance(a, str) else a
@@ -157,6 +162,7 @@ class GraphService:
         Matches in ``lang`` rank above equal matches in other languages. Returns candidates; deciding
         between several is the caller's job (or an LLM's).
         """
+        await rescope_org(self.s, org_id)
         norm = normalise(mention)
         if not norm:
             return []
@@ -196,6 +202,7 @@ class GraphService:
     # -- documents, claims, stances ----------------------------------------------------------------
 
     async def add_document(self, org_id: str, **fields: Any) -> Document:
+        await rescope_org(self.s, org_id)
         doc = Document(org_id=org_id, **fields)
         self.s.add(doc)
         await self.s.flush()
@@ -218,6 +225,7 @@ class GraphService:
         status: str = "auto",
     ) -> Claim:
         """A statement with its source: the document, the chunk and the character range quoted."""
+        await rescope_org(self.s, org_id)
         if object_id is not None and object_value is not None:
             raise ValueError("a claim has an object entity or an object value, not both")
         claim = Claim(
@@ -240,6 +248,7 @@ class GraphService:
         return claim
 
     async def set_status(self, org_id: str, claim_id: uuid.UUID, status: str) -> None:
+        await rescope_org(self.s, org_id)
         await self.s.execute(
             update(Claim).where(Claim.org_id == org_id, Claim.id == claim_id).values(status=status)
         )
@@ -256,6 +265,7 @@ class GraphService:
         confidence: float | None = None,
     ) -> Stance:
         """Record where ``holder_id`` stood on a topic on ``as_of``; earlier stances are kept."""
+        await rescope_org(self.s, org_id)
         stance = Stance(
             org_id=org_id,
             holder_id=holder_id,
@@ -272,6 +282,7 @@ class GraphService:
 
     async def stances(self, org_id: str, topic_key: str, at: date | None = None) -> list[Stance]:
         """Each holder's latest stance on the topic (as of ``at`` when given)."""
+        await rescope_org(self.s, org_id)
         q = select(Stance).where(Stance.org_id == org_id, Stance.topic_key == topic_key)
         if at:
             q = q.where(Stance.as_of <= at)
@@ -296,6 +307,7 @@ class GraphService:
         For relations listed in ``exclusive``, links that are still open on ``valid_from`` and share
         the exclusive end are closed on that date.
         """
+        await rescope_org(self.s, org_id)
         s_kind, s_id = as_node(src)
         d_kind, d_id = as_node(dst)
         if valid_from and valid_to and valid_to < valid_from:
@@ -332,6 +344,7 @@ class GraphService:
         return row
 
     async def end_link(self, org_id: str, link_id: uuid.UUID, on: date) -> None:
+        await rescope_org(self.s, org_id)
         await self.s.execute(
             update(Link).where(Link.org_id == org_id, Link.id == link_id).values(valid_to=on)
         )
@@ -346,6 +359,7 @@ class GraphService:
         at: date,
     ) -> list[Edge]:
         """Edges of ``rel`` touching ``node`` that were valid on ``at``."""
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(node)
         rows = await self.s.execute(
             text(
@@ -368,6 +382,7 @@ class GraphService:
         rel: str = "holds_role",
     ) -> list[Entity]:
         """Entities linked to ``role`` by ``rel`` on ``at``: who held the position on that date."""
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(role)
         q = (
             select(Entity)
@@ -396,6 +411,7 @@ class GraphService:
 
         Each node is visited once per route, so cycles end. ``at`` keeps only edges valid on that date.
         """
+        await rescope_org(self.s, org_id)
         kind, id_ = as_node(node)
         rows = await self.s.execute(
             text(
@@ -443,6 +459,7 @@ class GraphService:
         limit: int = 10,
     ) -> list[Path]:
         """Shortest routes from ``a`` to ``b`` (up to ``max_hops`` edges), never revisiting a node."""
+        await rescope_org(self.s, org_id)
         (ak, ai), (bk, bi) = as_node(a), as_node(b)
         rows = (
             await self.s.execute(
@@ -497,12 +514,156 @@ class GraphService:
         }
         return [Path([_parse_key(k) for k in r.nodes], [edges[i] for i in r.links]) for r in rows]
 
+    # -- document versions ------------------------------------------------------------------------
+
+    async def supersede(
+        self,
+        org_id: str,
+        old: Document | uuid.UUID,
+        new: Document | uuid.UUID,
+        on: date | None = None,
+        attrs: Mapping[str, Any] | None = None,
+    ) -> Link:
+        """Record that ``new`` replaces ``old`` from ``on`` (default: ``new``'s ``published_at``,
+        else today): a ``supersedes`` link from the new document to the old one.
+
+        An older document has one successor at a time, so superseding it again from a later date
+        closes the earlier link on that date. A document cannot supersede itself, and a link that
+        would close a loop (the old one already replaces the new one, directly or through others)
+        is refused. Claims on the old document are kept; use :meth:`current` and :meth:`versions`
+        to find which version stands.
+        """
+        await rescope_org(self.s, org_id)
+        old_doc, new_doc = await self._document(org_id, old), await self._document(org_id, new)
+        if old_doc.id == new_doc.id:
+            raise ValueError("a document cannot supersede itself")
+        if old_doc.id in {d.id for d in await self._successors(org_id, new_doc.id, None)}:
+            raise ValueError(
+                "that would make a loop: the old document already replaces the new one"
+            )
+        start = on or new_doc.published_at or date.today()
+        await self.s.execute(
+            update(Link)
+            .where(
+                Link.org_id == org_id,
+                Link.rel == SUPERSEDES,
+                Link.dst_kind == "document",
+                Link.dst_id == old_doc.id,
+                or_(Link.valid_to.is_(None), Link.valid_to > start),
+                or_(Link.valid_from.is_(None), Link.valid_from < start),
+            )
+            .values(valid_to=start)
+        )
+        row = Link(
+            org_id=org_id,
+            src_kind="document",
+            src_id=new_doc.id,
+            rel=SUPERSEDES,
+            dst_kind="document",
+            dst_id=old_doc.id,
+            valid_from=start,
+            attrs=dict(attrs or {}),
+        )
+        self.s.add(row)
+        await self.s.flush()
+        return row
+
+    async def current(
+        self, org_id: str, doc: Document | uuid.UUID, at: date | None = None
+    ) -> Document:
+        """The version of ``doc`` that stood on ``at`` (default: now): follows ``supersedes`` links
+        forward from it. A document nothing replaces is its own current version."""
+        await rescope_org(self.s, org_id)
+        start = await self._document(org_id, doc)
+        chain = await self._successors(org_id, start.id, at or date.today())
+        return chain[-1] if chain else start
+
+    async def versions(
+        self, org_id: str, doc: Document | uuid.UUID, at: date | None = None
+    ) -> list[Document]:
+        """Every version in ``doc``'s chain as it stood on ``at`` (default: now), oldest first."""
+        await rescope_org(self.s, org_id)
+        when = at or date.today()
+        start = await self._document(org_id, doc)
+        older: list[Document] = []
+        seen = {start.id}
+        cur = start.id
+        for _ in range(_MAX_VERSIONS):
+            row = (
+                await self.s.execute(
+                    select(Document)
+                    .join(Link, and_(Link.dst_kind == "document", Link.dst_id == Document.id))
+                    .where(
+                        Link.org_id == org_id,
+                        Link.rel == SUPERSEDES,
+                        Link.src_kind == "document",
+                        Link.src_id == cur,
+                        or_(Link.valid_from.is_(None), Link.valid_from <= when),
+                        or_(Link.valid_to.is_(None), Link.valid_to > when),
+                    )
+                    .order_by(Link.valid_from.desc().nulls_last(), Link.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if row is None or row.id in seen:
+                break
+            older.append(row)
+            seen.add(row.id)
+            cur = row.id
+        return [*reversed(older), start, *await self._successors(org_id, start.id, when)]
+
+    async def _document(self, org_id: str, doc: Document | uuid.UUID) -> Document:
+        doc_id = doc.id if isinstance(doc, Document) else doc
+        found = (
+            await self.s.execute(
+                select(Document).where(Document.org_id == org_id, Document.id == doc_id)
+            )
+        ).scalar_one_or_none()
+        if found is None:
+            raise LookupError(f"no document {doc_id} in this organization")
+        return found
+
+    async def _successors(self, org_id: str, doc_id: uuid.UUID, at: date | None) -> list[Document]:
+        """Documents that replace ``doc_id`` in turn, nearest first. With ``at`` None, links still
+        open (no end date) count, whatever their start."""
+        out: list[Document] = []
+        seen = {doc_id}
+        cur = doc_id
+        for _ in range(_MAX_VERSIONS):
+            q = (
+                select(Document)
+                .join(Link, and_(Link.src_kind == "document", Link.src_id == Document.id))
+                .where(
+                    Link.org_id == org_id,
+                    Link.rel == SUPERSEDES,
+                    Link.dst_kind == "document",
+                    Link.dst_id == cur,
+                )
+                .order_by(Link.valid_from.desc().nulls_last(), Link.created_at.desc())
+                .limit(1)
+            )
+            if at is None:
+                q = q.where(Link.valid_to.is_(None))
+            else:
+                q = q.where(
+                    or_(Link.valid_from.is_(None), Link.valid_from <= at),
+                    or_(Link.valid_to.is_(None), Link.valid_to > at),
+                )
+            nxt = (await self.s.execute(q)).scalar_one_or_none()
+            if nxt is None or nxt.id in seen:
+                break
+            out.append(nxt)
+            seen.add(nxt.id)
+            cur = nxt.id
+        return out
+
     # -- search and deletion -----------------------------------------------------------------------
 
     async def search_entities(
         self, org_id: str, q: str, kind: str | None = None, limit: int = 20
     ) -> list[Entity]:
         """Entities whose alias contains the text (case and accent insensitive)."""
+        await rescope_org(self.s, org_id)
         norm = normalise(q)
         stmt = (
             select(Entity)
@@ -521,6 +682,7 @@ class GraphService:
 
     async def delete_org(self, org_id: str) -> None:
         """Remove everything an organization has in the graph (organization deletion)."""
+        await rescope_org(self.s, org_id)
         from .models import Enrichment, Observation, Series
 
         for model in (

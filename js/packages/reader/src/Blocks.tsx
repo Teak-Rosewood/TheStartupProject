@@ -16,8 +16,8 @@ export interface BlocksProps {
 
 /**
  * The article body. Built in: `paragraph` and `heading` (as the editor writes them), `quote`
- * (`text`, `cite`), `list` (`items`, `ordered`) and `image` (`src`, `alt`, `caption`). Text is
- * always rendered as text, never as HTML. Unknown block types render nothing.
+ * (`text`, `cite`), `list` (`items`, `ordered`) and `image` (`src`, `alt`, `caption`; an image marked
+ * `ai_image` also shows its `ai_label`). Text is always rendered as text, never as HTML. Unknown block types render nothing.
  */
 export function Blocks({ blocks, renderBlock }: BlocksProps) {
   return (
@@ -64,6 +64,9 @@ function builtIn(b: Block): ReactNode {
         <figure className="tsp-reader-figure">
           <img src={src} alt={str(b.alt)} loading="lazy" />
           {str(b.caption) && <figcaption>{str(b.caption)}</figcaption>}
+          {b.ai_image && str(b.ai_label) ? (
+            <figcaption className="tsp-reader-ai-label">{str(b.ai_label)}</figcaption>
+          ) : null}
         </figure>
       );
     }

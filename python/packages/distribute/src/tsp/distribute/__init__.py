@@ -3,6 +3,7 @@
 from .api import build_router
 from .cards import card_key, get_or_render, render_card
 from .images import (
+    BedrockImageGenerator,
     GeneratedImage,
     ImageGenerator,
     OpenAIImageGenerator,
@@ -21,6 +22,7 @@ __all__ = [
     "GeneratedImage",
     "ImageGenerator",
     "Item",
+    "BedrockImageGenerator",
     "OpenAIImageGenerator",
     "Provenance",
     "Recipient",

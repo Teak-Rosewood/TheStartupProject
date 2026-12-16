@@ -5,7 +5,7 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.testclient import TestClient
 from tsp.auth import Claims
 from tsp.server import Settings, create_app, current_user, require_groups
@@ -250,3 +250,86 @@ async def test_warns_when_the_app_role_would_skip_row_level_security(caplog):
     unreachable = Database("postgresql://x:y@127.0.0.1:1/none")
     assert await warn_if_rls_bypassed(unreachable) == []
     await unreachable.dispose()
+
+
+def _who(app):
+    @app.get("/api/who")
+    async def who(request: Request):
+        return {"ip": request.client.host if request.client else None, "scheme": request.url.scheme}
+
+
+def test_the_client_address_is_the_one_the_edge_appended():
+    app = create_app(Settings())
+    _who(app)
+    with TestClient(app) as c:
+        # The client sent 198.51.100.66; CloudFront appended the viewer it saw, 203.0.113.5.
+        r = c.get("/api/who", headers={"x-forwarded-for": "198.51.100.66, 203.0.113.5"})
+        assert r.json()["ip"] == "203.0.113.5"
+        r = c.get("/api/who", headers={"x-forwarded-for": "[2001:db8::1]:443"})
+        assert r.json()["ip"] == "2001:db8::1"
+        r = c.get("/api/who", headers={"x-forwarded-for": "203.0.113.5:5000"})
+        assert r.json()["ip"] == "203.0.113.5"
+        assert c.get("/api/who").json()["ip"] == "testclient"
+        r = c.get("/api/who", headers={"x-forwarded-proto": "ftp, https"})
+        assert r.json()["scheme"] == "https"
+        assert c.get("/api/who", headers={"x-forwarded-proto": "gopher"}).json()["scheme"] == "http"
+
+
+def test_more_hops_or_none():
+    app = create_app(Settings(trusted_proxy_hops=2))
+    _who(app)
+    with TestClient(app) as c:
+        xff = "198.51.100.66, 203.0.113.5, 10.0.1.9"
+        assert c.get("/api/who", headers={"x-forwarded-for": xff}).json()["ip"] == "203.0.113.5"
+    app = create_app(Settings(trusted_proxy_hops=0))
+    _who(app)
+    with TestClient(app) as c:
+        r = c.get("/api/who", headers={"x-forwarded-for": "198.51.100.66"})
+        assert r.json()["ip"] == "testclient"
+
+
+def test_trusted_proxy_hops_from_the_environment():
+    assert Settings.from_env({}).trusted_proxy_hops == 1
+    assert Settings.from_env({"TSP_TRUSTED_PROXY_HOPS": "2"}).trusted_proxy_hops == 2
+    assert Settings.from_env({"TSP_TRUSTED_PROXY_HOPS": "0"}).trusted_proxy_hops == 0
+
+
+def _echo(app):
+    @app.post("/api/echo")
+    async def echo(body: dict):
+        return {"n": len(body.get("text", ""))}
+
+    @app.post("/api/raw")
+    async def raw(request: Request):
+        return {"n": len(await request.body())}
+
+
+def test_request_bodies_over_the_cap_get_413():
+    app = create_app(Settings(max_body_bytes=1000))
+    _echo(app)
+    with TestClient(app) as c:
+        assert c.post("/api/echo", json={"text": "x" * 900}).json() == {"n": 900}
+        r = c.post("/api/echo", json={"text": "x" * 2000})
+        assert r.status_code == 413 and r.json()["error"]["type"] == "payload_too_large"
+
+        # No Content-Length (chunked): counted as it arrives, through the app's own error body.
+        def chunks(n):
+            for _ in range(n):
+                yield b"y" * 300
+
+        r = c.post("/api/raw", content=chunks(5))
+        assert r.status_code == 413 and r.json()["error"]["type"] == "payload_too_large"
+        r = c.post("/api/echo", content=(b for b in [b'{"text": "', b"x" * 2000, b'"}']))
+        assert r.status_code == 413
+        assert c.post("/api/raw", content=chunks(3)).json() == {"n": 900}
+        r = c.post("/api/raw", content=b"z", headers={"content-length": "nope"})
+        assert r.status_code == 400
+
+
+def test_the_body_cap_defaults_to_one_mebibyte_and_can_be_turned_off():
+    assert Settings.from_env({}).max_body_bytes == 1024 * 1024
+    assert Settings.from_env({"TSP_MAX_BODY_BYTES": "0"}).max_body_bytes == 0
+    app = create_app(Settings(max_body_bytes=0))
+    _echo(app)
+    with TestClient(app) as c:
+        assert c.post("/api/raw", content=b"x" * 2_000_000).json() == {"n": 2_000_000}

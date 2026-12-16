@@ -13,7 +13,7 @@
 | `tsp-admin` (`tsp.admin`) | runtime | staff console on `/api/admin` with its own MFA login |
 | `tsp-growth` (`tsp.growth`) | runtime | waitlist (double opt-in), first-party events, attribution, referrals, business metrics; see [growth](../modules/growth.md) |
 | `tsp-jobs` (`tsp.jobs`) | runtime | Postgres-backed background jobs and schedules |
-| `tsp-notify` (`tsp.notify`) | runtime | email (SES), push (FCM), SMS (SNS), in-app; see [jobs and notifications](../modules/jobs-notify.md) |
+| `tsp-notify` (`tsp.notify`) | runtime | email (SES), push (FCM), SMS (SNS), in-app, signed outbound webhooks; see [jobs and notifications](../modules/jobs-notify.md) |
 | `tsp-payments` (`tsp.payments`) | runtime | Razorpay/Stripe, GST invoices, credits ledger, entitlements; see [payments](../modules/payments.md) |
 | `tsp-audit` (`tsp.audit`) | runtime | append-only audit log (database trigger) |
 | `tsp-compliance` (`tsp.compliance`) | runtime | consent by document version, data export and deletion, legal rendering; see [compliance](../modules/compliance.md) |

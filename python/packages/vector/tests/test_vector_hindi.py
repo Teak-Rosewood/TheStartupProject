@@ -146,3 +146,135 @@ def test_multilingual_models_are_required():
 
     guide = (Path(__file__).parents[4] / "docs/modules/vector.md").read_text().lower()
     assert "multilingual" in guide
+
+
+async def test_a_hindi_question_matches_without_its_function_words(db):
+    from tsp.vector import hindi_query_text
+
+    assert hindi_query_text("पनीर की कीमत क्या है?") == "पनीर कीमत"
+    assert hindi_query_text("क्या है") == "क्या है"  # nothing would be left
+    await ensure(db, org="o-q", col="cq", doc="dq")
+    store = PgVectorStore(db)
+    await store.upsert("o-q", "cq", [{**item(0, "पनीर की कीमत आज कम है"), "document_id": "dq"}])
+    hits = await store.text_query("o-q", "cq", "पनीर की कीमत क्या है", 5)
+    assert [h["content"] for h in hits] == ["पनीर की कीमत आज कम है"]
+
+
+# -- Hinglish: Hindi typed in Latin letters --------------------------------------------------------
+
+
+def test_only_latin_queries_with_hindi_words_look_like_hinglish():
+    from tsp.vector import looks_hinglish
+
+    assert looks_hinglish("chunav ke nateeje kab aayenge")
+    assert looks_hinglish("Paneer ki keemat kya hai?")
+    assert not looks_hinglish("how much does paneer cost")
+    assert not looks_hinglish("पनीर की कीमत क्या है")  # already Devanagari
+    assert not looks_hinglish("")
+
+
+class FakeChat:
+    """Stands in for ``LLMClient``: answers with ``reply`` (or raises it) and counts calls."""
+
+    def __init__(self, reply):
+        self.reply, self.calls = reply, []
+        self.chat = self
+
+    async def create(self, **kw):
+        from types import SimpleNamespace
+
+        self.calls.append(kw)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return SimpleNamespace(
+            model="small-model",
+            choices=[SimpleNamespace(message=SimpleNamespace(content=self.reply))],
+            usage=SimpleNamespace(prompt_tokens=40, completion_tokens=9),
+        )
+
+
+async def test_hinglish_rewriter_returns_devanagari_and_drops_anything_else():
+    from tsp.vector import hinglish_rewriter
+
+    good = FakeChat("पनीर की कीमत क्या है\n")
+    out = await hinglish_rewriter(good, "small")("paneer ki keemat kya hai")
+    assert out.texts == ["पनीर की कीमत क्या है"] and (out.model, out.units_in, out.units_out) == (
+        "small-model",
+        40,
+        9,
+    )
+    assert good.calls[0]["model"] == "small" and good.calls[0]["temperature"] == 0
+
+    english = FakeChat("never called")
+    assert await hinglish_rewriter(english)("price of paneer today") is None and not english.calls
+
+    for reply in ["NONE", "paneer ki keemat", "पनीर की कीमत\nSure! Here it is.", "क" * 500]:
+        out = await hinglish_rewriter(FakeChat(reply))("paneer ki keemat kya hai")
+        assert out.texts == [] and out.units_in == 40, reply  # the call still counts as usage
+    assert (
+        await hinglish_rewriter(FakeChat(RuntimeError("down")))("paneer ki keemat kya hai") is None
+    )
+
+
+async def test_a_hinglish_query_finds_the_hindi_passage_and_its_cost_is_recorded(db):
+    from sqlalchemy import select
+    from tsp.db import scope_org
+    from tsp.metering import UsageRecord
+    from tsp.vector import hinglish_rewriter
+
+    org = "o-hinglish"
+    hindi = "पनीर की कीमत आज कम है"
+    plain = VectorService(
+        PgVectorStore(db), FakeEmbedder(), db, VectorConfig(dims=DIMS, embed_model="m1")
+    )
+    rewrite = FakeChat("पनीर की कीमत क्या है")
+    svc = VectorService(
+        PgVectorStore(db),
+        FakeEmbedder(),
+        db,
+        VectorConfig(dims=DIMS, embed_model="m1"),
+        rewrite_query=hinglish_rewriter(rewrite, "small"),
+    )
+    async with db.session() as s:
+        await svc.create_collection(s, org, "news")
+        doc = await svc.add_document(s, org, "news", text_=hindi, title="Daam")
+        other = await svc.add_document(s, org, "news", text_="Tomato chutney recipe", title="Food")
+    await svc.ingest(doc.id)
+    await svc.ingest(other.id)
+
+    async with db.session() as s:
+        before = await plain.search(s, org, "news", "paneer ki keemat kya hai", k=1)
+        after = await svc.search(s, org, "news", "paneer ki keemat kya hai", k=1)
+        await svc.search(s, org, "news", "tomato chutney recipe", k=1)  # English: no model call
+    assert before[0]["content"] != hindi  # without the rewrite the Hindi passage is not first
+    assert after[0]["content"] == hindi and len(rewrite.calls) == 1
+    async with db.session() as s:
+        await scope_org(s, org)
+        rows = (
+            (await s.execute(select(UsageRecord).where(UsageRecord.kind == "ai.chat")))
+            .scalars()
+            .all()
+        )
+    assert [(r.model, r.units_in, r.units_out, r.meta.get("purpose")) for r in rows] == [
+        ("small-model", 40, 9, "query_rewrite")
+    ]
+
+
+async def test_a_failing_rewrite_never_breaks_search(db):
+    async def broken(query):
+        raise RuntimeError("model down")
+
+    org = "o-broken"
+    svc = VectorService(
+        PgVectorStore(db),
+        FakeEmbedder(),
+        db,
+        VectorConfig(dims=DIMS, embed_model="m1"),
+        rewrite_query=broken,
+    )
+    async with db.session() as s:
+        await svc.create_collection(s, org, "c")
+        doc = await svc.add_document(s, org, "c", text_="cats sit on mats", title="Pets")
+    await svc.ingest(doc.id)
+    async with db.session() as s:
+        assert (await svc.search(s, org, "c", "where do cats sit"))[0]["document_id"] == doc.id

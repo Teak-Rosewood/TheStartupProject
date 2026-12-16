@@ -45,6 +45,20 @@ def report_error(exc: BaseException, **context: Any) -> None:
             log.warning("error reporter %r failed", reporter, exc_info=True)
 
 
+def _privacy_options(sdk_version: str) -> dict[str, Any]:
+    """SDK options that keep local variables and personal data out of events. Sentry 3 moved them
+    under ``data_collection`` (where user data is on by default); Sentry 2 has flat options."""
+    if int(sdk_version.split(".")[0]) >= 3:
+        return {
+            "data_collection": {
+                "stack_frame_variables": False,
+                "user_info": False,
+                "http_bodies": [],
+            }
+        }
+    return {"include_local_variables": False, "send_default_pii": False}
+
+
 def sentry_reporter(
     dsn: str, environment: str | None = None
 ) -> tuple[ErrorReporter, Callable[[], None]]:
@@ -52,7 +66,9 @@ def sentry_reporter(
 
     Sentry's automatic integrations stay off, so only errors handed to ``report_error`` are sent
     (no duplicate events from its own FastAPI or logging hooks) and no request data is attached;
-    the event carries the exception, its stack and the context passed to ``report_error``.
+    the event carries the exception, its stack and the context passed to ``report_error``. The
+    stack frames carry no local variables (the SDK attaches them by default, and they can hold
+    tokens, keys or request bodies), and personal data stays off.
     """
     try:
         import sentry_sdk
@@ -65,6 +81,7 @@ def sentry_reporter(
         environment=environment,
         default_integrations=False,
         auto_enabling_integrations=False,
+        **_privacy_options(str(getattr(sentry_sdk, "VERSION", "2"))),
     )
 
     def report(exc: BaseException, context: Mapping[str, Any]) -> None:

@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckResult
@@ -29,6 +30,10 @@ def flag_key(name: str) -> str:
     return FLAG_PREFIX + re.sub(r"[^a-z0-9_.-]+", "-", name.lower()).strip("-")[:48]
 
 
+class WindowExists(Exception):
+    """A window with that name already exists in the organization."""
+
+
 class Windows:
     def __init__(self, session: AsyncSession, *, clock: Callable[[], datetime] = _utcnow):
         self.s, self.now = session, clock
@@ -42,12 +47,17 @@ class Windows:
         *,
         region: str | None = None,
         rules: dict[str, Any] | None = None,
+        actor: Actor | None = None,
     ) -> Window:
+        """Raises ``ValueError`` for times without a timezone or out of order, and ``WindowExists``
+        for a name already in use. With an ``actor`` the creation is audited."""
         if starts_at.tzinfo is None or ends_at.tzinfo is None:
             raise ValueError("window times need a timezone")
         if ends_at <= starts_at:
             raise ValueError("a window must end after it starts")
         await rescope_org(self.s, org_id)
+        if await self._named(org_id, name) is not None:
+            raise WindowExists(f"a window named {name!r} already exists")
         w = Window(
             org_id=org_id,
             name=name,
@@ -58,15 +68,38 @@ class Windows:
         )
         self.s.add(w)
         await self.s.flush()
+        if actor is not None:
+            await record(
+                self.s, "cms.window.create", actor=actor, target=("cms_window", str(w.id)),
+                org_id=org_id, name=name, starts_at=starts_at.isoformat(),
+                ends_at=ends_at.isoformat(), region=region, rules=w.rules,
+            )  # fmt: skip
         return w
 
-    async def delete(self, org_id: str, name: str) -> None:
+    async def _named(self, org_id: str, name: str) -> Window | None:
+        q = select(Window).where(Window.org_id == org_id, Window.name == name)
+        return (await self.s.execute(q)).scalar_one_or_none()
+
+    async def delete(self, org_id: str, name: str, *, actor: Actor | None = None) -> bool:
+        """Remove a window; False when there is none by that name. With an ``actor`` it is audited."""
         await rescope_org(self.s, org_id)
-        w = (
-            await self.s.execute(select(Window).where(Window.org_id == org_id, Window.name == name))
-        ).scalar_one_or_none()
-        if w is not None:
-            await self.s.delete(w)
+        w = await self._named(org_id, name)
+        if w is None:
+            return False
+        if actor is not None:
+            await record(
+                self.s, "cms.window.delete", actor=actor, target=("cms_window", str(w.id)),
+                org_id=org_id, name=name,
+            )  # fmt: skip
+        await self.s.delete(w)
+        await self.s.flush()
+        return True
+
+    async def all(self, org_id: str) -> list[Window]:
+        """Every window of the organization, the latest to start first."""
+        await rescope_org(self.s, org_id)
+        q = select(Window).where(Window.org_id == org_id).order_by(Window.starts_at.desc())
+        return list((await self.s.execute(q)).scalars())
 
     async def active(
         self, org_id: str, at: datetime | None = None, region: str | None = None

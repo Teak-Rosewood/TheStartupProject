@@ -5,6 +5,10 @@ export type ItemPage = Schemas["ItemPage"];
 export type ItemDetail = Schemas["ItemDetail"];
 export type ItemOut = Schemas["ItemOut"];
 export type Version = Schemas["VersionOut"];
+export type VersionDiff = Schemas["VersionDiff"];
+export type Variant = Schemas["VariantOut"];
+export type Window = Schemas["WindowOut"];
+export type WindowBody = Schemas["WindowBody"];
 type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
 export type ItemState = NonNullable<ListParams["state"]>[number];
 export type Block = Record<string, unknown> & { type?: string };
@@ -58,8 +62,9 @@ export class CmsApi {
     return { header: this.header, path: { item_id: itemId } };
   }
 
-  list(opts: { states?: ItemState[]; limit?: number; offset?: number } = {}): Promise<ItemPage> {
-    const query = { state: opts.states, limit: opts.limit, offset: opts.offset };
+  /** `reviewDue` lists published stories whose review date has passed, the longest overdue first. */
+  list(opts: { states?: ItemState[]; reviewDue?: boolean; limit?: number; offset?: number } = {}): Promise<ItemPage> {
+    const query = { state: opts.states, review_due: opts.reviewDue, limit: opts.limit, offset: opts.offset };
     return call(this.client.GET("/api/cms/items", { params: { header: this.header, query } }));
   }
 
@@ -71,6 +76,15 @@ export class CmsApi {
     return call(
       this.client.GET("/api/cms/items/{item_id}/versions/{version_id}", {
         params: { header: this.header, path: { item_id: itemId, version_id: versionId } },
+      }),
+    );
+  }
+
+  /** What changed from one version of the story to another; unchanged blocks are left out. */
+  diff(itemId: string, fromVersion: string, toVersion: string): Promise<VersionDiff> {
+    return call(
+      this.client.GET("/api/cms/items/{item_id}/diff", {
+        params: { ...this.item(itemId), query: { from_version: fromVersion, to_version: toVersion } },
       }),
     );
   }
@@ -95,6 +109,70 @@ export class CmsApi {
     return call(
       this.client.POST("/api/cms/items/{item_id}/request-changes", { params: this.item(itemId), body: { reason } }),
     );
+  }
+
+  /** Publish later. `at` is an ISO time with its offset; a republish needs the correction fields. */
+  schedule(itemId: string, at: string, correction?: Schemas["CorrectionBody"]): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/schedule", {
+        params: this.item(itemId),
+        body: { at, ...(correction ?? {}) },
+      }),
+    );
+  }
+
+  /** A due review: keep the story `living` (a new cycle starts) or `frozen` (readers see why). */
+  decideReview(itemId: string, decision: "living" | "frozen", reason = ""): Promise<ItemOut> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/review", { params: this.item(itemId), body: { decision, reason } }),
+    );
+  }
+
+  unfreeze(itemId: string, reason: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unfreeze", { params: this.item(itemId), body: { reason } }));
+  }
+
+  /** A correction, clarification or update note for readers, without a new version. */
+  addNote(itemId: string, kind: string, publicNote: string): Promise<Schemas["NoteRef"]> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/notes", {
+        params: this.item(itemId),
+        body: { kind, public_note: publicNote },
+      }),
+    );
+  }
+
+  unpublish(itemId: string, reason: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unpublish", { params: this.item(itemId), body: { reason } }));
+  }
+
+  /** Say the latest version in `lang` is ready to ship; saving a new one in `lang` makes it a draft again. */
+  markVariantReady(itemId: string, lang: string): Promise<Variant> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/variants/{lang}/ready", {
+        params: { header: this.header, path: { item_id: itemId, lang } },
+      }),
+    );
+  }
+
+  /** Take a scheduled story off the schedule; it is approved again. */
+  unschedule(itemId: string): Promise<ItemOut> {
+    return call(this.client.POST("/api/cms/items/{item_id}/unschedule", { params: this.item(itemId) }));
+  }
+
+  /** Restricted-mode windows (an election, a court case), the latest to start first. */
+  windows(): Promise<Window[]> {
+    return call(this.client.GET("/api/cms/windows", { params: { header: this.header } }));
+  }
+
+  /** Reviewers only. Times are ISO with an offset; the name must be new in the organization. */
+  createWindow(body: WindowBody): Promise<Window> {
+    return call(this.client.POST("/api/cms/windows", { params: { header: this.header }, body }));
+  }
+
+  /** Reviewers only. The window's rules stop applying at once. */
+  async deleteWindow(name: string): Promise<void> {
+    await call(this.client.DELETE("/api/cms/windows/{name}", { params: { header: this.header, path: { name } } }));
   }
 
   /** Throws with `failedChecks(e)` set when publishing is blocked. */

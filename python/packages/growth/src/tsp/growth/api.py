@@ -41,6 +41,28 @@ class AttributionIn(BaseModel):
     referral_code: str | None = Field(default=None, max_length=16)
 
 
+class LeadStatus(BaseModel):
+    status: str = Field(description="check_your_inbox after joining, confirmed after confirming")
+
+
+class EventsStored(BaseModel):
+    stored: int
+
+
+class EventsLinked(BaseModel):
+    linked: int
+
+
+class AttributionOut(BaseModel):
+    attribution_saved: bool
+    referral_credited: bool
+
+
+class ReferralOut(BaseModel):
+    code: str
+    referred: int
+
+
 def _opted_out(request: Request) -> bool:
     """Honour browser privacy signals (Global Privacy Control, Do Not Track)."""
     return request.headers.get("sec-gpc") == "1" or request.headers.get("dnt") == "1"
@@ -74,11 +96,11 @@ def build_router(
         request: Request,
         c: Cache = Depends(cache),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, str]:
+    ) -> LeadStatus:
         ip = client_ip(request)
         await limit(c, f"lead-ip:{ip}", 10, 3600)
         if body.website:  # a bot filled the honeypot: pretend it worked
-            return {"status": "check_your_inbox"}
+            return LeadStatus(status="check_your_inbox")
         if not body.consent:
             raise HTTPException(
                 400,
@@ -111,9 +133,8 @@ def build_router(
                     "message": "that does not look like an email address",
                 },
             )
-        return {
-            "status": "check_your_inbox"
-        }  # the same answer whether or not the address was already listed
+        # The same answer whether or not the address was already listed.
+        return LeadStatus(status="check_your_inbox")
 
     @r.get("/leads/confirm", response_class=HTMLResponse)
     async def confirm_page(token: str = Query(...)) -> str:
@@ -129,16 +150,14 @@ def build_router(
         )
 
     @r.post("/leads/confirm")
-    async def confirm(
-        token: str = Query(...), s: AsyncSession = Depends(session)
-    ) -> dict[str, str]:
+    async def confirm(token: str = Query(...), s: AsyncSession = Depends(session)) -> LeadStatus:
         lead = await leads.confirm(s, token)
         if lead is None:
             raise HTTPException(
                 400,
                 detail={"type": "invalid_token", "message": "this confirmation link is not valid"},
             )
-        return {"status": "confirmed"}
+        return LeadStatus(status="confirmed")
 
     @r.post("/events", status_code=202)
     async def collect(
@@ -147,28 +166,28 @@ def build_router(
         sub: Any = Depends(optional_sub),
         c: Cache = Depends(cache),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, int]:
+    ) -> EventsStored:
         if _opted_out(request):
-            return {"stored": 0}
+            return EventsStored(stored=0)
         await limit(c, f"events-ip:{client_ip(request)}", 120, 60)
         try:
-            return {"stored": await ev.store(s, body.events, user_sub=sub)}
+            return EventsStored(stored=await ev.store(s, body.events, user_sub=sub))
         except ev.InvalidEvent as e:
             raise HTTPException(422, detail={"type": "invalid_event", "message": str(e)}) from e
 
     @r.post("/events/identify")
     async def identify(
         body: IdentifyIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, int]:
+    ) -> EventsLinked:
         try:
-            return {"linked": await ev.identify(s, body.anonymous_id, u.sub)}
+            return EventsLinked(linked=await ev.identify(s, body.anonymous_id, u.sub))
         except ev.InvalidEvent as e:
             raise HTTPException(422, detail={"type": "invalid_event", "message": str(e)}) from e
 
     @r.post("/me/attribution")
     async def attribute(
         body: AttributionIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> AttributionOut:
         """First-touch attribution and referral credit, sent once after sign-up."""
         from .leads import _clean_attribution
 
@@ -178,15 +197,14 @@ def build_router(
         credited = bool(
             body.referral_code and await referrals.record(s, body.referral_code, u.sub, on_referral)
         )
-        return {"attribution_saved": bool(clean), "referral_credited": credited}
+        return AttributionOut(attribution_saved=bool(clean), referral_credited=credited)
 
     @r.get("/me/referral")
     async def my_referral(
         u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
-        return {
-            "code": await referrals.code_for(s, u.sub),
-            "referred": await referrals.count(s, u.sub),
-        }
+    ) -> ReferralOut:
+        return ReferralOut(
+            code=await referrals.code_for(s, u.sub), referred=await referrals.count(s, u.sub)
+        )
 
     return r

@@ -85,6 +85,27 @@ async def test_ai_written_versions_need_a_disclosure_block(svc):
     assert (await svc.publish(ORG, item.id, BO)).state == "published"
 
 
+async def test_ai_images_need_a_label_to_publish(svc):
+    pic = {"type": "image", "src": "/a.png", "alt": "A chamber"}
+    body = [
+        *BODY,
+        {**pic, "ai_image": "img1"},
+        {**pic, "ai_image": True, "ai_label": "  "},
+        pic,  # an ordinary photo needs nothing
+    ]
+    item = await draft(svc, "ai-pictures", body=body)
+    await to_approved(svc, item)
+    with pytest.raises(PublishBlocked) as e:
+        await svc.publish(ORG, item.id, BO)
+    name, result = e.value.failed[0]
+    assert name == "ai_images_labelled" and result.details == {"unlabelled": ["img1", "block 3"]}
+    label = "AI-generated illustration"
+    body[2]["ai_label"] = body[3]["ai_label"] = label
+    await svc.save_version(ORG, item.id, "en", title="Pancakes", body=body, created_by="ann")
+    await to_approved(svc, item)
+    assert (await svc.publish(ORG, item.id, BO)).state == "published"
+
+
 async def test_disclosure_templates_are_per_org_and_language_with_fallbacks(svc):
     assert "AI" in (await svc.disclosure(ORG, "ai_assistance", "en"))["text"]  # built-in wording
     await svc.set_disclosure_template(ORG, "ai_assistance", "hi", "इस सामग्री में AI की मदद ली गई।")
@@ -375,3 +396,264 @@ async def test_editor_api_lists_items_and_reads_versions(db):
     who["p"] = Principal(ORG, "x", frozenset())
     assert c.get("/api/cms/items").status_code == 403
     assert c.get(f"/api/cms/items/{iid}/versions/{vid}").status_code == 403
+
+
+async def test_editor_api_schedules_and_unschedules(db, clock):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "scones"}).json()["id"]
+    c.post(f"/api/cms/items/{iid}/versions", json={"lang": "en", "title": "Scones", "body": BODY})
+    c.post(f"/api/cms/items/{iid}/submit")
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    c.post(f"/api/cms/items/{iid}/approve")
+    at = (clock.at + timedelta(days=1)).isoformat()
+    scheduled = c.post(f"/api/cms/items/{iid}/schedule", json={"at": at}).json()
+    assert scheduled["state"] == "scheduled" and scheduled["publish_at"] is not None
+    who["p"] = Principal(ORG, "ann", frozenset({"editor"}))
+    assert c.post(f"/api/cms/items/{iid}/unschedule").status_code == 403
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    back = c.post(f"/api/cms/items/{iid}/unschedule").json()
+    assert back["state"] == "approved" and back["publish_at"] is None
+    assert c.post(f"/api/cms/items/{iid}/unschedule").status_code == 409
+
+
+async def test_editor_api_compares_two_versions(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "crumble"}).json()["id"]
+    other = c.post("/api/cms/items", json={"type": "recipe", "slug": "tart"}).json()["id"]
+    first = {"lang": "en", "title": "Crumble", "summary": "Easy.", "body": BODY}
+    v1 = c.post(f"/api/cms/items/{iid}/versions", json=first).json()["id"]
+    body2 = [BODY[0], {"type": "paragraph", "text": "Bake for 40 minutes."}]
+    v2 = c.post(
+        f"/api/cms/items/{iid}/versions",
+        json={**first, "title": "Apple crumble", "body": body2},
+    ).json()["id"]
+    vo = c.post(f"/api/cms/items/{other}/versions", json=first).json()["id"]
+
+    d = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v1, "to_version": v2})
+    assert d.status_code == 200, d.text
+    got = d.json()
+    assert (got["from_version"]["number"], got["to_version"]["number"]) == (1, 2)
+    assert got["title"] == {"old": "Crumble", "new": "Apple crumble"}
+    assert got["summary"] is None
+    assert [ch["op"] for ch in got["changes"]] == ["replace"]
+    assert got["changes"][0]["new"] == [body2[1]]
+    same = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v2, "to_version": v2})
+    assert same.json()["changes"] == [] and same.json()["title"] is None
+    # a version of another item, or another organization, is not found
+    cross = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v1, "to_version": vo})
+    assert cross.status_code == 404
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor"}))
+    params = {"from_version": v1, "to_version": v2}
+    assert c.get(f"/api/cms/items/{iid}/diff", params=params).status_code == 404
+
+
+async def test_editor_api_lists_variants_and_marks_them_ready(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "dosa"}).json()["id"]
+    hi = {"lang": "hi", "title": "डोसा", "body": BODY}
+    hv = c.post(f"/api/cms/items/{iid}/versions", json=hi).json()["id"]
+    ev = c.post(
+        f"/api/cms/items/{iid}/versions", json={"lang": "en", "title": "Dosa", "body": BODY}
+    ).json()["id"]
+
+    item = c.get(f"/api/cms/items/{iid}").json()
+    assert item["current_version_id"] == ev  # the primary language sets the current version
+    assert item["variants"] == [  # primary language first
+        {"lang": "en", "state": "draft", "version_id": ev},
+        {"lang": "hi", "state": "draft", "version_id": hv},
+    ]
+    ready = c.post(f"/api/cms/items/{iid}/variants/hi/ready")
+    assert ready.status_code == 200, ready.text
+    assert ready.json() == {"lang": "hi", "state": "ready", "version_id": hv}
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").json()["state"] == "ready"
+    assert c.post(f"/api/cms/items/{iid}/variants/fr/ready").status_code == 409
+    assert c.post(f"/api/cms/items/{iid}/variants/x/ready").status_code == 422
+    # a new Hindi version is a draft again
+    hv2 = c.post(f"/api/cms/items/{iid}/versions", json={**hi, "title": "मसाला डोसा"}).json()
+    variants = c.get(f"/api/cms/items/{iid}").json()["variants"]
+    assert variants[1] == {"lang": "hi", "state": "draft", "version_id": hv2["id"]}
+
+    who["p"] = Principal(ORG, "x", frozenset())
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").status_code == 403
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor"}))
+    assert c.post(f"/api/cms/items/{iid}/variants/hi/ready").status_code == 404
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            rows = (
+                (
+                    await s.execute(
+                        select(AuditLog).where(AuditLog.action == "cms.item.variant_ready")
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert [(r.actor_sub, r.meta["lang"]) for r in rows] == [("ann", "hi")]
+    finally:
+        await d.dispose()
+
+
+async def test_editor_api_lists_creates_and_deletes_windows(db):
+    from tsp.cms import Windows
+
+    app = FastAPI()
+    who = {"p": Principal(ORG, "bo", frozenset({"editor", "reviewer"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+                await s.commit()
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    assert c.get("/api/cms/windows").json() == []
+    body = {
+        "name": "General election",
+        "starts_at": "2026-01-01T00:00:00+05:30",
+        "ends_at": "2099-01-01T00:00:00+05:30",
+        "block_types": ["poll_results", "poll_results"],
+        "require_check": ["window_review"],
+    }
+    r = c.post("/api/cms/windows", json=body)
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["name"] == "General election" and out["running"] is True
+    assert out["block_types"] == ["poll_results"] and out["require_check"] == ["window_review"]
+    assert out["region"] is None
+    assert c.post("/api/cms/windows", json=body).status_code == 409  # names are unique
+    bad = {**body, "name": "Backwards", "ends_at": "2025-01-01T00:00:00+05:30"}
+    assert c.post("/api/cms/windows", json=bad).status_code == 422
+    naive = {**body, "name": "No zone", "starts_at": "2026-01-01T00:00:00"}
+    assert c.post("/api/cms/windows", json=naive).status_code == 422
+    later = {**body, "name": "Court case", "region": "IN-KA", "starts_at": "2098-01-01T00:00:00Z"}
+    assert c.post("/api/cms/windows", json=later).json()["running"] is False
+    assert [w["name"] for w in c.get("/api/cms/windows").json()] == [
+        "Court case",
+        "General election",
+    ]
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            assert [w.name for w in await Windows(s).active(ORG)] == ["General election"]
+    finally:
+        await d.dispose()
+
+    who["p"] = Principal(ORG, "ann", frozenset({"editor"}))  # editors see windows, not change them
+    assert len(c.get("/api/cms/windows").json()) == 2
+    assert c.post("/api/cms/windows", json={**body, "name": "x"}).status_code == 403
+    assert c.delete("/api/cms/windows/Court case").status_code == 403
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor", "reviewer"}))
+    assert c.get("/api/cms/windows").json() == []
+    assert c.delete("/api/cms/windows/Court case").status_code == 404
+    who["p"] = Principal(ORG, "x", frozenset())
+    assert c.get("/api/cms/windows").status_code == 403
+
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    assert c.delete("/api/cms/windows/Court case").status_code == 204
+    assert c.delete("/api/cms/windows/Court case").status_code == 404
+    assert [w["name"] for w in c.get("/api/cms/windows").json()] == ["General election"]
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            q = select(AuditLog).where(AuditLog.action.like("cms.window.%")).order_by(AuditLog.id)
+            rows = (await s.execute(q)).scalars().all()
+            assert [(r.action, r.actor_sub, r.meta["name"]) for r in rows] == [
+                ("cms.window.create", "bo", "General election"),
+                ("cms.window.create", "bo", "Court case"),
+                ("cms.window.delete", "bo", "Court case"),
+            ]
+    finally:
+        await d.dispose()
+
+
+async def test_on_change_hears_publishes_corrections_and_unpublishes(session, db, clock):
+    seen = []
+
+    async def on_change(s, item, event, info):
+        seen.append((item.slug, event, info))
+
+    svc = CmsService(session, clock=clock, on_change=on_change)
+    item = await draft(svc)
+    await to_approved(svc, item)
+    await svc.publish(ORG, item.id, BO)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")
+    await to_approved(svc, item)
+    await svc.publish(ORG, item.id, BO, kind="correction", public_note="Fixed the flour amount.")
+    await svc.unpublish(ORG, item.id, "legal asked", BO)
+    assert seen == [
+        ("pancakes", "published", {"version": 1, "correction": None}),
+        ("pancakes", "published", {"version": 2, "correction": "correction"}),
+        ("pancakes", "unpublished", {}),
+    ]
+
+    # scheduled publishing calls it too, from the job
+    later = await draft(svc, "waffles")
+    await to_approved(svc, later)
+    await svc.schedule(ORG, later.id, clock.at, BO)
+    await session.commit()
+    reg = JobRegistry()
+    register_jobs(reg, clock=clock, on_change=on_change)
+    from tsp.jobs import enqueue
+
+    async with db.session() as s:
+        await enqueue(s, "cms.publish_due")
+    await Worker(reg, db, poll_interval=0.01).run_once()
+    assert seen[-1] == ("waffles", "published", {"version": 1, "correction": None})
+
+
+async def test_a_failing_on_change_never_blocks_publishing(svc, session, clock):
+    async def broken(s, item, event, info):
+        raise RuntimeError("webhook store down")
+
+    svc = CmsService(session, clock=clock, on_change=broken)
+    item = await draft(svc)
+    await to_approved(svc, item)
+    done = await svc.publish(ORG, item.id, BO)
+    assert done.state == "published"
+    assert (await svc.get_published(ORG, "pancakes")).title == "Pancakes"

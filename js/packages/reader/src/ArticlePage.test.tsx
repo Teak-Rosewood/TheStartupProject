@@ -36,6 +36,23 @@ describe("Blocks", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("shows the label of an AI-generated image, and only for one", () => {
+    const pic = { type: "image", src: "https://cdn.example/a.png", alt: "A chamber" };
+    render(
+      <Blocks
+        blocks={[
+          { ...pic, ai_image: "img1", ai_label: "AI-generated illustration", caption: "The new hall" },
+          { ...pic, ai_label: "Not an AI image" },
+        ]}
+      />,
+    );
+    const label = screen.getByText("AI-generated illustration");
+    expect(label.tagName).toBe("FIGCAPTION");
+    expect(label.className).toBe("tsp-reader-ai-label");
+    expect(screen.getByText("The new hall")).toBeTruthy();
+    expect(screen.queryByText("Not an AI image")).toBeNull();
+  });
+
   it("lets the product draw its own block types first", () => {
     render(
       <Blocks

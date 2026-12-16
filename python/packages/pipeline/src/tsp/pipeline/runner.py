@@ -17,6 +17,7 @@ from tsp.db import adopt_org, rescope_org, scope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from . import trace
+from .batch import BatchPending, outstanding_batches, run_batch
 from .budget import BudgetExceeded, Price, UnpricedModel, estimate_tokens
 from .models import Run, Step
 from .prompts import PromptRegistry
@@ -214,6 +215,40 @@ class StepContext:
         )
         return cost
 
+    async def batch(
+        self,
+        requests: Mapping[str, Mapping[str, Any] | list[dict[str, Any]]],
+        *,
+        model: str | None = None,
+        prompt: str | None = None,
+        response_schema: type[M] | None = None,
+        allow_errors: bool = False,
+        poll_every: timedelta = timedelta(minutes=5),
+        **params: Any,
+    ) -> dict[str, Any]:
+        """Send ``requests`` as one Message Batch (about half the price of single calls) and wait
+        for it without holding a worker. Keys are your ids for the requests (1-64 letters, digits,
+        ``-`` or ``_``). With a prompt (the step's or ``prompt=``) each value is a dict of its
+        variables; without one, a list of messages.
+
+        Returns ``{id: reply text}``, or validated ``response_schema`` models. While the batch
+        runs the step goes back in the queue and runs again after ``poll_every``, so everything
+        before this call repeats: put it first, or in a step of its own. A request that errored,
+        expired or did not match the schema raises :class:`BatchFailed` (the step fails and may
+        retry with a new batch); with ``allow_errors=True`` it is left out of the result instead.
+        The budget holds the batch's projected cost at the batch discount until results arrive.
+        """
+        return await run_batch(
+            self,
+            requests,
+            model=model,
+            prompt=prompt,
+            response_schema=response_schema,
+            allow_errors=allow_errors,
+            poll_every=poll_every,
+            params=params,
+        )
+
     async def map(
         self,
         items: Iterable[T],
@@ -349,14 +384,39 @@ class Runner:
             await self._schedule(s, run)
 
     async def cancel(self, run_id: uuid.UUID, *, session: AsyncSession | None = None) -> None:
+        """Mark the run cancelled, then ask the provider to stop any Message Batch a step is still
+        waiting on (``batch.cancelled`` or ``batch.cancel_failed`` in the trace). Requests that
+        finished before the cancel are still billed, so the amount held for them stays spent."""
+        outstanding: list[tuple[str | None, str]] = []
         async with self._use(session) as s:
             await adopt_org(s, Run, run_id)
             run = await self._lock(s, run_id)
             if run.status not in TERMINAL:
                 run.status, run.finished_at = "cancelled", _now()
                 await trace.emit(s, run_id, "run.cancelled")
+                outstanding = await outstanding_batches(s, run_id)
+            org_id = run.org_id
+        await self._cancel_batches(org_id, run_id, outstanding)
 
     # -- internals -------------------------------------------------------------------------------
+
+    async def _cancel_batches(
+        self, org_id: str, run_id: uuid.UUID, batches: list[tuple[str | None, str]]
+    ) -> None:
+        if not batches:
+            return
+        api = getattr(self.llm, "batches", None)
+        for step, batch_id in batches:
+            try:
+                if api is None:
+                    raise TypeError("the runner's llm client has no message batches")
+                status = await api.cancel(batch_id)
+                kind, data = "batch.cancelled", {"status": status.status}
+            except Exception as e:  # the run stays cancelled whatever the provider says
+                kind, data = "batch.cancel_failed", {"error": str(e)[:300]}
+            async with self.db.session() as s:
+                await scope_org(s, org_id)
+                await trace.emit(s, run_id, kind, step, batch_id=batch_id, **data)
 
     async def _lock(self, s: AsyncSession, run_id: uuid.UUID) -> Run:
         # FOR NO KEY UPDATE, not FOR UPDATE: every step and trace row written earlier in this
@@ -403,13 +463,14 @@ class Runner:
         name: str,
         attempt: int,
         at: datetime | None = None,
+        look: str | None = None,
     ) -> None:
         await enqueue(
             s,
             JOB,
             {"run_id": str(run_id), "step": name, "attempt": attempt},
             run_at=at,
-            unique_key=f"{run_id}:{name}:{attempt}",
+            unique_key=f"{run_id}:{name}:{attempt}" + (f":{look}" if look else ""),
             max_attempts=5,
         )
 
@@ -529,6 +590,22 @@ class Runner:
             s, run_id
         )  # short critical section: the model calls are already done
         # The run's spend was recorded call by call (StepContext._reserve and _settle).
+        if isinstance(error, BatchPending):
+            # Not a failure: the step looks at its batch again later, in the same attempt.
+            step.status, step.finished_at = "queued", None
+            await trace.emit(
+                s, run_id, "step.batch_waiting", step.name, batch_id=error.batch_id, at=error.at
+            )
+            await self._enqueue_step(
+                s,
+                run_id,
+                step.name,
+                step.attempt,
+                error.at,
+                look=f"{error.batch_id}:{error.at.timestamp():.6f}",
+            )
+            await self._schedule(s, run)
+            return
         if error is None:
             step.status, step.output = "succeeded", output
             await trace.emit(s, run_id, "step.succeeded", step.name, cost_usd=str(ctx.cost))

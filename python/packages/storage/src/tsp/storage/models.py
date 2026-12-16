@@ -22,7 +22,7 @@ class StoredFile(Base):
     )  # declared at upload time; checked against the object on completion
     status: Mapped[str] = mapped_column(
         Text, server_default="pending"
-    )  # pending | ready | rejected | deleted
+    )  # pending | ready | rejected | abandoned | deleted
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_files_org_id_status", "org_id", "status"),)

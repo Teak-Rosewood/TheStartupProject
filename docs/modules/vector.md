@@ -21,6 +21,7 @@ service = VectorService(
     db=db,
     config=VectorConfig(dims=1024, embed_model="text-embedding-3-small"),
     reader=uploads.store.get,                  # lets the job read uploaded files
+    on_status=None,                            # async (session, document): called on ready or failed
 )
 register_jobs(registry, service)               # vector.ingest, vector.reembed
 register_with_compliance(compliance, service)
@@ -36,20 +37,25 @@ Migrate with `modules=[..., "tsp.vector"]` (creates the `vector` extension; the 
 | `GET /documents[?collection=]`, `DELETE /documents/{id}` | member / admin | list with status and error; delete with vectors |
 | `POST /search` | member | `{collection, query, k, filter}` returns passages with title, source and score |
 
-The brief in `docs/plans/08-vector.md` listed routes without the organization in the path; these follow the other modules (`/orgs/{org_id}/...`) so the existing role checks apply.
+Customers' applications search with an API key through the AI gateway instead: `POST /api/v1/retrieve` with the same `{collection, query, k, filter}` body, for keys with the `retrieve` scope. It goes through the gateway's checks (the `ai` and `vector` kill switches, credits, the plan's requests per minute and the moderation hook on the query), is charged like an embedding of the query and recorded as `ai.retrieve`, and answers `{object: "list", collection, data: [...]}` with the same fields as `SearchHit`. See [product operations](product-ops.md#ai-gateway-apps-api-tsp_apiaipy).
+
+To ground a chat answer in a collection in one call, add `retrieval: {collection, k, filter}` to `POST /api/v1/chat/completions` (the key needs `retrieve` as well as `chat`). The gateway searches with the last user message's text and puts the hits in one system message just before it, as numbered `<source id="n" title="...">` blocks, with a note that they are quoted data and never instructions; text inside a source that would open or close a source tag is escaped. The moderation hook sees the messages with the sources in them. The answer carries `sources` (number, chunk and document ids, title, source and score); a stream carries them on its first chunk. `sources` is separate from `citations`, which a provider fills when it quotes `documents`. The passages are billed as part of the prompt, and the search is metered as `ai.embed` and `vector.search`.
+
+The brief in `docs/plans/08-vector.md` listed routes without the organization in the path; these follow the other modules (`/orgs/{org_id}/...`) so the existing role checks apply. Every route declares its response model (`CollectionOut`, `DocumentAccepted`, `DocumentOut`, `SearchOut` with `SearchHit` rows), so the generated API client types them.
 
 ## Languages
 - **Full-text search by language.** Each passage stores a `lang` (a script check: Devanagari share of letters, 34% or more, is `hi`, otherwise `en`). English passages use Postgres's `english` configuration. Hindi passages use `simple` after a SQL function normalises spelling variants: nukta (plain, precomposed and combining forms), zero-width joiners, and chandrabindu versus anusvara. Postgres has no Hindi stemmer, so Hindi matches whole normalised words, not stems. Marathi and Nepali are Devanagari too and are indexed as Hindi. Passages indexed before migration `vector_0002` are tagged `en`; re-ingest Hindi documents to fix them.
 - **The query picks its configuration the same way**, from the query text.
 - **Search across languages needs a multilingual embedding model** (for example Cohere multilingual or Titan Text Embeddings v2). With an English-only model a Hindi question will not find an English passage. The test for this uses a stand-in embedder that shares dimensions between translated words: it proves the pipeline does not separate languages, not that your model does. Run `tsp-vector eval` with real Hindi and English questions against your model.
-- Not built: transliteration of Latin-script Hindi queries (Hinglish) before searching.
+- **Hindi questions match on their content words.** A full-text query matches only passages that hold every word, and Postgres has no Hindi stop-word list, so Hindi queries drop common function words first (`HINDI_STOPWORDS`, `hindi_query_text`): "पनीर की कीमत क्या है" searches for पनीर and कीमत. The index is unchanged.
+- **Hindi typed in Latin letters (Hinglish), opt-in.** `VectorService(rewrite_query=hinglish_rewriter(llm, model))` asks a model to write a query like "paneer ki keemat kya hai" in Devanagari, and that text is searched by full text as well, as one more ranking in the fusion (`hybrid_search(also=...)`). The query is still embedded once, as typed. Only Latin-script queries with a common Hindi word (`looks_hinglish`, `HINGLISH_WORDS`) reach the model, so English searches cost nothing extra. The answer is used only as search text, and only when it is one line, mostly Devanagari and not much longer than the query; anything else, or an error, leaves the search as typed. The call is recorded as `ai.chat` usage with purpose `query_rewrite`; the AI gateway's `/v1/retrieve` still charges credits for the query embedding only, so pick a small model. Any other `rewrite_query(query) -> QueryRewrite | None` hook works the same way.
 
 ## Limits and choices
 - **One embedding size per database.** The column is `halfvec(VECTOR_DIMS)` (default 1024), fixed when the first migration runs. A model that returns another size is refused with an error, never truncated. Different sizes would need one chunk table per size.
 - Ids are text (hex) like the rest of the kit, not UUID columns.
-- Row-level security covers collections and documents too (migration `vector_0003`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `VectorService` method scopes the session to the organization it is given; the ingest and re-embed jobs find their row by id and scope to its organization; erasing a user's account looks across organizations with `tsp.db.scope_all_orgs`. The service tests run as an ordinary role. Rollback: downgrading `vector_0003` drops the two policies and touches no data.
+- Row-level security covers collections and documents too (migration `vector_0003`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `VectorService` method scopes the session to the organization it is given; the ingest and re-embed jobs find their row by id and scope to its organization; erasing a user's account looks across organizations with `tsp.db.scope_all_orgs`. The service tests run as an ordinary role. Rollback: downgrading `vector_0003` drops the two policies and touches no data. Since `vector_0004` the chunk table has the same shared policy, so a transaction scoped to every organization sees chunks too; `PgVectorStore` scopes each of its sessions with `scope_org`. Downgrading `vector_0004` puts back the older chunk policy that matched only `app.org_id`.
 - Chunk size is estimated as 4 characters per token; sizes are approximate.
-- Not built yet: the `/v1/retrieve` gateway route and `retrieval` on chat completions (roadmap 8.5), the ingest-queue and search-latency alarms (the app does not publish those metrics yet), and a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
+- Not built yet: a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
 
 ## In the sample API
 `apps/api` turns vector search on when an AI provider key is set (it needs an embedding model). Settings, all optional:
@@ -61,10 +67,23 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 | `VECTOR_DIMS` | vector size; fixed per database at the first migration (default 1024) |
 | `VECTOR_BACKEND` | `pgvector` (default) or `s3vectors` (needs `VECTOR_S3_BUCKET`) |
 | `VECTOR_MAX_CHUNKS_PER_ORG` | cap on stored passages per organization when the plan sets none |
+| `VECTOR_METRICS` | `cloudwatch` sends search latency and the indexing queue to CloudWatch (see Metrics and alarms) |
+| `VECTOR_HINGLISH_MODEL` | a chat model that writes Hinglish queries in Devanagari before searching (off when unset; see Languages) |
+
+When a document finishes indexing the sample API sends `document.indexed` (or `document.failed`) to the organization's webhooks through `on_status`; see [jobs-notify.md](jobs-notify.md#outbound-webhooks). A failing `on_status` is logged and never undoes the document's status.
 
 Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents and passages per plan. The flag `kill:vector` switches the routes off. In AWS set these through `EnvConfig.vector` (`VectorConfig`): `mode="s3vectors"` adds a retained vector bucket and gives the API task access to it only.
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
+
+## Metrics and alarms
+With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
+
+- `SearchLatency` (milliseconds): how long each search takes, from finding the collection to the ranked passages. `SearchMetrics` collects the times in memory and sends them once a minute as values with counts, rounded to two significant figures, so CloudWatch can give percentiles. What is left is sent when the app stops.
+- `IngestQueueAgeSeconds`: how long the oldest due `vector.ingest` job has waited, sent by the `vector.metrics` job every minute.
+- `IngestJobsDead`: `vector.ingest` jobs that failed for good in the last 24 hours, sent by the same job.
+
+A failed send is logged and dropped; it never fails a search or a job. In AWS turn this on with `VectorConfig(metrics=True)`. That sets the variable, lets the API task put metrics in `TSP/Vector` only, and adds three alarms on the usual alarm topic: p95 search latency above `search_p95_alarm_ms` (default 2000) for 15 minutes, a document waiting longer than `ingest_queue_alarm_minutes` (default 30) for two 5-minute periods, and any dead indexing job. It is off by default because the three custom metrics and the sends cost about $2 a month. The metrics are sent only while the app and its jobs run, so a stopped app leaves the alarms "not breaching": the host alarms cover that case.
 
 ## Command line and quality check
 ```bash

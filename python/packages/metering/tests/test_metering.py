@@ -8,9 +8,11 @@ from sqlalchemy.exc import DBAPIError
 from tsp.db import Database, scope_all_orgs, scope_org, upgrade
 from tsp.metering import (
     Rates,
+    RateTable,
     UsageRecord,
     estimate_tokens,
     price_credits,
+    rates_for,
     record_usage,
     summary,
     usage_count,
@@ -29,6 +31,32 @@ def test_pricing_rounds_up_and_has_a_minimum():
     assert price_credits(0, 0, Rates(1, 3, min_charge=0)) == 0
     with pytest.raises(ValueError):
         Rates(in_per_1k=-1)
+
+
+def test_a_rate_table_picks_exact_names_then_the_longest_pattern():
+    base, small, big, groq = Rates(1, 3), Rates(0.5, 1), Rates(5, 15), Rates(2, 6)
+    table = RateTable(
+        base, {"llama-3.1-8b": small, "claude-*": Rates(3, 9), "claude-opus-*": big, "groq/*": groq}
+    )
+    assert table.for_model("llama-3.1-8b", "groq") is small  # an exact name beats a pattern
+    assert table.for_model("claude-opus-4", "anthropic") is big  # the longest pattern wins
+    assert table.for_model("llama-3.3-70b", "groq") is groq  # provider patterns match too
+    assert table.for_model("gpt-4o", "openai") is base
+    assert table.for_model(None) is base
+    assert rates_for(base, "anything") is base and rates_for(table, "claude-opus-4") is big
+    assert price_credits(1000, 1000, table.for_model("claude-opus-4")) == 20
+
+
+def test_a_rate_table_is_read_from_plain_data():
+    base = Rates(1, 3, 2)
+    table = RateTable.parse({"gpt-4o": {"in": 2.5, "out": 10}, "x-*": {"min": 5}}, base)
+    assert table.by_model["gpt-4o"] == Rates(2.5, 10, 2)  # min comes from the default
+    assert table.by_model["x-*"] == Rates(1, 3, 5)
+    assert table.default is base
+    for bad in ({"m": 3}, {"m": {"in": "2"}}, {"m": {"in": True}}, {"m": {"cost": 1}},
+                {"m": {"min": 1.5}}, {"m": {"out": -1}}):  # fmt: skip
+        with pytest.raises(ValueError):
+            RateTable.parse(bad)
 
 
 def test_token_estimate():

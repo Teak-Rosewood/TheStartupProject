@@ -11,7 +11,9 @@ from sqlalchemy.exc import DBAPIError
 from tsp.db import (
     AppRoleError,
     Database,
+    all_orgs_scope,
     org_policy_sql,
+    org_scope,
     provision_app_role,
     role_of,
     role_problems,
@@ -101,6 +103,27 @@ async def test_row_level_security_binds_the_role_and_not_the_owner(owner):
         async with db.engine.connect() as conn:
             assert "is a superuser" in await role_problems(conn)
             assert (await conn.execute(text("SELECT count(*) FROM tsp_role_notes"))).scalar() == 2
+    finally:
+        await app.dispose()
+
+
+async def test_scope_blocks_put_back_the_callers_scope(owner):
+    _, role = owner
+    app = Database(await provision(role))
+    ids = text("SELECT id FROM tsp_role_notes ORDER BY id")
+    try:
+        async with app.session() as s:
+            await scope_org(s, "a")
+            async with all_orgs_scope(s):
+                assert (await s.execute(ids)).scalars().all() == [1, 2]
+            assert (await s.execute(ids)).scalars().all() == [1]  # the caller's organization again
+            async with org_scope(s, "b"):
+                assert (await s.execute(ids)).scalars().all() == [2]
+            assert (await s.execute(ids)).scalars().all() == [1]
+            await scope_all_orgs(s)
+            async with org_scope(s, "b"):
+                assert (await s.execute(ids)).scalars().all() == [2]
+            assert (await s.execute(ids)).scalars().all() == [1, 2]  # back to every organization
     finally:
         await app.dispose()
 

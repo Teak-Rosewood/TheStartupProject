@@ -25,7 +25,15 @@ from tsp_api.engage import (
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 MIGRATIONS = Path(__file__).parents[1] / "migrations"
-MODULES = ["tsp.audit", "tsp.accounts", "tsp.jobs", "tsp.cms", "tsp.pipeline", "tsp.engage"]
+MODULES = [
+    "tsp.audit",
+    "tsp.accounts",
+    "tsp.jobs",
+    "tsp.notify",
+    "tsp.cms",
+    "tsp.pipeline",
+    "tsp.engage",
+]
 ORG = "pub"
 
 TONE_PROMPT = """---
@@ -216,5 +224,99 @@ async def test_a_custom_moderator_uses_its_own_prompt_and_threshold(db, tmp_path
             {"tone": 0.3},
         )
         assert (kind.status, kind.scores) == ("accepted", {"tone": 0.9})
+        # Each author hears the decision in their in-app notifications.
+        notes = (
+            await s.execute(
+                text("SELECT user_sub, kind, title FROM notifications ORDER BY user_sub")
+            )
+        ).all()
+        assert [tuple(n) for n in notes] == [
+            ("u1", "engage.take", "Your take wasn't published"),
+            ("u2", "engage.take", "Your take is published"),
+        ]
     assert llm.calls and all("Judge only TONE" in t for _, t in llm.calls)
     assert all(model == MODERATION_MODEL for model, _ in llm.calls)
+
+
+def test_email_notices_follow_the_setting(monkeypatch):
+    from tsp.engage.notices import Submission as Sub
+
+    mailed = []
+
+    async def queue(s, to, template, ctx):
+        mailed.append((to, template, ctx["title"]))
+
+    async def inapp(*args, **kw):
+        return 1
+
+    async def email_of(s, sub):
+        return "asha@example.com"
+
+    import tsp_api.engage as eng
+
+    monkeypatch.setattr(eng, "notify_user", inapp)
+    monkeypatch.setattr(eng, "user_email", email_of)
+    sub = Sub(
+        org_id="o", item_id="x", user_id="u1", side="for", body="b", status="accepted",
+        reasons=[], points_awarded=3, appeal_complaint_id=None,
+    )  # fmt: skip
+
+    class Session:
+        def begin_nested(self):
+            class Nested:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *exc):
+                    return False
+
+            return Nested()
+
+    monkeypatch.delenv("ENGAGE_EMAIL_NOTICES", raising=False)
+    off = EngageModeration(EngageConfig(), None, None, None, None, email=queue)
+    asyncio.run(off.notices(Session(), sub, "moderation"))
+    assert mailed == []
+    monkeypatch.setenv("ENGAGE_EMAIL_NOTICES", "1")
+    on = EngageModeration(EngageConfig(), None, None, None, None, email=queue)
+    asyncio.run(on.notices(Session(), sub, "moderation"))
+    assert mailed == [("asha@example.com", "engage_take", "Your take is published")]
+
+
+def test_push_notices_go_out_when_push_is_configured(monkeypatch):
+    from tsp.engage.notices import Submission as Sub
+
+    pushed = []
+
+    async def push(s, user_id, title, body, data):
+        pushed.append((user_id, title, data["kind"]))
+        return 1
+
+    async def inapp(*args, **kw):
+        return 1
+
+    import tsp_api.engage as eng
+
+    monkeypatch.setattr(eng, "notify_user", inapp)
+    monkeypatch.delenv("ENGAGE_EMAIL_NOTICES", raising=False)
+    sub = Sub(
+        org_id="o", item_id="x", user_id="u1", side="for", body="b", status="rejected",
+        reasons=["tone"], points_awarded=0, appeal_complaint_id=None,
+    )  # fmt: skip
+
+    class Session:
+        def begin_nested(self):
+            class Nested:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *exc):
+                    return False
+
+            return Nested()
+
+    without = EngageModeration(EngageConfig(), None, None, None, None)
+    asyncio.run(without.notices(Session(), sub, "moderation"))
+    assert pushed == []
+    with_push = EngageModeration(EngageConfig(), None, None, None, None, push=push)
+    asyncio.run(with_push.notices(Session(), sub, "moderation"))
+    assert pushed == [("u1", "Your take wasn't published", "engage.take")]

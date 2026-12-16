@@ -22,6 +22,7 @@ from tsp.pipeline import PromptRegistry, StepContext, Workflow
 
 from .config import EngageConfig
 from .models import Submission
+from .notices import Decided, tell
 from .points import Points
 from .scope import scope
 
@@ -212,9 +213,11 @@ def build_workflow(
     *,
     name: str = WORKFLOW,
     version: int = 1,
+    on_decided: Decided | None = None,
 ) -> Workflow:
     """The moderation workflow: one step per moderator, in order, then ``decide``. Register it with
-    your ``Runner`` and start it with ``{"draft": {...}, "body_hash": "..."}`` (``Submissions`` does)."""
+    your ``Runner`` and start it with ``{"draft": {...}, "body_hash": "..."}`` (``Submissions`` does).
+    ``on_decided`` is told when the workflow accepts or rejects a take (see ``tsp.engage.notices``)."""
     cfg = cfg or EngageConfig()
     wf = Workflow(name, version)
     prev: str | None = None
@@ -257,12 +260,14 @@ def build_workflow(
                 False,
                 _now(),
             )
+            await tell(on_decided, ctx.session, sub, "moderation")
             return {"decision": "rejected"}
         if flags:
             sub.reasons, sub.needs_review = flags, True  # stays pending: a person decides
             return {"decision": "review"}
         sub.status, sub.reasons, sub.needs_review, sub.decided_at = "accepted", [], False, _now()
         sub.points_awarded = await award_for_acceptance(ctx.session, sub, cfg)
+        await tell(on_decided, ctx.session, sub, "moderation")
         return {"decision": "accepted", "points": sub.points_awarded}
 
     wf.validate()

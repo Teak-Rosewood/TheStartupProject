@@ -17,7 +17,7 @@ from .models import (
 )
 from .resolve import normalise
 from .series import Comparison, SeriesService
-from .service import GraphService
+from .service import SUPERSEDES, GraphService
 from .types import Candidate, Edge, Node, as_node
 from .types import Path as GraphPath
 
@@ -34,6 +34,7 @@ __all__ = [
     "Entity",
     "GraphPath",
     "GraphService",
+    "SUPERSEDES",
     "Link",
     "Node",
     "Observation",

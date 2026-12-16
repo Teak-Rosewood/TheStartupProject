@@ -11,6 +11,7 @@ Razorpay is the default gateway, Stripe the second (customers paying from abroad
 | Entitlements | `entitlements(org)` and the `require_feature("exports")` dependency (402 `upgrade_required`). Active subscriptions are entitled; a failed renewal keeps access for 3 days; a cancelled subscription keeps access until the paid period ends. |
 | Credits | an append-only ledger and a balance that cannot go negative. Grants and spends take a `ref` (payment id, request id) so retries never double-apply; concurrent spends are serialized by a row lock. Credit packs grant credits on capture; a full refund claws back unspent credits. |
 | Refunds | staff request them (reason required, audited); the local records change when the gateway's refund webhook arrives. |
+| Row-level security | billing profiles, customers, subscriptions, payments, invoices and credits are visible only to the organization a transaction is scoped to. Webhooks, refunds, transfers, the invoice sweep and the finance export work across organizations; `entitlements`, the credit calls and invoice issuing scope themselves and give the caller back its own scope, so other modules can call them mid-request. |
 | GST invoices | one invoice per captured payment, a credit note per refund, numbered `INV/2627/000001` (at most 16 characters, as GST requires), **gapless per financial year** (April–March, judged in IST): the number is allocated in the same transaction as the invoice, so a rollback never burns one. PDF via reportlab (no system libraries), stored in a retained, versioned bucket. CSV export for your accountant. |
 | Marketplace | `transfer()` sends part of a captured payment to a seller's linked account (Razorpay Route). The licensed gateway holds the money. |
 
@@ -51,6 +52,8 @@ payments = Payments({"razorpay": RazorpayProvider(key_id, key_secret, webhook_se
 app.include_router(payments_api.build_router(payments, accounts_api.account, accounts_api.org_member, db_session), prefix="/api")
 ```
 `python/apps/api/src/tsp_api/billing.py` builds all of it from environment variables. Migrations: `tsp-db migrate --module tsp.payments`. `RAZORPAY_API_BASE` sends Razorpay calls to a stand-in instead (http only on localhost); the browser tests in [`js/packages/e2e`](../../js/packages/e2e/README.md) use it.
+
+Every route declares its response model, so the generated client in `js/packages/api-client` types the plans, billing overview, checkout, invoices and their PDF link (`{url}`, a short-lived signed link, or `null` when there is no PDF yet). The billing profile is `null` until one is saved.
 
 ## Staff console
 Finance and superadmin see payments, subscriptions, invoices, refunds and transfers; finance can request a refund (reason required) and download a financial year's invoice CSV; support sees payments and subscriptions only. Every action is audited ([accounts and admin](accounts-admin.md)).

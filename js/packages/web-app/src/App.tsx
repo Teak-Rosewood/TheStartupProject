@@ -6,6 +6,11 @@ import { BillingPage, Keys, Org, Orgs, Settings } from "./pages";
 import { SessionProvider, useSession } from "./session";
 import { NewStory, StoryEditor } from "./editor";
 import { ReviewQueue, ReviewStory, Stories } from "./stories";
+import { CompareVersions } from "./compare";
+import { DueReviews } from "./lifecycle";
+import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
+import { Windows } from "./windows";
+import { Webhooks } from "./webhooks";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -36,7 +41,14 @@ function Shell() {
           <Route path="/orgs/:orgId/stories/new" element={<NewStory />} />
           <Route path="/orgs/:orgId/stories/:itemId" element={<StoryEditor />} />
           <Route path="/orgs/:orgId/stories/:itemId/review" element={<ReviewStory />} />
+          <Route path="/orgs/:orgId/stories/:itemId/compare" element={<CompareVersions />} />
           <Route path="/orgs/:orgId/review" element={<ReviewQueue />} />
+          <Route path="/orgs/:orgId/review-due" element={<DueReviews />} />
+          <Route path="/orgs/:orgId/complaints" element={<ComplaintsDesk />} />
+          <Route path="/orgs/:orgId/complaints/report" element={<ComplaintsReport />} />
+          <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
+          <Route path="/orgs/:orgId/windows" element={<Windows />} />
+          <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

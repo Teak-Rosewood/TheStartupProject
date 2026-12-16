@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -56,17 +58,20 @@ from tsp.engage.admin import ENGAGE_VIEWS
 from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
-from tsp.jobs import worker_lifespan
-from tsp.metering import Rates
+from tsp.jobs import QueueMetrics, worker_lifespan
+from tsp.metering import Rates, RateTable
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
+from tsp.notify import build_webhooks_router, notify_user, push_to_user
 from tsp.notify import register_with_compliance as notify_register
 from tsp.payments import api as payments_api
 from tsp.paywall import Paywall
 from tsp.paywall import build_router as paywall_router
 from tsp.paywall import register_jobs as paywall_jobs
 from tsp.paywall import register_with_compliance as paywall_compliance
+from tsp.paywall.admin import PAYWALL_VIEWS
 from tsp.pipeline import Price
+from tsp.pipeline.admin import PIPELINE_VIEWS
 from tsp.server import (
     Settings,
     configure_logging,
@@ -75,27 +80,46 @@ from tsp.server import (
     db_session,
     get_cache,
 )
-from tsp.storage import LocalObjectStore, S3ObjectStore, UploadPolicy, Uploads
+from tsp.storage import ClamdScanner, LocalObjectStore, S3ObjectStore, UploadPolicy, Uploads
 from tsp.storage import build_router as storage_router
+from tsp.storage import register_jobs as storage_jobs
 from tsp.vector import (
     PgVectorStore,
     S3VectorStore,
+    SearchMetrics,
     VectorConfig,
     VectorService,
     ai_embedder,
+    hinglish_rewriter,
 )
 from tsp.vector import build_router as vector_router
 from tsp.vector import register_jobs as vector_jobs
+from tsp.vector import register_metrics_job as register_vector_metrics
 from tsp.vector import register_with_compliance as vector_compliance
 
-from .ai import AiGateway, catalog_lifespan, register_catalog_jobs
+from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
-from .cms import Cms, cms_settings, principal_dependency, story_access
+from .cms import (
+    Cms,
+    auto_translate_settings,
+    cms_settings,
+    cms_translator,
+    principal_dependency,
+    story_access,
+)
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
-from .notifications import Hooks, build_notifier, build_registry
+from .notifications import (
+    Hooks,
+    build_notifier,
+    build_push,
+    build_registry,
+    build_webhooks,
+    document_webhooks,
+    webhook_disabled_notice,
+)
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -215,15 +239,34 @@ def build_uploads(settings: Settings) -> Uploads:
         if bucket
         else LocalObjectStore("/tmp/tsp-uploads")
     )
-    return Uploads(store, policy)
+    # UPLOAD_CLAMD=host:port scans every upload with ClamAV before it becomes available.
+    clamd = os.environ.get("UPLOAD_CLAMD", "").strip()
+    if not clamd:
+        return Uploads(store, policy)
+    host, port = clamd.rsplit(":", 1) if ":" in clamd else (clamd, "3310")
+    return Uploads(store, policy, scan=ClamdScanner(store, host, int(port)))
 
 
-def build_rates() -> Rates:
-    return Rates(
-        in_per_1k=float(os.environ.get("AI_CREDITS_PER_1K_IN", "1")),
-        out_per_1k=float(os.environ.get("AI_CREDITS_PER_1K_OUT", "3")),
-        min_charge=int(os.environ.get("AI_MIN_CREDITS_PER_REQUEST", "1")),
+def build_rates(env: Mapping[str, str] | None = None) -> Rates | RateTable:
+    """Credits per 1,000 tokens from ``AI_CREDITS_PER_1K_IN``, ``AI_CREDITS_PER_1K_OUT`` and
+    ``AI_MIN_CREDITS_PER_REQUEST``, with rates per model from ``AI_MODEL_RATES`` (JSON) or the file
+    named in ``AI_MODEL_RATES_FILE``: ``{"claude-*": {"in": 3, "out": 15}}``. A bad table stops
+    the app at start rather than charging the wrong amount."""
+    env = os.environ if env is None else env
+    base = Rates(
+        in_per_1k=float(env.get("AI_CREDITS_PER_1K_IN", "1")),
+        out_per_1k=float(env.get("AI_CREDITS_PER_1K_OUT", "3")),
+        min_charge=int(env.get("AI_MIN_CREDITS_PER_REQUEST", "1")),
     )
+    raw = env.get("AI_MODEL_RATES") or (
+        Path(env["AI_MODEL_RATES_FILE"]).read_text() if env.get("AI_MODEL_RATES_FILE") else ""
+    )
+    if not raw.strip():
+        return base
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("AI_MODEL_RATES must be a JSON object of model names")
+    return RateTable.parse(data, base)
 
 
 def build_llm() -> LLMClient | None:
@@ -263,6 +306,7 @@ def build_vector(
     uploads: Uploads,
     flags: Flags,
     payments: Any | None,
+    webhooks: Any = None,
 ) -> VectorService:
     """Vector search over the app database (default) or S3 Vectors (VECTOR_BACKEND=s3vectors)."""
     cfg = VectorConfig(
@@ -285,18 +329,71 @@ def build_vector(
         }
 
     return VectorService(
-        store, ai_embedder(llm), config=cfg, reader=uploads.store.get, limits=limits
+        store,
+        ai_embedder(llm),
+        config=cfg,
+        reader=uploads.store.get,
+        limits=limits,
+        metrics=SearchMetrics(cloudwatch(settings)) if vector_metrics_on() else None,
+        on_status=document_webhooks(webhooks) if webhooks is not None else None,
+        rewrite_query=hinglish_rewriter(llm, hinglish)
+        if (hinglish := vector_hinglish_model())
+        else None,
     )
 
 
+def vector_hinglish_model() -> str | None:
+    """``VECTOR_HINGLISH_MODEL``: the model that writes Hindi typed in Latin letters in Devanagari
+    before a search. Unset (the default) leaves queries as typed."""
+    return os.environ.get("VECTOR_HINGLISH_MODEL") or None
+
+
+def push_lifespan(push: Any) -> Any:
+    """Close a client's connections (``aclose``) when the app stops: push, webhooks."""
+
+    @asynccontextmanager
+    async def run(_app: Any) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await push.aclose()
+
+    return run
+
+
+def vector_metrics_on() -> bool:
+    """``VECTOR_METRICS=cloudwatch`` sends search latency and the ingest queue to CloudWatch."""
+    return os.environ.get("VECTOR_METRICS") == "cloudwatch"
+
+
+def jobs_metrics_on() -> bool:
+    """``JOBS_METRICS=cloudwatch`` sends each job queue's age, due, running and dead counts to
+    CloudWatch every minute (``tsp.jobs.metrics``)."""
+    return os.environ.get("JOBS_METRICS") == "cloudwatch"
+
+
+def cloudwatch(settings: Settings) -> Any:
+    import boto3
+
+    return boto3.client("cloudwatch", region_name=settings.aws_region)
+
+
 def vector_lifespan(service: VectorService) -> Any:
-    """Hand the service the app's database once the app has created it."""
+    """Hand the service the app's database once the app has created it, and send its search
+    metrics every minute while the app runs (when ``VECTOR_METRICS=cloudwatch``)."""
 
     @asynccontextmanager
     async def run(app: Any) -> AsyncIterator[None]:
         if getattr(app.state, "db", None) is not None:
             service.bind(app.state.db)
-        yield
+        task = asyncio.create_task(service.metrics.run()) if service.metrics else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
     return run
 
@@ -405,7 +502,13 @@ def build_app(
     :class:`tsp_api.engage.EngageModeration`."""
     settings = Settings.from_env()
     notifier = build_notifier()
-    hooks = Hooks(notifier, notifier.base_url)
+    # Push (FCM_SERVICE_ACCOUNT): take decisions and credit alerts also reach registered devices.
+    push = build_push()
+    send_push = push_to_user(push) if push is not None else None
+    # Signed, retried webhooks to the URLs an organization's admins register (/orgs/{id}/webhooks);
+    # payments, vector documents and AI credits send their events to them.
+    webhooks = build_webhooks()
+    hooks = Hooks(notifier, notifier.base_url, webhooks)
     compliance = build_compliance(settings, on_deletion_requested=hooks.deletion_requested)
     accounts = Accounts(
         invite_hook=hooks.invite,
@@ -413,6 +516,7 @@ def build_app(
         invites_per_day=invites_per_day(),
     )
     accounts.register_with_compliance(compliance)
+    webhooks.on_disabled = webhook_disabled_notice(accounts, notify_user)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
     llm = build_llm()
     registry = build_registry(notifier, compliance=compliance, payments=payments)
@@ -422,14 +526,20 @@ def build_app(
         )
         register_batch_jobs(registry, llm)
     flags = Flags()
-    cms = Cms(cms_settings(), notifier)
+    cms = Cms(cms_settings(), notifier, push=send_push, webhooks=webhooks)
+    # CMS_AUTO_TRANSLATE=hi,fr drafts those languages for items that lack them (needs a model).
+    auto_langs, auto_limit = auto_translate_settings()
     cms_jobs(
         registry,
         flags=flags,
         desk=cms.desk,
+        translate=cms_translator(llm) if llm is not None and auto_langs else None,
+        translate_languages=auto_langs,
+        translate_limit=auto_limit,
         checks=cms.checks,
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,
+        on_change=cms.on_change,
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)
@@ -446,6 +556,8 @@ def build_app(
             moderators=engage_moderators,
             prompt_dirs=engage_prompt_dirs,
             prices=engage_prices,
+            email=notifier.queue,
+            push=send_push,
         )
         if llm is not None
         else None
@@ -454,10 +566,15 @@ def build_app(
         moderation.runner.register(registry)
     uploads = build_uploads(settings)
     uploads.register_with_compliance(compliance)
-    vector = build_vector(settings, llm, uploads, flags, payments) if llm is not None else None
+    storage_jobs(registry, uploads)
+    vector = (
+        build_vector(settings, llm, uploads, flags, payments, webhooks) if llm is not None else None
+    )
     if vector is not None:
         vector_jobs(registry, vector)
         vector_compliance(compliance, vector)
+        if vector_metrics_on():
+            register_vector_metrics(registry, cloudwatch(settings))
     crawl = build_crawl(vector, payments) if vector is not None else None
     if crawl is not None:
         crawl_jobs(registry, crawl)
@@ -467,13 +584,19 @@ def build_app(
 
             register_render_scaler(
                 registry,
-                RenderScaler(boto3.client("ecs", region_name=settings.aws_region), render_spec),
+                RenderScaler(
+                    boto3.client("ecs", region_name=settings.aws_region),
+                    render_spec,
+                    cloudwatch(settings),  # queue age, dead jobs and start failures
+                ),
             )
         crawl_compliance(compliance, crawl)
     # Stage 0 runs jobs inside the API process (no memory for a second container); set
     # TSP_JOBS_INLINE=0 when you run `tsp-jobs worker` separately.
     inline = os.environ.get("TSP_JOBS_INLINE", "1") == "1"
     background: list[Any] = [worker_lifespan(registry)] if inline else []
+    if jobs_metrics_on():  # read from the database, so it works whether or not jobs run here
+        background.append(QueueMetrics(cloudwatch(settings)).lifespan())
     if vector is not None:
         background.insert(0, vector_lifespan(vector))  # before the worker starts taking jobs
     if crawl is not None:
@@ -492,8 +615,13 @@ def build_app(
         paywall_compliance(compliance)
         paywall_jobs(registry, paywall)
         background.insert(0, paywall_lifespan(paywall))
+    if push is not None:
+        background.append(push_lifespan(push))
+    webhooks.register_jobs(registry)
+    background.append(push_lifespan(webhooks))
     app = create_app(settings, background=background)
     app.state.engage_moderation = moderation
+    app.state.webhooks = webhooks
     app.state.compliance, app.state.accounts, app.state.payments, app.state.notifier = (
         compliance,
         accounts,
@@ -516,6 +644,11 @@ def build_app(
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
     app.include_router(
         notify_api.build_router(notifier, api.account, db_session), prefix=settings.api_prefix
+    )
+    app.include_router(
+        build_webhooks_router(webhooks, api.org_member, db_session),
+        prefix=settings.api_prefix,
+        dependencies=[Depends(active)],
     )
     app.include_router(
         growth_api.build_router(
@@ -557,6 +690,17 @@ def build_app(
             payments,
             rates=build_rates(),
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
+            vector=vector,
+            low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
+            # In-app always; email too with AI_CREDIT_EMAILS=1 (links to APP_URL/billing).
+            on_balance=admin_notices(
+                accounts,
+                notify_user,
+                email=notifier.queue if os.environ.get("AI_CREDIT_EMAILS", "0") == "1" else None,
+                url=f"{notifier.base_url.rstrip('/')}/billing",
+                push=send_push,
+                webhooks=webhooks,
+            ),
         )
         app.state.ai_gateway = gateway
         app.include_router(build_ai_router(gateway), prefix=settings.api_prefix)
@@ -564,7 +708,13 @@ def build_app(
     # corrections log and send complaints through /api/public/cms when CMS_PUBLIC_ORG is set.
     cms_principal = principal_dependency(accounts, api.account, db_session)
     app.include_router(
-        cms_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
+        cms_router(
+            cms_principal,
+            db_session,
+            cms.service,
+            translate=cms_translator(llm) if llm is not None else None,
+        ),
+        prefix=settings.api_prefix,
     )
     app.include_router(
         build_complaints_router(cms_principal, db_session, cms.desk), prefix=settings.api_prefix
@@ -675,7 +825,7 @@ def build_app(
             compliance=compliance,
             payments=payments,
             flags=flags,
-            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS],
+            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS, *PIPELINE_VIEWS, *PAYWALL_VIEWS],
         )
     return app
 
@@ -696,8 +846,9 @@ def main() -> None:
         ),  # reachable only via the CloudFront-restricted SG
         port=int(os.environ.get("TSP_PORT", "8000")),
         log_config=None,
-        proxy_headers=True,
-        forwarded_allow_ips="*",
+        # tsp.server's TrustedProxyMiddleware reads the forwarding headers; uvicorn's own handling
+        # with every proxy trusted would take the client-chosen leftmost X-Forwarded-For entry.
+        proxy_headers=False,
     )
 
 

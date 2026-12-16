@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block subject %}{{ title }}{% endblock %}
+{% block body %}<p>{{ body }}</p>
+{% if url %}<p><a href="{{ url }}">Open the story</a></p>{% endif %}{% endblock %}

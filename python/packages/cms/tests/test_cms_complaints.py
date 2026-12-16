@@ -554,6 +554,9 @@ async def test_staff_routes_enforce_roles(db, clock, mail):
     base = f"/api/cms/complaints/{cid}"
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as h:
         assert (await h.get("/api/cms/complaints?status=open")).json()[0]["id"] == cid
+        assert (await h.get("/api/cms/complaints?status=bogus")).status_code == 422
+        assert (await h.get("/api/cms/complaints?level=4")).status_code == 422
+        assert (await h.get("/api/cms/complaints?status=resolved")).json() == []
         detail = (await h.get(base)).json()
         assert detail["email"] == "reader@example.com" and detail["events"][0]["kind"] == "received"
         assert (await h.post(f"{base}/acknowledge", json={"text": "Looking into it."})).json()[

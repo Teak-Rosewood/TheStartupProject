@@ -4,6 +4,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
+from .content import CHECKS, content_matches
 from .models import StoredFile
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -23,6 +25,11 @@ DEFAULT_TYPES = frozenset(
 
 class UploadRejected(ValueError):
     """The requested upload breaks the policy (type, size, name)."""
+
+
+class ScanUnavailable(RuntimeError):
+    """The content check could not run (scanner unreachable or failing). The file stays pending
+    with its object in place, so ``complete`` can be tried again."""
 
 
 class QuotaExceeded(UploadRejected):
@@ -43,6 +50,12 @@ class UploadPolicy:
     org_quota_bytes: int = 1024 * 1024 * 1024
     url_ttl_seconds: int = 300
     prefix: str = "uploads"
+    # An upload still pending this long after it was requested is abandoned: the sweep deletes any
+    # object that arrived and stops counting it against the quota. Never shorter than the link.
+    abandon_after_seconds: int = 3600
+    # Read each upload before it is marked ready and reject it when its bytes are not the declared
+    # type (tsp.storage.content). Off only for types the product checks some other way.
+    check_content: bool = True
 
 
 class ObjectStore(Protocol):
@@ -179,7 +192,8 @@ class LocalObjectStore:
 class Uploads:
     store: ObjectStore
     policy: UploadPolicy = field(default_factory=UploadPolicy)
-    # Called once the object is confirmed to exist; return False to reject it (malware scan, content checks).
+    # Called once the object is confirmed to exist; return False to reject it (malware scan, content
+    # checks) or raise ScanUnavailable to leave it pending. ClamdScanner is a ready-made one.
     scan: Callable[[StoredFile], Awaitable[bool]] | None = None
 
     async def used_bytes(self, session: AsyncSession, org_id: str) -> int:
@@ -264,6 +278,11 @@ class Uploads:
             f.status = "rejected"
             raise UploadRejected("the uploaded file does not match what was declared")
         f.size = size
+        if self.policy.check_content and f.content_type in CHECKS:
+            if not content_matches(f.content_type, await self.store.get(f.key)):
+                await self.store.delete(f.key)
+                f.status = "rejected"
+                raise UploadRejected(f"the uploaded file is not a {f.content_type} file")
         if self.scan is not None and not await self.scan(f):
             await self.store.delete(f.key)
             f.status = "rejected"
@@ -301,6 +320,32 @@ class Uploads:
             request=request,
             org=org_id,
         )
+
+    async def sweep_abandoned(
+        self, session: AsyncSession, *, now: datetime | None = None, limit: int = 500
+    ) -> int:
+        """Mark uploads still pending well after their upload link expired as ``abandoned``, delete
+        any object that arrived, and so free their quota. Looks across organizations; returns how
+        many it marked. Run it from a job (``tsp.storage.register_jobs``)."""
+        await rescope_all_orgs(session)
+        wait = max(self.policy.abandon_after_seconds, self.policy.url_ttl_seconds)
+        cutoff = (now or datetime.now(UTC)) - timedelta(seconds=wait)
+        rows = (
+            (
+                await session.execute(
+                    select(StoredFile)
+                    .where(StoredFile.status == "pending", StoredFile.created_at < cutoff)
+                    .order_by(StoredFile.created_at)
+                    .limit(limit)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for f in rows:
+            await self.store.delete(f.key)
+            f.status = "abandoned"
+        return len(rows)
 
     def register_with_compliance(self, compliance: Any) -> None:
         """Include a user's uploads in their export and delete them with the account."""

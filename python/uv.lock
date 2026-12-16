@@ -5724,12 +5724,19 @@ dependencies = [
     { name = "tsp-db" },
 ]
 
+[package.optional-dependencies]
+admin = [
+    { name = "sqladmin" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
+    { name = "sqladmin", marker = "extra == 'admin'", specifier = ">=0.16" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
     { name = "tsp-db", editable = "packages/db" },
 ]
+provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-growth"
@@ -5909,13 +5916,20 @@ dependencies = [
     { name = "tsp-db" },
 ]
 
+[package.optional-dependencies]
+admin = [
+    { name = "sqladmin" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
+    { name = "sqladmin", marker = "extra == 'admin'", specifier = ">=0.16" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
     { name = "tsp-cache", editable = "packages/cache" },
     { name = "tsp-db", editable = "packages/db" },
 ]
+provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-pipeline"
@@ -5931,16 +5945,23 @@ dependencies = [
     { name = "tsp-jobs" },
 ]
 
+[package.optional-dependencies]
+admin = [
+    { name = "sqladmin" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
     { name = "pydantic", specifier = ">=2" },
+    { name = "sqladmin", marker = "extra == 'admin'", specifier = ">=0.16" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
     { name = "tsp-ai", editable = "packages/ai" },
     { name = "tsp-db", editable = "packages/db" },
     { name = "tsp-flags", editable = "packages/flags" },
     { name = "tsp-jobs", editable = "packages/jobs" },
 ]
+provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-server"

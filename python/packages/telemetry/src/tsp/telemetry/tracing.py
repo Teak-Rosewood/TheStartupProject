@@ -229,4 +229,8 @@ def setup(
                 extra={"fields": {"exporter": config.tracing, "service": attrs["service.name"]}},
             )
         _owners += 1
+    if config.auto_spans:
+        from .auto import install
+
+        cleanups.append(install())
     return Telemetry(True, cleanups)

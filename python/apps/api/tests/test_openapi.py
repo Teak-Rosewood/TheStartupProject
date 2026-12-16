@@ -87,3 +87,66 @@ def test_the_sample_app_serves_each_route_once():
     keys = [(c.path, m) for c in iter_route_contexts(app.routes) for m in (c.methods or ())]
     assert sorted({k for k in keys if keys.count(k) > 1}) == []
     assert keys.count(("/api/me", "GET")) == 1
+
+
+def _typed(schema: dict) -> bool:
+    if "$ref" in schema:
+        return True
+    if schema.get("type") == "array":
+        return _typed(schema.get("items", {}))
+    if "anyOf" in schema:
+        return all(_typed(s) for s in schema["anyOf"] if s.get("type") != "null")
+    if schema.get("type") == "object":
+        extra = schema.get("additionalProperties")
+        # A model has properties; a map (``dict[str, bool]``) has typed values. ``dict[str, Any]``
+        # has neither, and says nothing about the answer.
+        return bool(schema.get("properties")) or (isinstance(extra, dict) and _typed(extra))
+    return schema.get("type") in ("string", "integer", "number", "boolean")
+
+
+def untyped_responses() -> list[str]:
+    """Routes whose successful JSON answer is an untyped object."""
+    out = []
+    for path, ops in openapi.build_schema()["paths"].items():
+        for method, op in ops.items():
+            for code, resp in op["responses"].items():
+                body = resp.get("content", {}).get("application/json", {}).get("schema")
+                if code.startswith("2") and body is not None and not _typed(body):
+                    out.append(f"{method.upper()} {path}")
+    return out
+
+
+def test_every_json_response_is_typed():
+    """A new route must declare a response model (a return annotation is enough), so the generated
+    client types its answer. A route that answers ``dict[str, Any]`` fails here."""
+    assert untyped_responses() == []
+
+
+def _ok(path: str, method: str) -> dict:
+    return openapi.build_schema()["paths"][path][method]["responses"]["200"]["content"]
+
+
+def test_responses_name_their_models():
+    profile = _ok("/api/orgs/{org_id}/billing/profile", "get")["application/json"]["schema"]
+    assert profile["anyOf"][0] == {"$ref": "#/components/schemas/BillingProfile"}
+    assert _ok("/api/cms/complaints/{complaint_id}", "get")["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ComplaintDetail"
+    }
+    assert _ok("/api/cms/complaints/report.csv", "get") == {
+        "text/csv": {"schema": {"type": "string"}}
+    }
+    assert _ok("/api/orgs/{org_id}/vector/search", "post")["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/SearchOut"
+    }
+    chat = _ok("/api/v1/chat/completions", "post")
+    assert chat["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/GatewayChatResponse"
+    }
+    assert "text/event-stream" in chat
+    assert _ok("/api/v1/retrieve", "post")["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/RetrieveResponse"
+    }
+    ready = openapi.build_schema()["paths"]["/api/ready"]["get"]["responses"]
+    assert ready["503"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Readiness"
+    }

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .models import Observation, Series
 
@@ -46,6 +47,7 @@ class SeriesService:
         source_ref: str | None = None,
         attrs: Mapping[str, Any] | None = None,
     ) -> Series:
+        await rescope_org(self.s, org_id)
         row = (
             await self.s.execute(select(Series).where(Series.org_id == org_id, Series.key == key))
         ).scalar_one_or_none()
@@ -63,6 +65,7 @@ class SeriesService:
         """Rows: ``period_start``, ``period_end`` (default: same day), ``value``, optional
         ``estimate_type`` (default ``actual``), ``vintage`` (default today) and ``attrs``.
         Returns how many were new."""
+        await rescope_org(self.s, org_id)
         values = [
             {
                 "org_id": org_id,
@@ -98,6 +101,7 @@ class SeriesService:
         """One observation per period. ``estimate_type="latest"`` takes the newest vintage of any
         type; a named type (``estimate``, ``actual``...) takes the newest vintage of that type.
         ``as_of`` ignores vintages after that date: what was known then."""
+        await rescope_org(self.s, org_id)
         rows = await self.s.execute(
             text(
                 """
@@ -144,6 +148,7 @@ class SeriesService:
         """Absolute change, percent change and compound annual growth from the first period to the
         last. With ``deflator_key`` (a price index) every value is first restated in the money of the
         first period, so the change is real, not nominal."""
+        await rescope_org(self.s, org_id)
         if len(periods) < 2:
             raise ValueError("compare needs at least two periods")
         values = [await self._level(org_id, series_key, p, estimate_type) for p in periods]

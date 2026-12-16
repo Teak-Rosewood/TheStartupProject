@@ -20,7 +20,7 @@ class Fetcher(Protocol):
     async def fetch(self, url: str, *, etag: str | None = None, last_modified: str | None = None) -> Page | NotModified
 
 HttpFetcher(client=None, max_bytes=10_000_000, timeout=20, max_redirects=5, user_agent=...)
-BrowserFetcher(...)        # Crawl4AI; same safe_url checks on every navigation and subresource where possible
+BrowserFetcher(...)        # Crawl4AI; same safe_url checks on every navigation and subresource (RequestGuard), traffic pinned through a local EgressProxy
 PdfFetcher(...)            # download via HttpFetcher, convert with Docling, OCR languages configurable
 ChainFetcher([HttpFetcher, BrowserFetcher], needs_render=heuristic)  # falls back when text is too short or JS-only markers
 

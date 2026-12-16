@@ -213,3 +213,135 @@ def test_render_api_is_mounted_only_when_configured(client, monkeypatch):
             "/api/internal/crawl/render/claim", headers={"Authorization": "Bearer " + "r" * 32}
         )
         assert ok.status_code == 204
+
+
+def test_vector_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatch):
+    import tsp_api.main as main
+
+    assert client.app.state.vector.metrics is None
+
+    class FakeCloudWatch:
+        def __init__(self):
+            self.calls = []
+
+        def put_metric_data(self, **kw):
+            self.calls.append(kw)
+
+    cw, jobs = FakeCloudWatch(), []
+    monkeypatch.setenv("VECTOR_METRICS", "cloudwatch")
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: cw)
+    monkeypatch.setattr(main, "register_vector_metrics", lambda reg, c: jobs.append(c))
+    with TestClient(main.build_app()) as c:
+        metrics = c.app.state.vector.metrics
+        assert metrics is not None and jobs == [cw]
+        metrics.observe(0.05)
+    # what was observed is sent when the app stops
+    assert cw.calls and cw.calls[0]["Namespace"] == "TSP/Vector"
+
+
+def test_job_queue_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatch):
+    import time
+
+    import tsp_api.main as main
+
+    class FakeCloudWatch:
+        def __init__(self):
+            self.calls = []
+
+        def put_metric_data(self, **kw):
+            self.calls.append(kw)
+
+    cw = FakeCloudWatch()
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: cw)
+    with TestClient(main.build_app()):
+        time.sleep(0.3)
+    assert not [c for c in cw.calls if c["Namespace"] == "TSP/Jobs"]
+
+    monkeypatch.setenv("JOBS_METRICS", "cloudwatch")
+    with TestClient(main.build_app()):
+        deadline = time.monotonic() + 5
+        while not cw.calls and time.monotonic() < deadline:
+            time.sleep(0.05)
+    sent = [c for c in cw.calls if c["Namespace"] == "TSP/Jobs"]
+    assert sent
+    queues = {d["Dimensions"][0]["Value"] for d in sent[0]["MetricData"]}
+    assert "default" in queues
+
+
+def test_missing_cms_translations_are_drafted_only_when_configured(client, monkeypatch):
+    import tsp_api.main as main
+    from tsp_api.cms import auto_translate_settings
+
+    assert auto_translate_settings({}) == ([], 10)
+    env = {"CMS_AUTO_TRANSLATE": " hi, fr,,hi ", "CMS_AUTO_TRANSLATE_LIMIT": "3"}
+    assert auto_translate_settings(env) == (["hi", "fr"], 3)
+
+    seen = []
+    real = main.cms_jobs
+
+    def spy(registry, **kw):
+        seen.append(kw)
+        real(registry, **kw)
+
+    monkeypatch.setattr(main, "cms_jobs", spy)
+    main.build_app()
+    assert seen[-1]["translate"] is None  # off unless languages are listed
+    monkeypatch.setenv("CMS_AUTO_TRANSLATE", "hi,fr")
+    main.build_app()
+    assert callable(seen[-1]["translate"]) and seen[-1]["translate_languages"] == ["hi", "fr"]
+    assert seen[-1]["translate_limit"] == 10
+    monkeypatch.setattr(main, "build_llm", lambda: None)
+    main.build_app()
+    assert seen[-1]["translate"] is None  # no model, nothing to translate with
+
+
+def test_the_render_scaler_sends_its_metrics(monkeypatch):
+    import tsp_api.main as main
+
+    env = {
+        "CRAWL_RENDER": "fargate",
+        "CRAWL_RENDER_CLUSTER": "c",
+        "CRAWL_RENDER_TASK_DEFINITION": "td",
+        "CRAWL_RENDER_SUBNETS": "s1",
+        "CRAWL_RENDER_SECURITY_GROUPS": "g1",
+        "AWS_DEFAULT_REGION": "us-east-1",
+    }
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    clients, scalers = [], []
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: clients.append(settings) or "cw")
+    monkeypatch.setattr(main, "register_render_scaler", lambda reg, sc: scalers.append(sc))
+    main.build_app()
+    (scaler,) = scalers
+    assert len(clients) == 1 and scaler._cw == "cw"
+
+
+def test_push_is_closed_when_the_app_stops(monkeypatch):
+    import tsp_api.main as main
+
+    class FakePush:
+        closed = False
+
+        async def send(self, tokens, title, body, data=None):
+            raise AssertionError("nothing is pushed here")
+
+        async def aclose(self):
+            FakePush.closed = True
+
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    monkeypatch.setattr(main, "build_push", lambda: FakePush())
+    with TestClient(main.build_app()):
+        assert not FakePush.closed
+    assert FakePush.closed
+
+
+def test_hinglish_rewrites_are_on_only_when_a_model_is_set(client, monkeypatch):
+    import tsp_api.main as main
+
+    assert client.app.state.vector.rewrite_query is None
+    monkeypatch.setenv("VECTOR_HINGLISH_MODEL", "small-model")
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    with TestClient(main.build_app()) as c:
+        assert c.app.state.vector.rewrite_query is not None

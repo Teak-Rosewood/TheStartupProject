@@ -386,6 +386,170 @@
         "title": "AttributionIn",
         "type": "object"
       },
+      "AttributionOut": {
+        "properties": {
+          "attribution_saved": {
+            "title": "Attribution Saved",
+            "type": "boolean"
+          },
+          "referral_credited": {
+            "title": "Referral Credited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attribution_saved",
+          "referral_credited"
+        ],
+        "title": "AttributionOut",
+        "type": "object"
+      },
+      "BillingOut": {
+        "properties": {
+          "credits": {
+            "description": "Prepaid credit balance",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "features": {
+            "additionalProperties": true,
+            "title": "Features",
+            "type": "object"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "subscription_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Status"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "plan",
+          "features",
+          "subscription_status",
+          "valid_until",
+          "credits"
+        ],
+        "title": "BillingOut",
+        "type": "object"
+      },
+      "BillingProfile": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "legal_name": {
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "legal_name",
+          "email",
+          "address",
+          "gstin",
+          "country",
+          "state_code"
+        ],
+        "title": "BillingProfile",
+        "type": "object"
+      },
+      "BlockChange": {
+        "description": "A run of body blocks that differs: ``replace`` (old blocks became new ones), ``delete``\n(old blocks are gone, ``new`` is empty) or ``insert`` (``old`` is empty).",
+        "properties": {
+          "new": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "New",
+            "type": "array"
+          },
+          "old": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Old",
+            "type": "array"
+          },
+          "op": {
+            "enum": [
+              "replace",
+              "delete",
+              "insert"
+            ],
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "old",
+          "new"
+        ],
+        "title": "BlockChange",
+        "type": "object"
+      },
       "CancelIn": {
         "properties": {
           "at_cycle_end": {
@@ -397,86 +561,43 @@
         "title": "CancelIn",
         "type": "object"
       },
-      "ChatRequest": {
-        "additionalProperties": true,
-        "description": "Body of ``POST /v1/chat/completions``. Unknown OpenAI params pass through to providers.",
+      "CancelOut": {
         "properties": {
-          "max_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Tokens"
-          },
-          "messages": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "minItems": 1,
-            "title": "Messages",
-            "type": "array"
-          },
-          "model": {
-            "default": "auto",
-            "title": "Model",
-            "type": "string"
-          },
-          "stream": {
-            "default": false,
-            "title": "Stream",
+          "cancel_at_period_end": {
+            "title": "Cancel At Period End",
             "type": "boolean"
           },
-          "temperature": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temperature"
-          },
-          "tool_choice": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Choice"
-          },
-          "tools": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tools"
+          "status": {
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
-          "messages"
+          "status",
+          "cancel_at_period_end"
         ],
-        "title": "ChatRequest",
+        "title": "CancelOut",
+        "type": "object"
+      },
+      "ChatToolCall": {
+        "properties": {
+          "function": {
+            "$ref": "#/components/schemas/FunctionCall"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "default": "function",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "title": "ChatToolCall",
         "type": "object"
       },
       "CheckoutIn": {
@@ -503,6 +624,125 @@
         "title": "CheckoutIn",
         "type": "object"
       },
+      "CheckoutOut": {
+        "properties": {
+          "checkout": {
+            "additionalProperties": true,
+            "description": "Hand to the provider's browser SDK (Razorpay) or redirect to its url (Stripe)",
+            "title": "Checkout",
+            "type": "object"
+          },
+          "kind": {
+            "description": "order or subscription",
+            "title": "Kind",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "kind",
+          "checkout"
+        ],
+        "title": "CheckoutOut",
+        "type": "object"
+      },
+      "Choice": {
+        "properties": {
+          "finish_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "stop",
+            "title": "Finish Reason"
+          },
+          "index": {
+            "default": 0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChoiceMessage"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "Choice",
+        "type": "object"
+      },
+      "ChoiceMessage": {
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "role": {
+            "default": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "tool_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatToolCall"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calls"
+          }
+        },
+        "title": "ChoiceMessage",
+        "type": "object"
+      },
+      "Citation": {
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "quoted_text": {
+            "title": "Quoted Text",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc_id",
+          "start",
+          "end",
+          "quoted_text"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
       "CollectionIn": {
         "properties": {
           "embed_model": {
@@ -527,6 +767,430 @@
           "name"
         ],
         "title": "CollectionIn",
+        "type": "object"
+      },
+      "CollectionOut": {
+        "properties": {
+          "embed_model": {
+            "title": "Embed Model",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "embed_model"
+        ],
+        "title": "CollectionOut",
+        "type": "object"
+      },
+      "ComplaintDetail": {
+        "properties": {
+          "ack_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Due At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "complainant_name": {
+            "title": "Complainant Name",
+            "type": "string"
+          },
+          "correction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Id"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ComplaintEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "resolve_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolve Due At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "category",
+          "status",
+          "level",
+          "assigned_to",
+          "item_id",
+          "received_at",
+          "acknowledged_at",
+          "ack_due_at",
+          "resolve_due_at",
+          "closed_at",
+          "correction_id",
+          "complainant_name",
+          "email",
+          "message",
+          "resolution",
+          "events"
+        ],
+        "title": "ComplaintDetail",
+        "type": "object"
+      },
+      "ComplaintEvent": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "kind",
+          "note"
+        ],
+        "title": "ComplaintEvent",
+        "type": "object"
+      },
+      "ComplaintOut": {
+        "properties": {
+          "ack_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Due At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "correction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "resolve_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolve Due At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "category",
+          "status",
+          "level",
+          "assigned_to",
+          "item_id",
+          "received_at",
+          "acknowledged_at",
+          "ack_due_at",
+          "resolve_due_at",
+          "closed_at",
+          "correction_id"
+        ],
+        "title": "ComplaintOut",
+        "type": "object"
+      },
+      "ComplaintReceipt": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "ComplaintReceipt",
+        "type": "object"
+      },
+      "ComplaintReport": {
+        "properties": {
+          "by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Category",
+            "type": "object"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "integer"
+          },
+          "median_days_to_resolve": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days To Resolve"
+          },
+          "median_hours_to_acknowledge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Hours To Acknowledge"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "by_category",
+          "by_status",
+          "escalated",
+          "median_hours_to_acknowledge",
+          "median_days_to_resolve"
+        ],
+        "title": "ComplaintReport",
         "type": "object"
       },
       "ConfirmIn": {
@@ -578,6 +1242,19 @@
           "signature"
         ],
         "title": "ConfirmIn",
+        "type": "object"
+      },
+      "ConfirmOut": {
+        "properties": {
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "verified"
+        ],
+        "title": "ConfirmOut",
         "type": "object"
       },
       "ConsentStatusOut": {
@@ -686,6 +1363,61 @@
         "title": "CorrectionsLog",
         "type": "object"
       },
+      "CreatedPoll": {
+        "properties": {
+          "axes": {
+            "additionalProperties": true,
+            "title": "Axes",
+            "type": "object"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "kind",
+          "axes",
+          "opens_at",
+          "closes_at"
+        ],
+        "title": "CreatedPoll",
+        "type": "object"
+      },
       "DataExportOut": {
         "properties": {
           "id": {
@@ -718,6 +1450,42 @@
         "title": "DataExportOut",
         "type": "object"
       },
+      "DayUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "requests",
+          "credits"
+        ],
+        "title": "DayUsage",
+        "type": "object"
+      },
+      "Deleting": {
+        "properties": {
+          "deleting": {
+            "title": "Deleting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleting"
+        ],
+        "title": "Deleting",
+        "type": "object"
+      },
       "DeletionCancelledOut": {
         "properties": {
           "cancelled": {
@@ -729,6 +1497,115 @@
           "cancelled"
         ],
         "title": "DeletionCancelledOut",
+        "type": "object"
+      },
+      "DeliveryOut": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "endpoint_id": {
+            "title": "Endpoint Id",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "The event's id, sent as Webhook-Id; a resend keeps it",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Status"
+          },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
+          "status": {
+            "description": "pending, delivered or failed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "endpoint_id",
+          "event",
+          "status",
+          "attempts",
+          "last_status",
+          "last_error",
+          "created_at",
+          "next_attempt_at",
+          "delivered_at"
+        ],
+        "title": "DeliveryOut",
+        "type": "object"
+      },
+      "DeliveryQueued": {
+        "properties": {
+          "delivery_id": {
+            "title": "Delivery Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id"
+        ],
+        "title": "DeliveryQueued",
         "type": "object"
       },
       "DeviceIn": {
@@ -750,6 +1627,30 @@
           "platform"
         ],
         "title": "DeviceIn",
+        "type": "object"
+      },
+      "DocumentAccepted": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending until the document is chunked and embedded",
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "title"
+        ],
+        "title": "DocumentAccepted",
         "type": "object"
       },
       "DocumentIn": {
@@ -798,6 +1699,61 @@
           "collection"
         ],
         "title": "DocumentIn",
+        "type": "object"
+      },
+      "DocumentOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "error",
+          "created_at"
+        ],
+        "title": "DocumentOut",
+        "type": "object"
+      },
+      "DownloadLink": {
+        "properties": {
+          "url": {
+            "description": "A short-lived signed link to the file",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "DownloadLink",
         "type": "object"
       },
       "EligibilityOut": {
@@ -856,6 +1812,65 @@
         "title": "EmailPreferencesOut",
         "type": "object"
       },
+      "EmbeddingData": {
+        "properties": {
+          "embedding": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Embedding",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "object": {
+            "const": "embedding",
+            "default": "embedding",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "embedding"
+        ],
+        "title": "EmbeddingData",
+        "type": "object"
+      },
+      "EmbeddingList": {
+        "description": "Answer of ``POST /v1/embeddings``, in the OpenAI shape.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingData"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/EmbeddingUsage"
+          }
+        },
+        "required": [
+          "model",
+          "data",
+          "usage"
+        ],
+        "title": "EmbeddingList",
+        "type": "object"
+      },
       "EmbeddingRequest": {
         "description": "Body of ``POST /v1/embeddings`` (OpenAI shape, plus ``input_type`` for retrieval models).",
         "properties": {
@@ -908,6 +1923,240 @@
         "title": "EmbeddingRequest",
         "type": "object"
       },
+      "EmbeddingUsage": {
+        "properties": {
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "total_tokens"
+        ],
+        "title": "EmbeddingUsage",
+        "type": "object"
+      },
+      "EndpointCreated": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "disabled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was turned off; null: on",
+            "title": "Disabled At"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "secret": {
+            "description": "Signing secret; shown only now",
+            "title": "Secret",
+            "type": "string"
+          },
+          "secret_hint": {
+            "description": "The last four characters of the signing secret",
+            "title": "Secret Hint",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "events",
+          "description",
+          "created_at",
+          "secret_hint",
+          "secret"
+        ],
+        "title": "EndpointCreated",
+        "type": "object"
+      },
+      "EndpointIn": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Description",
+            "type": "string"
+          },
+          "events": {
+            "description": "Event names, or ['*']",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "url": {
+            "description": "https URL that receives the events",
+            "maxLength": 2000,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "events"
+        ],
+        "title": "EndpointIn",
+        "type": "object"
+      },
+      "EndpointOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "disabled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was turned off; null: on",
+            "title": "Disabled At"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "secret_hint": {
+            "description": "The last four characters of the signing secret",
+            "title": "Secret Hint",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "events",
+          "description",
+          "created_at",
+          "secret_hint"
+        ],
+        "title": "EndpointOut",
+        "type": "object"
+      },
+      "EngageMeOut": {
+        "description": "The reader's private history with one publisher (polls cover every publisher).",
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollHistory"
+            },
+            "title": "Polls",
+            "type": "array"
+          },
+          "reads": {
+            "description": "items finished with this publisher",
+            "title": "Reads",
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "polls",
+          "streak",
+          "points",
+          "badges",
+          "onboarding",
+          "reads"
+        ],
+        "title": "EngageMeOut",
+        "type": "object"
+      },
       "EventsIn": {
         "properties": {
           "events": {
@@ -924,6 +2173,251 @@
           "events"
         ],
         "title": "EventsIn",
+        "type": "object"
+      },
+      "EventsLinked": {
+        "properties": {
+          "linked": {
+            "title": "Linked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "EventsLinked",
+        "type": "object"
+      },
+      "EventsOut": {
+        "properties": {
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Events endpoints may subscribe to; null: any",
+            "title": "Events"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "EventsOut",
+        "type": "object"
+      },
+      "EventsStored": {
+        "properties": {
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored"
+        ],
+        "title": "EventsStored",
+        "type": "object"
+      },
+      "FunctionCall": {
+        "properties": {
+          "arguments": {
+            "title": "Arguments",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments"
+        ],
+        "title": "FunctionCall",
+        "type": "object"
+      },
+      "GatewayChatRequest": {
+        "additionalProperties": true,
+        "description": "Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``retrieval``.",
+        "properties": {
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "default": "auto",
+            "title": "Model",
+            "type": "string"
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Retrieval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Search this collection with the last user message and give the model the hits as numbered sources; needs the `retrieve` scope"
+          },
+          "stream": {
+            "default": false,
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "tool_choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Choice"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "GatewayChatRequest",
+        "type": "object"
+      },
+      "GatewayChatResponse": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "citations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Citation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citations"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "default": "chat.completion",
+            "title": "Object",
+            "type": "string"
+          },
+          "routed_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routed Via"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Source"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sources given to the model, when `retrieval` was set",
+            "title": "Sources"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "choices"
+        ],
+        "title": "GatewayChatResponse",
         "type": "object"
       },
       "GiftIn": {
@@ -991,6 +2485,32 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Hits": {
+        "properties": {
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hits"
+        ],
+        "title": "Hits",
         "type": "object"
       },
       "IdentifyIn": {
@@ -1123,6 +2643,68 @@
         "title": "InviteOut",
         "type": "object"
       },
+      "InvoiceOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "kind": {
+            "description": "invoice or credit_note",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "total": {
+            "description": "Minor units",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "issued_at",
+          "total",
+          "currency"
+        ],
+        "title": "InvoiceOut",
+        "type": "object"
+      },
+      "InvoicePdf": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A short-lived link to the PDF, or null if none was made",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "InvoicePdf",
+        "type": "object"
+      },
       "ItemBody": {
         "properties": {
           "primary_lang": {
@@ -1244,6 +2826,13 @@
             "title": "Type",
             "type": "string"
           },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantOut"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
           "versions": {
             "items": {
               "$ref": "#/components/schemas/VersionSummary"
@@ -1265,7 +2854,8 @@
           "review_due_at",
           "frozen_at",
           "frozen_reason",
-          "versions"
+          "versions",
+          "variants"
         ],
         "title": "ItemDetail",
         "type": "object"
@@ -1651,6 +3241,50 @@
         "title": "KvIn",
         "type": "object"
       },
+      "KvKey": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "KvKey",
+        "type": "object"
+      },
+      "KvOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "KvOut",
+        "type": "object"
+      },
+      "LeadStatus": {
+        "properties": {
+          "status": {
+            "description": "check_your_inbox after joining, confirmed after confirming",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LeadStatus",
+        "type": "object"
+      },
       "LegalConfigOut": {
         "properties": {
           "consent_required": {
@@ -1769,6 +3403,52 @@
         "title": "MarkedReadOut",
         "type": "object"
       },
+      "MeOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only when the identity provider verified it",
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/OrgMembership"
+            },
+            "title": "Organizations",
+            "type": "array"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "email",
+          "name",
+          "organizations"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "MeanShift": {
         "properties": {
           "dx": {
@@ -1840,6 +3520,77 @@
           "name"
         ],
         "title": "MemberOut",
+        "type": "object"
+      },
+      "ModelEntry": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "model",
+            "default": "model",
+            "title": "Object",
+            "type": "string"
+          },
+          "owned_by": {
+            "description": "The provider that serves the model",
+            "title": "Owned By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owned_by"
+        ],
+        "title": "ModelEntry",
+        "type": "object"
+      },
+      "ModelList": {
+        "description": "Answer of ``GET /v1/models``, in the OpenAI shape.",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "ModelList",
+        "type": "object"
+      },
+      "ModelUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "requests",
+          "credits"
+        ],
+        "title": "ModelUsage",
         "type": "object"
       },
       "MySubmission": {
@@ -1954,6 +3705,24 @@
           "text"
         ],
         "title": "NoteIn",
+        "type": "object"
+      },
+      "NoteOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "NoteOut",
         "type": "object"
       },
       "NoteRef": {
@@ -2170,6 +3939,96 @@
         "title": "OrgOut",
         "type": "object"
       },
+      "PageOut": {
+        "properties": {
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vector document made from the page, if any",
+            "title": "Document Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At"
+          },
+          "final_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Url"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "final_url",
+          "depth",
+          "status",
+          "error",
+          "http_status",
+          "fetched_at",
+          "document_id"
+        ],
+        "title": "PageOut",
+        "type": "object"
+      },
       "PingBody": {
         "properties": {
           "dwell": {
@@ -2231,6 +4090,72 @@
           "streak_week_met"
         ],
         "title": "PingOut",
+        "type": "object"
+      },
+      "PlanOut": {
+        "properties": {
+          "amount": {
+            "description": "Price in minor units (paise, cents), tax inclusive",
+            "title": "Amount",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": true,
+            "title": "Features",
+            "type": "object"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "month or year, for subscriptions",
+            "title": "Interval"
+          },
+          "kind": {
+            "description": "subscription, one_time or credit_pack",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "kind",
+          "amount",
+          "currency",
+          "interval",
+          "credits",
+          "features"
+        ],
+        "title": "PlanOut",
         "type": "object"
       },
       "PollAggregate": {
@@ -2584,6 +4509,29 @@
         "title": "PrefsIn",
         "type": "object"
       },
+      "PresignedPost": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Form fields to send before the file, unchanged",
+            "title": "Fields",
+            "type": "object"
+          },
+          "url": {
+            "description": "Post the file here as multipart form data",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "fields"
+        ],
+        "title": "PresignedPost",
+        "type": "object"
+      },
       "ProfileOut": {
         "properties": {
           "name": {
@@ -2607,6 +4555,38 @@
           "name"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProfileSaved": {
+        "properties": {
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "gstin",
+          "state_code"
+        ],
+        "title": "ProfileSaved",
         "type": "object"
       },
       "PublicCorrection": {
@@ -2943,6 +4923,61 @@
         "title": "PublicTakes",
         "type": "object"
       },
+      "Queued": {
+        "properties": {
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
+        ],
+        "title": "Queued",
+        "type": "object"
+      },
+      "QueuedSubmission": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why moderation held it for review",
+            "items": {},
+            "title": "Reasons",
+            "type": "array"
+          },
+          "scores": {
+            "additionalProperties": true,
+            "description": "The moderation scores, by category",
+            "title": "Scores",
+            "type": "object"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "reasons",
+          "scores"
+        ],
+        "title": "QueuedSubmission",
+        "type": "object"
+      },
       "ReadIn": {
         "properties": {
           "ids": {
@@ -2963,6 +4998,29 @@
         "title": "ReadIn",
         "type": "object"
       },
+      "Readiness": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "ok or fail for each configured dependency",
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "description": "ok, or degraded when a dependency did not answer",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "Readiness",
+        "type": "object"
+      },
       "ReasonBody": {
         "properties": {
           "reason": {
@@ -2975,6 +5033,24 @@
           "reason"
         ],
         "title": "ReasonBody",
+        "type": "object"
+      },
+      "ReferralOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "referred": {
+            "title": "Referred",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "referred"
+        ],
+        "title": "ReferralOut",
         "type": "object"
       },
       "ResolveBody": {
@@ -3024,6 +5100,159 @@
           "resolution"
         ],
         "title": "ResolveBody",
+        "type": "object"
+      },
+      "Retrieval": {
+        "description": "``retrieval`` on a chat request: ground the answer in one of the organization's collections.",
+        "properties": {
+          "collection": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Collection",
+            "type": "string"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact matches on document metadata",
+            "title": "Filter"
+          },
+          "k": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collection"
+        ],
+        "title": "Retrieval",
+        "type": "object"
+      },
+      "RetrieveRequest": {
+        "description": "Body of ``POST /v1/retrieve``: search one of the organization's vector collections.",
+        "properties": {
+          "collection": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Collection",
+            "type": "string"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact matches on document metadata",
+            "title": "Filter"
+          },
+          "k": {
+            "default": 5,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection",
+          "query"
+        ],
+        "title": "RetrieveRequest",
+        "type": "object"
+      },
+      "RetrieveResponse": {
+        "description": "Answer of ``POST /v1/retrieve``: the best chunks first.",
+        "properties": {
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievedChunk"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "collection",
+          "data"
+        ],
+        "title": "RetrieveResponse",
+        "type": "object"
+      },
+      "RetrievedChunk": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the document came from, when it was added from one",
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "document_id",
+          "title",
+          "source",
+          "score",
+          "content"
+        ],
+        "title": "RetrievedChunk",
         "type": "object"
       },
       "RoleIn": {
@@ -3098,6 +5327,52 @@
         "title": "ScheduleBody",
         "type": "object"
       },
+      "SearchHit": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the document came from, when it was added from one",
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "document_id",
+          "title",
+          "source",
+          "score",
+          "content"
+        ],
+        "title": "SearchHit",
+        "type": "object"
+      },
       "SearchIn": {
         "properties": {
           "collection": {
@@ -3135,6 +5410,83 @@
           "query"
         ],
         "title": "SearchIn",
+        "type": "object"
+      },
+      "SearchOut": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "SearchOut",
+        "type": "object"
+      },
+      "SecretOut": {
+        "properties": {
+          "secret": {
+            "description": "New signing secret; the old one also signs for 24 hours",
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "SecretOut",
+        "type": "object"
+      },
+      "Source": {
+        "description": "A retrieved passage the model was given; its ``index`` is the number the model cites.",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "index": {
+            "description": "The source's number, as the model was asked to cite it: [1]",
+            "title": "Index",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "chunk_id",
+          "document_id",
+          "title",
+          "source",
+          "score"
+        ],
+        "title": "Source",
         "type": "object"
       },
       "SourceIn": {
@@ -3207,6 +5559,101 @@
           "seed_url"
         ],
         "title": "SourceIn",
+        "type": "object"
+      },
+      "SourceOut": {
+        "properties": {
+          "collection_id": {
+            "title": "Collection Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "exclude": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclude",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "include": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Include",
+            "type": "array"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "max_pages": {
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "refresh_hours": {
+            "title": "Refresh Hours",
+            "type": "integer"
+          },
+          "render": {
+            "title": "Render",
+            "type": "string"
+          },
+          "seed_url": {
+            "title": "Seed Url",
+            "type": "string"
+          },
+          "sitemap_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitemap Url"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "collection_id",
+          "seed_url",
+          "sitemap_url",
+          "include",
+          "exclude",
+          "max_depth",
+          "max_pages",
+          "render",
+          "refresh_hours",
+          "status",
+          "last_run_at",
+          "created_at"
+        ],
+        "title": "SourceOut",
         "type": "object"
       },
       "SourcePatch": {
@@ -3399,6 +5846,50 @@
         "title": "TextBody",
         "type": "object"
       },
+      "TextChange": {
+        "properties": {
+          "new": {
+            "title": "New",
+            "type": "string"
+          },
+          "old": {
+            "title": "Old",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old",
+          "new"
+        ],
+        "title": "TextChange",
+        "type": "object"
+      },
+      "TranslatedOut": {
+        "description": "A machine-translated draft: the variant, its new version and any glossary terms missed.",
+        "properties": {
+          "missing_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Terms",
+            "type": "array"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantOut"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant",
+          "version_id",
+          "missing_terms"
+        ],
+        "title": "TranslatedOut",
+        "type": "object"
+      },
       "UnlockOut": {
         "properties": {
           "credits": {
@@ -3422,6 +5913,29 @@
           "credits"
         ],
         "title": "UnlockOut",
+        "type": "object"
+      },
+      "UploadDone": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "status",
+          "size"
+        ],
+        "title": "UploadDone",
         "type": "object"
       },
       "UploadIn": {
@@ -3450,6 +5964,104 @@
           "size"
         ],
         "title": "UploadIn",
+        "type": "object"
+      },
+      "UploadTicket": {
+        "properties": {
+          "file_id": {
+            "title": "File Id",
+            "type": "string"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/PresignedPost"
+          }
+        },
+        "required": [
+          "file_id",
+          "upload"
+        ],
+        "title": "UploadTicket",
+        "type": "object"
+      },
+      "Usage": {
+        "description": "``prompt_tokens`` counts every input token, cached or not (the OpenAI convention); the two\ncache fields say how many of them were written to or read from the provider's prompt cache.",
+        "properties": {
+          "cache_read_tokens": {
+            "default": 0,
+            "title": "Cache Read Tokens",
+            "type": "integer"
+          },
+          "cache_write_tokens": {
+            "default": 0,
+            "title": "Cache Write Tokens",
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "default": 0,
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "default": 0,
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "default": 0,
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "Usage",
+        "type": "object"
+      },
+      "UsageSummary": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/DayUsage"
+            },
+            "title": "By Day",
+            "type": "array"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "By Model",
+            "type": "array"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "by_model",
+          "by_day"
+        ],
+        "title": "UsageSummary",
         "type": "object"
       },
       "ValidationError": {
@@ -3490,6 +6102,35 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantOut": {
+        "description": "The latest version of an item in one language: ``draft``, ``ready`` or ``published``.",
+        "properties": {
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "draft",
+              "ready",
+              "published"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lang",
+          "state",
+          "version_id"
+        ],
+        "title": "VariantOut",
         "type": "object"
       },
       "VersionBody": {
@@ -3541,6 +6182,53 @@
           "body"
         ],
         "title": "VersionBody",
+        "type": "object"
+      },
+      "VersionDiff": {
+        "description": "What changed from one version of an item to another. Unchanged blocks are left out.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BlockChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "from_version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          }
+        },
+        "required": [
+          "from_version",
+          "to_version",
+          "title",
+          "summary",
+          "changes"
+        ],
+        "title": "VersionDiff",
         "type": "object"
       },
       "VersionOut": {
@@ -3674,50 +6362,143 @@
         "title": "VersionSummary",
         "type": "object"
       },
-      "tsp__accounts__api__MeOut": {
+      "WebhookOut": {
         "properties": {
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Set only when the identity provider verified it",
-            "title": "Email"
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
           },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "organizations": {
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "processed",
+          "duplicates"
+        ],
+        "title": "WebhookOut",
+        "type": "object"
+      },
+      "WindowBody": {
+        "description": "A restricted-mode window: while it runs, items of ``block_types`` cannot publish and every\nitem needs each attestation in ``require_check`` recorded in ``attrs[\"attested\"]``.",
+        "properties": {
+          "block_types": {
+            "default": [],
             "items": {
-              "$ref": "#/components/schemas/OrgMembership"
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
             },
-            "title": "Organizations",
+            "maxItems": 20,
+            "title": "Block Types",
             "type": "array"
           },
-          "sub": {
-            "title": "Sub",
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "maxLength": 35,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "require_check": {
+            "default": [],
+            "items": {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Require Check",
+            "type": "array"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
             "type": "string"
           }
         },
         "required": [
-          "sub",
-          "email",
           "name",
-          "organizations"
+          "starts_at",
+          "ends_at"
         ],
-        "title": "MeOut",
+        "title": "WindowBody",
+        "type": "object"
+      },
+      "WindowOut": {
+        "properties": {
+          "block_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Block Types",
+            "type": "array"
+          },
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "require_check": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Require Check",
+            "type": "array"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "starts_at",
+          "ends_at",
+          "region",
+          "block_types",
+          "require_check",
+          "running"
+        ],
+        "title": "WindowOut",
         "type": "object"
       },
       "tsp__accounts__api__ProfileIn": {
@@ -3738,6 +6519,10 @@
       "tsp__cms__api__ReviewBody": {
         "properties": {
           "decision": {
+            "enum": [
+              "living",
+              "frozen"
+            ],
             "title": "Decision",
             "type": "string"
           },
@@ -3751,50 +6536,6 @@
           "decision"
         ],
         "title": "ReviewBody",
-        "type": "object"
-      },
-      "tsp__engage__api__MeOut": {
-        "description": "The reader's private history with one publisher (polls cover every publisher).",
-        "properties": {
-          "badges": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Badges",
-            "type": "array"
-          },
-          "onboarding": {
-            "$ref": "#/components/schemas/OnboardingState"
-          },
-          "points": {
-            "title": "Points",
-            "type": "integer"
-          },
-          "polls": {
-            "items": {
-              "$ref": "#/components/schemas/PollHistory"
-            },
-            "title": "Polls",
-            "type": "array"
-          },
-          "reads": {
-            "description": "items finished with this publisher",
-            "title": "Reads",
-            "type": "integer"
-          },
-          "streak": {
-            "$ref": "#/components/schemas/StreakOut"
-          }
-        },
-        "required": [
-          "polls",
-          "streak",
-          "points",
-          "badges",
-          "onboarding",
-          "reads"
-        ],
-        "title": "MeOut",
         "type": "object"
       },
       "tsp__engage__api__ReviewBody": {
@@ -3892,8 +6633,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PlanOut"
                   },
                   "title": "Response Plans Api Billing Plans Get",
                   "type": "array"
@@ -3908,6 +6648,7 @@
     },
     "/api/cms/complaints": {
       "get": {
+        "description": "The organization's complaints, newest first. ``status=open`` keeps those not yet resolved\nor rejected.",
         "operationId": "listing_api_cms_complaints_get",
         "parameters": [
           {
@@ -3917,6 +6658,15 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "open",
+                    "received",
+                    "acknowledged",
+                    "in_progress",
+                    "escalated",
+                    "resolved",
+                    "rejected"
+                  ],
                   "type": "string"
                 },
                 {
@@ -3933,6 +6683,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 3,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
@@ -3965,8 +6717,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/ComplaintOut"
                   },
                   "title": "Response Listing Api Cms Complaints Get",
                   "type": "array"
@@ -4024,9 +6775,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Report Api Cms Complaints Report Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintReport"
                 }
               }
             },
@@ -4079,8 +6828,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -4135,9 +6886,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Read Api Cms Complaints  Complaint Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintDetail"
                 }
               }
             },
@@ -4210,9 +6959,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Acknowledge Api Cms Complaints  Complaint Id  Acknowledge Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4278,9 +7025,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Assign Api Cms Complaints  Complaint Id  Assign Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4346,9 +7091,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Escalate Api Cms Complaints  Complaint Id  Escalate Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4414,9 +7157,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Note Api Cms Complaints  Complaint Id  Notes Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4482,9 +7223,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reject Api Cms Complaints  Complaint Id  Reject Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4550,9 +7289,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Resolve Api Cms Complaints  Complaint Id  Resolve Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4608,9 +7345,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Api Cms Complaints  Complaint Id  Start Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4632,7 +7367,7 @@
     },
     "/api/cms/items": {
       "get": {
-        "description": "The organization's items, newest first. Repeat ``state`` to filter, e.g.\n``?state=in_review`` for the review queue.",
+        "description": "The organization's items, newest first. Repeat ``state`` to filter, e.g.\n``?state=in_review`` for the review queue. ``?review_due=true`` lists published stories\nwhose review date has passed, the longest overdue first.",
         "operationId": "list_items_api_cms_items_get",
         "parameters": [
           {
@@ -4660,6 +7395,16 @@
                 }
               ],
               "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review_due",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Review Due",
+              "type": "boolean"
             }
           },
           {
@@ -4891,6 +7636,83 @@
           }
         },
         "summary": "Approve"
+      }
+    },
+    "/api/cms/items/{item_id}/diff": {
+      "get": {
+        "description": "Compare two versions of the item, block by block.",
+        "operationId": "diff_api_cms_items__item_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_version",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "From Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_version",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "To Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff"
       }
     },
     "/api/cms/items/{item_id}/notes": {
@@ -5420,6 +8242,199 @@
         "summary": "Unpublish"
       }
     },
+    "/api/cms/items/{item_id}/unschedule": {
+      "post": {
+        "description": "Take a scheduled item off the schedule; it goes back to ``approved``.",
+        "operationId": "unschedule_api_cms_items__item_id__unschedule_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unschedule"
+      }
+    },
+    "/api/cms/items/{item_id}/variants/{lang}/ready": {
+      "post": {
+        "description": "Mark the latest version in ``lang`` ready to ship. Publish checks such as\n``AllVariantsReady`` look at this; saving a new version in ``lang`` makes it a draft\nagain.",
+        "operationId": "variant_ready_api_cms_items__item_id__variants__lang__ready_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 2,
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Variant Ready"
+      }
+    },
+    "/api/cms/items/{item_id}/variants/{lang}/translate": {
+      "post": {
+        "description": "Draft ``lang`` by machine-translating the primary language's latest version. The draft\nis marked as AI-written with a disclosure, and an editor still marks it ready.",
+        "operationId": "variant_translate_api_cms_items__item_id__variants__lang__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 2,
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Variant Translate"
+      }
+    },
     "/api/cms/items/{item_id}/versions": {
       "post": {
         "operationId": "save_api_cms_items__item_id__versions_post",
@@ -5550,6 +8565,163 @@
           }
         },
         "summary": "Read Version"
+      }
+    },
+    "/api/cms/windows": {
+      "get": {
+        "description": "The organization's restricted-mode windows, the latest to start first.",
+        "operationId": "list_windows_api_cms_windows_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WindowOut"
+                  },
+                  "title": "Response List Windows Api Cms Windows Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Windows"
+      },
+      "post": {
+        "description": "Start a restricted-mode window (reviewers). Times need a timezone; the name must be new.",
+        "operationId": "create_window_api_cms_windows_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WindowBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WindowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Window"
+      }
+    },
+    "/api/cms/windows/{name}": {
+      "delete": {
+        "description": "Remove a window (reviewers). Its rules stop applying at once.",
+        "operationId": "delete_window_api_cms_windows__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Window"
       }
     },
     "/api/email/unsubscribe": {
@@ -5746,7 +8918,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tsp__engage__api__MeOut"
+                  "$ref": "#/components/schemas/EngageMeOut"
                 }
               }
             },
@@ -6147,9 +9319,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Poll Api Engage Staff Polls Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CreatedPoll"
                 }
               }
             },
@@ -6196,8 +9366,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/QueuedSubmission"
                   },
                   "title": "Response Queue Api Engage Staff Review Queue Get",
                   "type": "array"
@@ -6266,9 +9435,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Decide Appeal Api Engage Staff Submissions  Submission Id  Appeal Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubmissionRef"
                 }
               }
             },
@@ -6334,9 +9501,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Review Api Engage Staff Submissions  Submission Id  Review Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubmissionRef"
                 }
               }
             },
@@ -6424,11 +9589,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Collect Api Events Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EventsStored"
                 }
               }
             },
@@ -6466,11 +9627,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Identify Api Events Identify Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EventsLinked"
                 }
               }
             },
@@ -6521,11 +9678,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Health Api Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
@@ -6543,11 +9696,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Hits Api Hits Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Hits"
                 }
               }
             },
@@ -6614,9 +9763,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Kv Api Kv  Key  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/KvOut"
                 }
               }
             },
@@ -6663,11 +9810,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Put Kv Api Kv  Key  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/KvKey"
                 }
               }
             },
@@ -6705,11 +9848,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Join Api Leads Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LeadStatus"
                 }
               }
             },
@@ -6786,11 +9925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Confirm Api Leads Confirm Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LeadStatus"
                 }
               }
             },
@@ -6854,7 +9989,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tsp__accounts__api__MeOut"
+                  "$ref": "#/components/schemas/MeOut"
                 }
               }
             },
@@ -6919,9 +10054,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Attribute Api Me Attribution Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AttributionOut"
                 }
               }
             },
@@ -7318,9 +10451,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response My Referral Api Me Referral Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ReferralOut"
                 }
               }
             },
@@ -7339,8 +10470,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/NoteOut"
                   },
                   "title": "Response List Notes Api Notes Get",
                   "type": "array"
@@ -7369,9 +10499,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Add Note Api Notes Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NoteOut"
                 }
               }
             },
@@ -7599,9 +10727,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Overview Api Orgs  Org Id  Billing Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/BillingOut"
                 }
               }
             },
@@ -7650,9 +10776,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Cancel Api Orgs  Org Id  Billing Cancel Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CancelOut"
                 }
               }
             },
@@ -7701,9 +10825,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Checkout Api Orgs  Org Id  Billing Checkout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CheckoutOut"
                 }
               }
             },
@@ -7753,11 +10875,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Confirm Api Orgs  Org Id  Billing Confirm Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConfirmOut"
                 }
               }
             },
@@ -7779,6 +10897,7 @@
     },
     "/api/orgs/{org_id}/billing/profile": {
       "get": {
+        "description": "The organization's billing details, or null before any are saved.",
         "operationId": "get_profile_api_orgs__org_id__billing_profile_get",
         "parameters": [
           {
@@ -7796,9 +10915,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Profile Api Orgs  Org Id  Billing Profile Get",
-                  "type": "object"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BillingProfile"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profile Api Orgs  Org Id  Billing Profile Get"
                 }
               }
             },
@@ -7845,9 +10970,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Put Profile Api Orgs  Org Id  Billing Profile Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProfileSaved"
                 }
               }
             },
@@ -7887,8 +11010,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/SourceOut"
                   },
                   "title": "Response List Sources Api Orgs  Org Id  Crawl Sources Get",
                   "type": "array"
@@ -7938,9 +11060,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Api Orgs  Org Id  Crawl Sources Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SourceOut"
                 }
               }
             },
@@ -7988,11 +11108,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Delete Api Orgs  Org Id  Crawl Sources  Source Id  Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Deleting"
                 }
               }
             },
@@ -8048,9 +11164,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Patch Api Orgs  Org Id  Crawl Sources  Source Id  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SourceOut"
                 }
               }
             },
@@ -8135,8 +11249,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PageOut"
                   },
                   "title": "Response Pages Api Orgs  Org Id  Crawl Sources  Source Id  Pages Get",
                   "type": "array"
@@ -8187,11 +11300,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Recrawl Api Orgs  Org Id  Crawl Sources  Source Id  Recrawl Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Queued"
                 }
               }
             },
@@ -8240,9 +11349,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Request Upload Api Orgs  Org Id  Files Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UploadTicket"
                 }
               }
             },
@@ -8331,9 +11438,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Complete Api Orgs  Org Id  Files  File Id  Complete Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UploadDone"
                 }
               }
             },
@@ -8381,11 +11486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Download Api Orgs  Org Id  Files  File Id  Download Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DownloadLink"
                 }
               }
             },
@@ -8515,8 +11616,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/InvoiceOut"
                   },
                   "title": "Response Invoices Api Orgs  Org Id  Invoices Get",
                   "type": "array"
@@ -8541,6 +11641,7 @@
     },
     "/api/orgs/{org_id}/invoices/{invoice_id}/pdf": {
       "get": {
+        "description": "A short-lived link to the invoice's PDF (JSON, not the PDF itself).",
         "operationId": "invoice_pdf_api_orgs__org_id__invoices__invoice_id__pdf_get",
         "parameters": [
           {
@@ -8567,18 +11668,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "title": "Response Invoice Pdf Api Orgs  Org Id  Invoices  Invoice Id  Pdf Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/InvoicePdf"
                 }
               }
             },
@@ -8769,9 +11859,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Usage Api Orgs  Org Id  Usage Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UsageSummary"
                 }
               }
             },
@@ -8811,8 +11899,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CollectionOut"
                   },
                   "title": "Response List Collections Api Orgs  Org Id  Vector Collections Get",
                   "type": "array"
@@ -8862,9 +11949,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Collection Api Orgs  Org Id  Vector Collections Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CollectionOut"
                 }
               }
             },
@@ -8920,8 +12005,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/DocumentOut"
                   },
                   "title": "Response List Documents Api Orgs  Org Id  Vector Documents Get",
                   "type": "array"
@@ -8971,9 +12055,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Add Document Api Orgs  Org Id  Vector Documents Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DocumentAccepted"
                 }
               }
             },
@@ -9063,9 +12145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Search Api Orgs  Org Id  Vector Search Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SearchOut"
                 }
               }
             },
@@ -9083,6 +12163,573 @@
           }
         },
         "summary": "Search"
+      }
+    },
+    "/api/orgs/{org_id}/webhook-deliveries": {
+      "get": {
+        "description": "Newest first. Page back by passing the last id you got as ``before``.",
+        "operationId": "deliveries_api_orgs__org_id__webhook_deliveries_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endpoint_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Endpoint Id"
+            }
+          },
+          {
+            "description": "pending, delivered or failed",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pending, delivered or failed",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "description": "a delivery id: only older deliveries",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a delivery id: only older deliveries",
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeliveryOut"
+                  },
+                  "title": "Response Deliveries Api Orgs  Org Id  Webhook Deliveries Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Deliveries",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhook-deliveries/{delivery_id}/resend": {
+      "post": {
+        "description": "Send a failed delivery again, with the same event id, as a new delivery.",
+        "operationId": "resend_api_orgs__org_id__webhook_deliveries__delivery_id__resend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resend",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks": {
+      "get": {
+        "operationId": "list_endpoints_api_orgs__org_id__webhooks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EndpointOut"
+                  },
+                  "title": "Response List Endpoints Api Orgs  Org Id  Webhooks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Endpoints",
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "post": {
+        "operationId": "add_endpoint_api_orgs__org_id__webhooks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndpointIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Endpoint",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/events": {
+      "get": {
+        "operationId": "events_api_orgs__org_id__webhooks_events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Events",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}": {
+      "delete": {
+        "operationId": "remove_endpoint_api_orgs__org_id__webhooks__endpoint_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Endpoint",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/disable": {
+      "post": {
+        "description": "Turn the endpoint off: no new events, and its waiting deliveries fail.",
+        "operationId": "disable_api_orgs__org_id__webhooks__endpoint_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/enable": {
+      "post": {
+        "description": "Turn the endpoint back on and clear its failure count.",
+        "operationId": "enable_api_orgs__org_id__webhooks__endpoint_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndpointOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/rotate": {
+      "post": {
+        "operationId": "rotate_api_orgs__org_id__webhooks__endpoint_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/test": {
+      "post": {
+        "operationId": "send_test_api_orgs__org_id__webhooks__endpoint_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Test",
+        "tags": [
+          "webhooks"
+        ]
       }
     },
     "/api/paywall/gifts": {
@@ -9275,11 +12922,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Intake Api Public Cms Complaints Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintReceipt"
                 }
               }
             },
@@ -9323,8 +12966,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -9389,8 +13034,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -9544,10 +13191,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "A dependency did not answer"
           }
         },
         "summary": "Ready"
@@ -9560,7 +13219,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
+                "$ref": "#/components/schemas/GatewayChatRequest"
               }
             }
           },
@@ -9571,11 +13230,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Chat Api V1 Chat Completions Post"
+                  "$ref": "#/components/schemas/GatewayChatResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]` (with `retrieval`, the first one carries `sources`)"
           },
           "422": {
             "content": {
@@ -9609,7 +13273,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "title": "Response Embeddings Api V1 Embeddings Post"
+                  "$ref": "#/components/schemas/EmbeddingList"
                 }
               }
             },
@@ -9637,9 +13301,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Models Api V1 Models Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ModelList"
                 }
               }
             },
@@ -9647,6 +13309,44 @@
           }
         },
         "summary": "Models"
+      }
+    },
+    "/api/v1/retrieve": {
+      "post": {
+        "operationId": "retrieve_api_v1_retrieve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrieveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrieveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retrieve"
       }
     },
     "/api/webhooks/{provider}": {
@@ -9668,9 +13368,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Webhook Api Webhooks  Provider  Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebhookOut"
                 }
               }
             },

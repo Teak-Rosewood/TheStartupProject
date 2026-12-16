@@ -78,7 +78,8 @@ class AiGateway(Construct):
 
 class Vector(Construct):
     """Vector search settings for the API. ``pgvector`` needs no resources (the database image has the
-    extension). ``s3vectors`` creates a vector bucket the API may read and write."""
+    extension). ``s3vectors`` creates a vector bucket the API may read and write. ``metrics: true``
+    has the API send search latency and the indexing queue to CloudWatch (namespace TSP/Vector)."""
 
     def __init__(self, scope: Construct, id: str, *, config: EnvConfig) -> None:
         super().__init__(scope, id)
@@ -91,6 +92,9 @@ class Vector(Construct):
         }
         if v.max_chunks_per_org:
             self.environment["VECTOR_MAX_CHUNKS_PER_ORG"] = str(v.max_chunks_per_org)
+        self.metrics = v.metrics
+        if v.metrics:
+            self.environment["VECTOR_METRICS"] = "cloudwatch"
         if v.mode == "s3vectors":
             self.bucket = s3vectors.CfnVectorBucket(
                 self,
@@ -101,6 +105,14 @@ class Vector(Construct):
             self.environment["VECTOR_S3_BUCKET"] = f"{config.prefix}-vectors-{config.account}"
 
     def grant(self, role: iam.IRole) -> None:
+        if self.metrics:
+            role.add_to_principal_policy(
+                iam.PolicyStatement(
+                    actions=["cloudwatch:PutMetricData"],
+                    resources=["*"],  # no resource ARN; the condition limits the namespace
+                    conditions={"StringEquals": {"cloudwatch:namespace": "TSP/Vector"}},
+                )
+            )
         if self.bucket is None:
             return
         arn = self.bucket.attr_vector_bucket_arn

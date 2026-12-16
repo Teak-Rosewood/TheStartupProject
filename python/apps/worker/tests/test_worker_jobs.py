@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select, text
 from tsp.audit import Actor
 from tsp.cms import CmsService
+from tsp.db import scope_org
 from tsp.graph import Document, Entity, GraphService, SeriesService
 from tsp.jobs import JobContext, JobRegistry, Worker
 from tsp.notify.models import EmailPreference
@@ -127,6 +128,7 @@ async def test_fetched_recipes_become_graph_entities_linked_to_topics(parts, db,
 
     await run(reg, db, "graph.ingest")
     async with db.session() as s:
+        await scope_org(s, ORG)  # the graph is protected per organization
         g = GraphService(s)
         recipes = {
             e.name: e

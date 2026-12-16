@@ -15,7 +15,7 @@ Status as of the last update to this file. "Planned" items are scheduled in the 
 | Payments for India (Razorpay), GST invoices, credits ledger, Stripe, marketplace splits | built and tested against recorded payloads; needs a gateway test-mode run | `tsp.payments`, [docs](../modules/payments.md) |
 | Background jobs, email, push, SMS, in-app | built and tested; needs SES setup and a live send | `tsp.jobs`, `tsp.notify`, [docs](../modules/jobs-notify.md) |
 | Landing page, SEO, waitlist, events, attribution, referrals, metrics | built and verified; needs your copy, a real OG image and Lighthouse in CI | `js/packages/landing`, `tsp.growth`, [docs](../modules/growth.md) |
-| Feature flags, kill switches, file uploads, AI gateway with usage metering | built and tested; needs live check and a malware scanner if you accept untrusted files | `tsp.flags`, `tsp.storage`, `tsp.metering`, [docs](../modules/product-ops.md) |
+| Feature flags, kill switches, file uploads, AI gateway with usage metering | built and tested; needs live check, and a running ClamAV daemon (`ClamdScanner`) if you accept untrusted files | `tsp.flags`, `tsp.storage`, `tsp.metering`, [docs](../modules/product-ops.md) |
 | Web app (sign-in, orgs, billing, settings, API keys) and mobile starter | web app built, tested and bundled; mobile is source only and was not built or run here | `js/packages/web-app`, `js/packages/mobile` |
 | Embeddings, vector search, RAG | planned, phase 8 | [roadmap](../roadmap.md#phase-8-vector-search), [docs/aws/17](../aws/17-vector-search.md) |
 | Web crawling into vector search, live web tools | planned, phase 8b | [roadmap](../roadmap.md#phase-8b-web-ingestion), [docs/aws/18](../aws/18-web-ingestion.md) |

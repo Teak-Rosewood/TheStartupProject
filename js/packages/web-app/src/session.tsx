@@ -1,15 +1,16 @@
 import type { User, UserManager } from "oidc-client-ts";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ApiClient } from "@tsp/api-client";
-import { Api, ApiError, type Me } from "./api";
-import { apiClient } from "./client";
+import { accountApi, type AccountApi, type Me } from "./account";
+import { apiClient, ClientError } from "./client";
 import { bearerToken, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 
 interface Session {
   cfg: AppConfig;
-  api: Api;
-  /** The generated, schema-checked client, for newer screens (see client.ts). */
+  /** Account, billing and settings calls (see account.ts). */
+  api: AccountApi;
+  /** The generated, schema-checked client every screen calls through (see client.ts). */
   client: ApiClient;
   me: Me;
   reload: () => Promise<void>;
@@ -28,8 +29,8 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const api = useMemo(() => new Api(() => bearerToken(user)), [user]);
   const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
+  const api = useMemo(() => accountApi(client), [client]);
 
   useEffect(() => {
     auth.getUser().then((u) => {
@@ -45,7 +46,7 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     try {
       setMe(await api.me());
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) await auth.removeUser();
+      if (e instanceof ClientError && e.status === 401) await auth.removeUser();
       setError(e instanceof Error ? e.message : String(e));
     }
   };

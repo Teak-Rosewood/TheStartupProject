@@ -3,7 +3,8 @@ from datetime import date
 import pytest
 from graph_support import ORG, OTHER_ORG
 from sqlalchemy import select
-from tsp.graph import Claim, Entity, GraphService, normalise
+from tsp.db import scope_all_orgs
+from tsp.graph import SUPERSEDES, Claim, Entity, GraphService, normalise
 
 D = date
 
@@ -218,5 +219,63 @@ async def test_delete_org_removes_only_that_org(g, session):
     await ceo_fixture(g)
     other = await g.upsert_entity(OTHER_ORG, "x", "keep")
     await g.delete_org(ORG)
+    await scope_all_orgs(session)  # look across organizations, as maintenance code would
     left = (await session.execute(select(Entity))).scalars().all()
     assert [e.id for e in left] == [other.id]
+
+
+async def test_a_newer_document_supersedes_an_older_one_over_time(g):
+    v1 = await g.add_document(ORG, title="Policy v1", published_at=D(2024, 1, 1))
+    v2 = await g.add_document(ORG, title="Policy v2", published_at=D(2025, 1, 1))
+    v3 = await g.add_document(ORG, title="Policy v3")
+    link = await g.supersede(ORG, v1, v2)
+    assert (link.src_id, link.rel, link.dst_id, link.valid_from) == (
+        v2.id,
+        SUPERSEDES,
+        v1.id,
+        D(2025, 1, 1),
+    )  # starts when the new version was published
+    await g.supersede(ORG, v2.id, v3.id, on=D(2026, 3, 1))
+
+    assert (await g.current(ORG, v1, at=D(2024, 6, 1))).id == v1.id
+    assert (await g.current(ORG, v1, at=D(2025, 6, 1))).id == v2.id
+    assert (await g.current(ORG, v1, at=D(2026, 6, 1))).id == v3.id
+    assert (await g.current(ORG, v3, at=D(2026, 6, 1))).id == v3.id
+    assert [d.title for d in await g.versions(ORG, v2, at=D(2026, 6, 1))] == [
+        "Policy v1",
+        "Policy v2",
+        "Policy v3",
+    ]
+    assert [d.title for d in await g.versions(ORG, v2, at=D(2025, 6, 1))] == [
+        "Policy v1",
+        "Policy v2",
+    ]
+
+
+async def test_superseding_again_closes_the_earlier_successor(g):
+    old = await g.add_document(ORG, title="Draft")
+    a = await g.add_document(ORG, title="Take A")
+    b = await g.add_document(ORG, title="Take B")
+    first = await g.supersede(ORG, old, a, on=D(2025, 1, 1))
+    await g.supersede(ORG, old, b, on=D(2025, 2, 1))
+    await g.s.refresh(first)  # the end date was set by an update, not on this object
+    assert first.valid_to == D(2025, 2, 1)
+    assert (await g.current(ORG, old, at=D(2025, 1, 15))).id == a.id
+    assert (await g.current(ORG, old, at=D(2025, 3, 1))).id == b.id
+
+
+async def test_supersede_refuses_loops_itself_and_other_organizations(g):
+    a = await g.add_document(ORG, title="A")
+    b = await g.add_document(ORG, title="B")
+    c = await g.add_document(ORG, title="C")
+    await g.supersede(ORG, a, b, on=D(2025, 1, 1))
+    await g.supersede(ORG, b, c, on=D(2025, 2, 1))
+    with pytest.raises(ValueError, match="loop"):
+        await g.supersede(ORG, c, a, on=D(2025, 3, 1))
+    with pytest.raises(ValueError, match="itself"):
+        await g.supersede(ORG, a, a)
+    elsewhere = await g.add_document(OTHER_ORG, title="Other")
+    with pytest.raises(LookupError):
+        await g.supersede(ORG, a, elsewhere.id)
+    with pytest.raises(LookupError):
+        await g.current(OTHER_ORG, a)

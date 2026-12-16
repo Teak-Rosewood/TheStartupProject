@@ -76,6 +76,25 @@ class DisclosurePresent:
         return CheckResult(has, {"author_kind": version.author_kind, "needs": "ai_assistance"})
 
 
+class AiImagesLabelled:
+    """An image block marked as AI-generated (``ai_image``: its provenance id, or ``True``) must
+    carry a non-empty ``ai_label``, which readers see under the image. Images without ``ai_image``
+    are not affected. Fails with the unlabelled images (their id, or their position)."""
+
+    name, blocking = "ai_images_labelled", True
+
+    async def run(self, ctx: CheckContext, item: Item, version: Version) -> CheckResult:
+        unlabelled = [
+            str(b["ai_image"]) if isinstance(b["ai_image"], str) else f"block {i}"
+            for i, b in enumerate(version.body)
+            if isinstance(b, dict)
+            and b.get("type") == "image"
+            and b.get("ai_image")
+            and not str(b.get("ai_label") or "").strip()
+        ]
+        return CheckResult(not unlabelled, {"unlabelled": unlabelled})
+
+
 class AllVariantsReady:
     """Every listed language has a variant that is ready (or already published)."""
 
@@ -95,4 +114,5 @@ def default_registry() -> CheckRegistry:
     reg = CheckRegistry()
     reg.register("*", RequiredFields())
     reg.register("*", DisclosurePresent())
+    reg.register("*", AiImagesLabelled())
     return reg

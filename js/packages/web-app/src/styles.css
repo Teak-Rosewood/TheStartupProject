@@ -20,3 +20,23 @@ textarea { min-height: 4rem; font: inherit; }
 .editor input, .editor select { font: inherit; }
 .editor textarea.body { min-height: 20rem; }
 .note { background: #f6f6f6; padding: .5rem; border-left: 3px solid #bbb; }
+.diff del, .diff .removed { background: #ffe0e0; color: #7a1010; }
+.diff ins, .diff .added { background: #dcf5dc; color: #0f4d0f; text-decoration: none; }
+.diff .removed, .diff .added { display: block; padding: 0 0.5em; }
+.diff .change { border-left: 3px solid #ccc; margin: 0.75em 0; padding-left: 0.75em; }
+
+.overdue {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.complaint-message {
+  white-space: pre-wrap;
+  border-left: 3px solid #d0d5dd;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+}
+
+.history {
+  padding-left: 1.25rem;
+}

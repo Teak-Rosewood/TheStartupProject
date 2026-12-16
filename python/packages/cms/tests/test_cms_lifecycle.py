@@ -110,6 +110,28 @@ async def test_a_scheduled_republish_carries_its_note(svc, session, clock):
     assert "pending_correction" not in (await svc.get(ORG, item.id)).attrs
 
 
+async def test_unschedule_returns_the_item_to_approved(svc, session, clock):
+    item = await published(svc)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    with pytest.raises(CmsError, match="needs scheduled"):
+        await svc.unschedule(ORG, item.id, BO)
+    at = clock() + timedelta(hours=1)
+    await svc.schedule(ORG, item.id, at, BO, kind="update", public_note="New photos.")
+    with pytest.raises(LookupError):
+        await svc.unschedule(OTHER, item.id, BO)
+    back = await svc.unschedule(ORG, item.id, BO)
+    assert (back.state, back.publish_at) == ("approved", None)
+    assert "pending_correction" not in back.attrs
+    clock.at += timedelta(hours=2)
+    assert await svc.publish_due() == []  # nothing left to publish at the old time
+    entries = (
+        await session.scalars(select(AuditLog).where(AuditLog.action == "cms.item.unschedule"))
+    ).all()
+    assert len(entries) == 1 and entries[0].actor_sub == "bo"
+
+
 async def test_notes_without_a_new_version_and_log_scoping(svc):
     item = await published(svc)
     other = await published(svc, slug="waffles")
@@ -140,6 +162,24 @@ async def test_publishing_sets_the_review_date_per_type(session, clock):
     assert recipe.review_due_at == clock() + timedelta(days=30)
     assert news.review_due_at == clock() + timedelta(days=7)
     assert recipe.lifecycle == "open"
+
+
+async def test_list_items_review_due(session, clock):
+    cfg = LifecycleConfig(review_after_days=30, auto_freeze_after_days=7, by_type={"news": (7, 3)})
+    svc = CmsService(session, clock=clock, lifecycle=cfg)
+    recipe = await published(svc, "r")
+    news = await published(svc, "n", "news")
+    frozen = await published(svc, "f", "news")
+    await svc.decide_review(ORG, frozen.id, "frozen", BO, "out of date")
+    rows, n = await svc.list_items(ORG, review_due=True)
+    assert n == 0 and rows == []
+    clock.at += timedelta(days=8)
+    rows, n = await svc.list_items(ORG, review_due=True)
+    assert n == 1 and [i.id for i, _ in rows] == [news.id]
+    clock.at += timedelta(days=30)
+    rows, _ = await svc.list_items(ORG, review_due=True)
+    assert [i.id for i, _ in rows] == [news.id, recipe.id]  # the longest overdue first
+    assert (await svc.list_items(OTHER, review_due=True))[1] == 0
 
 
 async def test_a_due_review_notifies_once_and_freezes_after_the_grace_period(

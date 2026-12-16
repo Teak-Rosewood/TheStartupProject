@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import org_scope
 
 from .models import CreditAccount, CreditEntry
 
@@ -17,11 +18,25 @@ class InsufficientCredits(Exception):
 
 
 async def balance(session: AsyncSession, org_id: str) -> int:
-    acct = await session.get(CreditAccount, org_id)
-    return int(acct.balance) if acct else 0
+    async with org_scope(session, org_id):
+        acct = await session.get(CreditAccount, org_id)
+        return int(acct.balance) if acct else 0
 
 
 async def _apply(
+    session: AsyncSession,
+    org_id: str,
+    delta: int,
+    reason: str,
+    ref: str | None,
+    meta: dict[str, Any] | None,
+) -> int:
+    # Callers (the AI gateway, a webhook) are mid-transaction, so their own scope comes back after.
+    async with org_scope(session, org_id):
+        return await _move(session, org_id, delta, reason, ref, meta)
+
+
+async def _move(
     session: AsyncSession,
     org_id: str,
     delta: int,

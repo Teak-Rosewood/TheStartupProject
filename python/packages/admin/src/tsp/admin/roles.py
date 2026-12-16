@@ -34,6 +34,20 @@ GRANTS: dict[str, set[tuple[str, str]]] = {
             "cms-window",
             "engage-poll",
             "engage-take",
+            "pipeline-run",
+            "pipeline-step",
+            "pipeline-event",
+            "pipeline-prompt",
+            "pipeline-eval",
+            "paywall-policy",
+            "paywall-read",
+            "paywall-unlock",
+            "paywall-credit",
+            "graph-entity",
+            "graph-document",
+            "graph-claim",
+            "graph-link",
+            "graph-series",
         )
         for act in _READ
     }

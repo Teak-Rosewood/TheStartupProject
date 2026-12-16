@@ -19,6 +19,15 @@ from .moderation import (
     default_moderators,
     push_prompts,
 )
+from .notices import (
+    Decided,
+    TakeNotice,
+    all_notices,
+    email_notices,
+    inapp_notices,
+    push_notices,
+    take_notice,
+)
 from .onboarding import Onboarding
 from .points import Points
 from .polls import PollError, Polls
@@ -30,6 +39,14 @@ from .submissions import APPEAL_CATEGORY, Eligibility, SubmissionError, Submissi
 __all__ = [
     "APPEAL_CATEGORY",
     "Badge",
+    "Decided",
+    "TakeNotice",
+    "all_notices",
+    "email_notices",
+    "inapp_notices",
+    "push_notices",
+    "templates_dir",
+    "take_notice",
     "Blocklist",
     "Draft",
     "Eligibility",
@@ -73,6 +90,11 @@ __all__ = [
     "register_with_compliance",
     "week_key",
 ]
+
+
+def templates_dir() -> Path:
+    """Pass this to ``tsp.notify.Templates(...)`` so the notifier can render the take emails."""
+    return Path(__file__).parent / "templates"
 
 
 def migrations_path() -> Path:

@@ -2,7 +2,7 @@ from datetime import date
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from graph_support import ORG, URL
+from graph_support import ORG, URL, run_as_app_role
 from tsp.db import Database
 from tsp.graph import GraphService, SeriesService, build_router
 
@@ -10,6 +10,7 @@ from tsp.graph import GraphService, SeriesService, build_router
 async def app_session():
     """The TestClient runs the app on its own event loop, so it needs its own connection."""
     db = Database(URL)
+    run_as_app_role(db)  # the routes run as an ordinary role, as they do live
     try:
         async with db.session() as s:
             yield s

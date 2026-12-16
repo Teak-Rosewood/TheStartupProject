@@ -80,9 +80,9 @@ class FakeLLM:
 
 
 class Env:
-    def __init__(self, db, mods=None, subscribed=True):
-        self.db, self.llm = db, FakeLLM()
-        self.wf = build_workflow(mods or default_moderators(["darn"]), CFG)
+    def __init__(self, db, mods=None, subscribed=True, on_decided=None):
+        self.db, self.llm, self.on_decided = db, FakeLLM(), on_decided
+        self.wf = build_workflow(mods or default_moderators(["darn"]), CFG, on_decided=on_decided)
         self.runner = Runner(
             db,
             [self.wf],
@@ -102,7 +102,8 @@ class Env:
         kw = {"clock": clock} if clock else {}
         return Submissions(
             s, CFG, self.runner, self.wf, entitled=self.entitled,
-            desk=ComplaintsDesk(s, config=DESK_CFG, **kw) if desk else None, **kw,
+            desk=ComplaintsDesk(s, config=DESK_CFG, **kw) if desk else None,
+            on_decided=self.on_decided, **kw,
         )  # fmt: skip
 
     async def drain(self):

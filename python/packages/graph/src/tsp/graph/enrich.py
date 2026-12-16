@@ -5,6 +5,7 @@ from typing import Protocol
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .service import GraphService
 from .types import Node, as_node
@@ -43,6 +44,7 @@ async def enrich_on_demand(
     is marked ``failed`` and the next call runs it again.
     """
     kind, id_ = as_node(target)
+    await rescope_org(session, org_id)
     claimed = (
         await session.execute(
             text(
@@ -71,7 +73,9 @@ async def enrich_on_demand(
             EnrichContext(org_id, session, graph or GraphService(session)), (kind, id_)
         )
     except BaseException:
+        await rescope_org(session, org_id)  # the enricher may have scoped elsewhere
         await session.execute(mark, {"status": "failed", "id": claimed.id})
         raise
+    await rescope_org(session, org_id)
     await session.execute(mark, {"status": "done", "id": claimed.id})
     return True

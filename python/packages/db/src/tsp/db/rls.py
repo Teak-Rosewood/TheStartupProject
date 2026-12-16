@@ -59,24 +59,44 @@ async def adopt_org(session: AsyncSession, model: Any, key: Any) -> Any:
     return row
 
 
-@asynccontextmanager
-async def org_scope(session: AsyncSession, org_id: str) -> AsyncIterator[None]:
-    """Scope to ``org_id`` for the block, then put back whatever scope the caller had. For a
-    module that writes a row for another module's caller (a usage record, say) without changing
-    what the caller's own queries see. The caller's scope is not restored if the block raises."""
-    before = (
+async def _current_scope(session: AsyncSession) -> tuple[str, str]:
+    row = (
         await session.execute(
             text("SELECT current_setting(:k, true), current_setting(:s, true)"),
             {"k": ORG_SETTING, "s": SCOPE_SETTING},
         )
     ).one()
-    await rescope_org(session, org_id)
-    yield
+    return row[0] or "", row[1] or ""
+
+
+async def _restore_scope(session: AsyncSession, before: tuple[str, str]) -> None:
     await session.flush()
     await session.execute(
         text("SELECT set_config(:k, :o, true), set_config(:s, :a, true)"),
-        {"k": ORG_SETTING, "o": before[0] or "", "s": SCOPE_SETTING, "a": before[1] or ""},
+        {"k": ORG_SETTING, "o": before[0], "s": SCOPE_SETTING, "a": before[1]},
     )
+
+
+@asynccontextmanager
+async def org_scope(session: AsyncSession, org_id: str) -> AsyncIterator[None]:
+    """Scope to ``org_id`` for the block, then put back whatever scope the caller had. For a
+    module that writes a row for another module's caller (a usage record, say) without changing
+    what the caller's own queries see. The caller's scope is not restored if the block raises."""
+    before = await _current_scope(session)
+    await rescope_org(session, org_id)
+    yield
+    await _restore_scope(session, before)
+
+
+@asynccontextmanager
+async def all_orgs_scope(session: AsyncSession) -> AsyncIterator[None]:
+    """Every organization for the block, then the caller's scope again: :func:`org_scope` for
+    maintenance work (a payment gateway's webhook, a staff refund) that a caller may run in the
+    middle of its own organization's transaction. Not restored if the block raises."""
+    before = await _current_scope(session)
+    await rescope_all_orgs(session)
+    yield
+    await _restore_scope(session, before)
 
 
 def scope_engine_to_all_orgs(engine: AsyncEngine) -> None:

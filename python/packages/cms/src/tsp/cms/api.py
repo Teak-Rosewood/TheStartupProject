@@ -4,16 +4,17 @@ import math
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
-from .models import Item, Version
-from .service import CmsError, CmsService, PublishBlocked
+from .models import Item, Variant, Version, Window
+from .service import CmsError, CmsService, PublishBlocked, Translator
+from .windows import WindowExists, Windows
 
 
 @dataclass(frozen=True)
@@ -53,8 +54,33 @@ class ScheduleBody(CorrectionBody):
     at: datetime
 
 
+Rule = Annotated[str, Field(min_length=1, max_length=50)]
+
+
+class WindowBody(BaseModel):
+    """A restricted-mode window: while it runs, items of ``block_types`` cannot publish and every
+    item needs each attestation in ``require_check`` recorded in ``attrs["attested"]``."""
+
+    name: str = Field(min_length=1, max_length=100)
+    starts_at: datetime
+    ends_at: datetime
+    region: str | None = Field(default=None, min_length=1, max_length=35)
+    block_types: list[Rule] = Field(default=[], max_length=20)
+    require_check: list[Rule] = Field(default=[], max_length=20)
+
+
+class WindowOut(BaseModel):
+    name: str
+    starts_at: datetime
+    ends_at: datetime
+    region: str | None
+    block_types: list[str]
+    require_check: list[str]
+    running: bool
+
+
 class ReviewBody(BaseModel):
-    decision: str
+    decision: Literal["living", "frozen"]
     reason: str = ""
 
 
@@ -87,8 +113,49 @@ class VersionSummary(BaseModel):
     author_kind: str
 
 
+class VariantOut(BaseModel):
+    """The latest version of an item in one language: ``draft``, ``ready`` or ``published``."""
+
+    lang: str
+    state: Literal["draft", "ready", "published"]
+    version_id: str
+
+
+class TranslatedOut(BaseModel):
+    """A machine-translated draft: the variant, its new version and any glossary terms missed."""
+
+    variant: VariantOut
+    version_id: str
+    missing_terms: list[str]
+
+
 class ItemDetail(ItemOut):
     versions: list[VersionSummary]
+    variants: list[VariantOut]
+
+
+class TextChange(BaseModel):
+    old: str
+    new: str
+
+
+class BlockChange(BaseModel):
+    """A run of body blocks that differs: ``replace`` (old blocks became new ones), ``delete``
+    (old blocks are gone, ``new`` is empty) or ``insert`` (``old`` is empty)."""
+
+    op: Literal["replace", "delete", "insert"]
+    old: list[dict[str, Any]]
+    new: list[dict[str, Any]]
+
+
+class VersionDiff(BaseModel):
+    """What changed from one version of an item to another. Unchanged blocks are left out."""
+
+    from_version: VersionSummary
+    to_version: VersionSummary
+    title: TextChange | None
+    summary: TextChange | None
+    changes: list[BlockChange]
 
 
 class ItemSummary(ItemOut):
@@ -239,6 +306,18 @@ def _item(i: Item) -> ItemOut:
     )  # fmt: skip
 
 
+def _variant(v: Variant) -> VariantOut:
+    return VariantOut.model_validate(
+        {"lang": v.lang, "state": v.state, "version_id": str(v.version_id)}
+    )
+
+
+def _summary(v: Version) -> VersionSummary:
+    return VersionSummary(
+        id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind
+    )
+
+
 def _version(v: Version) -> VersionOut:
     return VersionOut(
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind,
@@ -247,13 +326,26 @@ def _version(v: Version) -> VersionOut:
     )  # fmt: skip
 
 
+def _window(w: Window, now: datetime) -> WindowOut:
+    rules = w.rules or {}
+    return WindowOut(
+        name=w.name, starts_at=w.starts_at, ends_at=w.ends_at, region=w.region,
+        block_types=list(rules.get("block_types", [])),
+        require_check=list(rules.get("require_check", [])),
+        running=w.starts_at <= now < w.ends_at,
+    )  # fmt: skip
+
+
 def build_router(
     principal: Callable[..., Any],
     session: Callable[..., Any],
     service_factory: Callable[[AsyncSession], CmsService] = CmsService,
+    *,
+    translate: Translator | None = None,
 ) -> APIRouter:
     """Editor API under ``/cms``. ``editor`` may create, edit and submit; ``reviewer`` may approve,
-    request changes, schedule, publish and unpublish. Someone can hold both roles; the service still
+    request changes, schedule, publish and unpublish. With ``translate``, editors can also draft a
+    language by machine translation (``POST /cms/items/{id}/variants/{lang}/translate``). Someone can hold both roles; the service still
     refuses to let a version be approved by its own author."""
     r = APIRouter(prefix="/cms")
 
@@ -298,16 +390,18 @@ def build_router(
     @r.get("/items")
     async def list_items(
         state: Annotated[list[ItemState] | None, Query()] = None,
+        review_due: bool = False,
         limit: int = Query(default=50, ge=1, le=200),
         offset: int = Query(default=0, ge=0),
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
     ) -> ItemPage:
         """The organization's items, newest first. Repeat ``state`` to filter, e.g.
-        ``?state=in_review`` for the review queue."""
+        ``?state=in_review`` for the review queue. ``?review_due=true`` lists published stories
+        whose review date has passed, the longest overdue first."""
         can_read(p)
         rows, total = await service_factory(s).list_items(
-            p.org_id, states=state or (), limit=limit, offset=offset
+            p.org_id, states=state or (), review_due=review_due, limit=limit, offset=offset
         )
         return ItemPage(
             items=[
@@ -329,19 +423,49 @@ def build_router(
         svc = service_factory(s)
         item = await call(svc.get(p.org_id, item_id))
         vs = await svc.versions(p.org_id, item_id)
+        variants = sorted(
+            (await svc.variants(item.id)).values(),
+            key=lambda v: (v.lang != item.primary_lang, v.lang),
+        )
         return ItemDetail(
             **_item(item).model_dump(),
-            versions=[
-                VersionSummary(
-                    id=str(v.id),
-                    number=v.number,
-                    lang=v.lang,
-                    title=v.title,
-                    author_kind=v.author_kind,
-                )
-                for v in vs
-            ],
+            versions=[_summary(v) for v in vs],
+            variants=[_variant(v) for v in variants],
         )
+
+    @r.post("/items/{item_id}/variants/{lang}/ready")
+    async def variant_ready(
+        item_id: uuid.UUID,
+        lang: Annotated[str, Path(min_length=2, max_length=35)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VariantOut:
+        """Mark the latest version in ``lang`` ready to ship. Publish checks such as
+        ``AllVariantsReady`` look at this; saving a new version in ``lang`` makes it a draft
+        again."""
+        actor = need(p, "editor")
+        return _variant(
+            await call(service_factory(s).mark_variant_ready(p.org_id, item_id, lang, actor))
+        )
+
+    @r.post("/items/{item_id}/variants/{lang}/translate")
+    async def variant_translate(
+        item_id: uuid.UUID,
+        lang: Annotated[str, Path(min_length=2, max_length=35)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> TranslatedOut:
+        """Draft ``lang`` by machine-translating the primary language's latest version. The draft
+        is marked as AI-written with a disclosure, and an editor still marks it ready."""
+        actor = need(p, "editor")
+        if translate is None:
+            raise HTTPException(404, "machine translation is not set up")
+        svc = service_factory(s)
+        v, missing = await call(
+            svc.draft_translation(p.org_id, item_id, lang, translate, actor=actor)
+        )
+        var = (await svc.variants(item_id))[lang]
+        return TranslatedOut(variant=_variant(var), version_id=str(v.id), missing_terms=missing)
 
     @r.get("/items/{item_id}/versions/{version_id}")
     async def read_version(
@@ -352,6 +476,28 @@ def build_router(
     ) -> VersionOut:
         can_read(p)
         return _version(await call(service_factory(s).version(p.org_id, item_id, version_id)))
+
+    @r.get("/items/{item_id}/diff")
+    async def diff(
+        item_id: uuid.UUID,
+        from_version: uuid.UUID,
+        to_version: uuid.UUID,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionDiff:
+        """Compare two versions of the item, block by block."""
+        can_read(p)
+        svc = service_factory(s)
+        d = await call(svc.diff(p.org_id, from_version, to_version, item_id=item_id))
+        a = await call(svc.version(p.org_id, item_id, from_version))
+        b = await call(svc.version(p.org_id, item_id, to_version))
+        return VersionDiff(
+            from_version=_summary(a),
+            to_version=_summary(b),
+            title=TextChange(old=d.title[0], new=d.title[1]) if d.title else None,
+            summary=TextChange(old=d.summary[0], new=d.summary[1]) if d.summary else None,
+            changes=[BlockChange(op=op, old=old, new=new) for op, old, new in d.ops],
+        )
 
     @r.post("/items/{item_id}/versions", status_code=201)
     async def save(
@@ -414,6 +560,15 @@ def build_router(
                     internal_note=body.internal_note,
                 )
             )
+        )
+
+    @r.post("/items/{item_id}/unschedule")
+    async def unschedule(
+        item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> ItemOut:
+        """Take a scheduled item off the schedule; it goes back to ``approved``."""
+        return _item(
+            await call(service_factory(s).unschedule(p.org_id, item_id, need(p, "reviewer")))
         )
 
     @r.post("/items/{item_id}/publish")
@@ -499,6 +654,49 @@ def build_router(
             )
         )
 
+    @r.get("/windows")
+    async def list_windows(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[WindowOut]:
+        """The organization's restricted-mode windows, the latest to start first."""
+        can_read(p)
+        now = datetime.now(UTC)
+        return [_window(w, now) for w in await Windows(s).all(p.org_id)]
+
+    @r.post("/windows", status_code=201)
+    async def create_window(
+        body: WindowBody, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> WindowOut:
+        """Start a restricted-mode window (reviewers). Times need a timezone; the name must be new."""
+        actor = need(p, "reviewer")
+        rules: dict[str, Any] = {}
+        if body.block_types:
+            rules["block_types"] = sorted(set(body.block_types))
+        if body.require_check:
+            rules["require_check"] = sorted(set(body.require_check))
+        try:
+            w = await Windows(s).create(
+                p.org_id, body.name.strip(), body.starts_at, body.ends_at,
+                region=body.region, rules=rules, actor=actor,
+            )  # fmt: skip
+        except WindowExists as e:
+            raise HTTPException(409, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return _window(w, datetime.now(UTC))
+
+    @r.delete("/windows/{name}", status_code=204)
+    async def delete_window(
+        name: Annotated[str, Path(min_length=1, max_length=100)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        """Remove a window (reviewers). Its rules stop applying at once."""
+        actor = need(p, "reviewer")
+        if not await Windows(s).delete(p.org_id, name, actor=actor):
+            raise HTTPException(404, "no window by that name")
+        return Response(status_code=204)
+
     return r
 
 
@@ -519,6 +717,11 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
         f'<rss version="2.0"><channel><title>{escape(title)}</title><link>{escape(link)}</link>'
         f"<description>{escape(title)}</description>{items}</channel></rss>"
     )
+
+
+_RSS: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}}
+}
 
 
 def build_public_router(
@@ -643,7 +846,11 @@ def build_public_router(
         cache(response)
         return CorrectionsLog.model_validate({"corrections": await fetch(request, s, None)})
 
-    @r.get("/corrections.rss")
+    @r.get(
+        "/corrections.rss",
+        response_class=Response,
+        responses=_RSS,
+    )
     async def feed_rss(request: Request, s: AsyncSession = Depends(session)) -> Response:
         xml = _rss(title, base_url, await fetch(request, s, None), base_url)
         return Response(
@@ -657,7 +864,11 @@ def build_public_router(
         cache(response)
         return CorrectionsLog.model_validate({"corrections": await fetch(request, s, slug)})
 
-    @r.get("/items/{slug}/corrections.rss")
+    @r.get(
+        "/items/{slug}/corrections.rss",
+        response_class=Response,
+        responses=_RSS,
+    )
     async def item_rss(slug: str, request: Request, s: AsyncSession = Depends(session)) -> Response:
         xml = _rss(
             f"{title}: {slug}",

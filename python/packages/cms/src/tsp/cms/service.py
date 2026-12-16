@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -15,8 +16,10 @@ from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
-from .lifecycle import KINDS, LifecycleConfig
+from .lifecycle import KINDS, LifecycleConfig, is_refreshable
 from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+
+log = logging.getLogger(__name__)
 
 SYSTEM = Actor("system", "system")
 DEFAULT_DISCLOSURES = {
@@ -24,6 +27,11 @@ DEFAULT_DISCLOSURES = {
     "methodology": "How we researched and tested this content is described in our methodology.",
     "conflict": "We have a financial or personal interest related to this content.",
 }
+
+
+# (text, target language, source language) -> (translation, glossary terms it failed to use)
+Translator = Callable[[str, str, str], Awaitable[tuple[str, list[str]]]]
+_TEXT_FIELDS = ("text", "caption", "alt", "ai_label")
 
 
 class CmsError(Exception):
@@ -42,6 +50,7 @@ class Diff:
     ops: list[tuple[str, list[Any], list[Any]]] = field(
         default_factory=list
     )  # (op, old blocks, new blocks)
+    summary: tuple[str, str] | None = None  # (old, new) when the summary changed
 
 
 def _canon(block: Any) -> str:
@@ -50,6 +59,12 @@ def _canon(block: Any) -> str:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+# ``on_change(session, item, event, info)``: ``event`` is ``published`` (``info``: ``version``, the
+# published version's number, and ``correction``, the kind when a published version was replaced,
+# else None) or ``unpublished`` (``info`` empty). Called in the change's transaction, in a savepoint.
+OnChange = Callable[[AsyncSession, Item, str, dict[str, Any]], Awaitable[None]]
 
 
 class CmsService:
@@ -74,6 +89,7 @@ class CmsService:
         allow_self_approval: bool = False,
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
+        on_change: OnChange | None = None,
     ):
         self.s = session
         self.checks = checks or default_registry()
@@ -81,6 +97,7 @@ class CmsService:
         self.allow_self_approval = allow_self_approval
         self.lifecycle = lifecycle or LifecycleConfig()
         self.notify_review_due = notify_review_due
+        self.on_change = on_change
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -145,23 +162,34 @@ class CmsService:
         org_id: str,
         *,
         states: Sequence[str] = (),
+        review_due: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[Item, Version | None]], int]:
         """The organization's items, newest first, each with its current version (``None`` before
         the first save), and how many match in all. ``states`` narrows the list, e.g.
-        ``("in_review",)`` for the review queue."""
+        ``("in_review",)`` for the review queue. ``review_due`` keeps the published, unfrozen items
+        whose review date has passed, the longest overdue first."""
         await rescope_org(self.s, org_id)
         where = [Item.org_id == org_id]
         if states:
             where.append(Item.state.in_(list(states)))
+        order: list[Any] = [Item.created_at.desc(), Item.id]
+        if review_due:
+            where += [
+                Item.state == "published",
+                Item.lifecycle != "frozen",
+                Item.review_due_at.is_not(None),
+                Item.review_due_at <= self.now(),
+            ]
+            order = [Item.review_due_at, Item.id]
         total = (await self.s.execute(select(func.count()).where(*where))).scalar_one()
         rows = (
             await self.s.execute(
                 select(Item, Version)
                 .outerjoin(Version, Version.id == Item.current_version_id)
                 .where(*where)
-                .order_by(Item.created_at.desc(), Item.id)
+                .order_by(*order)
                 .limit(limit)
                 .offset(offset)
             )
@@ -299,13 +327,151 @@ class CmsService:
         await self.s.flush()
         return v
 
-    async def mark_variant_ready(self, org_id: str, item_id: uuid.UUID, lang: str) -> None:
+    async def mark_variant_ready(
+        self, org_id: str, item_id: uuid.UUID, lang: str, actor: Actor | None = None
+    ) -> Variant:
+        """Say the latest version in ``lang`` is ready to ship. A variant that is already ready or
+        published is left as it is. With ``actor`` the change is audited."""
         item = await self.get(org_id, item_id)
         var = (await self.variants(item.id)).get(lang)
         if var is None:
             raise CmsError(f"no {lang!r} variant")
         if var.state == "draft":
             var.state = "ready"
+            if actor is not None:
+                await self._audit(
+                    item, "variant_ready", actor, lang=lang, version=str(var.version_id)
+                )
+        await self.s.flush()
+        return var
+
+    async def draft_translation(
+        self,
+        org_id: str,
+        item_id: uuid.UUID,
+        lang: str,
+        translate: Translator,
+        *,
+        actor: Actor | None = None,
+    ) -> tuple[Version, list[str]]:
+        """Machine-translate the latest primary-language version into ``lang`` and save it as a
+        draft there, marked ``author_kind="ai"`` with an AI disclosure in that language. Returns
+        the new version and the glossary terms the translation missed. An editor still marks the
+        variant ready, so ``AllVariantsReady`` keeps a person in the loop."""
+        item = await self.get(org_id, item_id)
+        if lang == item.primary_lang:
+            raise CmsError(f"{lang!r} is the item's primary language")
+        source = (await self.variants(item.id)).get(item.primary_lang)
+        if source is None:
+            raise CmsError("the primary language has no version to translate")
+        src = await self.s.get(Version, source.version_id)
+        assert src is not None
+        missed: list[str] = []
+
+        async def tr(text: str) -> str:
+            if not text.strip():
+                return text
+            out, miss = await translate(text, lang, item.primary_lang)
+            missed.extend(m for m in miss if m not in missed)
+            return out
+
+        body: list[dict[str, Any]] = []
+        for block in src.body:
+            new = dict(block)
+            for key in _TEXT_FIELDS:
+                if isinstance(block.get(key), str):
+                    new[key] = await tr(block[key])
+            if isinstance(block.get("items"), list):
+                new["items"] = [await tr(x) if isinstance(x, str) else x for x in block["items"]]
+            body.append(new)
+        disclosures: list[dict[str, Any]] = []
+        for d in src.disclosures:
+            kind = str(d.get("type", ""))
+            if kind == "ai_assistance":
+                continue
+            try:
+                disclosures.append(await self.disclosure(org_id, kind, lang))
+            except CmsError:  # a type of your own: its text is translated with the rest
+                disclosures.append({**d, "text": await tr(str(d.get("text", "")))})
+        disclosures.append(await self.disclosure(org_id, "ai_assistance", lang))
+        note = f"Machine translation of version {src.number} ({item.primary_lang})"
+        if missed:
+            note += "; glossary terms not used: " + ", ".join(missed)
+        v = await self.save_version(
+            org_id,
+            item_id,
+            lang,
+            title=await tr(src.title),
+            body=body,
+            summary=await tr(src.summary),
+            disclosures=disclosures,
+            author_kind="ai",
+            created_by=actor.sub if actor else None,
+            change_note=note,
+        )
+        if actor is not None:
+            await self._audit(
+                item, "variant_translated", actor, lang=lang, version=str(v.id), source=str(src.id)
+            )
+        return v, missed
+
+    async def translate_missing(
+        self,
+        languages: Sequence[str],
+        translate: Translator,
+        *,
+        limit: int = 10,
+        settle: timedelta = timedelta(minutes=30),
+        system: Actor = SYSTEM,
+    ) -> list[tuple[uuid.UUID, str]]:
+        """Draft the ``languages`` that items are missing, across every organization, with
+        ``draft_translation``; returns the ``(item id, language)`` pairs drafted.
+
+        Only drafts and published items are picked: a new version would send an item in review,
+        approved or scheduled back to draft. An item whose primary text was saved less than
+        ``settle`` ago is still being written and waits. Frozen and unpublished items are left
+        alone (``is_refreshable``). At most ``limit`` languages are drafted per call, oldest item
+        first, so the model spend per run stays bounded. A translation that fails is logged and
+        skipped. The drafts stay drafts until an editor marks them ready."""
+        wanted = list(dict.fromkeys(languages))
+        if not wanted or limit <= 0:
+            return []
+        await rescope_all_orgs(self.s)
+        cutoff = self.now() - settle
+        rows = (
+            await self.s.execute(
+                select(Item, Version.created_at)
+                .join(Version, Version.id == Item.current_version_id)
+                .where(Item.state.in_(("draft", "published")), Item.lifecycle != "frozen")
+                .order_by(Item.created_at, Item.id)
+            )
+        ).all()
+        done: list[tuple[uuid.UUID, str]] = []
+        for item, saved_at in rows:
+            if len(done) >= limit:
+                break
+            if saved_at > cutoff or (item.state == "published" and not is_refreshable(item)):
+                continue
+            await rescope_all_orgs(self.s)  # drafting scopes the session to one organization
+            have = await self.variants(item.id)
+            if item.primary_lang not in have:
+                continue
+            for lang in wanted:
+                if len(done) >= limit:
+                    break
+                if lang == item.primary_lang or lang in have:
+                    continue
+                try:
+                    async with self.s.begin_nested():
+                        await self.draft_translation(
+                            item.org_id, item.id, lang, translate, actor=system
+                        )
+                except Exception:
+                    log.exception("could not draft %s for CMS item %s", lang, item.id)
+                    continue
+                done.append((item.id, lang))
+        await rescope_all_orgs(self.s)
+        return done
 
     async def set_disclosure_template(self, org_id: str, type: str, lang: str, text: str) -> None:
         await rescope_org(self.s, org_id)
@@ -398,6 +564,17 @@ class CmsService:
         await self._audit(item, "schedule", actor, at=at.isoformat())
         return item
 
+    async def unschedule(self, org_id: str, item_id: uuid.UUID, actor: Actor) -> Item:
+        """Take a scheduled item off the schedule: it is approved again, with no time and no
+        pending correction note, and can be published or scheduled anew."""
+        item = await self.get(org_id, item_id)
+        self._need(item, "scheduled")
+        at, item.state, item.publish_at = item.publish_at, "approved", None
+        if "pending_correction" in item.attrs:
+            item.attrs = {k: v for k, v in item.attrs.items() if k != "pending_correction"}
+        await self._audit(item, "unschedule", actor, was=at.isoformat() if at else None)
+        return item
+
     async def run_checks(self, item: Item, version: Version) -> list[tuple[bool, str, CheckResult]]:
         """Run every check for the item's type and store the results. Returns ``(blocking, name, result)``."""
         await rescope_org(self.s, item.org_id)
@@ -480,7 +657,22 @@ class CmsService:
             number=version.number,
             warnings=warnings,
         )
+        replaced = previous is not None and previous != version.id
+        await self._changed(
+            item, "published", {"version": version.number, "correction": kind if replaced else None}
+        )
         return item
+
+    async def _changed(self, item: Item, event: str, info: dict[str, Any]) -> None:
+        """Run ``on_change``; a failure is logged and never undoes the change."""
+        if self.on_change is None:
+            return
+        try:
+            async with self.s.begin_nested():
+                await self.on_change(self.s, item, event, info)
+        except Exception:
+            log.exception("on_change %s failed for item %s", event, item.id)
+        await rescope_org(self.s, item.org_id)
 
     async def unpublish(self, org_id: str, item_id: uuid.UUID, reason: str, actor: Actor) -> Item:
         item = await self.get(org_id, item_id)
@@ -494,6 +686,7 @@ class CmsService:
         item.state, item.published_version_id, item.publish_at = "unpublished", None, None
         item.review_due_at = None
         await self._audit(item, "unpublish", actor, reason=reason)
+        await self._changed(item, "unpublished", {})
         return item
 
     async def publish_due(self, system: Actor = SYSTEM) -> list[uuid.UUID]:
@@ -528,10 +721,19 @@ class CmsService:
 
     # -- comparing ---------------------------------------------------------------------------------
 
-    async def diff(self, org_id: str, a_id: uuid.UUID, b_id: uuid.UUID) -> Diff:
+    async def diff(
+        self,
+        org_id: str,
+        a_id: uuid.UUID,
+        b_id: uuid.UUID,
+        *,
+        item_id: uuid.UUID | None = None,
+    ) -> Diff:
+        """What changed from version ``a`` to ``b``: title, summary and body blocks. With
+        ``item_id`` both versions must be of that item."""
         await rescope_org(self.s, org_id)
         a, b = await self.s.get(Version, a_id), await self.s.get(Version, b_id)
-        if a is None or b is None:
+        if a is None or b is None or (item_id is not None and {a.item_id, b.item_id} != {item_id}):
             raise LookupError("no such version")
         for v in (a, b):
             await self.get(org_id, v.item_id)  # both must belong to the organization
@@ -542,7 +744,11 @@ class CmsService:
             ).get_opcodes()
             if tag != "equal"
         ]
-        return Diff((a.title, b.title) if a.title != b.title else None, ops)
+        return Diff(
+            (a.title, b.title) if a.title != b.title else None,
+            ops,
+            (a.summary, b.summary) if a.summary != b.summary else None,
+        )
 
     # -- corrections log ---------------------------------------------------------------------------
 

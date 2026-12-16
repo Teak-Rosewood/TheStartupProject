@@ -2,9 +2,11 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from payments_support import PLANS, captured, make_gstin, signed
-from sqlalchemy import func, select
+from payments_support import PLANS, captured, make_gstin, signed, staff
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor, AuditLog
+from tsp.db import scope_all_orgs, scope_org
 from tsp.payments import (
     CreditEntry,
     InsufficientCredits,
@@ -61,7 +63,7 @@ async def test_order_checkout_stores_expected_amount(db, pay, gateway):
         "plan": "credits_100",
         "user": USER,
     }
-    async with db.session() as s:
+    async with staff(db) as s:
         p = (await s.execute(select(Payment))).scalar_one()
     assert (p.status, p.amount, p.provider_order_id) == ("created", 11800, co.payload["order_id"])
 
@@ -71,7 +73,7 @@ async def test_subscription_checkout_reuses_the_customer(db, pay, gateway):
     async with db.session() as s:
         await pay.start_checkout(s, ORG, "pro_monthly", user_sub=USER, email="buyer@example.com")
     assert [c[1] for c in gateway.calls].count("/v1/customers") == 1
-    async with db.session() as s:
+    async with staff(db) as s:
         assert (await s.execute(select(func.count()).select_from(Subscription))).scalar_one() == 2
 
 
@@ -83,7 +85,7 @@ async def test_captured_payment_grants_credits_once_and_issues_an_invoice(db, pa
     assert (r1.processed, r1.duplicates, r2.processed, r2.duplicates) == (1, 0, 0, 1)
     # a second event id for the same payment (e.g. order.paid arriving as another notification) is also harmless
     await deliver(pay, db, ev, "evt_1b")
-    async with db.session() as s:
+    async with staff(db) as s:
         assert await pay.credit_balance(s, ORG) == 100
         p = (await s.execute(select(Payment))).scalar_one()
         inv = (await s.execute(select(Invoice))).scalar_one()
@@ -107,7 +109,7 @@ async def test_captured_payment_grants_credits_once_and_issues_an_invoice(db, pa
 async def test_wrong_amount_grants_nothing(db, pay):
     co = await checkout(pay, db)
     await deliver(pay, db, captured("pay_x", co.payload["order_id"], amount=100), "evt_m")
-    async with db.session() as s:
+    async with staff(db) as s:
         p = (await s.execute(select(Payment))).scalar_one()
         assert (p.status, await pay.credit_balance(s, ORG)) == ("amount_mismatch", 0)
         assert (await s.execute(select(func.count()).select_from(Invoice))).scalar_one() == 0
@@ -260,7 +262,7 @@ async def test_renewal_charge_updates_period_records_one_payment_and_grants_plan
     await deliver(
         pay, db, {**charged, "event": "payment.captured"}, "evt_c2"
     )  # the sibling event for the same payment
-    async with db.session() as s:
+    async with staff(db) as s:
         assert (await s.execute(select(func.count()).select_from(Payment))).scalar_one() == 1
         assert await pay.credit_balance(s, ORG) == 50  # granted once, not twice
         sub = (await s.execute(select(Subscription))).scalar_one()
@@ -270,7 +272,7 @@ async def test_renewal_charge_updates_period_records_one_payment_and_grants_plan
 async def test_refund_marks_payment_claws_back_credits_and_issues_a_credit_note(db, pay):
     co = await checkout(pay, db)
     await deliver(pay, db, captured("pay_9", co.payload["order_id"]), "evt_a")
-    async with db.session() as s:
+    async with staff(db) as s:
         payment = (await s.execute(select(Payment))).scalar_one()
         await pay.refund(s, payment.id, actor=Actor("staff", "support"), reason="customer asked")
     refund_event = {
@@ -290,7 +292,7 @@ async def test_refund_marks_payment_claws_back_credits_and_issues_a_credit_note(
     await deliver(
         pay, db, refund_event, "evt_r2"
     )  # even under a new event id the refund counts once
-    async with db.session() as s:
+    async with staff(db) as s:
         p = (await s.execute(select(Payment))).scalar_one()
         assert (p.status, p.refunded_amount) == ("refunded", 11800)
         assert await pay.credit_balance(s, ORG) == 0
@@ -308,12 +310,12 @@ async def test_refund_marks_payment_claws_back_credits_and_issues_a_credit_note(
 
 async def test_cannot_refund_what_was_not_captured_or_more_than_paid(db, pay):
     co = await checkout(pay, db)
-    async with db.session() as s:
+    async with staff(db) as s:
         payment = (await s.execute(select(Payment))).scalar_one()
         with pytest.raises(NotAllowed):
             await pay.refund(s, payment.id, actor=Actor("staff"), reason="x")
     await deliver(pay, db, captured("pay_10", co.payload["order_id"]), "evt_b")
-    async with db.session() as s:
+    async with staff(db) as s:
         with pytest.raises(NotAllowed):
             await pay.refund(s, payment.id, actor=Actor("staff"), reason="x", amount=999999)
 
@@ -322,7 +324,7 @@ async def test_invoice_failure_does_not_lose_the_payment_and_can_be_repaired(db,
     co = await checkout(pay, db)
     store.fail = True
     await deliver(pay, db, captured("pay_11", co.payload["order_id"]), "evt_c")
-    async with db.session() as s:
+    async with staff(db) as s:
         assert (await s.execute(select(Payment.status))).scalar_one() == "captured"
         assert await pay.credit_balance(s, ORG) == 100
         assert (await s.execute(select(func.count()).select_from(Invoice))).scalar_one() == 0
@@ -334,7 +336,7 @@ async def test_invoice_failure_does_not_lose_the_payment_and_can_be_repaired(db,
 
 
 async def test_invoice_numbers_are_gapless_under_concurrency(db, pay):
-    async with db.session() as s:
+    async with staff(db) as s:
         await pay.sync_plans(s, PLANS)
         pays = []
         for i in range(12):
@@ -352,7 +354,7 @@ async def test_invoice_numbers_are_gapless_under_concurrency(db, pay):
         ids = [p.id for p in pays]
 
     async def issue(pid):
-        async with db.session() as s2:
+        async with staff(db) as s2:
             payment = await s2.get(Payment, pid)
             return (await pay.invoicer.issue_for_payment(s2, payment, None, None)).number
 
@@ -362,7 +364,7 @@ async def test_invoice_numbers_are_gapless_under_concurrency(db, pay):
 
 
 async def test_a_rolled_back_invoice_does_not_burn_a_number(db, pay):
-    async with db.session() as s:
+    async with staff(db) as s:
         p = Payment(
             org_id="o",
             provider="razorpay",
@@ -375,17 +377,17 @@ async def test_a_rolled_back_invoice_does_not_burn_a_number(db, pay):
         await s.flush()
         pid = p.id
     with pytest.raises(RuntimeError):
-        async with db.session() as s:
+        async with staff(db) as s:
             await pay.invoicer.issue_for_payment(s, await s.get(Payment, pid), None, None)
             raise RuntimeError("something later in the request failed")
-    async with db.session() as s:
+    async with staff(db) as s:
         inv = await pay.invoicer.issue_for_payment(s, await s.get(Payment, pid), None, None)
         assert inv.number.endswith("/000001")
 
 
 async def test_gst_treatment_for_each_kind_of_buyer(db, pay):
     async def invoice_for(pid, profile=None, currency="INR"):
-        async with db.session() as s:
+        async with staff(db) as s:
             if profile:
                 await pay.set_profile(s, pid, **profile)
             p = Payment(
@@ -440,7 +442,7 @@ async def test_credits_are_idempotent_and_never_negative(db, pay):
         )  # retry: no second charge
         with pytest.raises(InsufficientCredits):
             await pay.spend_credits(s, "o", 7, reason="usage", ref="req-2")
-    async with db.session() as s:
+    async with staff(db) as s:
         ledger = (
             await s.execute(
                 select(CreditEntry.delta, CreditEntry.balance_after).order_by(CreditEntry.id)
@@ -470,7 +472,7 @@ async def test_concurrent_spending_cannot_overdraw(db, pay):
 async def test_marketplace_transfers_are_capped_by_the_payment(db, pay, gateway):
     co = await checkout(pay, db)
     await deliver(pay, db, captured("pay_t", co.payload["order_id"]), "evt_t")
-    async with db.session() as s:
+    async with staff(db) as s:
         payment = (await s.execute(select(Payment))).scalar_one()
         t = await pay.transfer(
             s,
@@ -508,7 +510,7 @@ async def test_marketplace_transfers_are_capped_by_the_payment(db, pay, gateway)
         },
         "evt_tp",
     )
-    async with db.session() as s:
+    async with staff(db) as s:
         assert (await s.execute(select(Transfer.status))).scalar_one() == "processed"
 
 
@@ -532,3 +534,36 @@ def test_pdf_is_a_valid_document():
     }
     pdf = render_pdf(inv)
     assert pdf.startswith(b"%PDF") and len(pdf) > 1500
+
+
+async def test_billing_rows_are_isolated_by_organization_in_the_database(db, pay):
+    base = dict(legal_name="Buyer Co", email="b@c.d", address="Somewhere")
+    async with db.session() as s:
+        await pay.set_profile(s, "org1", **base)
+        await pay.set_profile(s, "org2", **{**base, "legal_name": "Other Co"})
+        await pay.grant_credits(s, "org1", 5, reason="promo")
+        await pay.grant_credits(s, "org2", 7, reason="promo")
+        assert await pay.credit_balance(s, "org1") == 5  # each call scopes itself
+    async with db.session() as s:
+        accounts = select(CreditEntry.org_id).order_by(CreditEntry.org_id)
+        assert (await s.execute(accounts)).scalars().all() == []  # no scope: nothing
+        await scope_org(s, "org1")
+        assert (await s.execute(accounts)).scalars().all() == ["org1"]
+        assert (await pay.get_profile(s, "org2")).legal_name == "Other Co"
+        await scope_all_orgs(s)
+        assert (await s.execute(accounts)).scalars().all() == ["org1", "org2"]
+    async with db.session() as s:
+        await scope_org(s, "org1")
+        s.add(Payment(org_id="org2", provider="razorpay", amount=1, currency="INR", status="x"))
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()
+
+
+async def test_entitlements_give_the_caller_back_its_scope(db, pay):
+    async with db.session() as s:
+        await scope_org(s, "org2")
+        assert (await pay.entitlements(s, "org1")).plan_code == "free"
+        assert await pay.credit_balance(s, "org1") == 0
+        org = (await s.execute(text("SELECT current_setting('app.org_id', true)"))).scalar_one()
+        assert org == "org2"

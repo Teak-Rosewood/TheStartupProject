@@ -113,6 +113,17 @@ class BatchesNamespace:
             dict(data.get("request_counts") or {}),
         )
 
+    async def cancel(self, batch_id: str) -> BatchStatus:
+        """Stop a batch that has not ended. It moves to ``canceling`` and then ends; requests that
+        finished before the cancel keep their results and are billed."""
+        provider, key = self._target()
+        data = await provider.batch_cancel(key, batch_id)
+        return BatchStatus(
+            batch_id,
+            data.get("processing_status", "canceling"),
+            dict(data.get("request_counts") or {}),
+        )
+
     async def results(self, batch_id: str) -> list[BatchResult]:
         """Results of an ended batch (raises if it is still running)."""
         status = await self.poll(batch_id)

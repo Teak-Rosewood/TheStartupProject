@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "tsp-notify"
 version = "0.2.0"
-description = "Email (SES), push (FCM), SMS (SNS) and in-app notifications with suppression and consent."
+description = "Email (SES), push (FCM), SMS (SNS), in-app notifications with suppression and consent, and signed outbound webhooks."
 readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }

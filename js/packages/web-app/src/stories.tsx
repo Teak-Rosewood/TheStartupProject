@@ -13,14 +13,16 @@ import {
   type Version,
 } from "./cms";
 import { useSession } from "./session";
+import { PublishedActions } from "./lifecycle";
+import { Variants } from "./variants";
 
 export const PAGE_SIZE = 25;
 /** What a change to a published story is, for the public corrections log (tsp.cms KINDS). */
-const CORRECTION_KINDS = ["correction", "clarification", "update"] as const;
+export const CORRECTION_KINDS = ["correction", "clarification", "update"] as const;
 const FILTERS: ItemState[] = ["draft", "in_review", "approved", "scheduled", "published", "unpublished"];
 
-const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "");
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "");
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The editor API for the organization in the URL, and whether the signed-in person reviews there. */
 export function useCms(): { orgId: string; cms: CmsApi; reviewer: boolean; orgName: string } {
@@ -55,7 +57,7 @@ export function StateBadge({ state }: { state: string }) {
 }
 
 /** A table of items with paging; `link` says where each title goes. */
-function ItemTable({
+export function ItemTable({
   page,
   offset,
   setOffset,
@@ -88,6 +90,7 @@ function ItemTable({
               </td>
               <td>
                 <StateBadge state={i.state} />
+                {i.state === "scheduled" && i.publish_at && <small> {when(i.publish_at)}</small>}
               </td>
               <td>{when(i.updated_at)}</td>
             </tr>
@@ -125,7 +128,9 @@ export function Stories() {
     <section>
       <h1>Stories</h1>
       <p>
-        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link>
+        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/review-due`}>Due for review</Link> · <Link to={`/orgs/${orgId}/complaints`}>Complaints</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/windows`}>Windows</Link>
       </p>
       <p className="filters" role="group" aria-label="Filter by state">
         <button aria-pressed={!state} onClick={() => pick(null)}>
@@ -227,6 +232,7 @@ export function ReviewStory() {
   const [failed, setFailed] = useState<FailedCheck[]>([]);
   const [kind, setKind] = useState<string>(CORRECTION_KINDS[0]);
   const [note, setNote] = useState("");
+  const [publishAt, setPublishAt] = useState("");
 
   const act = (fn: () => Promise<unknown>) => async () => {
     setBusy(true);
@@ -251,10 +257,21 @@ export function ReviewStory() {
     })();
   };
 
+  const correction = () => (item.data?.published_version_id ? { kind, public_note: note } : undefined);
   const publish = async (e: FormEvent) => {
     e.preventDefault();
-    const correction = item.data?.published_version_id ? { kind, public_note: note } : undefined;
-    await act(() => cms.publish(itemId, correction))();
+    await act(() => cms.publish(itemId, correction()))();
+  };
+
+  const schedule = async () => {
+    const at = publishAt ? new Date(publishAt) : null;
+    if (!at || Number.isNaN(at.getTime())) return setErr("Pick a date and time to publish.");
+    if (at.getTime() <= Date.now()) return setErr("Pick a time in the future, or publish now.");
+    if (item.data?.published_version_id && !note.trim()) return setErr("Add a note for readers first.");
+    await act(async () => {
+      await cms.schedule(itemId, at.toISOString(), correction());
+      setPublishAt("");
+    })();
   };
 
   if (item.error) return <p role="alert">{item.error}</p>;
@@ -316,9 +333,38 @@ export function ReviewStory() {
             </>
           )}
           <button disabled={busy}>Publish now</button>
+          <label>
+            Publish at{" "}
+            <input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
+          </label>
+          <button type="button" disabled={busy} onClick={schedule}>
+            Schedule
+          </button>
         </form>
       )}
+      {it.state === "scheduled" && it.publish_at && <p>Scheduled to publish {when(it.publish_at)}.</p>}
+      {reviewer && it.state === "scheduled" && (
+        <div className="actions">
+          <button disabled={busy} onClick={act(() => cms.publish(itemId))}>
+            Publish now
+          </button>
+          <button disabled={busy} onClick={act(() => cms.unschedule(itemId))}>
+            Cancel schedule
+          </button>
+        </div>
+      )}
+      {it.state === "published" && <PublishedActions item={it} onChange={item.reload} />}
+      <Variants item={it} onChange={item.reload} />
       <h2>Versions</h2>
+      {it.versions.length > 1 && (
+        <p>
+          <Link to={`/orgs/${orgId}/stories/${itemId}/compare`}>
+            {it.published_version_id && it.published_version_id !== it.current_version_id
+              ? "See what changed since the published version"
+              : "Compare versions"}
+          </Link>
+        </p>
+      )}
       <ol>
         {it.versions.map((x) => (
           <li key={x.id}>

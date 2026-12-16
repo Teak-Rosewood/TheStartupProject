@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,8 +10,10 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import Depends, Header, HTTPException, Request, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.accounts import Accounts
+from tsp.accounts import Accounts, User
+from tsp.ai import translate as ai_translate
 from tsp.cms import (
     CmsService,
     ComplaintsConfig,
@@ -21,6 +24,7 @@ from tsp.cms import (
     ServedStory,
     StoryAccess,
     StoryCheck,
+    Translator,
     WindowRules,
     default_registry,
 )
@@ -30,6 +34,8 @@ from tsp.notify import Notifier
 from tsp.paywall import COOKIE, Paywall, visitor_from_request
 from tsp.paywall import Item as PaywallItem
 from tsp.paywall.meter import MAX_AGE_S
+
+log = logging.getLogger("tsp_api.cms")
 
 HEADLINES = {
     "received": "new complaint",
@@ -92,12 +98,43 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
 
 
 class Cms:
-    """The pieces the app mounts, built once from settings and the notifier."""
+    """The pieces the app mounts, built once from settings and the notifier.
 
-    def __init__(self, settings: CmsSettings, notifier: Notifier):
-        self.settings, self.notifier = settings, notifier
+    Review reminders and complaint notices are emailed to ``settings.editors``. With ``push`` (the
+    ``send`` that ``tsp.notify.push_to_user`` returns) they are also pushed to the devices of the
+    accounts with those addresses; a failed push is logged and never stops the email or the
+    complaint. With ``webhooks`` (``tsp.notify.Webhooks``) publishing and unpublishing send
+    ``story.published`` and ``story.unpublished`` to the organization's endpoints."""
+
+    def __init__(
+        self, settings: CmsSettings, notifier: Notifier, push: Any = None, webhooks: Any = None
+    ):
+        self.settings, self.notifier, self.push = settings, notifier, push
+        self.webhooks = webhooks
         self.checks = default_registry()
         self.checks.register("*", WindowRules())
+
+    async def push_staff(
+        self, session: AsyncSession, title: str, body: str, data: dict[str, str]
+    ) -> None:
+        """Push to every open account whose email is one of the editors' addresses."""
+        emails = [e.lower() for e in self.settings.editors]
+        if self.push is None or not emails:
+            return
+        subs = (
+            await session.execute(
+                select(User.sub).where(
+                    func.lower(User.email).in_(emails),
+                    User.deleted_at.is_(None),
+                    User.disabled_at.is_(None),
+                )
+            )
+        ).scalars()
+        for sub in subs:
+            try:
+                await self.push(session, sub, title, body, data)
+            except Exception:
+                log.exception("could not push a CMS notice")
 
     async def notify_review_due(
         self, session: AsyncSession, item: Item, deadline: datetime
@@ -109,6 +146,12 @@ class Cms:
                 "review_due",
                 {"title": item.slug, "deadline": deadline.strftime("%d %B %Y")},
             )
+        await self.push_staff(
+            session,
+            f"Review due: {item.slug}",
+            f"Check that it is still accurate by {deadline.strftime('%d %B %Y')}.",
+            {"kind": "cms.review_due", "item_id": str(item.id)},
+        )
 
     async def notify_staff(self, session: AsyncSession, c: Complaint, kind: str) -> None:
         due = c.ack_due_at if c.acknowledged_at is None and c.ack_due_at else c.resolve_due_at
@@ -119,6 +162,30 @@ class Cms:
                  "headline": HEADLINES.get(kind, kind), "assigned_to": c.assigned_to or "nobody",
                  "due": due.strftime("%d %B %Y %H:%M UTC") if due else ""},
             )  # fmt: skip
+        when = f", due {due.strftime('%d %B %Y %H:%M UTC')}" if due else ""
+        await self.push_staff(
+            session,
+            f"Complaint {c.reference}: {HEADLINES.get(kind, kind)}",
+            f"{c.category}, level {c.level}{when}",
+            {"kind": "cms.complaint", "reference": c.reference},
+        )
+
+    async def on_change(
+        self, session: AsyncSession, item: Item, event: str, info: dict[str, Any]
+    ) -> None:
+        """``story.published`` or ``story.unpublished`` to the organization's webhooks. The
+        unpublish reason is internal and is not sent."""
+        if self.webhooks is None:
+            return
+        data: dict[str, Any] = {"item_id": str(item.id), "slug": item.slug, "type": item.type}
+        if event == "published":
+            data |= {
+                "lang": item.primary_lang,
+                "version": info.get("version"),
+                "published_at": item.published_at.isoformat() if item.published_at else None,
+                "correction": info.get("correction"),
+            }
+        await self.webhooks.emit(session, item.org_id, f"story.{event}", data)
 
     def service(self, session: AsyncSession) -> CmsService:
         return CmsService(
@@ -126,6 +193,7 @@ class Cms:
             checks=self.checks,
             lifecycle=self.settings.lifecycle,
             notify_review_due=self.notify_review_due,
+            on_change=self.on_change,
         )
 
     def desk(self, session: AsyncSession) -> ComplaintsDesk:
@@ -223,3 +291,27 @@ def story_access(
         return check
 
     return dependency
+
+
+def cms_translator(
+    llm: Any, model: str | None = None, glossary: Mapping[str, str] | None = None
+) -> Translator:
+    """A ``translate`` callable for the CMS router, using ``tsp.ai.translate``. The model comes
+    from ``CMS_TRANSLATE_MODEL`` (default ``auto``); glossary terms are enforced and checked."""
+    chosen = model or os.environ.get("CMS_TRANSLATE_MODEL", "auto")
+    terms = dict(glossary or {})
+
+    async def run(text: str, target: str, source: str) -> tuple[str, list[str]]:
+        t = await ai_translate(llm, text, target, terms, chosen, source_lang=source)
+        return t.text, list(t.missing)
+
+    return run
+
+
+def auto_translate_settings(env: Mapping[str, str] | None = None) -> tuple[list[str], int]:
+    """The languages the ``cms.translate_missing`` job drafts, from ``CMS_AUTO_TRANSLATE`` (comma
+    separated, empty means off), and how many it drafts per run, from
+    ``CMS_AUTO_TRANSLATE_LIMIT`` (default 10)."""
+    env = os.environ if env is None else env
+    langs = [x.strip() for x in env.get("CMS_AUTO_TRANSLATE", "").split(",") if x.strip()]
+    return list(dict.fromkeys(langs)), int(env.get("CMS_AUTO_TRANSLATE_LIMIT", "10"))

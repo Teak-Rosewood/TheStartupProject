@@ -2,7 +2,9 @@
 
 A Postgres-only graph for products that need to remember **who or what is related to what, when, and on what evidence**: entities with names in several languages, claims that point at the sentence they came from, links that are valid between two dates, positions people take over time, and numeric time series that keep every revision. Examples below use products, companies and reviews; nothing in the package is specific to one domain.
 
-Install `tsp-graph`, add `tsp.graph` to `TSP_MIGRATE_MODULES` (the migration also runs `CREATE EXTENSION pg_trgm`, which RDS and Aurora allow), and build a `GraphService(session)` per request. Every method takes an `org_id` and filters on it; tables carry `org_id` and an index on it. Row-level security is not part of this module yet (the `tsp.vector` package defines the shared pattern).
+Install `tsp-graph`, add `tsp.graph` to `TSP_MIGRATE_MODULES` (the migration also runs `CREATE EXTENSION pg_trgm`, which RDS and Aurora allow), and build a `GraphService(session)` per request. Every method takes an `org_id` and filters on it; tables carry `org_id` and an index on it.
+
+**Row-level security.** Every `g_*` table has the shared organization policy (migration `graph_0002`): a transaction sees only the rows of the organization set with `tsp.db.scope_org`, or every organization's after `scope_all_orgs`. `GraphService`, `SeriesService` and `enrich_on_demand` scope their session to the `org_id` they are given (moving between organizations in one transaction is safe, because pending changes are written first), so the read-only API needs nothing more. Code of your own that queries `g_*` tables directly must scope first, or it sees no rows; the sample worker's ingest does. The policy binds only a role that is not a superuser, and the graph tests run as one. Rollback: downgrading `graph_0002` drops the policies and touches no data.
 
 ## Data model
 
@@ -44,6 +46,18 @@ await g.valid_at(org, ann, "holds_role", date(2021, 6, 1))   # []  (valid_to is 
 
 `add_claim(org, subject_id, predicate, text, document_id=, chunk_id=, quote=(start, end), confidence=, extracted_by=)` stores the statement with its provenance. A claim has an object entity or an object value, not both. `set_stance` appends; `stances(org, topic_key, at=None)` returns each holder's latest stance as of a date.
 
+## Document versions
+
+```python
+v2 = await g.add_document(org, title="Returns policy (2025)", published_at=date(2025, 1, 1))
+await g.supersede(org, v1, v2)                       # from v2's published_at, else today
+await g.current(org, v1)                             # v2: the version that stands now
+await g.current(org, v1, at=date(2024, 6, 1))        # v1: what stood then
+await g.versions(org, v2)                            # [v1, v2], oldest first
+```
+
+`supersede(org, old, new, on=None)` adds a `supersedes` link (`tsp.graph.SUPERSEDES`) from the new document to the old one, valid from `on`. An older document has one successor at a time: superseding it again from a later date closes the earlier link on that date. A document cannot supersede itself, and a link that would close a loop is refused. `current` follows the links forward to the version that stood on a date, and `versions` returns the whole chain as it stood then. Claims on an older version are kept, so a product can show what a source said at the time and still point readers to the current one.
+
 ## Time series
 
 ```python
@@ -66,9 +80,13 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 `build_router(org_of, session)` mounts read-only routes under `/graph`: `GET /entities?q=`, `GET /entities/{id}/neighbours?depth=&at=&rel=` and `GET /series/{key}?start=&end=`. `org_of` is your dependency that returns the caller's organization id.
 
+## Staff console
+
+`tsp.graph.admin.GRAPH_VIEWS` (extra `admin`) are read-only staff console views of entities, documents, claims, links and series, for the support and superadmin roles. The sample API does not mount the graph, so a product that does passes them to `mount_admin(extra_views=...)`.
+
 ## Not built yet
 
-Row-level security, staff console views and the data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
+Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
 ## In the sample worker
 

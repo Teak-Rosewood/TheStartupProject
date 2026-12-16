@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -29,6 +30,41 @@ class SearchIn(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     k: int = Field(default=10, ge=1, le=50)
     filter: dict[str, Any] | None = None
+
+
+class CollectionOut(BaseModel):
+    id: str
+    name: str
+    embed_model: str
+
+
+class DocumentAccepted(BaseModel):
+    id: str
+    status: str = Field(description="pending until the document is chunked and embedded")
+    title: str
+
+
+class DocumentOut(BaseModel):
+    id: str
+    title: str
+    status: str
+    error: str | None
+    created_at: datetime
+
+
+class SearchHit(BaseModel):
+    chunk_id: str
+    document_id: str
+    title: str
+    source: str | None = Field(
+        description="Where the document came from, when it was added from one"
+    )
+    score: float
+    content: str
+
+
+class SearchOut(BaseModel):
+    results: list[SearchHit]
 
 
 def _http(e: VectorError) -> HTTPException:
@@ -61,20 +97,20 @@ def build_router(
         body: CollectionIn,
         _m: Any = Depends(admin),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> CollectionOut:
         await live(s)
         try:
             c = await svc.create_collection(s, org_id, body.name, body.embed_model)
         except VectorError as e:
             raise _http(e) from e
-        return {"id": c.id, "name": c.name, "embed_model": c.embed_model}
+        return CollectionOut(id=c.id, name=c.name, embed_model=c.embed_model)
 
     @r.get("/collections")
     async def list_collections(
         org_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[CollectionOut]:
         return [
-            {"id": c.id, "name": c.name, "embed_model": c.embed_model}
+            CollectionOut(id=c.id, name=c.name, embed_model=c.embed_model)
             for c in await svc.collections(s, org_id)
         ]
 
@@ -85,7 +121,7 @@ def build_router(
         u: Any = Depends(account),
         _m: Any = Depends(member),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> DocumentAccepted:
         await live(s)
         try:
             d = await svc.add_document(
@@ -100,7 +136,7 @@ def build_router(
             )
         except VectorError as e:
             raise _http(e) from e
-        return {"id": d.id, "status": d.status, "title": d.title}
+        return DocumentAccepted(id=d.id, status=d.status, title=d.title)
 
     @r.get("/documents")
     async def list_documents(
@@ -108,19 +144,15 @@ def build_router(
         collection: str | None = None,
         _m: Any = Depends(member),
         s: AsyncSession = Depends(session),
-    ) -> list[dict[str, Any]]:
+    ) -> list[DocumentOut]:
         try:
             docs = await svc.documents(s, org_id, collection)
         except VectorError as e:
             raise _http(e) from e
         return [
-            {
-                "id": d.id,
-                "title": d.title,
-                "status": d.status,
-                "error": d.error,
-                "created_at": d.created_at,
-            }
+            DocumentOut(
+                id=d.id, title=d.title, status=d.status, error=d.error, created_at=d.created_at
+            )
             for d in docs
         ]
 
@@ -147,7 +179,7 @@ def build_router(
         request: Request,
         _m: Any = Depends(member),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> SearchOut:
         await live(s)
         try:
             hits = await svc.search(
@@ -161,6 +193,6 @@ def build_router(
             )
         except VectorError as e:
             raise _http(e) from e
-        return {"results": hits}
+        return SearchOut(results=[SearchHit(**h) for h in hits])
 
     return r

@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import os
+import struct
 from types import SimpleNamespace
 
 import pytest
@@ -75,6 +76,11 @@ def store(tmp_path):
     return LocalObjectStore(tmp_path / "bucket")
 
 
+def png(n: int) -> bytes:
+    """``n`` bytes that start like a PNG file."""
+    return (b"\x89PNG\r\n\x1a\n" + b"x" * n)[:n]
+
+
 def uploads(store, **policy):
     return Uploads(store, UploadPolicy(**{"max_bytes": 1000, "org_quota_bytes": 2500, **policy}))
 
@@ -128,7 +134,7 @@ async def test_quota_counts_pending_and_ready_but_not_deleted(db, store):
         await up.request_upload(
             s, "org2", "u9", "c.png", "image/png", 1000
         )  # another organization has its own allowance
-        store.put(first["upload"]["fields"]["key"], b"x" * 10)
+        store.put(first["upload"]["fields"]["key"], png(10))
         await up.complete(s, "org1", first["file_id"])
         await up.delete(s, "org1", first["file_id"], "u1")
         await up.request_upload(
@@ -144,13 +150,13 @@ async def test_complete_checks_what_actually_arrived(db, store):
         key = r["upload"]["fields"]["key"]
         with pytest.raises(UploadRejected, match="not arrived"):
             await up.complete(s, "org1", fid)
-        store.put(key, b"x" * 150)  # bigger than declared
+        store.put(key, png(150))  # bigger than declared
         with pytest.raises(UploadRejected, match="does not match"):
             await up.complete(s, "org1", fid)
         assert (await s.get(StoredFile, fid)).status == "rejected"
         assert await store.head(key) is None  # the offending object was removed
         r2 = await up.request_upload(s, "org1", "u1", "b.png", "image/png", 100)
-        store.put(r2["upload"]["fields"]["key"], b"x" * 100)
+        store.put(r2["upload"]["fields"]["key"], png(100))
         done = await up.complete(s, "org1", r2["file_id"])
         assert (done.status, done.size) == ("ready", 100)
         assert (await up.complete(s, "org1", r2["file_id"])).status == "ready"  # idempotent
@@ -160,7 +166,7 @@ async def test_other_organizations_cannot_touch_a_file(db, store):
     up = uploads(store)
     async with db.session() as s:
         r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
-        store.put(r["upload"]["fields"]["key"], b"x" * 10)
+        store.put(r["upload"]["fields"]["key"], png(10))
         await up.complete(s, "org1", r["file_id"])
         for op in (
             up.complete(s, "org2", r["file_id"]),
@@ -201,7 +207,7 @@ async def test_scanner_can_reject_files(db, store):
     up = Uploads(store, UploadPolicy(max_bytes=1000), scan=scan)
     async with db.session() as s:
         r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
-        store.put(r["upload"]["fields"]["key"], b"x" * 10)
+        store.put(r["upload"]["fields"]["key"], png(10))
         with pytest.raises(UploadRejected, match="content check"):
             await up.complete(s, "org1", r["file_id"])
         assert await store.head(r["upload"]["fields"]["key"]) is None
@@ -215,7 +221,7 @@ async def test_compliance_export_and_erasure(db, store):
     up.register_with_compliance(reg)
     async with db.session() as s:
         r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
-        store.put(r["upload"]["fields"]["key"], b"x" * 10)
+        store.put(r["upload"]["fields"]["key"], png(10))
         await up.complete(s, "org1", r["file_id"])
         assert (await reg.ex["files"](s, "u1"))[0]["filename"] == "a.png"
         await reg.er["files"](s, "u1")
@@ -246,3 +252,249 @@ async def test_s3_signed_post_carries_the_limits_s3_will_enforce(monkeypatch):
         and "evil_name.png" in url
         and ".." not in url.split("?")[1]
     )
+
+
+def router_client(db, up):
+    """The storage routes in a small app, with sign-in and membership stubbed out."""
+    import httpx
+    from fastapi import FastAPI
+    from tsp.storage import build_router
+
+    async def session():
+        async with db.session() as s:
+            yield s
+
+    def account():
+        return SimpleNamespace(sub="u1")
+
+    def org_member(_role):
+        return lambda: None
+
+    app = FastAPI()
+    app.include_router(build_router(up, account, org_member, session))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+
+
+async def test_a_rejected_upload_stays_rejected_through_the_api(db, store):
+    up = uploads(store, org_quota_bytes=1000)
+    async with router_client(db, up) as c:
+        r = await c.post(
+            "/orgs/org1/files", json={"filename": "a.png", "content_type": "image/png", "size": 900}
+        )
+        assert r.status_code == 201
+        fid, key = r.json()["file_id"], r.json()["upload"]["fields"]["key"]
+        store.put(key, png(950))  # bigger than declared
+        r = await c.post(f"/orgs/org1/files/{fid}/complete")
+        assert r.status_code == 422 and r.json()["detail"]["type"] == "upload_rejected"
+        async with db.session() as s:
+            await scope_org(s, "org1")
+            assert (await s.get(StoredFile, fid)).status == "rejected"
+        r = await c.post(  # the rejected file no longer holds the quota
+            "/orgs/org1/files", json={"filename": "b.png", "content_type": "image/png", "size": 900}
+        )
+        assert r.status_code == 201
+
+
+async def test_the_sweep_frees_the_quota_of_uploads_nobody_completed(db, store):
+    from datetime import UTC, datetime, timedelta
+
+    up = uploads(store, org_quota_bytes=2000)
+    async with db.session() as s:
+        old = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 1000)
+        other_org = await up.request_upload(s, "org2", "u2", "a.png", "image/png", 1000)
+        done = await up.request_upload(s, "org1", "u1", "b.png", "image/png", 500)
+        store.put(done["upload"]["fields"]["key"], png(500))
+        await up.complete(s, "org1", done["file_id"])
+        store.put(old["upload"]["fields"]["key"], png(10))  # arrived, never completed
+        with pytest.raises(QuotaExceeded):
+            await up.request_upload(s, "org1", "u1", "c.png", "image/png", 1000)
+    async with db.session() as s:
+        await scope_all_orgs(s)
+        await s.execute(
+            text("UPDATE files SET created_at = now() - interval '2 hours' WHERE status <> 'ready'")
+        )
+    later = datetime.now(UTC) + timedelta(hours=1)
+    async with db.session() as s:
+        assert await up.sweep_abandoned(s, now=datetime.now(UTC) - timedelta(hours=2)) == 0
+        assert await up.sweep_abandoned(s) == 2  # both organizations, ready files untouched
+        assert await up.sweep_abandoned(s, now=later) == 0  # nothing pending is left
+    async with db.session() as s:
+        await scope_all_orgs(s)
+        status = dict((await s.execute(select(StoredFile.id, StoredFile.status))).tuples().all())
+    assert status == {
+        old["file_id"]: "abandoned",
+        other_org["file_id"]: "abandoned",
+        done["file_id"]: "ready",
+    }
+    assert await store.head(old["upload"]["fields"]["key"]) is None
+    assert await store.head(done["upload"]["fields"]["key"]) is not None
+    async with db.session() as s:
+        await up.request_upload(s, "org1", "u1", "c.png", "image/png", 1000)  # quota freed
+
+
+async def test_a_pending_upload_is_never_swept_before_its_link_expires(db, store):
+    up = uploads(store, abandon_after_seconds=0, url_ttl_seconds=600)
+    async with db.session() as s:
+        await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
+    async with db.session() as s:
+        assert await up.sweep_abandoned(s) == 0
+
+
+def test_the_sweep_job_is_registered_hourly(store):
+    from tsp.storage import SWEEP, register_jobs
+
+    jobs, schedules = {}, {}
+    registry = SimpleNamespace(
+        job=lambda name: lambda fn: jobs.setdefault(name, fn),
+        schedule=lambda name, spec, job: schedules.setdefault(name, (spec, job)),
+    )
+    register_jobs(registry, uploads(store))
+    assert SWEEP in jobs and schedules == {"storage-sweep": ("every 1h", SWEEP)}
+
+
+EICAR = rb"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+
+
+class FakeClamd:
+    """Speaks enough of clamd's protocol (zINSTREAM, zPING) to test the scanner: it finds the
+    EICAR test string, and can be told to answer with an error."""
+
+    def __init__(self):
+        self.answer_error = False
+        self.chunks: list[int] = []
+        self.server = None
+
+    async def handle(self, reader, writer):
+        command = await reader.readuntil(b"\0")
+        if command == b"zPING\0":
+            writer.write(b"PONG\0")
+        else:
+            data = b""
+            while True:
+                (n,) = struct.unpack(">I", await reader.readexactly(4))
+                if n == 0:
+                    break
+                self.chunks.append(n)
+                data += await reader.readexactly(n)
+            if self.answer_error:
+                writer.write(b"INSTREAM size limit exceeded. ERROR\0")
+            elif EICAR in data:
+                writer.write(b"stream: Eicar-Test-Signature FOUND\0")
+            else:
+                writer.write(b"stream: OK\0")
+        await writer.drain()
+        writer.close()
+
+    async def __aenter__(self):
+        self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *exc):
+        self.server.close()
+        await self.server.wait_closed()
+
+
+async def upload(up, s, store, body: bytes, name="a.pdf"):
+    r = await up.request_upload(s, "org1", "u1", name, "application/pdf", len(body))
+    store.put(r["upload"]["fields"]["key"], body)
+    return r["file_id"], r["upload"]["fields"]["key"]
+
+
+async def test_clamd_passes_clean_files_and_rejects_infected_ones(db, store):
+    from tsp.storage import ClamdScanner
+
+    async with FakeClamd() as clamd:
+        scanner = ClamdScanner(store, "127.0.0.1", clamd.port)
+        up = Uploads(store, UploadPolicy(max_bytes=500_000), scan=scanner)
+        async with db.session() as s:
+            clean, _ = await upload(up, s, store, b"%PDF-" + b"x" * 200_000)
+            assert (await up.complete(s, "org1", clean)).status == "ready"
+            assert clamd.chunks == [65536, 65536, 65536, 200_005 - 3 * 65536]  # streamed in chunks
+            bad, key = await upload(up, s, store, b"%PDF-" + EICAR)
+            with pytest.raises(UploadRejected, match="content check"):
+                await up.complete(s, "org1", bad)
+            assert (await s.get(StoredFile, bad)).status == "rejected"
+            assert await store.head(key) is None
+        assert await scanner.ping()
+
+
+async def test_clamd_trouble_leaves_the_upload_pending_for_a_retry(db, store):
+    from tsp.storage import ClamdScanner, ScanUnavailable
+
+    async with FakeClamd() as clamd:
+        port = clamd.port
+        up = Uploads(
+            store, UploadPolicy(max_bytes=1000), scan=ClamdScanner(store, "127.0.0.1", port)
+        )
+        async with db.session() as s:
+            fid, key = await upload(up, s, store, b"%PDF-fine")
+            clamd.answer_error = True
+            with pytest.raises(ScanUnavailable, match="ERROR"):
+                await up.complete(s, "org1", fid)
+            assert (await s.get(StoredFile, fid)).status == "pending"
+            assert await store.head(key) is not None
+    down = ClamdScanner(store, "127.0.0.1", port, timeout=2)  # the daemon is gone now
+    assert not await down.ping()
+    up = Uploads(store, UploadPolicy(max_bytes=1000), scan=down)
+    async with router_client(db, up) as c:
+        r = await c.post(f"/orgs/org1/files/{fid}/complete")
+        assert r.status_code == 503 and r.json()["detail"]["type"] == "scan_unavailable"
+    async with FakeClamd() as clamd:  # back up: the same upload completes
+        up = Uploads(
+            store,
+            UploadPolicy(max_bytes=1000),
+            scan=ClamdScanner(store, "127.0.0.1", clamd.port),
+        )
+        async with db.session() as s:
+            assert (await up.complete(s, "org1", fid)).status == "ready"
+
+
+@pytest.mark.parametrize(
+    ("ctype", "body", "ok"),
+    [
+        ("image/png", b"\x89PNG\r\n\x1a\n...", True),
+        ("image/png", b"<html><script>alert(1)</script>", False),
+        ("image/jpeg", b"\xff\xd8\xff\xe0...", True),
+        ("image/jpeg", b"\x89PNG\r\n\x1a\n...", False),
+        ("image/webp", b"RIFF\x10\x00\x00\x00WEBPVP8 ", True),
+        ("image/webp", b"RIFF\x10\x00\x00\x00WAVEfmt ", False),
+        ("image/gif", b"GIF89a...", True),
+        ("application/pdf", b"%PDF-1.7\n...", True),
+        ("application/pdf", b"\xef\xbb\xbf junk %PDF-1.4\n", True),
+        ("application/pdf", b"MZ\x90\x00 not a pdf", False),
+        ("text/plain", "na\u00efve caf\u00e9\n".encode(), True),
+        ("text/plain", b"\xff\xfe\x00h\x00i", False),
+        ("text/csv", b"a,b\n1,2\n", True),
+        ("text/csv", b"a,b\n\x00\x01", False),
+        ("text/csv; charset=utf-8", b"a,b\n", True),
+        ("application/zip", b"anything", True),  # no check for this type
+    ],
+)
+def test_content_matches(ctype, body, ok):
+    from tsp.storage import content_matches
+
+    assert content_matches(ctype, body) is ok
+
+
+async def test_a_file_that_is_not_its_declared_type_is_rejected(db, store):
+    up = uploads(store)
+    async with db.session() as s:
+        r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 100)
+        key = r["upload"]["fields"]["key"]
+        store.put(key, b"<svg onload=alert(1)>" + b" " * 50)
+        with pytest.raises(UploadRejected, match="not a image/png file"):
+            await up.complete(s, "org1", r["file_id"])
+        assert (await s.get(StoredFile, r["file_id"])).status == "rejected"
+        assert await store.head(key) is None
+        r = await up.request_upload(s, "org1", "u1", "b.png", "image/png", 100)
+        store.put(r["upload"]["fields"]["key"], png(80))
+        assert (await up.complete(s, "org1", r["file_id"])).status == "ready"
+
+
+async def test_the_content_check_can_be_turned_off(db, store):
+    up = uploads(store, check_content=False)
+    async with db.session() as s:
+        r = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 100)
+        store.put(r["upload"]["fields"]["key"], b"not really a png")
+        assert (await up.complete(s, "org1", r["file_id"])).status == "ready"

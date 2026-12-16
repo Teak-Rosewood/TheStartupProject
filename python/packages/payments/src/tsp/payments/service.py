@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
+from tsp.db import org_scope, rescope_all_orgs, rescope_org
 
 from . import credits
 from .invoicing import Invoicer, validate_profile
@@ -154,11 +155,13 @@ class Payments:
         )
 
     async def get_profile(self, session: AsyncSession, org_id: str) -> BillingProfile | None:
+        await rescope_org(session, org_id)
         return await session.get(BillingProfile, org_id)
 
     async def set_profile(
         self, session: AsyncSession, org_id: str, **fields: Any
     ) -> BillingProfile:
+        await rescope_org(session, org_id)
         p = await session.get(BillingProfile, org_id) or BillingProfile(
             org_id=org_id, legal_name="", email="", address=""
         )
@@ -183,6 +186,7 @@ class Payments:
         provider: str | None = None,
         request: Any = None,
     ) -> Checkout:
+        await rescope_org(session, org_id)
         plan = await session.get(Plan, plan_code)
         if plan is None or not plan.active:
             raise UnknownPlan(plan_code)
@@ -268,6 +272,7 @@ class Payments:
         at_cycle_end: bool = True,
         request: Any = None,
     ) -> Subscription:
+        await rescope_org(session, org_id)
         sub = await self._current_subscription(session, org_id)
         if sub is None:
             raise NotAllowed("no active subscription")
@@ -300,6 +305,7 @@ class Payments:
         request: Any = None,
     ) -> None:
         """Ask the gateway for a refund. Local records change when its refund webhook arrives."""
+        await rescope_all_orgs(session)  # staff work: the payment may belong to any organization
         pay = await session.get(Payment, payment_id)
         if (
             pay is None
@@ -356,13 +362,18 @@ class Payments:
         return s.status in ("cancelled", "completed") and end >= now  # paid-for time is honoured
 
     async def entitlements(self, session: AsyncSession, org_id: str) -> Entitlements:
-        sub = await self._current_subscription(session, org_id)
-        if sub is None:
-            return Entitlements("free", dict(self.free_features))
-        plan = await session.get(Plan, sub.plan_code)
-        return Entitlements(
-            sub.plan_code, dict(plan.features) if plan else {}, sub.status, sub.current_period_end
-        )
+        # Other modules ask this in the middle of their own transaction, so their scope comes back.
+        async with org_scope(session, org_id):
+            sub = await self._current_subscription(session, org_id)
+            if sub is None:
+                return Entitlements("free", dict(self.free_features))
+            plan = await session.get(Plan, sub.plan_code)
+            return Entitlements(
+                sub.plan_code,
+                dict(plan.features) if plan else {},
+                sub.status,
+                sub.current_period_end,
+            )
 
     # -- credits -----------------------------------------------------------------------------
 
@@ -382,6 +393,8 @@ class Payments:
         """
         prov = self.provider(provider_name)
         events = prov.parse_webhook(body, headers)  # verifies the signature first
+        # Gateway events name their rows by the gateway's ids, so the lookups span organizations.
+        await rescope_all_orgs(session)
         result = WebhookResult()
         for ev in events:
             inserted = await session.execute(
@@ -622,6 +635,7 @@ class Payments:
         """Sweep for captured payments without an invoice (a job runs this). Returns how many were issued."""
         if self.invoicer is None:
             return 0
+        await rescope_all_orgs(session)
         have = select(Invoice.payment_id).where(
             Invoice.kind == "invoice", Invoice.payment_id.is_not(None)
         )
@@ -718,6 +732,7 @@ class Payments:
         kept for tax law, which the privacy policy and retention schedule say."""
 
         async def export(session: AsyncSession, sub: str) -> dict[str, Any]:
+            await rescope_all_orgs(session)
             out: dict[str, Any] = {}
             for org_id in await orgs_of(session, sub):
                 pays = (
@@ -789,6 +804,7 @@ class Payments:
         request: Any = None,
     ) -> Transfer:
         """Send part of a captured payment to a seller's linked account through the licensed gateway."""
+        await rescope_all_orgs(session)
         pay = await session.get(Payment, payment_id)
         if pay is None or pay.status != "captured":
             raise NotAllowed("only captured payments can be split")

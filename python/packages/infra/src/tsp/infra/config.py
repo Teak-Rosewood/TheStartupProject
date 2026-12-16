@@ -171,6 +171,13 @@ class VectorConfig(BaseModel):
     )  # fixed per database when the first migration runs
     embed_model: str = "text-embedding-3-small"
     max_chunks_per_org: int | None = Field(default=None, ge=1)
+    # Search latency and the indexing queue in CloudWatch (namespace TSP/Vector), with alarms. Off by
+    # default: three custom metrics and a send a minute cost about $2 a month.
+    metrics: bool = False
+    search_p95_alarm_ms: int = Field(default=2000, ge=1)  # alarm when p95 search latency is above
+    ingest_queue_alarm_minutes: int = Field(
+        default=30, ge=1
+    )  # alarm when a document has waited this long to be indexed
 
     @field_validator("mode")
     @classmethod
@@ -180,6 +187,16 @@ class VectorConfig(BaseModel):
                 "the opensearch vector backend is not implemented; use pgvector or s3vectors"
             )
         return v
+
+
+class JobsConfig(BaseModel):
+    """Job queue metrics (namespace TSP/Jobs) with alarms. Off by default: four custom metrics per
+    queue cost about $1.20 a month for the default queue alone."""
+
+    metrics: bool = False
+    # Alarm when the default queue's oldest due job has waited this long. If it keeps firing while
+    # the API runs jobs inline, move the worker to its own service (docs/modules/jobs-notify.md).
+    queue_alarm_minutes: int = Field(default=15, ge=1)
 
 
 class CrawlConfig(BaseModel):
@@ -257,6 +274,7 @@ class EnvConfig(BaseModel):
     uploads: UploadsConfig = UploadsConfig()
     vector: VectorConfig = VectorConfig()
     crawl: CrawlConfig = CrawlConfig()
+    jobs: JobsConfig = JobsConfig()
     ai: AiConfig = AiConfig()
     edge: EdgeConfig = EdgeConfig()
     telemetry: TelemetryConfig = TelemetryConfig()
@@ -272,6 +290,9 @@ class EnvConfig(BaseModel):
     # CloudWatch log retention. 14 days is the cheap default; Indian CERT-In directions expect
     # security-relevant logs for a rolling 180 days (docs/aws/08-observability.md, verify).
     log_retention_days: int = 14
+    # One CloudWatch dashboard, <prefix>-overview (docs/aws/08-observability.md#dashboard). The first
+    # three dashboards in an account are free; its log queries scan the API log when someone views it.
+    dashboard: bool = True
 
     @field_validator("log_retention_days")
     @classmethod

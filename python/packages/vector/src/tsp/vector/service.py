@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from tsp.storage.models import StoredFile
 from .chunker import chunk
 from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
+from .hinglish import RewriteQuery
 from .models import Collection, Document
 from .search import Reranker, hybrid_search
 from .store import VectorItem
@@ -56,6 +58,8 @@ Embedder = Callable[
 ]  # (texts, model, "document"|"query")
 Reader = Callable[[str], Awaitable[bytes]]  # object key -> bytes
 Limits = Callable[[AsyncSession, str], Awaitable[dict[str, int | None]]]
+# Called when a document becomes ``ready`` or ``failed``, in that transaction (inside a savepoint).
+OnStatus = Callable[[AsyncSession, Document], Awaitable[None]]
 
 
 def ai_embedder(client: Any, *, batch_size: int = 96) -> Embedder:
@@ -86,6 +90,11 @@ class VectorService:
     reader: Reader | None = None
     limits: Limits | None = None
     reranker: Reranker | None = None
+    metrics: Any = None  # with ``observe(seconds)``, e.g. ``SearchMetrics``: times each search
+    on_status: OnStatus | None = None  # e.g. to send ``document.indexed`` to webhooks
+    rewrite_query: RewriteQuery | None = (
+        None  # e.g. ``hinglish_rewriter(llm)``: more full-text queries
+    )
 
     def bind(self, db: Database) -> None:
         """Attach the app's database (created at startup) to the service and to a store that needs it."""
@@ -233,7 +242,7 @@ class VectorService:
                 raise LimitExceeded(f"your plan allows {cap} documents")
 
     async def _chunk_total(self, session: AsyncSession, org_id: str) -> int:
-        await session.execute(text("SELECT set_config('app.org_id', :o, true)"), {"o": org_id})
+        await scope_org(session, org_id)
         return int(
             (
                 await session.execute(
@@ -349,6 +358,17 @@ class VectorService:
                 units_in=tokens,
                 document_id=document_id,
             )
+            await self._status_changed(s, doc)
+
+    async def _status_changed(self, session: AsyncSession, doc: Document) -> None:
+        """Run ``on_status``; a failure is logged and never undoes the document's new status."""
+        if self.on_status is None:
+            return
+        try:
+            async with session.begin_nested():
+                await self.on_status(session, doc)
+        except Exception:
+            log.exception("on_status failed for document %s", doc.id)
 
     async def _check_chunk_limit(self, session: AsyncSession, org_id: str, new: int) -> None:
         if self.limits is None:
@@ -362,6 +382,7 @@ class VectorService:
             doc = await adopt_org(s, Document, document_id)
             if doc is not None and doc.status != "deleting":
                 doc.status, doc.error = status, error
+                await self._status_changed(s, doc)
 
     async def _embed(
         self, texts: list[str], model: str, kind: str
@@ -398,8 +419,15 @@ class VectorService:
         if not query.strip():
             raise BadRequest("the query is empty")
         k = max(1, min(k, 50))
+        started = time.perf_counter()
         col = await self.collection(session, org_id, collection)
         vectors, tokens = await self._embed([query], col.embed_model, "query")
+        rewrite = None
+        if self.rewrite_query is not None:
+            try:
+                rewrite = await self.rewrite_query(query)
+            except Exception:  # a rewrite only adds results: never fail the search for it
+                log.warning("query rewrite failed; searching the query as typed", exc_info=True)
         hits = await hybrid_search(
             self.store,
             org_id,
@@ -411,7 +439,10 @@ class VectorService:
             model=col.embed_model,
             candidates=self.config.candidates,
             rerank=self.reranker,
+            also=rewrite.texts if rewrite else (),
         )
+        if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
+            self.metrics.observe(time.perf_counter() - started)
         await record_usage(
             session,
             org_id=org_id,
@@ -422,6 +453,18 @@ class VectorService:
             request_id=request_id,
             purpose="query",
         )
+        if rewrite is not None and (rewrite.units_in or rewrite.units_out):
+            await record_usage(
+                session,
+                org_id=org_id,
+                kind="ai.chat",
+                model=rewrite.model,
+                units_in=rewrite.units_in,
+                units_out=rewrite.units_out,
+                api_key_id=api_key_id,
+                request_id=request_id,
+                purpose="query_rewrite",
+            )
         await record_usage(
             session,
             org_id=org_id,

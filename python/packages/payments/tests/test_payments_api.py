@@ -137,6 +137,7 @@ def test_feature_gate_returns_payment_required(client):
 def test_billing_profile_validates_gstin(client):
     h = {"x-role": "admin"}
     good = {"legal_name": "Buyer Pvt Ltd", "email": "a@b.co", "address": "12 Street, Mumbai"}
+    assert client.get(f"/api/orgs/{ORG}/billing/profile", headers=h).json() is None  # none yet
     assert (
         client.put(
             f"/api/orgs/{ORG}/billing/profile", json={**good, "gstin": "27AAAPL1234C1ZZ"}, headers=h

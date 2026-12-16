@@ -154,6 +154,8 @@ class BackendStack(cdk.Stack):
             "TSP_ENV": config.name,
             "TSP_ORIGIN_VERIFY": config.origin_verify_secret,
             "TSP_PORT": str(cfg.container_port),
+            # Proxies that append to X-Forwarded-For: CloudFront, plus the load balancer at stage 2.
+            "TSP_TRUSTED_PROXY_HOPS": "2" if cfg.load_balancer else "1",
             "AWS_REGION": config.region,
             "TSP_MIGRATE_ON_START": "1",  # schema first, under an advisory lock; failure rolls back
             "DYNAMODB_TABLE": self.store.table.table_name,
@@ -168,6 +170,8 @@ class BackendStack(cdk.Stack):
         secrets = dict(self.postgres.secrets)
         environment.update(self.ai.environment)
         environment.update(self.vector.environment)
+        if config.jobs.metrics:
+            environment["JOBS_METRICS"] = "cloudwatch"
         if self.crawl:
             environment.update(self.crawl.environment)
             secrets.update(self.crawl.secrets)
@@ -220,6 +224,14 @@ class BackendStack(cdk.Stack):
         if self.mail:
             self.mail.grant(self.api.task_definition.task_role)
         self.vector.grant(self.api.task_definition.task_role)
+        if config.jobs.metrics:
+            self.api.task_definition.task_role.add_to_principal_policy(
+                iam.PolicyStatement(
+                    actions=["cloudwatch:PutMetricData"],
+                    resources=["*"],  # no resource ARN; the condition limits the namespace
+                    conditions={"StringEquals": {"cloudwatch:namespace": "TSP/Jobs"}},
+                )
+            )
         if self.crawl:
             self.crawl.grant(self.api.task_definition.task_role)
         if self.uploads:
@@ -243,7 +255,15 @@ class BackendStack(cdk.Stack):
             config=config,
             asg_name=self.host.asg.auto_scaling_group_name,
         )
-        self.postgres.backup_age_alarm(config, self.alarms.topic)
+        backup_alarm = self.postgres.backup_age_alarm(config, self.alarms.topic)
+        if config.dashboard:
+            self.alarms.add_dashboard(
+                config,
+                asg_name=self.host.asg.auto_scaling_group_name,
+                api_log_group=self.api.log_group,
+                extra_alarms=[backup_alarm],
+                backups=backup_alarm is not None,
+            )
 
         cdk.CfnOutput(self, "ClusterName", value=self.host.cluster.cluster_name)
         cdk.CfnOutput(self, "HostPublicDns", value=self.host.public_dns)

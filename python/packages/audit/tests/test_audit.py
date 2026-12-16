@@ -47,9 +47,23 @@ def test_migrations_path_exists():
     assert migrations_path().is_dir() and list(migrations_path().glob("audit_*.py"))
 
 
-def test_client_ip_prefers_first_forwarded_address():
-    assert client_ip(req("203.0.113.5, 130.176.0.1")) == "203.0.113.5"
+def test_client_ip_trusts_only_the_entry_the_edge_added():
+    # The client sent "198.51.100.66"; CloudFront appended the real viewer, 203.0.113.5.
+    assert client_ip(req("198.51.100.66, 203.0.113.5")) == "203.0.113.5"
+    assert client_ip(req("203.0.113.5")) == "203.0.113.5"
     assert client_ip(req()) == "10.0.0.9"
+    # Two proxies (CloudFront, then a load balancer): the viewer is second from the right.
+    assert client_ip(req("198.51.100.66, 203.0.113.5, 130.176.0.1"), hops=2) == "203.0.113.5"
+    assert client_ip(req("203.0.113.5"), hops=2) == "203.0.113.5"
+    # Nothing in front: the header is ignored.
+    assert client_ip(req("198.51.100.66"), hops=0) == "10.0.0.9"
+
+
+def test_client_ip_hops_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("TSP_TRUSTED_PROXY_HOPS", "0")
+    assert client_ip(req("198.51.100.66")) == "10.0.0.9"
+    monkeypatch.setenv("TSP_TRUSTED_PROXY_HOPS", "2")
+    assert client_ip(req("198.51.100.66, 203.0.113.5, 130.176.0.1")) == "203.0.113.5"
 
 
 async def test_record_stores_all_fields(db):

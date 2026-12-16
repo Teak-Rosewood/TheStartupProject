@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
+from fnmatch import fnmatchcase
 from typing import Any
 
 from sqlalchemy import func, select, text
@@ -24,6 +26,59 @@ class Rates:
     def __post_init__(self) -> None:
         if min(self.in_per_1k, self.out_per_1k) < 0 or self.min_charge < 0:
             raise ValueError("rates cannot be negative")
+
+
+@dataclass(frozen=True)
+class RateTable:
+    """Rates per model, for when models cost you different amounts. ``by_model`` keys are a model
+    name (``llama-3.3-70b``), a provider and model (``groq/llama-3.3-70b``) or a pattern with ``*``
+    (``claude-*``, ``openai/*``). ``for_model`` tries the exact names first, then the longest
+    matching pattern, then ``default``."""
+
+    default: Rates = field(default_factory=Rates)
+    by_model: Mapping[str, Rates] = field(default_factory=dict)
+
+    def for_model(self, model: str | None, provider: str | None = None) -> Rates:
+        if not model:
+            return self.default
+        names = [f"{provider}/{model}", model] if provider else [model]
+        for name in names:
+            if name in self.by_model:
+                return self.by_model[name]
+        patterns = sorted((k for k in self.by_model if "*" in k), key=len, reverse=True)
+        for pattern in patterns:
+            if any(fnmatchcase(name, pattern) for name in names):
+                return self.by_model[pattern]
+        return self.default
+
+    @classmethod
+    def parse(cls, data: Mapping[str, Any], default: Rates | None = None) -> RateTable:
+        """Read ``{"model": {"in": 2, "out": 6, "min": 1}}``. A missing ``in``, ``out`` or ``min``
+        takes the default's; anything else that is not a number of credits is a ``ValueError``."""
+        base = default or Rates()
+        table: dict[str, Rates] = {}
+        for name, entry in data.items():
+            if not isinstance(entry, Mapping) or not set(entry) <= {"in", "out", "min"}:
+                raise ValueError(f"rates for {name!r} must be an object with in, out and min")
+            values = [
+                entry.get(k, d)
+                for k, d in (
+                    ("in", base.in_per_1k),
+                    ("out", base.out_per_1k),
+                    ("min", base.min_charge),
+                )
+            ]
+            if any(isinstance(v, bool) or not isinstance(v, int | float) for v in values):
+                raise ValueError(f"rates for {name!r} must be numbers")
+            if not float(values[2]).is_integer():
+                raise ValueError(f"the minimum charge for {name!r} must be a whole number")
+            table[name] = Rates(float(values[0]), float(values[1]), int(values[2]))
+        return cls(base, table)
+
+
+def rates_for(rates: Rates | RateTable, model: str | None, provider: str | None = None) -> Rates:
+    """``rates`` itself, or the table's rates for ``model``."""
+    return rates.for_model(model, provider) if isinstance(rates, RateTable) else rates
 
 
 def price_credits(tokens_in: int, tokens_out: int, rates: Rates) -> int:

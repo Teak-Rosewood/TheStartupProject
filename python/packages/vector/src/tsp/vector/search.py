@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from .lang import detect_lang
@@ -35,17 +35,21 @@ async def hybrid_search(
     model: str | None = None,
     candidates: int = 4,
     rerank: Reranker | None = None,
+    also: Sequence[str] = (),
 ) -> list[Hit]:
     """Vector top ``k*candidates`` plus full-text top ``k*candidates`` (when the store has full-text
-    search), fused with RRF, optionally re-ranked, cut to ``k``."""
+    search), fused with RRF, optionally re-ranked, cut to ``k``. ``also``: more texts to search by
+    full text, each its own ranking in the fusion (e.g. the query rewritten in Devanagari)."""
     n = k * candidates
     rankings = [await store.query(org_id, collection_id, vector, n, filter, model)]
-    if hasattr(store, "text_query") and query.strip():
-        rankings.append(
-            await store.text_query(
-                org_id, collection_id, query, n, filter, model, detect_lang(query)
-            )
-        )
+    if hasattr(store, "text_query"):
+        for q in [query, *also]:
+            if q.strip():
+                rankings.append(
+                    await store.text_query(
+                        org_id, collection_id, q, n, filter, model, detect_lang(q)
+                    )
+                )
     hits = rrf(rankings)[: max(k, n // 2) if rerank else k]
     if rerank:
         hits = (await rerank(query, hits))[:k]

@@ -10,7 +10,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Users, organizations, invites, API keys; staff console with its own MFA login | tsp-accounts, tsp-admin | [docs/modules/accounts-admin.md](docs/modules/accounts-admin.md) |
 | Append-only audit log; consent, data export and deletion, legal document rendering | tsp-audit, tsp-compliance | [docs/modules/compliance.md](docs/modules/compliance.md) |
 | Razorpay and Stripe, GST invoices, credits ledger, entitlements | tsp-payments | [docs/modules/payments.md](docs/modules/payments.md) |
-| Postgres job queue and schedules; email, push, SMS, in-app notifications | tsp-jobs, tsp-notify | [docs/modules/jobs-notify.md](docs/modules/jobs-notify.md) |
+| Postgres job queue and schedules; email, push, SMS, in-app notifications, outbound webhooks | tsp-jobs, tsp-notify | [docs/modules/jobs-notify.md](docs/modules/jobs-notify.md) |
 | Waitlist, first-party events, attribution, referrals, metrics | tsp-growth | [docs/modules/growth.md](docs/modules/growth.md) |
 | Feature flags and kill switches, direct-to-S3 uploads, usage metering and the AI gateway | tsp-flags, tsp-storage, tsp-metering | [docs/modules/product-ops.md](docs/modules/product-ops.md) |
 | Newsletters, share cards, JSON-LD, sitemaps, AI illustration labels | `tsp-distribute` | [docs/modules/distribute.md](docs/modules/distribute.md) |

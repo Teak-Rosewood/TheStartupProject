@@ -13,6 +13,7 @@ from .config import (
     EnvConfig,
     GithubConfig,
     GrowthConfig,
+    JobsConfig,
     NotifyConfig,
     PaymentsConfig,
     SellerConfig,
@@ -25,6 +26,7 @@ from .stacks import AppStage, new_app
 
 __all__ = [
     "CrawlConfig",
+    "JobsConfig",
     "VectorConfig",
     "AiConfig",
     "UploadsConfig",
