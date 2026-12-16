@@ -368,8 +368,9 @@ async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
     import subprocess
     import sys
 
-    from conftest import URL
-
+    # The jobs suite's database (not `from conftest import URL`: in a full run that can be
+    # another package's conftest).
+    url = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
     (tmp_path / "slow_jobs.py").write_text(
         "import asyncio\n"
         "from tsp.jobs import JobRegistry\n"
@@ -380,7 +381,7 @@ async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
     )
     async with db.session() as s:
         await enqueue(s, "slow")
-    env = {**os.environ, "PYTHONPATH": str(tmp_path), "DATABASE_URL": URL}
+    env = {**os.environ, "PYTHONPATH": str(tmp_path), "DATABASE_URL": url}
     proc = subprocess.Popen(
         [sys.executable, "-m", "tsp.jobs.cli", "worker", "--registry", "slow_jobs:registry",
          "--grace", "0.5"],
