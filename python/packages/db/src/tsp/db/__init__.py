@@ -5,6 +5,7 @@ from .engine import Database, normalize_url
 from .migrate import migration_dirs, run_alembic_env, upgrade
 from .rls import (
     adopt_org,
+    all_orgs_scope,
     drop_org_policy_sql,
     org_policy_sql,
     org_scope,
@@ -21,6 +22,7 @@ __all__ = [
     "Base",
     "Database",
     "adopt_org",
+    "all_orgs_scope",
     "drop_org_policy_sql",
     "migration_dirs",
     "normalize_url",

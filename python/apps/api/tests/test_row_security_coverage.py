@@ -19,16 +19,9 @@ MIGRATIONS = Path(__file__).parents[1] / "migrations"
 KNOWN_WITHOUT_POLICY = frozenset(
     {
         "api_keys",
-        "billing_profiles",
-        "credit_accounts",
-        "credit_ledger",
         "events",
         "invites",
-        "invoices",
         "memberships",
-        "payment_customers",
-        "payments",
-        "subscriptions",
     }
 )
 

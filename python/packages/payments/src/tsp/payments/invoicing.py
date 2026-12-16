@@ -11,6 +11,7 @@ from typing import Any, Protocol
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import org_scope, rescope_all_orgs
 
 from .gst import (
     EXPORT,
@@ -141,7 +142,23 @@ class Invoicer:
         email: str | None = None,
         now: datetime | None = None,
     ) -> Invoice:
-        """One invoice per captured payment; calling again returns the same invoice."""
+        """One invoice per captured payment; calling again returns the same invoice. Runs in the
+        payment's organization and gives the caller back its own scope afterwards."""
+        async with org_scope(session, payment.org_id):
+            return await self._issue_for_payment(
+                session, payment, plan, profile, email=email, now=now
+            )
+
+    async def _issue_for_payment(
+        self,
+        session: AsyncSession,
+        payment: Payment,
+        plan: Plan | None,
+        profile: BillingProfile | None,
+        *,
+        email: str | None,
+        now: datetime | None,
+    ) -> Invoice:
         existing = (
             await session.execute(
                 select(Invoice).where(Invoice.payment_id == payment.id, Invoice.kind == "invoice")
@@ -190,6 +207,18 @@ class Invoicer:
         refund_amount: int,
         *,
         now: datetime | None = None,
+    ) -> Invoice:
+        """A credit note against ``original``, in the original's organization."""
+        async with org_scope(session, original.org_id):
+            return await self._issue_credit_note(session, original, refund_amount, now=now)
+
+    async def _issue_credit_note(
+        self,
+        session: AsyncSession,
+        original: Invoice,
+        refund_amount: int,
+        *,
+        now: datetime | None,
     ) -> Invoice:
         issued = now or datetime.now(UTC)
         fy, short = financial_year(issued)
@@ -244,6 +273,7 @@ class Invoicer:
 
 async def export_csv(session: AsyncSession, fy: str) -> str:
     """Invoices and credit notes of a financial year, for your accountant (Zoho Books, Tally import)."""
+    await rescope_all_orgs(session)
     rows = (
         (
             await session.execute(

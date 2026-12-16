@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import rescope_org
 
 from .invoicing import export_csv
 from .models import Invoice
@@ -179,6 +180,7 @@ def build_router(
     async def invoices(
         org_id: str, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
     ) -> list[dict[str, Any]]:
+        await rescope_org(s, org_id)
         rows = (
             await s.execute(
                 select(Invoice)
@@ -203,6 +205,7 @@ def build_router(
     async def invoice_pdf(
         org_id: str, invoice_id: str, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
     ) -> dict[str, str | None]:
+        await rescope_org(s, org_id)
         inv = await s.get(Invoice, invoice_id)
         if inv is None or inv.org_id != org_id or p.invoicer is None:
             raise HTTPException(404, "not found")
