@@ -39,6 +39,10 @@ GRANTS: dict[str, set[tuple[str, str]]] = {
             "pipeline-event",
             "pipeline-prompt",
             "pipeline-eval",
+            "paywall-policy",
+            "paywall-read",
+            "paywall-unlock",
+            "paywall-credit",
         )
         for act in _READ
     }

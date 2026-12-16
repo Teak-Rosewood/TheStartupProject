@@ -66,6 +66,7 @@ from tsp.paywall import Paywall
 from tsp.paywall import build_router as paywall_router
 from tsp.paywall import register_jobs as paywall_jobs
 from tsp.paywall import register_with_compliance as paywall_compliance
+from tsp.paywall.admin import PAYWALL_VIEWS
 from tsp.pipeline import Price
 from tsp.pipeline.admin import PIPELINE_VIEWS
 from tsp.server import (
@@ -683,7 +684,7 @@ def build_app(
             compliance=compliance,
             payments=payments,
             flags=flags,
-            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS, *PIPELINE_VIEWS],
+            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS, *PIPELINE_VIEWS, *PAYWALL_VIEWS],
         )
     return app
 

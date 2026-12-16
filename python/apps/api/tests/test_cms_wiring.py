@@ -201,3 +201,14 @@ def test_pipeline_admin_views_are_registered_for_staff_roles():
     assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
     assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
     assert all(allowed("superadmin", i, "list") for i in ids)
+
+
+def test_paywall_admin_views_are_registered_for_staff_roles():
+    from tsp.admin.roles import allowed
+    from tsp.paywall.admin import PAYWALL_VIEWS
+
+    ids = {v.identity for v in PAYWALL_VIEWS}
+    assert ids == {"paywall-policy", "paywall-read", "paywall-unlock", "paywall-credit"}
+    assert all(not (v.can_create or v.can_edit or v.can_delete) for v in PAYWALL_VIEWS)
+    assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
+    assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
