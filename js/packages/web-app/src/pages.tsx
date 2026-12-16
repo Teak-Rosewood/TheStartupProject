@@ -5,6 +5,7 @@ import { openRazorpay } from "./checkout";
 import { useSession } from "./session";
 import { canSeeUsage } from "./usage";
 import { canManageWebhooks } from "./webhooks";
+import { canSeeOnboarding, Onboarding } from "./onboarding";
 
 const money = (minor: number, cur: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(minor / 100);
@@ -57,12 +58,13 @@ export function Orgs() {
 
 export function Org() {
   const { orgId = "" } = useParams();
-  const { me } = useSession();
+  const { me, client } = useSession();
   const org = me.organizations.find((o) => o.id === orgId);
   if (!org) return <p>Organization not found.</p>;
   return (
     <section>
       <h1>{org.name}</h1>
+      {canSeeOnboarding(org.role) && <Onboarding client={client} orgId={orgId} />}
       <ul>
         <li><Link to={`/orgs/${orgId}/stories`}>Stories</Link></li>
         <li><Link to={`/orgs/${orgId}/review`}>Review queue</Link></li>
