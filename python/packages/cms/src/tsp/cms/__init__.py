@@ -41,7 +41,7 @@ from .models import (
     Window,
 )
 from .service import CmsError, CmsService, Diff, PublishBlocked
-from .windows import WindowRules, Windows, flag_key, sync_window_flags
+from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
     "AllVariantsReady",
@@ -73,6 +73,7 @@ __all__ = [
     "StoryCheck",
     "Window",
     "WindowRules",
+    "WindowExists",
     "Windows",
     "RequiredFields",
     "Variant",

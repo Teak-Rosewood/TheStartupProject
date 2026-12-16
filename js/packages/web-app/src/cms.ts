@@ -7,6 +7,8 @@ export type ItemOut = Schemas["ItemOut"];
 export type Version = Schemas["VersionOut"];
 export type VersionDiff = Schemas["VersionDiff"];
 export type Variant = Schemas["VariantOut"];
+export type Window = Schemas["WindowOut"];
+export type WindowBody = Schemas["WindowBody"];
 type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
 export type ItemState = NonNullable<ListParams["state"]>[number];
 export type Block = Record<string, unknown> & { type?: string };
@@ -156,6 +158,21 @@ export class CmsApi {
   /** Take a scheduled story off the schedule; it is approved again. */
   unschedule(itemId: string): Promise<ItemOut> {
     return call(this.client.POST("/api/cms/items/{item_id}/unschedule", { params: this.item(itemId) }));
+  }
+
+  /** Restricted-mode windows (an election, a court case), the latest to start first. */
+  windows(): Promise<Window[]> {
+    return call(this.client.GET("/api/cms/windows", { params: { header: this.header } }));
+  }
+
+  /** Reviewers only. Times are ISO with an offset; the name must be new in the organization. */
+  createWindow(body: WindowBody): Promise<Window> {
+    return call(this.client.POST("/api/cms/windows", { params: { header: this.header }, body }));
+  }
+
+  /** Reviewers only. The window's rules stop applying at once. */
+  async deleteWindow(name: string): Promise<void> {
+    await call(this.client.DELETE("/api/cms/windows/{name}", { params: { header: this.header, path: { name } } }));
   }
 
   /** Throws with `failedChecks(e)` set when publishing is blocked. */

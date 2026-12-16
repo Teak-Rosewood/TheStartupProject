@@ -9,6 +9,7 @@ import { ReviewQueue, ReviewStory, Stories } from "./stories";
 import { CompareVersions } from "./compare";
 import { DueReviews } from "./lifecycle";
 import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
+import { Windows } from "./windows";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -45,6 +46,7 @@ function Shell() {
           <Route path="/orgs/:orgId/complaints" element={<ComplaintsDesk />} />
           <Route path="/orgs/:orgId/complaints/report" element={<ComplaintsReport />} />
           <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
+          <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

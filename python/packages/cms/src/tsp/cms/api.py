@@ -4,7 +4,7 @@ import math
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
-from .models import Item, Variant, Version
+from .models import Item, Variant, Version, Window
 from .service import CmsError, CmsService, PublishBlocked
+from .windows import WindowExists, Windows
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,31 @@ class CorrectionBody(BaseModel):
 
 class ScheduleBody(CorrectionBody):
     at: datetime
+
+
+Rule = Annotated[str, Field(min_length=1, max_length=50)]
+
+
+class WindowBody(BaseModel):
+    """A restricted-mode window: while it runs, items of ``block_types`` cannot publish and every
+    item needs each attestation in ``require_check`` recorded in ``attrs["attested"]``."""
+
+    name: str = Field(min_length=1, max_length=100)
+    starts_at: datetime
+    ends_at: datetime
+    region: str | None = Field(default=None, min_length=1, max_length=35)
+    block_types: list[Rule] = Field(default=[], max_length=20)
+    require_check: list[Rule] = Field(default=[], max_length=20)
+
+
+class WindowOut(BaseModel):
+    name: str
+    starts_at: datetime
+    ends_at: datetime
+    region: str | None
+    block_types: list[str]
+    require_check: list[str]
+    running: bool
 
 
 class ReviewBody(BaseModel):
@@ -289,6 +315,16 @@ def _version(v: Version) -> VersionOut:
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind,
         body=v.body, summary=v.summary, disclosures=v.disclosures, change_note=v.change_note,
         created_by=v.created_by, created_at=v.created_at,
+    )  # fmt: skip
+
+
+def _window(w: Window, now: datetime) -> WindowOut:
+    rules = w.rules or {}
+    return WindowOut(
+        name=w.name, starts_at=w.starts_at, ends_at=w.ends_at, region=w.region,
+        block_types=list(rules.get("block_types", [])),
+        require_check=list(rules.get("require_check", [])),
+        running=w.starts_at <= now < w.ends_at,
     )  # fmt: skip
 
 
@@ -587,6 +623,49 @@ def build_router(
                 service_factory(s).unpublish(p.org_id, item_id, body.reason, need(p, "reviewer"))
             )
         )
+
+    @r.get("/windows")
+    async def list_windows(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[WindowOut]:
+        """The organization's restricted-mode windows, the latest to start first."""
+        can_read(p)
+        now = datetime.now(UTC)
+        return [_window(w, now) for w in await Windows(s).all(p.org_id)]
+
+    @r.post("/windows", status_code=201)
+    async def create_window(
+        body: WindowBody, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> WindowOut:
+        """Start a restricted-mode window (reviewers). Times need a timezone; the name must be new."""
+        actor = need(p, "reviewer")
+        rules: dict[str, Any] = {}
+        if body.block_types:
+            rules["block_types"] = sorted(set(body.block_types))
+        if body.require_check:
+            rules["require_check"] = sorted(set(body.require_check))
+        try:
+            w = await Windows(s).create(
+                p.org_id, body.name.strip(), body.starts_at, body.ends_at,
+                region=body.region, rules=rules, actor=actor,
+            )  # fmt: skip
+        except WindowExists as e:
+            raise HTTPException(409, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return _window(w, datetime.now(UTC))
+
+    @r.delete("/windows/{name}", status_code=204)
+    async def delete_window(
+        name: Annotated[str, Path(min_length=1, max_length=100)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        """Remove a window (reviewers). Its rules stop applying at once."""
+        actor = need(p, "reviewer")
+        if not await Windows(s).delete(p.org_id, name, actor=actor):
+            raise HTTPException(404, "no window by that name")
+        return Response(status_code=204)
 
     return r
 

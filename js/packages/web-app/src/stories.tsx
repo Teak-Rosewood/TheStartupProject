@@ -129,7 +129,8 @@ export function Stories() {
       <h1>Stories</h1>
       <p>
         <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link> ·{" "}
-        <Link to={`/orgs/${orgId}/review-due`}>Due for review</Link> · <Link to={`/orgs/${orgId}/complaints`}>Complaints</Link>
+        <Link to={`/orgs/${orgId}/review-due`}>Due for review</Link> · <Link to={`/orgs/${orgId}/complaints`}>Complaints</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/windows`}>Windows</Link>
       </p>
       <p className="filters" role="group" aria-label="Filter by state">
         <button aria-pressed={!state} onClick={() => pick(null)}>

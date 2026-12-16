@@ -509,3 +509,83 @@ async def test_editor_api_lists_variants_and_marks_them_ready(db):
             assert [(r.actor_sub, r.meta["lang"]) for r in rows] == [("ann", "hi")]
     finally:
         await d.dispose()
+
+
+async def test_editor_api_lists_creates_and_deletes_windows(db):
+    from tsp.cms import Windows
+
+    app = FastAPI()
+    who = {"p": Principal(ORG, "bo", frozenset({"editor", "reviewer"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+                await s.commit()
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    assert c.get("/api/cms/windows").json() == []
+    body = {
+        "name": "General election",
+        "starts_at": "2026-01-01T00:00:00+05:30",
+        "ends_at": "2099-01-01T00:00:00+05:30",
+        "block_types": ["poll_results", "poll_results"],
+        "require_check": ["window_review"],
+    }
+    r = c.post("/api/cms/windows", json=body)
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["name"] == "General election" and out["running"] is True
+    assert out["block_types"] == ["poll_results"] and out["require_check"] == ["window_review"]
+    assert out["region"] is None
+    assert c.post("/api/cms/windows", json=body).status_code == 409  # names are unique
+    bad = {**body, "name": "Backwards", "ends_at": "2025-01-01T00:00:00+05:30"}
+    assert c.post("/api/cms/windows", json=bad).status_code == 422
+    naive = {**body, "name": "No zone", "starts_at": "2026-01-01T00:00:00"}
+    assert c.post("/api/cms/windows", json=naive).status_code == 422
+    later = {**body, "name": "Court case", "region": "IN-KA", "starts_at": "2098-01-01T00:00:00Z"}
+    assert c.post("/api/cms/windows", json=later).json()["running"] is False
+    assert [w["name"] for w in c.get("/api/cms/windows").json()] == [
+        "Court case",
+        "General election",
+    ]
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            assert [w.name for w in await Windows(s).active(ORG)] == ["General election"]
+    finally:
+        await d.dispose()
+
+    who["p"] = Principal(ORG, "ann", frozenset({"editor"}))  # editors see windows, not change them
+    assert len(c.get("/api/cms/windows").json()) == 2
+    assert c.post("/api/cms/windows", json={**body, "name": "x"}).status_code == 403
+    assert c.delete("/api/cms/windows/Court case").status_code == 403
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor", "reviewer"}))
+    assert c.get("/api/cms/windows").json() == []
+    assert c.delete("/api/cms/windows/Court case").status_code == 404
+    who["p"] = Principal(ORG, "x", frozenset())
+    assert c.get("/api/cms/windows").status_code == 403
+
+    who["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
+    assert c.delete("/api/cms/windows/Court case").status_code == 204
+    assert c.delete("/api/cms/windows/Court case").status_code == 404
+    assert [w["name"] for w in c.get("/api/cms/windows").json()] == ["General election"]
+
+    d = Database(URL)
+    try:
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            q = select(AuditLog).where(AuditLog.action.like("cms.window.%")).order_by(AuditLog.id)
+            rows = (await s.execute(q)).scalars().all()
+            assert [(r.action, r.actor_sub, r.meta["name"]) for r in rows] == [
+                ("cms.window.create", "bo", "General election"),
+                ("cms.window.create", "bo", "Court case"),
+                ("cms.window.delete", "bo", "Court case"),
+            ]
+    finally:
+        await d.dispose()
