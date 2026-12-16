@@ -8,6 +8,7 @@ import { canManageWebhooks } from "./webhooks";
 import { canSeeOnboarding, Onboarding } from "./onboarding";
 import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
 import { referralLink } from "./attribution";
+import { canReviewTakes } from "./takes";
 
 const money = (minor: number, cur: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(minor / 100);
@@ -71,6 +72,7 @@ export function Org() {
         <li><Link to={`/orgs/${orgId}/members`}>Members</Link></li>
         <li><Link to={`/orgs/${orgId}/stories`}>Stories</Link></li>
         <li><Link to={`/orgs/${orgId}/review`}>Review queue</Link></li>
+        {canReviewTakes(org.role) && <li><Link to={`/orgs/${orgId}/takes`}>Readers' takes</Link></li>}
         <li><Link to={`/orgs/${orgId}/billing`}>Billing and invoices</Link></li>
         <li><Link to={`/orgs/${orgId}/keys`}>API keys</Link></li>
         <li><Link to={`/orgs/${orgId}/search`}>Search collections</Link></li>

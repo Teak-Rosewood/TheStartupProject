@@ -766,6 +766,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/engage/staff/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appeals */
+        get: operations["appeals_api_engage_staff_appeals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/engage/staff/polls": {
         parameters: {
             query?: never;
@@ -2369,6 +2386,42 @@ export interface components {
         AppealRef: {
             /** Reference */
             reference: string;
+        };
+        /** AppealedSubmission */
+        AppealedSubmission: {
+            /**
+             * Appeal
+             * @description The complaint's text, with the reader's message
+             */
+            appeal: string;
+            /**
+             * Appealed At
+             * Format: date-time
+             */
+            appealed_at: string;
+            /** Body */
+            body: string;
+            /**
+             * Complaint Id
+             * @description The complaints desk entry the appeal opened
+             */
+            complaint_id: string;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Reasons
+             * @description Why the take was rejected
+             */
+            reasons: unknown[];
+            /**
+             * Reference
+             * @description The reference the reader was given
+             */
+            reference: string;
+            /** Side */
+            side: string;
         };
         /** AssignBody */
         AssignBody: {
@@ -6455,6 +6508,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appeals_api_engage_staff_appeals_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppealedSubmission"][];
                 };
             };
             /** @description Validation Error */

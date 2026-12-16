@@ -347,6 +347,65 @@
         "title": "AppealRef",
         "type": "object"
       },
+      "AppealedSubmission": {
+        "properties": {
+          "appeal": {
+            "description": "The complaint's text, with the reader's message",
+            "title": "Appeal",
+            "type": "string"
+          },
+          "appealed_at": {
+            "format": "date-time",
+            "title": "Appealed At",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "complaint_id": {
+            "description": "The complaints desk entry the appeal opened",
+            "title": "Complaint Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why the take was rejected",
+            "items": {},
+            "title": "Reasons",
+            "type": "array"
+          },
+          "reference": {
+            "description": "The reference the reader was given",
+            "title": "Reference",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "reasons",
+          "complaint_id",
+          "reference",
+          "appeal",
+          "appealed_at"
+        ],
+        "title": "AppealedSubmission",
+        "type": "object"
+      },
       "AssignBody": {
         "properties": {
           "assignee": {
@@ -9458,6 +9517,56 @@
           }
         },
         "summary": "Ping"
+      }
+    },
+    "/api/engage/staff/appeals": {
+      "get": {
+        "operationId": "appeals_api_engage_staff_appeals_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppealedSubmission"
+                  },
+                  "title": "Response Appeals Api Engage Staff Appeals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Appeals"
       }
     },
     "/api/engage/staff/polls": {
