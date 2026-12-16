@@ -271,7 +271,7 @@ WEBHOOK_OFF_KIND = "webhooks.disabled"
 
 def webhook_disabled_notice(accounts: Any, notify: Any) -> Any:
     """A ``Webhooks.on_disabled`` hook: an in-app notice (kind ``webhooks.disabled``) to each owner
-    and admin of the organization. ``notify`` has the signature of ``tsp.notify.notify_user``."""
+    and admin of the organization, linking to its Webhooks page in the web app. ``notify`` has the signature of ``tsp.notify.notify_user``."""
 
     async def hook(s: AsyncSession, ep: Any) -> None:
         title = "A webhook endpoint was turned off"
@@ -281,7 +281,9 @@ def webhook_disabled_notice(accounts: Any, notify: Any) -> Any:
         )
         for m, _user in await accounts.members(s, ep.org_id):
             if m.role in ("owner", "admin"):
-                await notify(s, m.user_sub, WEBHOOK_OFF_KIND, title, body, None)
+                await notify(
+                    s, m.user_sub, WEBHOOK_OFF_KIND, title, body, f"/app/orgs/{ep.org_id}/webhooks"
+                )
 
     return hook
 

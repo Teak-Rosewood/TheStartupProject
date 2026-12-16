@@ -748,7 +748,7 @@ def test_owners_and_admins_get_the_credit_notice(ctx):
         d = Database(DB)
         async with d.session() as s:
             rows = await s.execute(
-                text("select user_sub, kind, title, body from notifications order by user_sub")
+                text("select user_sub, kind, title, body, url from notifications order by user_sub")
             )
             out = [tuple(r) for r in rows]
         await d.dispose()
@@ -758,6 +758,7 @@ def test_owners_and_admins_get_the_credit_notice(ctx):
     assert [r[0] for r in got] == sorted([OWNER, admin])
     assert all(r[1] == "ai.credits" and "running low" in r[2] for r in got)
     assert "96 credits are left" in got[0][3]
+    assert got[0][4] == f"/app/orgs/{ctx.org}/billing"  # leads to the page that fixes it
 
 
 def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):

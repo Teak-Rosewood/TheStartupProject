@@ -231,7 +231,7 @@ def admin_notices(
     webhooks: Any = None,
 ) -> OnBalance:
     """An ``on_balance`` hook that sends each owner and admin of the organization an in-app
-    notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``.
+    notification (kind ``ai.credits``) linking to its billing page in the web app. ``notify`` has the signature of ``tsp.notify.notify_user``.
 
     With ``email`` (the shape of ``tsp.notify.Notifier.queue``) each of them also gets a
     transactional email from the ``ai_credits`` template, with ``url`` as the link to buy credits
@@ -254,7 +254,7 @@ def admin_notices(
         for m, user in await accounts.members(s, org_id):
             if m.role not in ("owner", "admin"):
                 continue
-            await notify(s, m.user_sub, CREDITS_KIND, title, body, None)
+            await notify(s, m.user_sub, CREDITS_KIND, title, body, f"/app/orgs/{org_id}/billing")
             if email is not None and _reachable(user):
                 await email(
                     s,

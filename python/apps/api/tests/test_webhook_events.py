@@ -196,6 +196,7 @@ def test_owners_and_admins_hear_when_an_endpoint_is_turned_off():
 
     async def notify(s, sub, kind, title, body, url):
         sent.append((sub, kind, body))
+        assert url == "/app/orgs/org1/webhooks"
 
     ep = SimpleNamespace(
         org_id="org1",

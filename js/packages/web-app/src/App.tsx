@@ -16,6 +16,7 @@ import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
 import { AcceptInvite, Members } from "./members";
 import { CheckoutReturn } from "./checkoutReturn";
+import { Notifications } from "./notifications";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -34,7 +35,7 @@ function Shell() {
     <>
       <nav>
         <Link to="/">Organizations</Link> · <Link to="/settings">Settings</Link> · {me.email}{" "}
-        <button onClick={signOut}>Sign out</button> <WhatsNew /> <Feedback />
+        <button onClick={signOut}>Sign out</button> <Notifications /> <WhatsNew /> <Feedback />
       </nav>
       <main>
         <Routes>
