@@ -27,7 +27,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 - `tsp.trends`: GDELT and trending-searches parsers have opt-in live smoke tests; they have not run in production.
 - CDK synthesizes and passes cdk-nag, but nothing has been deployed. The render scaler and alarms are tested against fakes.
 - The web app's browser tests (`js/packages/e2e`, `e2e` workflow) run against stand-ins for the Cognito hosted login and Razorpay (API, `checkout.js`, webhooks), not the real services. Before launch, still sign in through the real user pool and make one purchase in Razorpay test mode.
-- The render browser's request guard (`RequestGuard`) is tested with fakes and checked nightly against 127.0.0.1 in the `live` workflow. The browser resolves names itself, so the render subnet must still block private ranges and the metadata address.
+- The render browser's request guard (`RequestGuard`) and egress proxy (`EgressProxy`) are tested with fakes and each checked nightly against 127.0.0.1 in the `live` workflow. Chromium sends its traffic through the proxy, which resolves names once with `safe_url` and dials the checked address, so DNS rebinding cannot reach a private address. Keeping the render subnet closed to private ranges is still good defence in depth.
 
 ## Known issues
 

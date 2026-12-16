@@ -53,6 +53,14 @@ async def test_browser_request_guard_stops_private_addresses():
 
 
 @NEEDS_BROWSER
+async def test_browser_traffic_goes_through_the_egress_proxy():
+    """The browser sends even loopback traffic through the egress proxy, which refuses it."""
+    from render_check import check_proxied, render_proxied
+
+    check_proxied(await render_proxied())
+
+
+@NEEDS_BROWSER
 async def test_browser_fetcher_on_a_public_page():
     """The whole BrowserFetcher path on a real page; structure only, the wording is not ours."""
     from render_check import check_public, fetch_public

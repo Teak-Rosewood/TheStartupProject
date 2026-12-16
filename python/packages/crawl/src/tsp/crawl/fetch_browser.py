@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from .egress_proxy import EgressProxy
 from .errors import FetchError, RenderUnavailable, UnsafeURL
 from .page import NotModified, Page, content_hash
 from .safe_url import Resolver, safe_url
@@ -36,9 +37,8 @@ class RequestGuard:
     WebSockets) with ``safe_url``, so a page cannot make the browser call a private address or
     the metadata service. One guard serves one render; verdicts are kept per scheme, host and port.
 
-    The browser resolves names itself, so the guard cannot pin the address it checked: a name
-    that changes its answer between the check and the request (DNS rebinding) still gets through.
-    Keep the render worker's egress closed to private ranges as well."""
+    The browser would resolve names again itself, so the guard alone cannot pin the address it
+    checked; ``EgressProxy`` does that, and ``BrowserFetcher`` uses both."""
 
     def __init__(
         self, resolver: Resolver | None = None, allowed_ports: tuple[int, ...] = (80, 443)
@@ -90,14 +90,18 @@ class RequestGuard:
         return page
 
 
-async def _crawl4ai_render(url: str, guard: RequestGuard | None = None) -> Rendered:
-    """Render ``url`` with Crawl4AI. Pass a ``guard`` to check every request the page makes;
-    ``BrowserFetcher`` always does. Only the live fixture check renders without one."""
+async def _crawl4ai_render(
+    url: str, guard: RequestGuard | None = None, proxy: EgressProxy | None = None
+) -> Rendered:
+    """Render ``url`` with Crawl4AI. Pass a ``guard`` to check every request the page makes, and a
+    started ``proxy`` to send all browser traffic through it; ``BrowserFetcher`` always passes
+    both. Only the live fixture checks render without them."""
     try:
-        from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
+        from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
     except ImportError as e:
         raise RenderUnavailable("install tsp-crawl[browser] to render JavaScript pages") from e
-    async with AsyncWebCrawler() as crawler:
+    browser = BrowserConfig(extra_args=proxy.chromium_args()) if proxy is not None else None
+    async with AsyncWebCrawler(config=browser) as crawler:
         if guard is not None:
             crawler.crawler_strategy.set_hook("on_page_context_created", guard.install)
         result = await crawler.arun(url=url, config=CrawlerRunConfig())
@@ -122,10 +126,12 @@ class BrowserFetcher:
     """Renders JavaScript pages with Crawl4AI (extra ``browser``). Run it only in the isolated render
     worker: no inbound, no database secrets (plan 8b-C).
 
-    The start URL and the final URL are checked with ``safe_url``, and the default renderer sends
-    every request the page makes through a ``RequestGuard``. The browser resolves names itself, so
-    the render worker's network egress must still block private ranges and the metadata address.
-    Conditional GET is not supported; ``etag`` and ``last_modified`` are ignored."""
+    The start URL and the final URL are checked with ``safe_url``. The default renderer checks
+    every request the page makes with a ``RequestGuard`` and sends all browser traffic through an
+    ``EgressProxy``, which connects only to the addresses ``safe_url`` checked, so DNS rebinding
+    cannot reach a private address either. Keep the render worker's egress closed to private
+    ranges as well, as a second wall. Conditional GET is not supported; ``etag`` and
+    ``last_modified`` are ignored."""
 
     name = "browser"
 
@@ -141,7 +147,8 @@ class BrowserFetcher:
         self._ports = allowed_ports
 
     async def _guarded_render(self, url: str) -> Rendered:
-        return await _crawl4ai_render(url, RequestGuard(self._resolver, self._ports))
+        async with EgressProxy(self._resolver, self._ports) as proxy:
+            return await _crawl4ai_render(url, RequestGuard(self._resolver, self._ports), proxy)
 
     async def fetch(
         self, url: str, *, etag: str | None = None, last_modified: str | None = None

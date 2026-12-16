@@ -115,11 +115,11 @@ async def test_the_guard_routes_all_page_traffic_and_hands_the_page_back():
     assert pattern("wss://anything.test/")
 
 
-async def test_the_default_renderer_always_gets_a_guard(monkeypatch):
+async def test_the_default_renderer_always_gets_a_guard_and_a_proxy(monkeypatch):
     seen = {}
 
-    async def fake_render(url, guard=None):
-        seen["guard"] = guard
+    async def fake_render(url, guard=None, proxy=None):
+        seen["guard"], seen["proxy_port"] = guard, proxy.port if proxy else None
         return Rendered(final_url=url, status=200, title="t", markdown="hello")
 
     monkeypatch.setattr(fetch_browser, "_crawl4ai_render", fake_render)
@@ -127,5 +127,6 @@ async def test_the_default_renderer_always_gets_a_guard(monkeypatch):
     await fetcher.fetch("https://public.test/")
     guard = seen["guard"]
     assert isinstance(guard, RequestGuard)
+    assert seen["proxy_port"]  # an egress proxy was running for the render
     assert not await guard.allows("http://public.test/")  # port 80 is not in this fetcher's list
     assert await guard.allows("https://cdn.test/")
