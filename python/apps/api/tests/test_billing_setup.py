@@ -37,6 +37,20 @@ def test_stripe_can_be_added_and_chosen_as_default():
     assert set(p.providers) == {"razorpay", "stripe"} and p.default_provider == "stripe"
 
 
+def test_stripe_returns_to_the_web_apps_pages_with_full_urls():
+    stripe = {"STRIPE_SECRET_KEY": "sk", "STRIPE_WEBHOOK_SECRET": "w"}
+    p = build_payments({**stripe, "APP_URL": "https://site.example/"}).provider("stripe")
+    assert (p._success, p._cancel) == (
+        "https://site.example/app/billing/success",
+        "https://site.example/app/billing/cancelled",
+    )
+    own = build_payments({**stripe, "STRIPE_SUCCESS_URL": "https://x.example/ok"})
+    assert own.provider("stripe")._success == "https://x.example/ok"
+    assert (
+        build_payments(stripe).provider("stripe")._success.startswith("http://localhost:8000/app/")
+    )
+
+
 def test_a_complete_seller_enables_invoicing_and_a_bad_gstin_fails_fast():
     from tests_support import valid_gstin_for
 

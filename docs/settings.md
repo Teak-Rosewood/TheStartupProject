@@ -68,7 +68,7 @@ See [payments](modules/payments.md) and [payments on AWS](aws/14-payments.md).
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | none | Razorpay; on when all three are set. |
 | `RAZORPAY_API_BASE` | Razorpay's API | A stand-in API for browser tests (https, or http on localhost). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Stripe; on when both are set. |
-| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | `/billing/success`, `/billing/cancelled` | Where Stripe Checkout returns the buyer. |
+| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | `APP_URL/app/billing/success`, `APP_URL/app/billing/cancelled` | Where Stripe Checkout returns the buyer: the web app's return pages, which open the organization's billing page. Full URLs. |
 | `DEFAULT_PAYMENT_PROVIDER` | the first configured | `razorpay` or `stripe`, when both are configured. |
 | `TSP_PLANS_FILE` | `plans.toml` | The plans and their features. |
 | `SUBSCRIBER_PLANS` | any paid plan | Comma separated plan codes that make a reader a subscriber. |

@@ -15,6 +15,7 @@ import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
 import { AcceptInvite, Members } from "./members";
+import { CheckoutReturn } from "./checkoutReturn";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -56,6 +57,8 @@ function Shell() {
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/orgs/:orgId/members" element={<Members />} />
           <Route path="/invite" element={<AcceptInvite />} />
+          <Route path="/billing/success" element={<CheckoutReturn status="success" />} />
+          <Route path="/billing/cancelled" element={<CheckoutReturn status="cancelled" />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

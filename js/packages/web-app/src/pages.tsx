@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type { ApiKey, Billing, ConsentStatus, Invoice, Plan } from "./account";
-import { openRazorpay } from "./checkout";
+import { openRazorpay, startStripeCheckout } from "./checkout";
 import { useSession } from "./session";
 import { canSeeUsage } from "./usage";
 import { canManageWebhooks } from "./webhooks";
@@ -84,12 +84,19 @@ export function BillingPage() {
   const [plans] = useLoad<Plan[]>(() => api.plans(), []);
   const [billing, err, refresh] = useLoad<Billing>(() => api.billing(orgId), [orgId]);
   const [invoices] = useLoad<Invoice[]>(() => api.invoices(orgId), [orgId]);
-  const [msg, setMsg] = useState<string | null>(null);
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
+  const [msg, setMsg] = useState<string | null>(notice);
+  useEffect(() => {
+    // back from a hosted checkout: the webhook may land a moment later
+    if (notice) setTimeout(refresh, 4000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice]);
 
   const buy = async (code: string) => {
     setMsg(null);
     try {
       const co = await api.checkout(orgId, code);
+      if (co.provider === "stripe") return startStripeCheckout(co, orgId);
       const r = await openRazorpay(co, cfg.razorpayScript);
       if (!r) return;
       const { verified } = await api.confirm(orgId, {
