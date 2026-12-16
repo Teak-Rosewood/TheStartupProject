@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -94,6 +95,71 @@ class OpenAIImageGenerator:
 
     async def close(self) -> None:
         await self._http.aclose()
+
+
+class BedrockImageGenerator:
+    """Amazon Bedrock image models that take a ``TEXT_IMAGE`` request: Nova Canvas (the default)
+    and Titan Image Generator v2. Pass a ``bedrock-runtime`` client (``boto3.client("bedrock-runtime")``);
+    the blocking call runs in a thread. Sizes are ``WIDTHxHEIGHT`` with each side a multiple of 16
+    from 320 to 4096. Nova Canvas takes prompts of up to 1024 characters, Titan up to 512."""
+
+    def __init__(
+        self,
+        client: Any,
+        model: str = "amazon.nova-canvas-v1:0",
+        *,
+        quality: str = "standard",
+        max_prompt_chars: int = 1024,
+        provider: str = "bedrock",
+    ):
+        self.client, self.model, self.quality = client, model, quality
+        self.max_prompt_chars, self.provider = max_prompt_chars, provider
+
+    @staticmethod
+    def _dimensions(size: str) -> tuple[int, int]:
+        try:
+            w, h = (int(x) for x in size.lower().split("x"))
+        except ValueError:
+            raise ValueError(f"size must look like 1024x1024, not {size!r}") from None
+        if not all(320 <= v <= 4096 and v % 16 == 0 for v in (w, h)):
+            raise ValueError("each side must be a multiple of 16 from 320 to 4096 pixels")
+        return w, h
+
+    async def generate(self, prompt: str, style: str, size: str) -> GeneratedImage:
+        full = f"{prompt}\n\nStyle: {style}" if style else prompt
+        if not full.strip():
+            raise ValueError("the prompt is empty")
+        if len(full) > self.max_prompt_chars:
+            raise ValueError(
+                f"the prompt and style are {len(full)} characters; {self.model} takes "
+                f"{self.max_prompt_chars}"
+            )
+        width, height = self._dimensions(size)
+        body = {
+            "taskType": "TEXT_IMAGE",
+            "textToImageParams": {"text": full},
+            "imageGenerationConfig": {
+                "numberOfImages": 1,
+                "width": width,
+                "height": height,
+                "quality": self.quality,
+            },
+        }
+        resp = await asyncio.to_thread(
+            self.client.invoke_model,
+            modelId=self.model,
+            body=json.dumps(body),
+            contentType="application/json",
+            accept="application/json",
+        )
+        raw = resp["body"].read() if hasattr(resp["body"], "read") else resp["body"]
+        out = json.loads(raw)
+        if out.get("error"):
+            raise ValueError(f"{self.model} refused the image: {out['error']}")
+        images = out.get("images") or []
+        if not images:
+            raise ValueError("the provider returned no image data")
+        return GeneratedImage(base64.b64decode(images[0]), "image/png", self.model, self.provider)
 
 
 async def generate_image(
