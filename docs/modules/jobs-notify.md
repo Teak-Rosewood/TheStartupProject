@@ -59,6 +59,8 @@ The sample API sends these events (`WEBHOOK_EVENTS` in `tsp_api/notifications.py
 | `credits.low` | the AI credit balance falls below the alert mark | `balance` |
 | `credits.empty` | the AI credit balance reaches zero | `balance` |
 
+In the web app, owners and admins manage all of this on the Webhooks page of their organization (`/app/orgs/{id}/webhooks`): add, test, rotate and remove endpoints, and resend failed deliveries.
+
 To add your own, put the name in `WEBHOOK_EVENTS` and call `webhooks.emit` where it happens (the app keeps the `Webhooks` instance on `app.state.webhooks`).
 
 ### Setup
