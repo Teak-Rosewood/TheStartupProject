@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
-from tsp.db import Database
+from tsp.db import Database, adopt_org, rescope_org, scope_org
 from tsp.jobs import enqueue
 from tsp.metering import record_usage
 from tsp.storage.models import StoredFile
@@ -119,6 +119,7 @@ class VectorService:
         return col
 
     async def _find(self, session: AsyncSession, org_id: str, name: str) -> Collection | None:
+        await rescope_org(session, org_id)  # collections and documents have row-level security
         return (
             await session.execute(
                 select(Collection).where(Collection.org_id == org_id, Collection.name == name)
@@ -132,6 +133,7 @@ class VectorService:
         return col
 
     async def collections(self, session: AsyncSession, org_id: str) -> list[Collection]:
+        await rescope_org(session, org_id)
         rows = await session.execute(
             select(Collection).where(Collection.org_id == org_id).order_by(Collection.name)
         )
@@ -243,6 +245,7 @@ class VectorService:
     async def documents(
         self, session: AsyncSession, org_id: str, collection: str | None = None
     ) -> list[Document]:
+        await rescope_org(session, org_id)
         q = select(Document).where(Document.org_id == org_id).order_by(Document.created_at.desc())
         if collection:
             q = q.where(
@@ -259,6 +262,7 @@ class VectorService:
         actor: Actor,
         request: Any = None,
     ) -> None:
+        await rescope_org(session, org_id)
         doc = await session.get(Document, document_id)
         if doc is None or doc.org_id != org_id:
             raise NotFound("no such document")
@@ -286,7 +290,7 @@ class VectorService:
         """Extract, chunk, embed and store one document. Safe to run twice; permanent problems
         (unreadable file, over plan limit) mark the document failed instead of retrying forever."""
         async with self._session() as s:
-            doc = await s.get(Document, document_id)
+            doc = await adopt_org(s, Document, document_id)  # the job knows only the id
             if doc is None or doc.status in ("ready", "deleting"):
                 return
             col = await s.get(Collection, doc.collection_id)
@@ -308,6 +312,7 @@ class VectorService:
             if not pieces:
                 raise UnsupportedDocument("no text found in this document")
             async with self._session() as s:
+                await scope_org(s, org_id)
                 await self._check_chunk_limit(s, org_id, len(pieces))
             vectors, tokens = await self._embed([p.content for p in pieces], model, "document")
             items: list[VectorItem] = [
@@ -331,7 +336,7 @@ class VectorService:
             await self._mark(document_id, "failed", f"{type(e).__name__}: {e}"[:500])
             raise
         async with self._session() as s:
-            doc = await s.get(Document, document_id)
+            doc = await adopt_org(s, Document, document_id)
             if doc is None or doc.status == "deleting":  # deleted while we were working
                 await self.store.delete_document(org_id, document_id)
                 return
@@ -354,7 +359,7 @@ class VectorService:
 
     async def _mark(self, document_id: str, status: str, error: str | None) -> None:
         async with self._session() as s:
-            doc = await s.get(Document, document_id)
+            doc = await adopt_org(s, Document, document_id)
             if doc is not None and doc.status != "deleting":
                 doc.status, doc.error = status, error
 
@@ -474,7 +479,7 @@ class VectorService:
         """New vectors are written beside the old ones (queries keep using the old model); when every
         document is done the collection switches and the old vectors go."""
         async with self._session() as s:
-            col = await s.get(Collection, collection_id)
+            col = await adopt_org(s, Collection, collection_id)
             if col is None or col.embed_model == model:
                 return
             org_id = col.org_id
@@ -513,7 +518,7 @@ class VectorService:
                 ],
             )
         async with self._session() as s:
-            col = await s.get(Collection, collection_id)
+            col = await adopt_org(s, Collection, collection_id)
             assert col is not None
             col.embed_model = model
             await record_usage(

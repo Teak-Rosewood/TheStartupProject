@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cache import Cache
-from tsp.db import Database
+from tsp.db import Database, rescope_org
 from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
 from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
@@ -523,7 +523,7 @@ class CrawlService:
             doc = await self.vector.add_document(
                 s,
                 job.org_id,
-                await self._collection_name(s, job.collection_id),
+                await self._collection_name(s, job.org_id, job.collection_id),
                 text_=got.markdown,
                 source_uri=job.url,
                 title=got.title or "",
@@ -535,9 +535,10 @@ class CrawlService:
                 await self._drop_document(s, job.org_id, page.id, previous)
         await self._follow_links(s, job, got.links, now)
 
-    async def _collection_name(self, s: AsyncSession, collection_id: str) -> str:
+    async def _collection_name(self, s: AsyncSession, org_id: str, collection_id: str) -> str:
         from tsp.vector import Collection
 
+        await rescope_org(s, org_id)  # vector collections have row-level security
         col = await s.get(Collection, collection_id)
         if col is None:
             raise NotFound("the source's collection no longer exists")

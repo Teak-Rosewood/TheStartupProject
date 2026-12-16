@@ -32,8 +32,6 @@ KNOWN_WITHOUT_POLICY = frozenset(
         "payment_customers",
         "payments",
         "subscriptions",
-        "vector_collections",
-        "vector_documents",
     }
 )
 
