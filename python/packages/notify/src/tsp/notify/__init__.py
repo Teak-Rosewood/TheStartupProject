@@ -38,6 +38,7 @@ from .sms import SnsSms
 from .templating import Rendered, Templates
 from .webhooks import (
     RETRY_AFTER,
+    NoSuchDelivery,
     NoSuchEndpoint,
     WebhookError,
     Webhooks,
@@ -55,6 +56,7 @@ __all__ = [
     "EmailPreference",
     "EmailTransport",
     "FcmPush",
+    "NoSuchDelivery",
     "NoSuchEndpoint",
     "Notification",
     "Notifier",

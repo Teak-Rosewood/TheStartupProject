@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
 from .models import WebhookDelivery, WebhookEndpoint
-from .webhooks import NoSuchEndpoint, WebhookError, Webhooks
+from .webhooks import NoSuchDelivery, NoSuchEndpoint, WebhookError, Webhooks
 
 
 class EndpointIn(BaseModel):
@@ -44,6 +44,7 @@ class DeliveryQueued(BaseModel):
 
 class DeliveryOut(BaseModel):
     id: str
+    event_id: str = Field(description="The event's id, sent as Webhook-Id; a resend keeps it")
     endpoint_id: str
     event: str
     status: str = Field(description="pending, delivered or failed")
@@ -73,6 +74,7 @@ def _out(ep: WebhookEndpoint) -> dict[str, Any]:
 def _delivery(d: WebhookDelivery) -> DeliveryOut:
     return DeliveryOut(
         id=d.id,
+        event_id=str(d.payload.get("id") or d.id),
         endpoint_id=d.endpoint_id,
         event=d.event,
         status=d.status,
@@ -88,6 +90,8 @@ def _delivery(d: WebhookDelivery) -> DeliveryOut:
 def _bad(e: Exception) -> HTTPException:
     if isinstance(e, NoSuchEndpoint):
         return HTTPException(404, detail={"type": "not_found", "message": "no such endpoint"})
+    if isinstance(e, NoSuchDelivery):
+        return HTTPException(404, detail={"type": "not_found", "message": "no such delivery"})
     return HTTPException(400, detail={"type": "invalid_webhook", "message": str(e)})
 
 
@@ -183,5 +187,20 @@ def build_webhooks_router(
     ) -> list[DeliveryOut]:
         rows = await webhooks.list_deliveries(s, org_id, endpoint_id=endpoint_id, limit=limit)
         return [_delivery(d) for d in rows]
+
+    @r.post("/orgs/{org_id}/webhook-deliveries/{delivery_id}/resend", status_code=202)
+    async def resend(
+        org_id: str,
+        delivery_id: str,
+        request: Request,
+        m: Any = Depends(admin),
+        s: AsyncSession = Depends(session),
+    ) -> DeliveryQueued:
+        """Send a failed delivery again, with the same event id, as a new delivery."""
+        try:
+            new = await webhooks.resend(s, org_id, delivery_id, actor=actor(m), request=request)
+        except (WebhookError, NoSuchEndpoint, NoSuchDelivery) as e:
+            raise _bad(e) from e
+        return DeliveryQueued(delivery_id=new)
 
     return r

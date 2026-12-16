@@ -67,6 +67,10 @@ class NoSuchEndpoint(LookupError):
     pass
 
 
+class NoSuchDelivery(LookupError):
+    pass
+
+
 def new_secret() -> str:
     return "whsec_" + _secrets.token_urlsafe(32)
 
@@ -305,6 +309,40 @@ class Webhooks:
         ep = await self._endpoint(session, org_id, endpoint_id)
         return await self._queue(session, ep, TEST_EVENT, {"endpoint_id": ep.id})
 
+    async def resend(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        delivery_id: str,
+        *,
+        actor: Actor | None = None,
+        request: Any = None,
+    ) -> str:
+        """Queue a failed delivery again to its endpoint, as a new delivery with the same body
+        (and so the same event id). The failed one stays in the history. Returns the new id."""
+        await rescope_org(session, org_id)
+        old = await session.get(WebhookDelivery, delivery_id)
+        if old is None or old.org_id != org_id:
+            raise NoSuchDelivery(delivery_id)
+        if old.status != "failed":
+            raise WebhookError("only failed deliveries can be sent again")
+        ep = await self._endpoint(session, org_id, old.endpoint_id)
+        delivery = WebhookDelivery(
+            org_id=org_id,
+            endpoint_id=ep.id,
+            event=old.event,
+            payload=dict(old.payload),
+            next_attempt_at=self.clock(),
+        )
+        session.add(delivery)
+        await session.flush()
+        await enqueue(session, DELIVER_JOB, {"delivery_id": delivery.id},
+                      unique_key=f"webhook:{delivery.id}:0")  # fmt: skip
+        if actor is not None:
+            await record(session, "webhook.resent", actor=actor, target=("webhook", ep.id),
+                         request=request, org_id=org_id, delivery=delivery_id)  # fmt: skip
+        return delivery.id
+
     async def list_deliveries(
         self,
         session: AsyncSession,
@@ -362,7 +400,7 @@ class Webhooks:
         headers = {
             "Content-Type": "application/json",
             "User-Agent": self.user_agent,
-            "Webhook-Id": d.id,
+            "Webhook-Id": str(d.payload.get("id") or d.id),  # the event id: a resend keeps it
             "Webhook-Event": d.event,
             SIGNATURE_HEADER: signature_header(keys, int(now.timestamp()), body),
         }

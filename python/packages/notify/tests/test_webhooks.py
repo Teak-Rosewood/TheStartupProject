@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from tsp.db import Database, scope_org, upgrade
 from tsp.jobs import Job, JobRegistry
 from tsp.notify import (
+    NoSuchDelivery,
     NoSuchEndpoint,
     WebhookDelivery,
     WebhookError,
@@ -299,6 +300,68 @@ async def test_admin_routes_manage_endpoints_and_audit_the_changes(db):
         ).all()
     assert [a for a, _ in actions] == ["webhook.added", "webhook.secret_rotated", "webhook.removed"]
     assert {sub for _, sub in actions} == {"user-1"}
+
+
+async def test_a_failed_delivery_can_be_resent_with_the_same_event_id(db):
+    rx = Receiver(500, 500, 204)
+    w = hooks(rx, retry_after=(60,))
+    async with db.session() as s:
+        await w.add_endpoint(s, "org-a", "https://hooks.example.com/in", ["*"])
+        [did] = await w.emit(s, "org-a", "invoice.paid", {"number": "7"})
+    for _ in range(2):
+        async with db.session() as s:
+            await w.deliver(s, did)
+    async with db.session() as s:
+        with pytest.raises(NoSuchDelivery):
+            await w.resend(s, "org-b", did)
+        with pytest.raises(NoSuchDelivery):
+            await w.resend(s, "org-a", "no-such-id")
+        again = await w.resend(s, "org-a", did)
+    async with db.session() as s:
+        assert await w.deliver(s, again) == "delivered"
+        old, new = await s.get(WebhookDelivery, did), await s.get(WebhookDelivery, again)
+        assert old.status == "failed" and new.payload == old.payload and new.event == old.event
+        with pytest.raises(WebhookError, match="only failed"):
+            await w.resend(s, "org-a", again)
+    first, _, resent = rx.requests
+    assert first.headers["webhook-id"] == resent.headers["webhook-id"] == did
+    assert first.content == resent.content
+
+
+async def test_admins_resend_failed_deliveries_through_the_route(db):
+    w = hooks(Receiver(500), retry_after=())
+
+    class Member:
+        user_sub = "user-1"
+
+    def org_member(minimum):
+        async def dep(org_id: str):
+            return Member()
+
+        return dep
+
+    async def session():
+        async with db.session() as s:
+            yield s
+
+    async with db.session() as s:
+        ep, _ = await w.add_endpoint(s, "org-a", "https://hooks.example.com/in", ["*"])
+        did = await w.send_test(s, "org-a", ep.id)
+    async with db.session() as s:
+        assert await w.deliver(s, did) == "failed"
+    app = FastAPI()
+    app.include_router(build_webhooks_router(w, org_member, session))
+    t = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+    r = await t.post(f"/orgs/org-a/webhook-deliveries/{did}/resend")
+    assert r.status_code == 202, r.text
+    rows = (await t.get("/orgs/org-a/webhook-deliveries")).json()
+    assert {x["event_id"] for x in rows} == {did} and len(rows) == 2
+    again = await t.post(f"/orgs/org-a/webhook-deliveries/{r.json()['delivery_id']}/resend")
+    assert again.status_code == 400
+    assert (await t.post("/orgs/org-a/webhook-deliveries/nope/resend")).status_code == 404
+    async with db.session() as s:
+        actions = (await s.execute(text("SELECT action FROM audit_log"))).scalars().all()
+    assert actions == ["webhook.resent"]
 
 
 async def test_prune_keeps_pending_and_recent_deliveries(db):

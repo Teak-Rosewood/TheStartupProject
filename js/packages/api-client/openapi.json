@@ -1530,6 +1530,11 @@
             "title": "Event",
             "type": "string"
           },
+          "event_id": {
+            "description": "The event's id, sent as Webhook-Id; a resend keeps it",
+            "title": "Event Id",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1576,6 +1581,7 @@
         },
         "required": [
           "id",
+          "event_id",
           "endpoint_id",
           "event",
           "status",
@@ -12180,6 +12186,58 @@
           }
         },
         "summary": "Deliveries",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/orgs/{org_id}/webhook-deliveries/{delivery_id}/resend": {
+      "post": {
+        "description": "Send a failed delivery again, with the same event id, as a new delivery.",
+        "operationId": "resend_api_orgs__org_id__webhook_deliveries__delivery_id__resend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "title": "Delivery Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resend",
         "tags": [
           "webhooks"
         ]
