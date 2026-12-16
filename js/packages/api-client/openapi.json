@@ -2349,6 +2349,12 @@
             "title": "Reason",
             "type": "string"
           },
+          "receipt": {
+            "default": false,
+            "description": "a read receipt was started for this signed-in reader, so the page may send reading pings for the story's id",
+            "title": "Receipt",
+            "type": "boolean"
+          },
           "remaining": {
             "default": -1,
             "description": "further new stories this window; -1 = unmetered",

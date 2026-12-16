@@ -2757,6 +2757,12 @@ export interface components {
              */
             reason: string;
             /**
+             * Receipt
+             * @description a read receipt was started for this signed-in reader, so the page may send reading pings for the story's id
+             * @default false
+             */
+            receipt?: boolean;
+            /**
              * Remaining
              * @description further new stories this window; -1 = unmetered
              * @default -1

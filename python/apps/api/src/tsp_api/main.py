@@ -90,10 +90,11 @@ from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
 from .cms import Cms, cms_settings, principal_dependency, story_access
-from .engage import EngageModeration, engage_config, subscriber_check
+from .engage import EngageModeration, engage_config
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
 from .routes import erase_notes, export_notes, gated, router
+from .subscribers import subscriber_check, subscriber_plans
 
 
 def migrate_on_start(settings: Settings) -> None:
@@ -344,10 +345,10 @@ def build_app() -> FastAPI:
     engage_cfg = engage_config()
     engage_compliance(compliance)
     engage_jobs(registry)
+    # One subscriber check for the paywall and for submissions (None when payments are off).
+    entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
-        EngageModeration(engage_cfg, llm, flags, cms.desk, subscriber_check(accounts, payments))
-        if llm is not None
-        else None
+        EngageModeration(engage_cfg, llm, flags, cms.desk, entitled) if llm is not None else None
     )
     if moderation is not None:
         moderation.runner.register(registry)
@@ -383,7 +384,7 @@ def build_app() -> FastAPI:
         background.insert(0, llm_lifespan(llm))
         background.append(catalog_lifespan(llm))
     paywall = (
-        Paywall(os.environ["PAYWALL_SECRET"], NullCache())
+        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled)
         if os.environ.get("PAYWALL_SECRET")
         else None
     )
@@ -476,7 +477,11 @@ def build_app() -> FastAPI:
                 service_factory=cms.service,
                 access=(
                     story_access(
-                        paywall, optional_sub, db_session, secure_cookie=settings.env != "dev"
+                        paywall,
+                        optional_sub,
+                        db_session,
+                        secure_cookie=settings.env != "dev",
+                        receipts=True,  # engage is always mounted below
                     )
                     if paywall is not None
                     else None

@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.accounts import Accounts
 from tsp.cms import ComplaintsDesk
 from tsp.engage import (
     EngageConfig,
@@ -19,6 +18,10 @@ from tsp.engage import (
     push_prompts,
 )
 from tsp.pipeline import Price, Runner
+
+from .subscribers import subscriber_check
+
+__all__ = ["EngageModeration", "engage_config", "subscriber_check"]
 
 MODERATION_MODEL = "claude-haiku-5-5"
 
@@ -37,21 +40,6 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
         require_subscription=e.get("ENGAGE_REQUIRE_SUBSCRIPTION", "1") != "0",
         required_onboarding=steps or base.required_onboarding,
     )
-
-
-def subscriber_check(accounts: Accounts, payments: Any | None) -> Any:
-    """A reader is a subscriber when any organization they belong to has an active paid plan."""
-    if payments is None:
-        return None
-
-    async def entitled(session: AsyncSession, user_id: str, org_id: str) -> bool:
-        for org, _role in await accounts.list_orgs(session, user_id):
-            ent = await payments.entitlements(session, org.id)
-            if ent.subscription_status in ("active", "trialing"):
-                return True
-        return False
-
-    return entitled
 
 
 class EngageModeration:
