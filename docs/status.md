@@ -31,6 +31,7 @@ The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments,
 
 ## Known issues
 
+- Row-level security covers the CMS, engage, paywall, pipeline, metering and vector chunk tables, not yet these organization-scoped tables: accounts (`memberships`, `invites`, `api_keys`), payments (`payments`, `subscriptions`, `invoices`, `credit_accounts`, `credit_ledger`, `payment_customers`, `billing_profiles`), crawl (`crawl_sources`, `crawl_pages`), vector (`vector_collections`, `vector_documents`), `files`, `events` and `ai_batches`. Their services filter by organization in every query. `apps/api/tests/test_row_security_coverage.py` fails when a new organization-scoped table arrives without a policy, and when one of these gains one, so the list stays true.
 - The library suites that touch no tenant table (accounts, audit, compliance, flags, jobs, notify and the rest) still run as the superuser test user; the API suite covers them as the app role through the composed app.
 - Upgrade every job worker before enabling the render queue: a worker from before the `queue` column claims jobs from all queues.
 
