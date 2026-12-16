@@ -1,0 +1,182 @@
+# Settings
+
+Every environment variable that the sample API (`python/apps/api`), the sample worker (`python/apps/worker`) and `tsp.server` read, with its default. Unset means the feature is off or uses the default shown. The module pages say more about each feature; this page is the list to check a deployment against. `make docs-check` fails when the code reads a variable that is not listed here (`docs/check_settings.py`).
+
+Copy `.env.example` to `.env` for local work; real environment variables win over the file.
+
+## Server and database
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TSP_ENV` | `dev` | Environment name (`dev`, `staging`, `prod`). |
+| `TSP_HOST` | `0.0.0.0` | Address the sample API listens on when started with `tsp-api`. |
+| `TSP_PORT` | `8000` | Port the sample API listens on. |
+| `TSP_API_PREFIX` | `/api` | Path prefix of every API route. |
+| `TSP_ORIGIN_VERIFY` | none | When set, every request except `/health` must carry `X-Origin-Verify` with this value (CloudFront sets it). |
+| `TSP_TRUSTED_PROXY_HOPS` | `1` | How many proxies append to `X-Forwarded-For`; `0` ignores the header. |
+| `TSP_MAX_BODY_BYTES` | `1048576` | Largest request body read; larger ones get 413. `0` turns the cap off. |
+| `CORS_ORIGINS` | none | Comma separated origins allowed to call the API from a browser. |
+| `DATABASE_URL` | none | The app's Postgres connection (an ordinary role in production, so row-level security binds). |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | port `5432`, name `app` | Build `DATABASE_URL` from parts, as ECS injects them from Secrets Manager. See [SQL on AWS](aws/05-sql.md). |
+| `MIGRATION_DATABASE_URL` | none | The schema owner's connection, used only for migrations. |
+| `DB_MIGRATE_USER`, `DB_MIGRATE_PASSWORD` | none | The schema owner's login, combined with `DB_HOST`, `DB_PORT` and `DB_NAME`. |
+| `TSP_MIGRATE_ON_START` | off | `1` runs migrations when the API starts. |
+| `TSP_MIGRATIONS` | `./migrations` | The Alembic folder that migrate-on-start runs. |
+| `TSP_MIGRATE_MODULES` | the sample's list | Comma separated modules whose migrations run. |
+| `CACHE_URL` | none | Redis or Valkey for rate limits and caches; without it limits allow everything. |
+| `DYNAMODB_TABLE`, `DYNAMODB_ENDPOINT` | none | DynamoDB table the app opens at start, and a local endpoint such as DynamoDB Local. |
+| `AWS_REGION`, `AWS_DEFAULT_REGION` | none | Region for S3, SES, DynamoDB and CloudWatch clients. |
+| `EXPORT_BUCKET` | `/tmp/tsp-exports` in `dev` | S3 bucket for personal data exports ([compliance](modules/compliance.md)); outside `dev` exports are off without it. |
+| `TSP_LEGAL_MANIFEST` | `/app/legal/documents.json` | The rendered legal documents manifest (`make legal-render`). |
+| `TSP_JOBS_INLINE` | `1` | `0` when you run `tsp-jobs worker` separately instead of inside the API. |
+
+## Sign-in and staff console
+
+See [accounts and staff console](modules/accounts-admin.md) and [auth on AWS](aws/04-auth.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AUTH_ISSUER` | none | Token issuer for user sign-in (the Cognito user pool URL). |
+| `AUTH_CLIENT_IDS` | none | Comma separated app client ids whose tokens are accepted. |
+| `COGNITO_USER_POOL_ID` | none | The user pool, so that deleting an account also removes its sign-in. |
+| `ADMIN_ISSUER`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_DOMAIN`, `ADMIN_EXTERNAL_URL` | none | The staff console's sign-in. The console is off unless all five are set. |
+| `ADMIN_ALLOWED_CIDRS` | anywhere | Comma separated networks allowed to open the staff console. |
+| `INVITES_PER_DAY` | `50` | Invites one organization may create in 24 hours; `0` for no cap. |
+
+## Email, push and notices
+
+See [jobs and notifications](modules/jobs-notify.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SES_FROM` | log only | Sender address; email goes through SES only when this is set. |
+| `SES_CONFIG_SET_TRANSACTIONAL`, `SES_CONFIG_SET_MARKETING` | none | SES configuration sets for the two kinds of mail. |
+| `SES_EVENTS_QUEUE_URL` | none | SQS queue of SES bounces and complaints, which feed the suppression list. |
+| `BRAND_NAME` | `Your product` (API), `SITE_NAME` (worker) | Product name in email templates. |
+| `EMAIL_FOOTER` | empty | Text under every email, such as a postal address. |
+| `APP_URL` | `ADMIN_EXTERNAL_URL`, else `http://localhost:8000` | Base of links in email (billing, unsubscribe). |
+| `NOTIFY_SECRET` | a development value | Signs unsubscribe and preference links. Set a long random value in production. |
+| `FCM_SERVICE_ACCOUNT`, `FCM_SERVICE_ACCOUNT_FILE` | none | Firebase service account JSON (or its path); turns on push. |
+
+## Payments and invoices
+
+See [payments](modules/payments.md) and [payments on AWS](aws/14-payments.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | none | Razorpay; on when all three are set. |
+| `RAZORPAY_API_BASE` | Razorpay's API | A stand-in API for browser tests (https, or http on localhost). |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Stripe; on when both are set. |
+| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | `/billing/success`, `/billing/cancelled` | Where Stripe Checkout returns the buyer. |
+| `DEFAULT_PAYMENT_PROVIDER` | the first configured | `razorpay` or `stripe`, when both are configured. |
+| `TSP_PLANS_FILE` | `plans.toml` | The plans and their features. |
+| `SUBSCRIBER_PLANS` | any paid plan | Comma separated plan codes that make a reader a subscriber. |
+| `SELLER_LEGAL_NAME`, `SELLER_GSTIN`, `SELLER_ADDRESS`, `SELLER_STATE_CODE`, `SELLER_SAC` | none | Your details on GST invoices; invoices are issued only when all five are set. |
+| `SELLER_GST_RATE` | `18` | GST rate in percent. |
+| `SELLER_LUT` | `1` | `1` when you export services under a Letter of Undertaking (no IGST on exports). |
+| `INVOICE_BUCKET` | none | Private S3 bucket for invoice PDFs. |
+
+## Uploads and vector search
+
+See [product operations](modules/product-ops.md) and [vector search](modules/vector.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `UPLOAD_BUCKET` | local folder | S3 bucket for uploads; without it files go to `/tmp/tsp-uploads`. |
+| `UPLOAD_MAX_MB` | `10` | Largest single upload. |
+| `UPLOAD_ORG_QUOTA_MB` | `1024` | Storage per organization. |
+| `UPLOAD_CLAMD` | none | `host:port` of ClamAV; every upload is scanned before it is available. |
+| `VECTOR_BACKEND` | Postgres | `s3vectors` stores vectors in S3 Vectors. |
+| `VECTOR_S3_BUCKET` | none | The S3 Vectors bucket. |
+| `VECTOR_DIMS` | `1024` | Embedding size. |
+| `VECTOR_EMBED_MODEL` | `text-embedding-3-small` | Embedding model. |
+| `VECTOR_MAX_CHUNKS_PER_ORG` | no cap | Chunk limit for plans without a `vector_chunks` feature. |
+| `VECTOR_METRICS` | off | `cloudwatch` sends search latency and the ingest queue to CloudWatch. |
+
+## AI gateway and models
+
+See [AI](modules/ai.md), [product operations](modules/product-ops.md) and [the AI gateway on AWS](aws/16-ai-gateway.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `<PLATFORM>_KEY` | none | One per model provider, such as `GROQ_KEY` or `OPENROUTER_KEY`. The gateway is on when any is set. |
+| `TSP_AI_CATALOG` | none | A catalog written by `tsp-ai verify`; the app refuses to start if the file is missing. |
+| `TSP_AI_EMBEDDING_MODELS` | none | `platform:model:dims` entries, comma separated, when there is no catalog. |
+| `AI_CREDITS_PER_1K_IN`, `AI_CREDITS_PER_1K_OUT` | `1`, `3` | Credits per 1,000 input and output tokens. |
+| `AI_MIN_CREDITS_PER_REQUEST` | `1` | Smallest charge for a request. |
+| `AI_MODEL_RATES`, `AI_MODEL_RATES_FILE` | none | Per-model rates as JSON (or a file holding it). |
+| `AI_DEFAULT_RPM` | `20` | Requests per minute for plans without `ai_rpm`. |
+| `AI_LOW_CREDITS_AT` | `100` | Balance that triggers a low-credit notice. |
+| `AI_CREDIT_EMAILS` | off | `1` emails low-credit notices as well as showing them in the app. |
+| `AI_VERIFY_FREE_ONLY` | `1` | `0` lets the catalog check probe paid models too. |
+
+## Content (CMS)
+
+See [CMS](modules/cms.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CMS_PUBLIC_ORG` | none | The publishing organization; turns on the public story, corrections and complaint routes. |
+| `CMS_EDITOR_EMAILS` | none | Comma separated addresses for review reminders and complaint notices. |
+| `CMS_REVIEW_AFTER_DAYS` | `30` | Days after publishing until an item is due for review. |
+| `CMS_AUTO_FREEZE_AFTER_DAYS` | `7` | Days an undecided review waits before the item is frozen. |
+| `CMS_COMPLAINT_ACK_HOURS` | from the module | Hours to acknowledge a complaint. |
+| `CMS_COMPLAINT_LEVELS` | `desk:30,chief:15,ombudsman:15` | Escalation levels and their days. |
+| `CMS_COMPLAINT_CATEGORIES` | from the module | Comma separated complaint categories. |
+| `CMS_TRANSLATE_MODEL` | `auto` | Model for drafted translations. |
+| `CMS_AUTO_TRANSLATE` | off | Comma separated languages the scheduled job drafts for items that lack them. |
+| `CMS_AUTO_TRANSLATE_LIMIT` | `10` | Items translated per run. |
+| `PAYWALL_SECRET` | none | Signs paywall meters; turns on the [paywall](modules/paywall.md). |
+
+## Reader engagement
+
+See [reader engagement](modules/engage.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ENGAGE_TIMEZONE` | `Asia/Kolkata` | Where reading weeks start on Monday. |
+| `ENGAGE_WEEKLY_GOAL` | `1` | Items read per week to keep a streak. |
+| `ENGAGE_ONBOARDING_STEPS` | `welcome,interests` | Comma separated steps a reader finishes before submitting takes. |
+| `ENGAGE_REQUIRE_SUBSCRIPTION` | `1` | `0` lets any onboarded reader submit. |
+| `ENGAGE_MODERATION_MODEL` | `claude-haiku-5-5` | Model for rubrics without one of their own. |
+| `ENGAGE_PRICE_IN`, `ENGAGE_PRICE_OUT` | `1.0`, `5.0` | USD per million tokens for the moderation budget (placeholders to replace). |
+| `ENGAGE_THRESHOLDS` | the rubric's | `dimension=fail:flag` pairs, comma separated. |
+| `ENGAGE_PROMPT_DIRS` | none | Comma separated folders of your own prompt files. |
+| `ENGAGE_BLOCKLIST` | none | Comma separated words; a take that uses one (whole word, any case) is refused. |
+| `ENGAGE_SUBMITS_PER_HOUR` | `10` | Takes one reader may submit per hour; `0` for no limit. |
+| `ENGAGE_PINGS_PER_MINUTE` | `30` | Reading pings per reader per minute (the reader components ping every 15 seconds); `0` for no limit. |
+| `ENGAGE_EMAIL_NOTICES` | off | `1` emails moderation decisions as well. |
+
+## Growth and crawling
+
+See [growth](modules/growth.md), [crawl](modules/crawl.md) and [sources](modules/sources.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CAPTCHA_PROVIDER` | `none` | Check waitlist sign-ups with `turnstile` or `hcaptcha`. |
+| `CAPTCHA_SECRET` | empty | The provider's secret key. |
+| `LEAD_CONSENT_TEXT` | a launch-updates sentence | Consent wording stored with each waitlist sign-up. |
+| `CRAWL_USER_AGENT` | the crawler's own | User agent the crawler sends. |
+| `CRAWL_RENDER` | off | `fargate` renders `render: always` sources in the separate render worker. |
+| `CRAWL_RENDER_TOKEN` | none | Shared token between the API and the render worker. |
+| `TSP_SOURCES_SECRET_<NAME>` | none | API keys for source connectors: `TSP_SOURCES_SECRET_RECIPES_API_KEY` becomes `recipes_api_key`. |
+
+## Worker
+
+See [the worker's README](../python/apps/worker/README.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `WORKER_ORG_ID` | `sample` | The organization whose topics, graph and published items the jobs use. |
+| `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | The public site the generated files describe. |
+| `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | Languages of the generated site. |
+| `WORKER_SOURCES`, `WORKER_SOURCE_STREAM` | `recipes-sample`, `recipes` | Sources that feed the graph and trends. |
+| `SAMPLE_RECIPES_URL` | `https://recipes.example.com` | The invented site the sample connector reads. |
+| `TRENDS_FEEDS` | none | Comma separated RSS or Atom feeds for trend signals. |
+| `TRENDS_GDELT` | off | `1` adds the GDELT coverage signal. |
+| `PAYWALLED_TYPES` | none | CMS item types marked as gated in structured data. |
+| `TSP_WORKER_DIR` | `./worker-data` | Local folder for generated files. |
+| `TSP_WORKER_BUCKET` | none | S3 bucket instead of the local folder. |
+| `TSP_SOURCES_BUCKET` | none | S3 bucket for raw source files. |
+| `DIGEST_WEEKDAY` | `0` (Monday) | Day the weekly newsletter goes out. |
+| `I18N_DIRS` | none | Extra message catalog folders (`<dir>/<lang>/messages.po`). |

@@ -1,6 +1,7 @@
 # Docs
 
 - [Getting started](getting-started.md) — clone, install, use a module in your own app
+- [Settings](settings.md) — every environment variable the sample apps read, with its default
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
   - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS

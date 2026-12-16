@@ -48,6 +48,7 @@ jobs:
       - run: python3 docs/legal/check_placeholders.py
       - run: python3 docs/check_links.py
       - run: python3 docs/check_modules.py
+      - run: python3 docs/check_settings.py
       - run: python3 scripts/version.py check
       - run: python3 scripts/check_makefile.py
 
