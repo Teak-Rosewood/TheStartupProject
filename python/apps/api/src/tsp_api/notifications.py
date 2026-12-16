@@ -14,9 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Invite, Org, User
 from tsp.cms import templates_dir as cms_templates_dir
 from tsp.compliance import DataRequest
+from tsp.crawl import safe_url
 from tsp.engage import templates_dir as engage_templates_dir
 from tsp.jobs import JobRegistry
-from tsp.notify import FcmPush, Notifier, Outgoing, SesTransport, Templates
+from tsp.notify import FcmPush, Notifier, Outgoing, SesTransport, Templates, Webhooks
 from tsp.notify import register_jobs as register_notify_jobs
 from tsp.payments import BillingProfile, Invoice, Payment
 
@@ -195,3 +196,17 @@ def build_registry(
 
     reg.schedule("housekeeping", "daily 03:15", "housekeeping")
     return reg
+
+
+# Events organizations can subscribe their webhook endpoints to (``webhook.test`` is always allowed).
+WEBHOOK_EVENTS: tuple[str, ...] = ()
+
+
+async def webhook_guard(url: str) -> Any:
+    """Webhook URLs must be https on port 443 and resolve only to public addresses."""
+    return await safe_url(url, allowed_ports=(443,))
+
+
+def build_webhooks() -> Webhooks:
+    """Outbound webhooks for organizations (``tsp.notify.webhooks``), checked by ``safe_url``."""
+    return Webhooks(webhook_guard, events=WEBHOOK_EVENTS)

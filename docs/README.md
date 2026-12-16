@@ -4,7 +4,7 @@
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
-  - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS
+  - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS, outbound webhooks
   - [Payments](modules/payments.md) — Razorpay, Stripe, GST invoices, credits
   - [Accounts and staff console](modules/accounts-admin.md) — users, teams, API keys, admin login
   - [Audit and compliance](modules/compliance.md) — consent, export, deletion, audit log

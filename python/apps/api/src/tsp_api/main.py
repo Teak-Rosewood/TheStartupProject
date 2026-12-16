@@ -62,7 +62,7 @@ from tsp.jobs import worker_lifespan
 from tsp.metering import Rates, RateTable
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
-from tsp.notify import notify_user, push_to_user
+from tsp.notify import build_webhooks_router, notify_user, push_to_user
 from tsp.notify import register_with_compliance as notify_register
 from tsp.payments import api as payments_api
 from tsp.paywall import Paywall
@@ -110,7 +110,7 @@ from .cms import (
 )
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
-from .notifications import Hooks, build_notifier, build_push, build_registry
+from .notifications import Hooks, build_notifier, build_push, build_registry, build_webhooks
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -329,7 +329,7 @@ def build_vector(
 
 
 def push_lifespan(push: Any) -> Any:
-    """Close the push client's connections when the app stops."""
+    """Close a client's connections (``aclose``) when the app stops: push, webhooks."""
 
     @asynccontextmanager
     async def run(_app: Any) -> AsyncIterator[None]:
@@ -582,8 +582,13 @@ def build_app(
         background.insert(0, paywall_lifespan(paywall))
     if push is not None:
         background.append(push_lifespan(push))
+    # Signed, retried webhooks to the URLs an organization's admins register (/orgs/{id}/webhooks).
+    webhooks = build_webhooks()
+    webhooks.register_jobs(registry)
+    background.append(push_lifespan(webhooks))
     app = create_app(settings, background=background)
     app.state.engage_moderation = moderation
+    app.state.webhooks = webhooks
     app.state.compliance, app.state.accounts, app.state.payments, app.state.notifier = (
         compliance,
         accounts,
@@ -606,6 +611,11 @@ def build_app(
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
     app.include_router(
         notify_api.build_router(notifier, api.account, db_session), prefix=settings.api_prefix
+    )
+    app.include_router(
+        build_webhooks_router(webhooks, api.org_member, db_session),
+        prefix=settings.api_prefix,
+        dependencies=[Depends(active)],
     )
     app.include_router(
         growth_api.build_router(
