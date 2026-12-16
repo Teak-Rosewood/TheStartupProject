@@ -100,6 +100,63 @@
         "title": "AccessOut",
         "type": "object"
       },
+      "AccountDeletionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "scheduled_for"
+        ],
+        "title": "AccountDeletionOut",
+        "type": "object"
+      },
+      "AccountDeletionStatusOut": {
+        "properties": {
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          }
+        },
+        "required": [
+          "pending",
+          "scheduled_for"
+        ],
+        "title": "AccountDeletionStatusOut",
+        "type": "object"
+      },
       "AnswerBody": {
         "properties": {
           "phase": {
@@ -523,6 +580,62 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "ConsentStatusOut": {
+        "properties": {
+          "required": {
+            "description": "Documents to accept again, at this version",
+            "items": {
+              "$ref": "#/components/schemas/StaleDocument"
+            },
+            "title": "Required",
+            "type": "array"
+          },
+          "up_to_date": {
+            "title": "Up To Date",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "up_to_date",
+          "required"
+        ],
+        "title": "ConsentStatusOut",
+        "type": "object"
+      },
+      "ConsentsAcceptedOut": {
+        "properties": {
+          "accepted": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Accepted",
+            "type": "object"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "ConsentsAcceptedOut",
+        "type": "object"
+      },
+      "CookieCategory": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "required"
+        ],
+        "title": "CookieCategory",
+        "type": "object"
+      },
       "CorrectionBody": {
         "description": "Required when the item is already published: what changed, for readers.",
         "properties": {
@@ -571,6 +684,51 @@
           "corrections"
         ],
         "title": "CorrectionsLog",
+        "type": "object"
+      },
+      "DataExportOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending, completed, failed or cancelled",
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A download link once the export is ready, for an hour",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "url"
+        ],
+        "title": "DataExportOut",
+        "type": "object"
+      },
+      "DeletionCancelledOut": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "title": "DeletionCancelledOut",
         "type": "object"
       },
       "DeviceIn": {
@@ -1465,6 +1623,111 @@
           "value"
         ],
         "title": "KvIn",
+        "type": "object"
+      },
+      "LegalConfigOut": {
+        "properties": {
+          "consent_required": {
+            "description": "Ids of the documents a user must accept",
+            "items": {
+              "type": "string"
+            },
+            "title": "Consent Required",
+            "type": "array"
+          },
+          "cookie_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CookieCategory"
+            },
+            "title": "Cookie Categories",
+            "type": "array"
+          },
+          "documents": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LegalDocumentRef"
+            },
+            "title": "Documents",
+            "type": "object"
+          }
+        },
+        "required": [
+          "consent_required",
+          "documents",
+          "cookie_categories"
+        ],
+        "title": "LegalConfigOut",
+        "type": "object"
+      },
+      "LegalDocumentOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "requires_consent": {
+            "title": "Requires Consent",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "url",
+          "requires_consent"
+        ],
+        "title": "LegalDocumentOut",
+        "type": "object"
+      },
+      "LegalDocumentRef": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "version",
+          "url"
+        ],
+        "title": "LegalDocumentRef",
+        "type": "object"
+      },
+      "LegalDocumentsOut": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "LegalDocumentsOut",
         "type": "object"
       },
       "MeanShift": {
@@ -2845,6 +3108,29 @@
           "status"
         ],
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "StaleDocument": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "url"
+        ],
+        "title": "StaleDocument",
         "type": "object"
       },
       "StoryAccess": {
@@ -6420,9 +6706,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Config Api Legal Config Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LegalConfigOut"
                 }
               }
             },
@@ -6440,9 +6724,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Documents Api Legal Documents Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LegalDocumentsOut"
                 }
               }
             },
@@ -6555,9 +6837,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response My Consents Api Me Consents Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConsentStatusOut"
                 }
               }
             },
@@ -6583,9 +6863,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Accept Api Me Consents Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConsentsAcceptedOut"
                 }
               }
             },
@@ -6613,9 +6891,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Status Api Me Delete Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccountDeletionStatusOut"
                 }
               }
             },
@@ -6631,9 +6907,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Api Me Delete Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccountDeletionOut"
                 }
               }
             },
@@ -6651,11 +6925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Delete Cancel Api Me Delete Cancel Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DeletionCancelledOut"
                 }
               }
             },
@@ -6794,9 +7064,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Export Api Me Export Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DataExportOut"
                 }
               }
             },
@@ -6825,9 +7093,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Export Status Api Me Export  Request Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DataExportOut"
                 }
               }
             },

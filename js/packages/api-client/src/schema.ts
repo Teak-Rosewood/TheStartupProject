@@ -1957,6 +1957,22 @@ export interface components {
              */
             wall: "hard" | "soft";
         };
+        /** AccountDeletionOut */
+        AccountDeletionOut: {
+            /** Id */
+            id: string;
+            /** Scheduled For */
+            scheduled_for: string | null;
+            /** Status */
+            status: string;
+        };
+        /** AccountDeletionStatusOut */
+        AccountDeletionStatusOut: {
+            /** Pending */
+            pending: boolean;
+            /** Scheduled For */
+            scheduled_for: string | null;
+        };
         /** AnswerBody */
         AnswerBody: {
             /** Phase */
@@ -2098,6 +2114,30 @@ export interface components {
             /** Subscription Id */
             subscription_id?: string | null;
         };
+        /** ConsentStatusOut */
+        ConsentStatusOut: {
+            /**
+             * Required
+             * @description Documents to accept again, at this version
+             */
+            required: components["schemas"]["StaleDocument"][];
+            /** Up To Date */
+            up_to_date: boolean;
+        };
+        /** ConsentsAcceptedOut */
+        ConsentsAcceptedOut: {
+            /** Accepted */
+            accepted: {
+                [key: string]: string;
+            };
+        };
+        /** CookieCategory */
+        CookieCategory: {
+            /** Id */
+            id: string;
+            /** Required */
+            required: boolean;
+        };
         /**
          * CorrectionBody
          * @description Required when the item is already published: what changed, for readers.
@@ -2117,6 +2157,26 @@ export interface components {
         CorrectionsLog: {
             /** Corrections */
             corrections: components["schemas"]["PublicCorrection"][];
+        };
+        /** DataExportOut */
+        DataExportOut: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @description pending, completed, failed or cancelled
+             */
+            status: string;
+            /**
+             * Url
+             * @description A download link once the export is ready, for an hour
+             */
+            url: string | null;
+        };
+        /** DeletionCancelledOut */
+        DeletionCancelledOut: {
+            /** Cancelled */
+            cancelled: boolean;
         };
         /** DeviceIn */
         DeviceIn: {
@@ -2439,6 +2499,47 @@ export interface components {
         KvIn: {
             /** Value */
             value: unknown;
+        };
+        /** LegalConfigOut */
+        LegalConfigOut: {
+            /**
+             * Consent Required
+             * @description Ids of the documents a user must accept
+             */
+            consent_required: string[];
+            /** Cookie Categories */
+            cookie_categories: components["schemas"]["CookieCategory"][];
+            /** Documents */
+            documents: {
+                [key: string]: components["schemas"]["LegalDocumentRef"];
+            };
+        };
+        /** LegalDocumentOut */
+        LegalDocumentOut: {
+            /** Id */
+            id: string;
+            /** Requires Consent */
+            requires_consent: boolean;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
+        /** LegalDocumentRef */
+        LegalDocumentRef: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
+        /** LegalDocumentsOut */
+        LegalDocumentsOut: {
+            /** Documents */
+            documents: components["schemas"]["LegalDocumentOut"][];
         };
         /** MeanShift */
         MeanShift: {
@@ -2951,6 +3052,15 @@ export interface components {
         SourcePatch: {
             /** Status */
             status: string;
+        };
+        /** StaleDocument */
+        StaleDocument: {
+            /** Id */
+            id: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
         };
         /**
          * StoryAccess
@@ -5088,9 +5198,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LegalConfigOut"];
                 };
             };
         };
@@ -5110,9 +5218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LegalDocumentsOut"];
                 };
             };
         };
@@ -5220,9 +5326,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConsentStatusOut"];
                 };
             };
         };
@@ -5246,9 +5350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConsentsAcceptedOut"];
                 };
             };
             /** @description Validation Error */
@@ -5277,9 +5379,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccountDeletionStatusOut"];
                 };
             };
         };
@@ -5299,9 +5399,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccountDeletionOut"];
                 };
             };
         };
@@ -5321,9 +5419,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["DeletionCancelledOut"];
                 };
             };
         };
@@ -5460,9 +5556,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DataExportOut"];
                 };
             };
         };
@@ -5484,9 +5578,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DataExportOut"];
                 };
             };
             /** @description Validation Error */

@@ -17,6 +17,8 @@ The code side of the [legal templates](../legal/README.md): what the product mus
 | Deletion | `POST /me/delete` starts a 30-day grace period: sessions end, the account is blocked (`account_pending_deletion`), `POST /me/delete/cancel` undoes it. After the grace period `run_due_deletions` runs every registered eraser, then deletes the Cognito user. Consent and request records are kept but detached from the person. |
 | Public config | `GET /legal/documents`, `GET /legal/config` (documents plus cookie categories) for the website and consent banner. |
 
+Every route declares its response model (`LegalDocumentsOut`, `LegalConfigOut`, `ConsentStatusOut`, `ConsentsAcceptedOut`, `DataExportOut`, `AccountDeletionOut`, `AccountDeletionStatusOut`, `DeletionCancelledOut`), so the generated API client knows the shapes.
+
 Other modules plug in without being imported: `compliance.register_exporter("notes", fn)` and `register_eraser`. Records the law requires you to keep (tax invoices) must be anonymized by their eraser, not deleted.
 
 ## Wiring (see `python/apps/api`)
