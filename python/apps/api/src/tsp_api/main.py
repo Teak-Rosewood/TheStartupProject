@@ -93,7 +93,7 @@ from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
 from .cms import Cms, cms_settings, principal_dependency, story_access
-from .engage import EngageModeration, engage_config
+from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
 from .routes import erase_notes, export_notes, gated, router
@@ -593,8 +593,9 @@ def build_app(
             prefix=settings.api_prefix,
         )
     # Readers: polls, read receipts, streaks and points; takes with moderation need an AI provider.
+    allow_ping, allow_submit = engage_limiters(app.state, engage_limits())
     app.include_router(
-        engage_router(api.account, db_session, engage_cfg, allow_ping=None),
+        engage_router(api.account, db_session, engage_cfg, allow_ping=allow_ping),
         prefix=settings.api_prefix,
     )
     app.include_router(
@@ -603,7 +604,11 @@ def build_app(
     if moderation is not None:
         app.include_router(
             engage_submissions_router(
-                api.account, db_session, moderation.submissions, cms_principal
+                api.account,
+                db_session,
+                moderation.submissions,
+                cms_principal,
+                allow_submit=allow_submit,
             ),
             prefix=settings.api_prefix,
         )

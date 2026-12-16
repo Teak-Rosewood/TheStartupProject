@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -346,9 +346,14 @@ def build_submissions_router(
     session: Callable[..., Any],
     submissions_factory: Callable[[AsyncSession], Any],
     principal: Callable[..., Any] | None = None,
+    *,
+    allow_submit: Callable[[str], Awaitable[bool]] | None = None,
 ) -> APIRouter:
     """Readers' takes. ``account`` is the signed-in user; ``principal`` (the CMS staff dependency)
-    enables the review queue and appeal decisions. Public reading needs no sign-in."""
+    enables the review queue and appeal decisions. Public reading needs no sign-in.
+
+    ``allow_submit(user_sub)`` is asked before each submit or edit, because each one starts a
+    moderation run that calls a model; when it says no the reader gets 429 ``rate_limited``."""
     from tsp.audit import Actor
     from tsp.cms import Principal
 
@@ -387,6 +392,14 @@ def build_submissions_router(
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
     ) -> SubmissionRef:
+        if allow_submit is not None and not await allow_submit(u.sub):
+            raise HTTPException(
+                429,
+                detail={
+                    "type": "rate_limited",
+                    "message": "too many takes submitted, try again later",
+                },
+            )
         sub = await guard(
             submissions_factory(s).submit(
                 u.sub,

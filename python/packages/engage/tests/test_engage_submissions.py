@@ -554,6 +554,35 @@ async def test_http_flow(env, db, clock):
         ).status_code == 404
 
 
+async def test_submits_past_the_limit_are_refused_before_moderation(env, db, clock):
+    asked = []
+
+    async def account():
+        return SimpleNamespace(sub="u1", name="Asha")
+
+    async def allow_submit(sub):
+        asked.append(sub)
+        return len(asked) <= 1
+
+    app = create_app(Settings())
+    app.state.db = db
+    app.include_router(
+        build_submissions_router(
+            account, db_session, lambda s: env.subs(s, clock), allow_submit=allow_submit
+        ),
+        prefix="/api",
+    )
+    await make_eligible(db, clock)
+    body = {"org_id": ORG, "side": "for", "body": GOOD}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as h:
+        first = await h.put("/api/engage/items/pancakes/submission", json=body)
+        assert first.status_code == 200
+        second = await h.put("/api/engage/items/pancakes/submission", json=body)
+        assert second.status_code == 429 and second.json()["error"]["type"] == "rate_limited"
+        mine = (await h.get("/api/engage/me/submissions")).json()
+    assert asked == ["u1", "u1"] and len(mine) == 1
+
+
 async def test_old_rejected_takes_are_purged_but_appealed_and_accepted_ones_stay(env, db, clock):
     from tsp.engage import purge_rejected
 

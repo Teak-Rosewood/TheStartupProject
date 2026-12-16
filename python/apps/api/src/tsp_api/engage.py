@@ -4,8 +4,9 @@ model moderation (when an AI provider is configured)."""
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +25,11 @@ from tsp.pipeline import Price, Runner
 from .subscribers import subscriber_check
 
 __all__ = [
+    "EngageLimits",
     "EngageModeration",
     "engage_config",
+    "engage_limiters",
+    "engage_limits",
     "engage_prompt_dirs",
     "engage_thresholds",
     "subscriber_check",
@@ -47,6 +51,49 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
         weekly_goal=int(e.get("ENGAGE_WEEKLY_GOAL", base.weekly_goal)),
         require_subscription=e.get("ENGAGE_REQUIRE_SUBSCRIPTION", "1") != "0",
         required_onboarding=steps or base.required_onboarding,
+    )
+
+
+@dataclass(frozen=True)
+class EngageLimits:
+    """How often one reader may submit or edit takes (each starts a model-backed moderation run)
+    and send reading pings for one item. 0 turns a limit off."""
+
+    submits_per_hour: int = 10
+    pings_per_minute: int = 30
+
+
+def engage_limits(env: Mapping[str, str] | None = None) -> EngageLimits:
+    """``ENGAGE_SUBMITS_PER_HOUR`` (default 10) and ``ENGAGE_PINGS_PER_MINUTE`` (default 30, the
+    reader components ping every 15 seconds); ``0`` turns one off."""
+    e = os.environ if env is None else env
+    base = EngageLimits()
+    return EngageLimits(
+        submits_per_hour=max(0, int(e.get("ENGAGE_SUBMITS_PER_HOUR", base.submits_per_hour))),
+        pings_per_minute=max(0, int(e.get("ENGAGE_PINGS_PER_MINUTE", base.pings_per_minute))),
+    )
+
+
+Limiter = Callable[[str], Awaitable[bool]]
+
+
+def engage_limiters(state: Any, limits: EngageLimits) -> tuple[Limiter | None, Limiter | None]:
+    """``(allow_ping, allow_submit)`` backed by the app's cache (``state.cache``, read per request
+    because the app creates it at start). Without a cache configured every request is allowed."""
+
+    def limiter(prefix: str, limit: int, window_s: int) -> Limiter | None:
+        if limit <= 0:
+            return None
+
+        async def allow(key: str) -> bool:
+            cache = getattr(state, "cache", None)
+            return cache is None or await cache.allow(f"{prefix}:{key}", limit, window_s)
+
+        return allow
+
+    return (
+        limiter("engage-ping", limits.pings_per_minute, 60),
+        limiter("engage-submit", limits.submits_per_hour, 3600),
     )
 
 
