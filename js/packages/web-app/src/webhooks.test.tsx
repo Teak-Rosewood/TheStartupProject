@@ -32,12 +32,16 @@ function withSession(handler: Handler, role = "admin") {
 }
 
 /** Answers the page's reads; `post` handles everything else. */
-function api(state: { endpoints: unknown[]; deliveries: unknown[] }, post: Handler = () => json({}, 404)): Handler {
+function api(
+  state: { endpoints: unknown[]; deliveries: unknown[] | ((q: URLSearchParams) => unknown[]) },
+  post: Handler = () => json({}, 404),
+): Handler {
   return (req) => {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path.endsWith("/webhooks/events")) return json({ events: ["credits.low", "invoice.paid", "webhook.test"] });
     if (req.method === "GET" && path.endsWith("/webhooks")) return json(state.endpoints);
-    if (req.method === "GET" && path.endsWith("/webhook-deliveries")) return json(state.deliveries);
+    if (req.method === "GET" && path.endsWith("/webhook-deliveries"))
+      return json(typeof state.deliveries === "function" ? state.deliveries(new URL(req.url).searchParams) : state.deliveries);
     return post(req);
   };
 }
@@ -73,12 +77,38 @@ describe("webhooks", () => {
     expect(await screen.findByText("…a1b2")).toBeTruthy();
     expect(screen.getByText("Accounts")).toBeTruthy();
     expect(await screen.findByText("HTTP 500: nope")).toBeTruthy();
-    expect(screen.getByText("Failed")).toBeTruthy();
-    expect(screen.getByText("Delivered")).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Failed" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Delivered" })).toBeTruthy();
     const [resend] = screen.getAllByRole("button", { name: "Resend" });
     expect(screen.getAllByRole("button", { name: "Resend" })).toHaveLength(1);
     fireEvent.click(resend);
     await waitFor(() => expect(resent).toBe("/api/orgs/o1/webhook-deliveries/d1/resend"));
+  });
+
+  it("filters deliveries by status and shows older ones", async () => {
+    const asked: string[] = [];
+    const page = (prefix: string, n: number) =>
+      Array.from({ length: n }, (_, i) => delivery({ id: `${prefix}${i}`, last_error: `${prefix} error ${i}` }));
+    withSession(
+      api({
+        endpoints: [endpoint()],
+        deliveries: (q) => {
+          asked.push(q.toString());
+          if (q.get("before") === "a49") return page("b", 3);
+          return q.get("status") === "failed" ? page("a", 50) : [delivery({ status: "delivered", last_error: null })];
+        },
+      }),
+    );
+    show();
+    expect(await screen.findByRole("cell", { name: "Delivered" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "failed" } });
+    expect(await screen.findByText("a error 49")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    expect(await screen.findByText("b error 2")).toBeTruthy();
+    expect(screen.getByText("a error 0")).toBeTruthy(); // the first page stays
+    expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
+    expect(asked.at(-1)).toBe("limit=50&status=failed&before=a49");
   });
 
   it("adds an endpoint for chosen events and shows its secret once", async () => {

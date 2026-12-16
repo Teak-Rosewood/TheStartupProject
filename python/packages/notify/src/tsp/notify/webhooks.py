@@ -29,7 +29,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import adopt_org, all_orgs_scope, org_scope, rescope_org
@@ -42,6 +42,7 @@ log = logging.getLogger("tsp.notify.webhooks")
 DELIVER_JOB = "notify.webhook_deliver"
 PRUNE_JOB = "notify.webhook_prune"
 TEST_EVENT = "webhook.test"
+DELIVERY_STATUSES = ("pending", "delivered", "failed")
 # Seconds to wait after each failed attempt: 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h.
 RETRY_AFTER: tuple[int, ...] = (60, 300, 1800, 7200, 21600, 43200, 86400)
 ROTATION_GRACE = timedelta(hours=24)
@@ -396,12 +397,37 @@ class Webhooks:
         org_id: str,
         *,
         endpoint_id: str | None = None,
+        status: str | None = None,
+        event: str | None = None,
+        before: str | None = None,
         limit: int = 50,
     ) -> list[WebhookDelivery]:
+        """Newest first. ``status``: ``pending``, ``delivered`` or ``failed``. ``before``: a delivery
+        id; only deliveries older than it are returned (none when it is not one of this
+        organization's), so a list can be paged back."""
+        if status is not None and status not in DELIVERY_STATUSES:
+            raise WebhookError(f"status must be one of {', '.join(DELIVERY_STATUSES)}")
         await rescope_org(session, org_id)
         q = select(WebhookDelivery).where(WebhookDelivery.org_id == org_id)
         if endpoint_id is not None:
             q = q.where(WebhookDelivery.endpoint_id == endpoint_id)
+        if status is not None:
+            q = q.where(WebhookDelivery.status == status)
+        if event is not None:
+            q = q.where(WebhookDelivery.event == event)
+        if before is not None:
+            mark = await session.get(WebhookDelivery, before)
+            if mark is None or mark.org_id != org_id:
+                return []
+            q = q.where(
+                or_(
+                    WebhookDelivery.created_at < mark.created_at,
+                    and_(
+                        WebhookDelivery.created_at == mark.created_at,
+                        WebhookDelivery.id < mark.id,
+                    ),
+                )
+            )
         q = q.order_by(WebhookDelivery.created_at.desc(), WebhookDelivery.id.desc()).limit(limit)
         return list(await session.scalars(q))
 

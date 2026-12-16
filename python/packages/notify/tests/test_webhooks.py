@@ -451,3 +451,63 @@ async def test_prune_keeps_pending_and_recent_deliveries(db):
     reg = JobRegistry()
     w.register_jobs(reg)
     assert set(reg.handlers) == {DELIVER_JOB, PRUNE_JOB} and "notify-webhook-prune" in reg.schedules
+
+
+async def test_deliveries_filter_by_status_and_event_and_page_back(db):
+    w = hooks(Receiver(500), retry_after=())
+
+    class Member:
+        user_sub = "user-1"
+
+    def org_member(minimum):
+        async def dep(org_id: str):
+            return Member()
+
+        return dep
+
+    async def session():
+        async with db.session() as s:
+            yield s
+
+    ids = []
+    async with db.session() as s:
+        ep, _ = await w.add_endpoint(s, "org-a", "https://hooks.example.com/in", ["*"])
+        other, _ = await w.add_endpoint(s, "org-b", "https://hooks.example.com/b", ["*"])
+        await w.send_test(s, "org-b", other.id)
+    for _ in range(5):  # one transaction each, so each has its own created_at
+        async with db.session() as s:
+            ids.append(await w.send_test(s, "org-a", ep.id))
+    async with db.session() as s:
+        assert await w.deliver(s, ids[0]) == "failed"
+    async with db.session() as s:
+        await w.emit(s, "org-a", "invoice.paid", {"n": 1})
+    app = FastAPI()
+    app.include_router(build_webhooks_router(w, org_member, session))
+    t = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+
+    def got(r):
+        assert r.status_code == 200, r.text
+        return [x["id"] for x in r.json()]
+
+    assert got(await t.get("/orgs/org-a/webhook-deliveries", params={"status": "failed"})) == [
+        ids[0]
+    ]
+    paid = got(await t.get("/orgs/org-a/webhook-deliveries", params={"event": "invoice.paid"}))
+    assert len(paid) == 1 and paid[0] not in ids
+    tests = {"event": "webhook.test"}
+    first = got(await t.get("/orgs/org-a/webhook-deliveries", params={**tests, "limit": 2}))
+    assert first == [ids[4], ids[3]]
+    page = got(
+        await t.get(
+            "/orgs/org-a/webhook-deliveries", params={**tests, "limit": 2, "before": first[-1]}
+        )
+    )
+    assert page == [ids[2], ids[1]]
+    last = got(await t.get("/orgs/org-a/webhook-deliveries", params={**tests, "before": page[-1]}))
+    assert last == [ids[0]]
+    assert got(await t.get("/orgs/org-a/webhook-deliveries", params={"before": "nope"})) == []
+    async with db.session() as s:  # another organization's delivery is not a place to page from
+        theirs = (await w.list_deliveries(s, "org-b"))[0].id
+    assert got(await t.get("/orgs/org-a/webhook-deliveries", params={"before": theirs})) == []
+    bad = await t.get("/orgs/org-a/webhook-deliveries", params={"status": "lost"})
+    assert bad.status_code == 400

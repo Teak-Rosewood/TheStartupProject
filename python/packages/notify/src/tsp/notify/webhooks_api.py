@@ -218,11 +218,26 @@ def build_webhooks_router(
     async def deliveries(
         org_id: str,
         endpoint_id: str | None = None,
+        status: str | None = Query(None, description="pending, delivered or failed"),
+        event: str | None = None,
+        before: str | None = Query(None, description="a delivery id: only older deliveries"),
         limit: int = Query(50, ge=1, le=200),
         _m: Any = Depends(admin),
         s: AsyncSession = Depends(session),
     ) -> list[DeliveryOut]:
-        rows = await webhooks.list_deliveries(s, org_id, endpoint_id=endpoint_id, limit=limit)
+        """Newest first. Page back by passing the last id you got as ``before``."""
+        try:
+            rows = await webhooks.list_deliveries(
+                s,
+                org_id,
+                endpoint_id=endpoint_id,
+                status=status,
+                event=event,
+                before=before,
+                limit=limit,
+            )
+        except WebhookError as e:
+            raise _bad(e) from e
         return [_delivery(d) for d in rows]
 
     @r.post("/orgs/{org_id}/webhook-deliveries/{delivery_id}/resend", status_code=202)

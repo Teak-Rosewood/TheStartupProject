@@ -12167,6 +12167,7 @@
     },
     "/api/orgs/{org_id}/webhook-deliveries": {
       "get": {
+        "description": "Newest first. Page back by passing the last id you got as ``before``.",
         "operationId": "deliveries_api_orgs__org_id__webhook_deliveries_get",
         "parameters": [
           {
@@ -12192,6 +12193,58 @@
                 }
               ],
               "title": "Endpoint Id"
+            }
+          },
+          {
+            "description": "pending, delivered or failed",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pending, delivered or failed",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "description": "a delivery id: only older deliveries",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a delivery id: only older deliveries",
+              "title": "Before"
             }
           },
           {

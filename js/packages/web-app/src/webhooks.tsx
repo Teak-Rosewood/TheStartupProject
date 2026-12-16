@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "./session";
 import { message, useAsync, when } from "./stories";
@@ -24,13 +24,13 @@ function useWebhooks() {
 export function Webhooks() {
   const { orgId, api, org } = useWebhooks();
   const endpoints = useAsync(() => api.list(), [api]);
-  const deliveries = useAsync(() => api.deliveries(), [api]);
+  const [version, setVersion] = useState(0);
   const [secret, setSecret] = useState<{ url: string; secret: string } | null>(null);
   if (!org) return <p>Organization not found.</p>;
   if (!canManageWebhooks(org.role)) return <p>Only owners and admins of {org.name} manage webhooks.</p>;
   const reload = () => {
     endpoints.reload();
-    deliveries.reload();
+    setVersion((v) => v + 1);
   };
   return (
     <section>
@@ -70,10 +70,68 @@ export function Webhooks() {
       )}
       <NewEndpoint api={api} onAdded={(url, s) => { setSecret({ url, secret: s }); reload(); }} />
       <h2>Latest deliveries</h2>
-      <button onClick={deliveries.reload}>Refresh</button>
-      {deliveries.error && <p role="alert">{deliveries.error}</p>}
-      {deliveries.data && deliveries.data.length === 0 && <p>Nothing sent yet.</p>}
-      {deliveries.data && deliveries.data.length > 0 && (
+      <DeliveryLog api={api} endpoints={endpoints.data ?? []} version={version} />
+    </section>
+  );
+}
+
+const PAGE = 50;
+
+/** Deliveries, newest first, filtered by endpoint and status, with older pages on request. */
+function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints: Endpoint[]; version: number }) {
+  const [endpointId, setEndpointId] = useState("");
+  const [status, setStatus] = useState("");
+  const [rows, setRows] = useState<Delivery[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+
+  const load = useCallback(
+    async (before?: string) => {
+      setError(null);
+      try {
+        const page = await api.deliveries({ endpointId, status, before }, PAGE);
+        setRows((old) => (before ? [...(old ?? []), ...page] : page));
+        setMore(page.length === PAGE);
+      } catch (e) {
+        setError(message(e));
+      }
+    },
+    [api, endpointId, status],
+  );
+  useEffect(() => {
+    void load();
+  }, [load, version, tick]);
+  const refresh = () => setTick((t) => t + 1);
+
+  return (
+    <>
+      <label>
+        Endpoint{" "}
+        <select value={endpointId} onChange={(e) => setEndpointId(e.target.value)}>
+          <option value="">All</option>
+          {endpoints.map((ep) => (
+            <option key={ep.id} value={ep.id}>
+              {ep.url}
+            </option>
+          ))}
+        </select>
+      </label>{" "}
+      <label>
+        Status{" "}
+        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>{" "}
+      <button onClick={refresh}>Refresh</button>
+      {error && <p role="alert">{error}</p>}
+      {rows && rows.length === 0 && <p>{endpointId || status ? "No deliveries match." : "Nothing sent yet."}</p>}
+      {rows && rows.length > 0 && (
         <table>
           <thead>
             <tr>
@@ -87,13 +145,14 @@ export function Webhooks() {
             </tr>
           </thead>
           <tbody>
-            {deliveries.data.map((d) => (
-              <DeliveryRow key={d.id} d={d} api={api} endpoints={endpoints.data ?? []} onResent={deliveries.reload} />
+            {rows.map((d) => (
+              <DeliveryRow key={d.id} d={d} api={api} endpoints={endpoints} onResent={refresh} />
             ))}
           </tbody>
         </table>
       )}
-    </section>
+      {more && rows && <button onClick={() => void load(rows[rows.length - 1].id)}>Show older</button>}
+    </>
   );
 }
 

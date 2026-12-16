@@ -5,6 +5,12 @@ export type NewEndpoint = Schemas["EndpointCreated"];
 export type Delivery = Schemas["DeliveryOut"];
 
 /** An organization's webhook endpoints and deliveries (`/api/orgs/{id}/webhooks`), for its admins. */
+export interface DeliveryFilter {
+  endpointId?: string;
+  status?: string;
+  before?: string;
+}
+
 export class WebhooksApi {
   constructor(private client: ApiClient, private orgId: string) {}
 
@@ -51,8 +57,15 @@ export class WebhooksApi {
       .delivery_id;
   }
 
-  deliveries(limit = 50): Promise<Delivery[]> {
-    return unwrap(this.client.GET("/api/orgs/{org_id}/webhook-deliveries", { params: { ...this.org, query: { limit } } }));
+  /** Newest first; pass the last id you got as `before` for the page after it. */
+  deliveries(filter: DeliveryFilter = {}, limit = 50): Promise<Delivery[]> {
+    const query = {
+      limit,
+      endpoint_id: filter.endpointId || undefined,
+      status: filter.status || undefined,
+      before: filter.before || undefined,
+    };
+    return unwrap(this.client.GET("/api/orgs/{org_id}/webhook-deliveries", { params: { ...this.org, query } }));
   }
 
   /** Send a failed delivery again, with the same event id. */

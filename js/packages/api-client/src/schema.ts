@@ -1775,7 +1775,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Deliveries */
+        /**
+         * Deliveries
+         * @description Newest first. Page back by passing the last id you got as ``before``.
+         */
         get: operations["deliveries_api_orgs__org_id__webhook_deliveries_get"];
         put?: never;
         post?: never;
@@ -8523,6 +8526,11 @@ export interface operations {
         parameters: {
             query?: {
                 endpoint_id?: string | null;
+                /** @description pending, delivered or failed */
+                status?: string | null;
+                event?: string | null;
+                /** @description a delivery id: only older deliveries */
+                before?: string | null;
                 limit?: number;
             };
             header?: never;
