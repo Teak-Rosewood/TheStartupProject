@@ -27,7 +27,7 @@ An AWS Budget for the monthly limit you choose, alerting at 50, 80 and 100% (act
 - The JSON request log line gets a `trace_id` field while tracing is on, so a CloudWatch Logs Insights query can jump to the trace.
 - Your own code can add spans with `with tsp.telemetry.span("score story", attributes={...}):`. Without the `otel` extra, or with tracing off, this is a no-op.
 
-**What gets reported to the error tracker.** Unhandled exceptions in the API (not 4xx errors) and the final failure of a job (not the retries before it, which are expected), each with the request ID or job name and the trace ID. Sentry's own automatic integrations stay off, so it receives only these, without request bodies or headers. Any other tracker plugs in with `tsp.telemetry.add_error_reporter(fn)`, where `fn(exc, context)` is called for each error.
+**What gets reported to the error tracker.** Unhandled exceptions in the API (not 4xx errors) and the final failure of a job (not the retries before it, which are expected), each with the request ID or job name and the trace ID. Sentry's own automatic integrations stay off, so it receives only these, without request bodies or headers. Stack frames go without their local variables, which could hold tokens, keys or request data, and no user data is attached. Exception messages and the code lines around each frame still go, so keep secrets out of exception messages. Any other tracker plugs in with `tsp.telemetry.add_error_reporter(fn)`, where `fn(exc, context)` is called for each error.
 
 **Turn it on in AWS.** In `config/prod.py` (or `dev.py`), then deploy:
 

@@ -1,3 +1,4 @@
+import json
 import sys
 import types
 
@@ -14,6 +15,7 @@ from tsp.telemetry import (
     setup,
     span,
 )
+from tsp.telemetry.errors import sentry_reporter
 
 
 @pytest.fixture
@@ -192,6 +194,7 @@ def test_sentry_reporter_is_registered_and_flushed(monkeypatch):
         "dev",
         False,
     )
+    assert init["include_local_variables"] is False and init["send_default_pii"] is False
     err = KeyError("k")
     report_error(err, request_id="r1")
     assert ("tag", "request_id", "r1") in calls and ("capture", err) in calls
@@ -199,3 +202,52 @@ def test_sentry_reporter_is_registered_and_flushed(monkeypatch):
     assert calls[-1] == ("flush", 2)
     report_error(err)  # removed on shutdown
     assert calls.count(("capture", err)) == 1
+
+
+def test_sentry_3_gets_its_privacy_options_under_data_collection(monkeypatch):
+    seen = {}
+    fake = types.SimpleNamespace(VERSION="3.1.0", init=lambda **kw: seen.update(kw))
+    monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
+    sentry_reporter("https://k@example.invalid/1")
+    assert seen["data_collection"] == {
+        "stack_frame_variables": False,
+        "user_info": False,
+        "http_bodies": [],
+    }
+    assert "include_local_variables" not in seen
+
+
+def test_sentry_events_carry_no_local_variables(monkeypatch):
+    """With the real SDK: the stack goes out, the values of local variables do not."""
+    sentry_sdk = pytest.importorskip("sentry_sdk")
+    from sentry_sdk.transport import Transport
+
+    events = []
+
+    class Capture(Transport):
+        def capture_envelope(self, envelope):
+            events.extend(i.payload.json for i in envelope.items if i.type == "event")
+
+    real_init = sentry_sdk.init
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: real_init(transport=Capture, **kw))
+    report, flush = sentry_reporter("https://k@example.invalid/1", environment="test")
+
+    def leaky():
+        api_key = "sk-" + "do-not-send".upper()  # noqa: F841 (built so the source never holds it)
+        raise RuntimeError("boom")
+
+    try:
+        try:
+            leaky()
+        except RuntimeError as e:
+            report(e, {"request_id": "r1"})
+        flush()
+    finally:
+        sentry_sdk.get_client().close()
+        real_init()  # no DSN: back to the no-op client
+    assert len(events) == 1
+    frames = events[0]["exception"]["values"][0]["stacktrace"]["frames"]
+    assert any(f["function"] == "leaky" for f in frames)
+    assert all("vars" not in f for f in frames)
+    assert "sk-DO-NOT-SEND" not in json.dumps(events)
+    assert events[0]["tags"]["request_id"] == "r1"
