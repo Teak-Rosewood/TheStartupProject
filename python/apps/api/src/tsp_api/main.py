@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -84,12 +85,14 @@ from tsp.storage import register_jobs as storage_jobs
 from tsp.vector import (
     PgVectorStore,
     S3VectorStore,
+    SearchMetrics,
     VectorConfig,
     VectorService,
     ai_embedder,
 )
 from tsp.vector import build_router as vector_router
 from tsp.vector import register_jobs as vector_jobs
+from tsp.vector import register_metrics_job as register_vector_metrics
 from tsp.vector import register_with_compliance as vector_compliance
 
 from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_jobs
@@ -294,18 +297,42 @@ def build_vector(
         }
 
     return VectorService(
-        store, ai_embedder(llm), config=cfg, reader=uploads.store.get, limits=limits
+        store,
+        ai_embedder(llm),
+        config=cfg,
+        reader=uploads.store.get,
+        limits=limits,
+        metrics=SearchMetrics(cloudwatch(settings)) if vector_metrics_on() else None,
     )
 
 
+def vector_metrics_on() -> bool:
+    """``VECTOR_METRICS=cloudwatch`` sends search latency and the ingest queue to CloudWatch."""
+    return os.environ.get("VECTOR_METRICS") == "cloudwatch"
+
+
+def cloudwatch(settings: Settings) -> Any:
+    import boto3
+
+    return boto3.client("cloudwatch", region_name=settings.aws_region)
+
+
 def vector_lifespan(service: VectorService) -> Any:
-    """Hand the service the app's database once the app has created it."""
+    """Hand the service the app's database once the app has created it, and send its search
+    metrics every minute while the app runs (when ``VECTOR_METRICS=cloudwatch``)."""
 
     @asynccontextmanager
     async def run(app: Any) -> AsyncIterator[None]:
         if getattr(app.state, "db", None) is not None:
             service.bind(app.state.db)
-        yield
+        task = asyncio.create_task(service.metrics.run()) if service.metrics else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
     return run
 
@@ -469,6 +496,8 @@ def build_app(
     if vector is not None:
         vector_jobs(registry, vector)
         vector_compliance(compliance, vector)
+        if vector_metrics_on():
+            register_vector_metrics(registry, cloudwatch(settings))
     crawl = build_crawl(vector, payments) if vector is not None else None
     if crawl is not None:
         crawl_jobs(registry, crawl)
@@ -478,7 +507,11 @@ def build_app(
 
             register_render_scaler(
                 registry,
-                RenderScaler(boto3.client("ecs", region_name=settings.aws_region), render_spec),
+                RenderScaler(
+                    boto3.client("ecs", region_name=settings.aws_region),
+                    render_spec,
+                    cloudwatch(settings),  # queue age, dead jobs and start failures
+                ),
             )
         crawl_compliance(compliance, crawl)
     # Stage 0 runs jobs inside the API process (no memory for a second container); set

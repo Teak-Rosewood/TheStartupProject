@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -86,6 +87,7 @@ class VectorService:
     reader: Reader | None = None
     limits: Limits | None = None
     reranker: Reranker | None = None
+    metrics: Any = None  # with ``observe(seconds)``, e.g. ``SearchMetrics``: times each search
 
     def bind(self, db: Database) -> None:
         """Attach the app's database (created at startup) to the service and to a store that needs it."""
@@ -398,6 +400,7 @@ class VectorService:
         if not query.strip():
             raise BadRequest("the query is empty")
         k = max(1, min(k, 50))
+        started = time.perf_counter()
         col = await self.collection(session, org_id, collection)
         vectors, tokens = await self._embed([query], col.embed_model, "query")
         hits = await hybrid_search(
@@ -412,6 +415,8 @@ class VectorService:
             candidates=self.config.candidates,
             rerank=self.reranker,
         )
+        if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
+            self.metrics.observe(time.perf_counter() - started)
         await record_usage(
             session,
             org_id=org_id,

@@ -53,7 +53,7 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 - Ids are text (hex) like the rest of the kit, not UUID columns.
 - Row-level security covers collections and documents too (migration `vector_0003`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `VectorService` method scopes the session to the organization it is given; the ingest and re-embed jobs find their row by id and scope to its organization; erasing a user's account looks across organizations with `tsp.db.scope_all_orgs`. The service tests run as an ordinary role. Rollback: downgrading `vector_0003` drops the two policies and touches no data. Since `vector_0004` the chunk table has the same shared policy, so a transaction scoped to every organization sees chunks too; `PgVectorStore` scopes each of its sessions with `scope_org`. Downgrading `vector_0004` puts back the older chunk policy that matched only `app.org_id`.
 - Chunk size is estimated as 4 characters per token; sizes are approximate.
-- Not built yet: the ingest-queue and search-latency alarms (the app does not publish those metrics yet), and a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
+- Not built yet: a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
 
 ## In the sample API
 `apps/api` turns vector search on when an AI provider key is set (it needs an embedding model). Settings, all optional:
@@ -65,10 +65,20 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 | `VECTOR_DIMS` | vector size; fixed per database at the first migration (default 1024) |
 | `VECTOR_BACKEND` | `pgvector` (default) or `s3vectors` (needs `VECTOR_S3_BUCKET`) |
 | `VECTOR_MAX_CHUNKS_PER_ORG` | cap on stored passages per organization when the plan sets none |
+| `VECTOR_METRICS` | `cloudwatch` sends search latency and the indexing queue to CloudWatch (see Metrics and alarms) |
 
 Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents and passages per plan. The flag `kill:vector` switches the routes off. In AWS set these through `EnvConfig.vector` (`VectorConfig`): `mode="s3vectors"` adds a retained vector bucket and gives the API task access to it only.
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
+
+## Metrics and alarms
+With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
+
+- `SearchLatency` (milliseconds): how long each search takes, from finding the collection to the ranked passages. `SearchMetrics` collects the times in memory and sends them once a minute as values with counts, rounded to two significant figures, so CloudWatch can give percentiles. What is left is sent when the app stops.
+- `IngestQueueAgeSeconds`: how long the oldest due `vector.ingest` job has waited, sent by the `vector.metrics` job every minute.
+- `IngestJobsDead`: `vector.ingest` jobs that failed for good in the last 24 hours, sent by the same job.
+
+A failed send is logged and dropped; it never fails a search or a job. In AWS turn this on with `VectorConfig(metrics=True)`. That sets the variable, lets the API task put metrics in `TSP/Vector` only, and adds three alarms on the usual alarm topic: p95 search latency above `search_p95_alarm_ms` (default 2000) for 15 minutes, a document waiting longer than `ingest_queue_alarm_minutes` (default 30) for two 5-minute periods, and any dead indexing job. It is off by default because the three custom metrics and the sends cost about $2 a month. The metrics are sent only while the app and its jobs run, so a stopped app leaves the alarms "not breaching": the host alarms cover that case.
 
 ## Command line and quality check
 ```bash

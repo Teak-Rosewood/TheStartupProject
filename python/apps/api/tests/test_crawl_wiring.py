@@ -213,3 +213,50 @@ def test_render_api_is_mounted_only_when_configured(client, monkeypatch):
             "/api/internal/crawl/render/claim", headers={"Authorization": "Bearer " + "r" * 32}
         )
         assert ok.status_code == 204
+
+
+def test_vector_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatch):
+    import tsp_api.main as main
+
+    assert client.app.state.vector.metrics is None
+
+    class FakeCloudWatch:
+        def __init__(self):
+            self.calls = []
+
+        def put_metric_data(self, **kw):
+            self.calls.append(kw)
+
+    cw, jobs = FakeCloudWatch(), []
+    monkeypatch.setenv("VECTOR_METRICS", "cloudwatch")
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: cw)
+    monkeypatch.setattr(main, "register_vector_metrics", lambda reg, c: jobs.append(c))
+    with TestClient(main.build_app()) as c:
+        metrics = c.app.state.vector.metrics
+        assert metrics is not None and jobs == [cw]
+        metrics.observe(0.05)
+    # what was observed is sent when the app stops
+    assert cw.calls and cw.calls[0]["Namespace"] == "TSP/Vector"
+
+
+def test_the_render_scaler_sends_its_metrics(monkeypatch):
+    import tsp_api.main as main
+
+    env = {
+        "CRAWL_RENDER": "fargate",
+        "CRAWL_RENDER_CLUSTER": "c",
+        "CRAWL_RENDER_TASK_DEFINITION": "td",
+        "CRAWL_RENDER_SUBNETS": "s1",
+        "CRAWL_RENDER_SECURITY_GROUPS": "g1",
+        "AWS_DEFAULT_REGION": "us-east-1",
+    }
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    clients, scalers = [], []
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: clients.append(settings) or "cw")
+    monkeypatch.setattr(main, "register_render_scaler", lambda reg, sc: scalers.append(sc))
+    main.build_app()
+    (scaler,) = scalers
+    assert len(clients) == 1 and scaler._cw == "cw"

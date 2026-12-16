@@ -171,6 +171,13 @@ class VectorConfig(BaseModel):
     )  # fixed per database when the first migration runs
     embed_model: str = "text-embedding-3-small"
     max_chunks_per_org: int | None = Field(default=None, ge=1)
+    # Search latency and the indexing queue in CloudWatch (namespace TSP/Vector), with alarms. Off by
+    # default: three custom metrics and a send a minute cost about $2 a month.
+    metrics: bool = False
+    search_p95_alarm_ms: int = Field(default=2000, ge=1)  # alarm when p95 search latency is above
+    ingest_queue_alarm_minutes: int = Field(
+        default=30, ge=1
+    )  # alarm when a document has waited this long to be indexed
 
     @field_validator("mode")
     @classmethod

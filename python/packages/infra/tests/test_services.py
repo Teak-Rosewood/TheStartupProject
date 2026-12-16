@@ -974,3 +974,43 @@ def test_api_may_publish_only_the_crawl_metric_namespace():
     assert backend()  # without crawl nobody gets this grant
     t0 = backend()
     assert "TSP/Crawl" not in json.dumps(t0.to_json())
+
+
+def test_vector_metrics_are_opt_in_with_their_alarms_and_a_namespace_scoped_grant():
+    from tsp.infra import VectorConfig
+
+    def api_env(t):
+        c = next(
+            c
+            for r in t.find_resources("AWS::ECS::TaskDefinition").values()
+            for c in r["Properties"]["ContainerDefinitions"]
+            if any(e["Name"] == "VECTOR_DIMS" for e in c.get("Environment", []))
+        )
+        return {e["Name"]: e.get("Value") for e in c["Environment"]}
+
+    off = backend()
+    assert "VECTOR_METRICS" not in api_env(off) and "TSP/Vector" not in json.dumps(off.to_json())
+
+    t = backend(
+        vector=VectorConfig(metrics=True, search_p95_alarm_ms=1500, ingest_queue_alarm_minutes=10)
+    )
+    assert api_env(t)["VECTOR_METRICS"] == "cloudwatch"
+    alarms = {
+        r["Properties"]["MetricName"]: r["Properties"]
+        for r in t.find_resources("AWS::CloudWatch::Alarm").values()
+        if r["Properties"].get("Namespace") == "TSP/Vector"
+    }
+    assert set(alarms) == {"SearchLatency", "IngestQueueAgeSeconds", "IngestJobsDead"}
+    assert alarms["SearchLatency"]["Threshold"] == 1500
+    assert alarms["SearchLatency"]["ExtendedStatistic"] == "p95"
+    assert alarms["IngestQueueAgeSeconds"]["Threshold"] == 10 * 60
+    assert alarms["IngestJobsDead"]["Threshold"] == 0
+    grants = [
+        st
+        for p in t.find_resources("AWS::IAM::Policy").values()
+        for st in p["Properties"]["PolicyDocument"]["Statement"]
+        if "cloudwatch:PutMetricData" in _actions(st)
+        and st.get("Condition", {}).get("StringEquals", {}).get("cloudwatch:namespace")
+        == "TSP/Vector"
+    ]
+    assert len(grants) == 1 and grants[0]["Resource"] == "*"

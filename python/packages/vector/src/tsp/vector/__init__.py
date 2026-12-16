@@ -9,6 +9,7 @@ from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
 from .jobs import register_jobs
 from .lang import detect_lang, normalize_devanagari
+from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
 from .s3 import S3VectorStore
@@ -26,6 +27,9 @@ from .service import (
 from .store import Hit, VectorItem, VectorStore
 
 __all__ = [
+    "SearchMetrics",
+    "ingest_stats",
+    "register_metrics_job",
     "BadRequest",
     "Chunk",
     "Collection",

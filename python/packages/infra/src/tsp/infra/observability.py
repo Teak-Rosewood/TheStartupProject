@@ -114,6 +114,8 @@ class Alarms(Construct):
 
         if config.crawl.render == "fargate":
             self._crawl_alarms(config)
+        if config.vector.metrics:
+            self._vector_alarms(config)
 
         budgets.CfnBudget(
             self,
@@ -186,6 +188,48 @@ class Alarms(Construct):
             periods=3,
             topic=self.topic,
             description="The API could not start the render task (ecs:RunTask failing or no capacity)",
+        )
+
+    def _vector_alarms(self, config: EnvConfig) -> None:
+        """Vector search, from the metrics the API sends (``VECTOR_METRICS=cloudwatch``)."""
+
+        def metric(name: str, stat: str) -> cloudwatch.Metric:
+            return cloudwatch.Metric(
+                namespace="TSP/Vector",
+                metric_name=name,
+                statistic=stat,
+                period=cdk.Duration.minutes(5),
+            )
+
+        _alarm(
+            self,
+            "VectorSearchLatency",
+            metric("SearchLatency", "p95"),
+            threshold=config.vector.search_p95_alarm_ms,
+            periods=3,
+            topic=self.topic,
+            description="Vector search p95 latency has been high for 15 minutes: the embedding model "
+            "is slow or the index needs tuning. See docs/modules/vector.md",
+        )
+        _alarm(
+            self,
+            "VectorIngestQueueAge",
+            metric("IngestQueueAgeSeconds", "Maximum"),
+            threshold=config.vector.ingest_queue_alarm_minutes * 60,
+            periods=2,
+            topic=self.topic,
+            description="Documents have waited too long to be indexed: the job worker is stopped "
+            "or the embedding model is failing. See docs/modules/vector.md",
+        )
+        _alarm(
+            self,
+            "VectorIngestFailures",
+            metric("IngestJobsDead", "Maximum"),
+            threshold=0,
+            periods=1,
+            topic=self.topic,
+            description="Indexing jobs died after all retries in the last 24 hours: some documents "
+            "are not searchable. Check the API logs for vector.ingest",
         )
 
 
