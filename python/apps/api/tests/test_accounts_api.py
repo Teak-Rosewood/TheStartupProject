@@ -71,6 +71,29 @@ def test_first_request_creates_the_profile(client):
     assert (me["sub"], me["email"], me["organizations"]) == (ANN, "ann@example.com", [])
 
 
+def test_profile_and_org_routes_declare_their_shapes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    assert set(org) == {"id", "name", "slug", "role"}
+    assert client.get("/api/orgs").json() == [
+        {"id": org["id"], "name": "Acme", "slug": org["slug"], "plan": "free", "role": "owner"}
+    ]
+    me = client.get("/api/me").json()
+    assert me["organizations"] == [
+        {"id": org["id"], "name": "Acme", "slug": org["slug"], "role": "owner"}
+    ]
+    assert client.patch("/api/me", json={"name": " Ann "}).json() == {"sub": ANN, "name": "Ann"}
+    paths = client.app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+        return (schema.get("items") or schema)["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/me", "get") == "MeOut"
+    assert ref("/api/me", "patch") == "ProfileOut"
+    assert ref("/api/orgs", "post", "201") == "OrgMembership"
+    assert ref("/api/orgs", "get") == "OrgOut"
+
+
 def test_team_flow_end_to_end(client):
     org = client.post("/api/orgs", json={"name": "Acme Inc"}).json()
     assert org["role"] == "owner"

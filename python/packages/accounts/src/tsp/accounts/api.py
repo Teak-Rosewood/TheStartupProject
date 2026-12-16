@@ -54,6 +54,29 @@ class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class OrgMembership(BaseModel):
+    id: str
+    name: str
+    slug: str
+    role: str = Field(description="owner, admin or member")
+
+
+class MeOut(BaseModel):
+    sub: str
+    email: str | None = Field(description="Set only when the identity provider verified it")
+    name: str | None
+    organizations: list[OrgMembership]
+
+
+class ProfileOut(BaseModel):
+    sub: str
+    name: str | None
+
+
+class OrgOut(OrgMembership):
+    plan: str
+
+
 @dataclass
 class AccountsApi:
     router: APIRouter
@@ -114,40 +137,40 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         wrapped.__signature__ = __import__("inspect").signature(fn)  # type: ignore[attr-defined]
         return wrapped
 
-    @r.get("/me")
-    async def me(u: User = Depends(account), s: AsyncSession = Depends(session)) -> dict[str, Any]:
+    @r.get("/me", response_model=MeOut)
+    async def me(u: User = Depends(account), s: AsyncSession = Depends(session)) -> MeOut:
         orgs = await accounts.list_orgs(s, u.sub)
-        return {
-            "sub": u.sub,
-            "email": u.email,
-            "name": u.name,
-            "organizations": [
-                {"id": o.id, "name": o.name, "slug": o.slug, "role": role} for o, role in orgs
+        return MeOut(
+            sub=u.sub,
+            email=u.email,
+            name=u.name,
+            organizations=[
+                OrgMembership(id=o.id, name=o.name, slug=o.slug, role=role) for o, role in orgs
             ],
-        }
+        )
 
-    @r.patch("/me")
-    async def update_me(body: ProfileIn, u: User = Depends(account)) -> dict[str, Any]:
+    @r.patch("/me", response_model=ProfileOut)
+    async def update_me(body: ProfileIn, u: User = Depends(account)) -> ProfileOut:
         u.name = body.name.strip()
-        return {"sub": u.sub, "name": u.name}
+        return ProfileOut(sub=u.sub, name=u.name)
 
-    @r.post("/orgs", status_code=201)
+    @r.post("/orgs", status_code=201, response_model=OrgMembership)
     @guard
     async def create_org(
         body: OrgIn,
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> OrgMembership:
         org = await accounts.create_org(s, u.sub, body.name, request=request)
-        return {"id": org.id, "name": org.name, "slug": org.slug, "role": "owner"}
+        return OrgMembership(id=org.id, name=org.name, slug=org.slug, role="owner")
 
-    @r.get("/orgs")
+    @r.get("/orgs", response_model=list[OrgOut])
     async def list_orgs(
         u: User = Depends(account), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[OrgOut]:
         return [
-            {"id": o.id, "name": o.name, "slug": o.slug, "plan": o.plan, "role": role}
+            OrgOut(id=o.id, name=o.name, slug=o.slug, plan=o.plan, role=role)
             for o, role in await accounts.list_orgs(s, u.sub)
         ]
 

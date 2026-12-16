@@ -2399,25 +2399,6 @@ export interface components {
             /** Value */
             value: unknown;
         };
-        /**
-         * MeOut
-         * @description The reader's private history with one publisher (polls cover every publisher).
-         */
-        MeOut: {
-            /** Badges */
-            badges: string[];
-            onboarding: components["schemas"]["OnboardingState"];
-            /** Points */
-            points: number;
-            /** Polls */
-            polls: components["schemas"]["PollHistory"][];
-            /**
-             * Reads
-             * @description items finished with this publisher
-             */
-            reads: number;
-            streak: components["schemas"]["StreakOut"];
-        };
         /** MeanShift */
         MeanShift: {
             /** Dx */
@@ -2490,6 +2471,36 @@ export interface components {
         OrgIn: {
             /** Name */
             name: string;
+        };
+        /** OrgMembership */
+        OrgMembership: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Slug */
+            slug: string;
+        };
+        /** OrgOut */
+        OrgOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Plan */
+            plan: string;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Slug */
+            slug: string;
         };
         /** PingBody */
         PingBody: {
@@ -2615,6 +2626,13 @@ export interface components {
         PrefsIn: {
             /** Marketing */
             marketing: boolean;
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Name */
+            name: string | null;
+            /** Sub */
+            sub: string;
         };
         /**
          * PublicCorrection
@@ -3061,6 +3079,20 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** MeOut */
+        tsp__accounts__api__MeOut: {
+            /**
+             * Email
+             * @description Set only when the identity provider verified it
+             */
+            email: string | null;
+            /** Name */
+            name: string | null;
+            /** Organizations */
+            organizations: components["schemas"]["OrgMembership"][];
+            /** Sub */
+            sub: string;
+        };
         /** ProfileIn */
         tsp__accounts__api__ProfileIn: {
             /** Name */
@@ -3075,6 +3107,25 @@ export interface components {
              * @default
              */
             reason?: string;
+        };
+        /**
+         * MeOut
+         * @description The reader's private history with one publisher (polls cover every publisher).
+         */
+        tsp__engage__api__MeOut: {
+            /** Badges */
+            badges: string[];
+            onboarding: components["schemas"]["OnboardingState"];
+            /** Points */
+            points: number;
+            /** Polls */
+            polls: components["schemas"]["PollHistory"][];
+            /**
+             * Reads
+             * @description items finished with this publisher
+             */
+            reads: number;
+            streak: components["schemas"]["StreakOut"];
         };
         /** ReviewBody */
         tsp__engage__api__ReviewBody: {
@@ -4189,7 +4240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MeOut"];
+                    "application/json": components["schemas"]["tsp__engage__api__MeOut"];
                 };
             };
             /** @description Validation Error */
@@ -5007,9 +5058,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["tsp__accounts__api__MeOut"];
                 };
             };
         };
@@ -5033,9 +5082,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProfileOut"];
                 };
             };
             /** @description Validation Error */
@@ -5542,9 +5589,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["OrgOut"][];
                 };
             };
         };
@@ -5568,9 +5613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrgMembership"];
                 };
             };
             /** @description Validation Error */

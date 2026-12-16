@@ -12,7 +12,7 @@ Cognito proves *who someone is*. `tsp.accounts` keeps what your product needs to
 
 Rules enforced in the service (and tested): a non-member cannot even learn an organization exists (404, not 403); only owners create, demote or remove owners; the last owner cannot leave; invites can grant `member` or `admin` only; all mutations write to the audit log.
 
-Routes (mounted under `/api`): `GET/PATCH /me`, `POST/GET /orgs`, `GET /orgs/{id}/members`, `PATCH/DELETE /orgs/{id}/members/{sub}`, `POST/DELETE …/invites`, `POST /invites/accept`, `POST/GET/DELETE …/api-keys`. Dependencies for your own routes: `api.account` (the signed-in local user), `api.org_member("admin")` (path parameter `org_id`), `api.api_key` (machine access with `Authorization: Bearer tsp_…` or `X-API-Key`).
+Routes (mounted under `/api`): `GET/PATCH /me`, `POST/GET /orgs`, `GET /orgs/{id}/members`, `PATCH/DELETE /orgs/{id}/members/{sub}`, `POST/DELETE …/invites`, `POST /invites/accept`, `POST/GET/DELETE …/api-keys`. `GET /me` answers with `MeOut` (`sub`, `email`, `name`, `organizations`), `PATCH /me` with `ProfileOut`, `POST /orgs` with `OrgMembership` (`id`, `name`, `slug`, `role`) and `GET /orgs` with a list of `OrgOut` (the same plus `plan`), and the generated API client carries these shapes. Dependencies for your own routes: `api.account` (the signed-in local user), `api.org_member("admin")` (path parameter `org_id`), `api.api_key` (machine access with `Authorization: Bearer tsp_…` or `X-API-Key`).
 
 > **Send the ID token to the API.** Cognito access tokens carry no email, so invitation matching and the stored email need the ID token as the bearer token. Everything else works with either.
 

@@ -1357,50 +1357,6 @@
         "title": "KvIn",
         "type": "object"
       },
-      "MeOut": {
-        "description": "The reader's private history with one publisher (polls cover every publisher).",
-        "properties": {
-          "badges": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Badges",
-            "type": "array"
-          },
-          "onboarding": {
-            "$ref": "#/components/schemas/OnboardingState"
-          },
-          "points": {
-            "title": "Points",
-            "type": "integer"
-          },
-          "polls": {
-            "items": {
-              "$ref": "#/components/schemas/PollHistory"
-            },
-            "title": "Polls",
-            "type": "array"
-          },
-          "reads": {
-            "description": "items finished with this publisher",
-            "title": "Reads",
-            "type": "integer"
-          },
-          "streak": {
-            "$ref": "#/components/schemas/StreakOut"
-          }
-        },
-        "required": [
-          "polls",
-          "streak",
-          "points",
-          "badges",
-          "onboarding",
-          "reads"
-        ],
-        "title": "MeOut",
-        "type": "object"
-      },
       "MeanShift": {
         "properties": {
           "dx": {
@@ -1589,6 +1545,69 @@
           "name"
         ],
         "title": "OrgIn",
+        "type": "object"
+      },
+      "OrgMembership": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role"
+        ],
+        "title": "OrgMembership",
+        "type": "object"
+      },
+      "OrgOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plan": {
+            "title": "Plan",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role",
+          "plan"
+        ],
+        "title": "OrgOut",
         "type": "object"
       },
       "PingBody": {
@@ -2003,6 +2022,31 @@
           "marketing"
         ],
         "title": "PrefsIn",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "name"
+        ],
+        "title": "ProfileOut",
         "type": "object"
       },
       "PublicCorrection": {
@@ -3029,6 +3073,52 @@
         "title": "VersionSummary",
         "type": "object"
       },
+      "tsp__accounts__api__MeOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only when the identity provider verified it",
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/OrgMembership"
+            },
+            "title": "Organizations",
+            "type": "array"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "email",
+          "name",
+          "organizations"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "tsp__accounts__api__ProfileIn": {
         "properties": {
           "name": {
@@ -3060,6 +3150,50 @@
           "decision"
         ],
         "title": "ReviewBody",
+        "type": "object"
+      },
+      "tsp__engage__api__MeOut": {
+        "description": "The reader's private history with one publisher (polls cover every publisher).",
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollHistory"
+            },
+            "title": "Polls",
+            "type": "array"
+          },
+          "reads": {
+            "description": "items finished with this publisher",
+            "title": "Reads",
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "polls",
+          "streak",
+          "points",
+          "badges",
+          "onboarding",
+          "reads"
+        ],
+        "title": "MeOut",
         "type": "object"
       },
       "tsp__engage__api__ReviewBody": {
@@ -5011,7 +5145,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeOut"
+                  "$ref": "#/components/schemas/tsp__engage__api__MeOut"
                 }
               }
             },
@@ -6127,9 +6261,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Me Api Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/tsp__accounts__api__MeOut"
                 }
               }
             },
@@ -6155,9 +6287,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Update Me Api Me Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProfileOut"
                 }
               }
             },
@@ -6703,8 +6833,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/OrgOut"
                   },
                   "title": "Response List Orgs Api Orgs Get",
                   "type": "array"
@@ -6733,9 +6862,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Org Api Orgs Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OrgMembership"
                 }
               }
             },
