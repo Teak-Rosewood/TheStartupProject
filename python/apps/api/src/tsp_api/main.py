@@ -603,7 +603,13 @@ def build_app(
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
             vector=vector,
             low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
-            on_balance=admin_notices(accounts, notify_user),
+            # In-app always; email too with AI_CREDIT_EMAILS=1 (links to APP_URL/billing).
+            on_balance=admin_notices(
+                accounts,
+                notify_user,
+                email=notifier.queue if os.environ.get("AI_CREDIT_EMAILS", "0") == "1" else None,
+                url=f"{notifier.base_url.rstrip('/')}/billing",
+            ),
         )
         app.state.ai_gateway = gateway
         app.include_router(build_ai_router(gateway), prefix=settings.api_prefix)

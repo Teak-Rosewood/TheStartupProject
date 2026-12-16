@@ -9,6 +9,7 @@ import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request
@@ -207,6 +208,7 @@ _CHAT_RESPONSES: dict[int | str, dict[str, Any]] = {
 BalanceState = Literal["low", "empty"]
 OnBalance = Callable[[AsyncSession, str, int, BalanceState], Awaitable[None]]
 CREDITS_KIND = "ai.credits"
+EMAIL_TEMPLATE = "ai_credits"
 
 
 def balance_crossed(before: int, after: int, threshold: int) -> BalanceState | None:
@@ -219,9 +221,15 @@ def balance_crossed(before: int, after: int, threshold: int) -> BalanceState | N
     return None
 
 
-def admin_notices(accounts: Accounts, notify: Any) -> OnBalance:
+def admin_notices(
+    accounts: Accounts, notify: Any, *, email: Any = None, url: str | None = None
+) -> OnBalance:
     """An ``on_balance`` hook that sends each owner and admin of the organization an in-app
-    notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``."""
+    notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``.
+
+    With ``email`` (the shape of ``tsp.notify.Notifier.queue``) each of them also gets a
+    transactional email from the ``ai_credits`` template, with ``url`` as the link to buy credits
+    or change plan when given. Closed and disabled accounts get no email."""
 
     async def hook(s: AsyncSession, org_id: str, balance: int, state: BalanceState) -> None:
         if state == "empty":
@@ -233,11 +241,27 @@ def admin_notices(accounts: Accounts, notify: Any) -> OnBalance:
                 f"{balance} credits are left. AI requests stop when the balance reaches zero; "
                 "buy a credit pack or upgrade your plan to keep them running."
             )
-        for m, _user in await accounts.members(s, org_id):
-            if m.role in ("owner", "admin"):
-                await notify(s, m.user_sub, CREDITS_KIND, title, body, None)
+        for m, user in await accounts.members(s, org_id):
+            if m.role not in ("owner", "admin"):
+                continue
+            await notify(s, m.user_sub, CREDITS_KIND, title, body, None)
+            if email is not None and _reachable(user):
+                await email(
+                    s, user.email, EMAIL_TEMPLATE, {"title": title, "body": body, "url": url}
+                )
 
     return hook
+
+
+def _reachable(user: Any) -> bool:
+    return bool(
+        user is not None and user.email and user.deleted_at is None and user.disabled_at is None
+    )
+
+
+def templates_dir() -> Path:
+    """The sample app's own email templates (``ai_credits``): add it to the notifier's ``Templates``."""
+    return Path(__file__).parent / "templates"
 
 
 @dataclass

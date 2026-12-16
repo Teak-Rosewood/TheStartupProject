@@ -19,6 +19,8 @@ from tsp.notify import Notifier, Outgoing, SesTransport, Templates
 from tsp.notify import register_jobs as register_notify_jobs
 from tsp.payments import BillingProfile, Invoice, Payment
 
+from .ai import templates_dir as app_templates_dir
+
 log = logging.getLogger("tsp_api.notify")
 
 
@@ -44,7 +46,7 @@ def build_notifier(env: Mapping[str, str] | None = None) -> Notifier:
     )
     return Notifier(
         transport,
-        Templates(cms_templates_dir(), engage_templates_dir()),
+        Templates(app_templates_dir(), cms_templates_dir(), engage_templates_dir()),
         sender=e.get("SES_FROM", "dev <no-reply@localhost>"),
         brand=e.get("BRAND_NAME", "Your product"),
         base_url=app_url,

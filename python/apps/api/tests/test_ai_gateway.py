@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -728,3 +729,60 @@ def test_owners_and_admins_get_the_credit_notice(ctx):
     assert [r[0] for r in got] == sorted([OWNER, admin])
     assert all(r[1] == "ai.credits" and "running low" in r[2] for r in got)
     assert "96 credits are left" in got[0][3]
+
+
+def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):
+    admin, member, gone = (
+        "bbbbbbbb-0000-0000-0000-00000000000b",
+        "cccccccc-0000-0000-0000-00000000000c",
+        "dddddddd-0000-0000-0000-00000000000d",
+    )
+
+    async def add():
+        from tsp.accounts.models import Membership, User
+
+        d = Database(DB)
+        async with d.session() as s:
+            for sub, role in ((admin, "admin"), (member, "member"), (gone, "admin")):
+                await ctx.gw.accounts.ensure_user(
+                    s, sub, email=f"{sub[:4]}@example.com", email_verified=True
+                )
+                s.add(Membership(org_id=ctx.org, user_sub=sub, role=role))
+            await s.flush()
+            (await s.get(User, gone)).disabled_at = datetime.now(UTC)
+        await d.dispose()
+
+    asyncio.run(add())
+    sent = []
+
+    async def queue(s, to, template, context):
+        sent.append((to, template, context))
+
+    ctx.gw.low_balance_at = 99
+    ctx.gw.on_balance = admin_notices(
+        ctx.gw.accounts, notify_user, email=queue, url="https://app.test/billing"
+    )
+    assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
+    assert sorted(to for to, _, _ in sent) == ["bbbb@example.com", "o@example.com"]
+    _, template, context = sent[0]
+    assert template == "ai_credits" and context["url"] == "https://app.test/billing"
+    assert "running low" in context["title"] and "96 credits are left" in context["body"]
+
+
+def test_the_credit_email_renders_with_its_link():
+    from tsp_api.notifications import build_notifier
+
+    n = build_notifier({})
+    out = n.templates.render(
+        "ai_credits",
+        {
+            "title": "Your AI credits are running low",
+            "body": "96 credits are left.",
+            "url": "https://app.test/billing",
+            "brand": "Acme",
+            "footer": "",
+            "unsubscribe_url": None,
+        },
+    )
+    assert out.subject == "Your AI credits are running low"
+    assert "https://app.test/billing" in out.html and "96 credits are left." in out.text
