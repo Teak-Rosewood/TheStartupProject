@@ -181,3 +181,11 @@ See [the worker's README](../python/apps/worker/README.md).
 | `TSP_SOURCES_BUCKET` | none | S3 bucket for raw source files. |
 | `DIGEST_WEEKDAY` | `0` (Monday) | Day the weekly newsletter goes out. |
 | `I18N_DIRS` | none | Extra message catalog folders (`<dir>/<lang>/messages.po`). |
+
+## Load test
+
+Read by `python -m tsp_api.loadtest`, not by a running app. See the [scaling playbook](aws/10-scaling-playbook.md#load-test-before-each-stage).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LOADTEST_TOKEN` | none | Bearer token sent with every request, for signed-in routes. `--token-env` names another variable. |

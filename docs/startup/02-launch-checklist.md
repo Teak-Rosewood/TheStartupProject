@@ -21,7 +21,7 @@ Tick each item or write down why not. Items link to where this kit helps.
 - [ ] First deploy done, rollback rehearsed ([runbooks](../aws/12-runbooks.md))
 - [ ] Backup restore drill passed at least once on production data
 - [ ] Alarms deliver to a mailbox someone reads; budget alerts set ([observability](../aws/08-observability.md))
-- [ ] Basic load test of sign-in and the main API path at 5× expected launch traffic
+- [ ] Basic load test of the main API path at 5× expected launch traffic with `python -m tsp_api.loadtest` ([how](../aws/10-scaling-playbook.md#load-test-before-each-stage)), signed in with a test account's token
 - [ ] Friendly error pages and a status page ([support and ops](06-support-and-ops.md))
 
 ## Product
