@@ -68,9 +68,13 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 `build_router(org_of, session)` mounts read-only routes under `/graph`: `GET /entities?q=`, `GET /entities/{id}/neighbours?depth=&at=&rel=` and `GET /series/{key}?start=&end=`. `org_of` is your dependency that returns the caller's organization id.
 
+## Staff console
+
+`tsp.graph.admin.GRAPH_VIEWS` (extra `admin`) are read-only staff console views of entities, documents, claims, links and series, for the support and superadmin roles. The sample API does not mount the graph, so a product that does passes them to `mount_admin(extra_views=...)`.
+
 ## Not built yet
 
-Staff console views and the data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
+Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion), embedding-based `resolve`, and a "supersedes" document helper. Add them when a product needs them.
 
 ## In the sample worker
 
