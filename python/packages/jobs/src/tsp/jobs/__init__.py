@@ -5,7 +5,15 @@ from pathlib import Path
 from .models import CronJob, Job
 from .registry import JobContext, JobRegistry, enqueue
 from .schedule import next_run, parse_schedule
-from .worker import Worker, claim_jobs, fail_job, finish_job, worker_lifespan
+from .worker import (
+    Worker,
+    claim_jobs,
+    fail_job,
+    finish_job,
+    release_job,
+    renew_lease,
+    worker_lifespan,
+)
 
 __all__ = [
     "CronJob",
@@ -17,6 +25,8 @@ __all__ = [
     "enqueue",
     "fail_job",
     "finish_job",
+    "release_job",
+    "renew_lease",
     "migrations_path",
     "next_run",
     "parse_schedule",

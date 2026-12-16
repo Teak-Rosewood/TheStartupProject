@@ -157,6 +157,7 @@ async def test_an_access_check_decides_between_the_story_and_a_preview(db, svc, 
             "remaining": 0,
             "wall": "hard",
             "require_account": False,
+            "receipt": False,
         }
         assert "ten minutes" not in walled.text  # the rest of the story never leaves the server
         decision["full"] = True

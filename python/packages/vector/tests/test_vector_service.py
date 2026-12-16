@@ -1,8 +1,10 @@
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
 from tsp.audit import Actor, AuditLog
+from tsp.db import scope_org
 from tsp.jobs import Job, JobRegistry, Worker
 from tsp.metering import UsageRecord
 from tsp.server import Settings, create_app, db_session
@@ -20,11 +22,28 @@ from tsp.vector import (
     register_jobs,
     register_with_compliance,
 )
-from vector_support import DIMS, URL
+from vector_support import DIMS, URL, run_as_app_role
 
 ORG = "org1"
 ACTOR = Actor("u1", "customer")
 DOC = "Intro\n\nThe cat sat on the mat and purred.\n\nGardening\n\nTomatoes need sun and water every day."
+
+
+@pytest.fixture(autouse=True)
+async def as_app_role(db):
+    """The service tests run as an ordinary role, so they also prove the service scopes itself
+    for the row-level security on collections, documents, chunks, files and usage records."""
+    stop = await run_as_app_role(db)
+    yield
+    stop()
+
+
+@asynccontextmanager
+async def as_org(db, org=ORG):
+    """A session scoped to ``org``, for checking or arranging rows directly."""
+    async with db.session() as s:
+        await scope_org(s, org)
+        yield s
 
 
 def make(db, embedder, **kw):
@@ -51,7 +70,7 @@ async def test_index_then_search_finds_the_right_passage_with_its_source(db, emb
         and "cat sat" in hits[0]["content"]
         and hits[0]["title"] == "Pets"
     )
-    async with db.session() as s:
+    async with as_org(db) as s:
         kinds = [r.kind for r in (await s.execute(select(UsageRecord))).scalars()]
         d = await s.get(__import__("tsp.vector", fromlist=["Document"]).Document, doc_id)
     assert (
@@ -69,7 +88,7 @@ async def test_same_content_is_one_document_and_ingest_is_idempotent(db, embedde
     assert again.id == doc_id
     await svc.ingest(doc_id)  # already ready: no work
     assert len(embedder.calls) == calls
-    async with db.session() as s:
+    async with as_org(db) as s:
         jobs = (await s.execute(select(Job))).scalars().all()
     assert len(jobs) == 1
 
@@ -90,14 +109,14 @@ async def test_failed_embed_retries_without_duplicate_chunks(db, embedder):
     svc.embedder = flaky
     with pytest.raises(RuntimeError):
         await svc.ingest(doc.id)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (
             await s.get(__import__("tsp.vector", fromlist=["Document"]).Document, doc.id)
         ).status == "failed"
     boom["on"] = False
     await svc.ingest(doc.id)
     await svc.ingest(doc.id)
-    async with db.session() as s:
+    async with as_org(db) as s:
         n = (
             await s.execute(
                 text("select count(*) from vector_chunks where document_id = :d"), {"d": doc.id}
@@ -126,7 +145,7 @@ async def test_empty_and_unreadable_documents_fail_cleanly(db, embedder):
         await svc.create_collection(s, ORG, "kb")
         doc = await svc.add_document(s, ORG, "kb", text_="   ")
     await svc.ingest(doc.id)  # permanent: marked failed, no exception, no endless retry
-    async with db.session() as s:
+    async with as_org(db) as s:
         d = await s.get(__import__("tsp.vector", fromlist=["Document"]).Document, doc.id)
     assert d.status == "failed" and "no text" in d.error
 
@@ -134,7 +153,7 @@ async def test_empty_and_unreadable_documents_fail_cleanly(db, embedder):
 async def test_uploaded_files_are_read_from_object_storage(db, embedder, tmp_path):
     store = LocalObjectStore(tmp_path)
     store.put("uploads/org1/f1.txt", b"Bananas are rich in potassium.")
-    async with db.session() as s:
+    async with as_org(db) as s:
         s.add(
             StoredFile(
                 id="f1",
@@ -170,11 +189,11 @@ async def test_plan_limits(db, embedder):
             await svc.add_document(s, ORG, "kb", text_="two")
     await svc.ingest(first.id)
     chunky = make(db, embedder, limits=limits)
-    async with db.session() as s:
+    async with as_org(db) as s:
         await s.execute(text("delete from vector_documents"))  # make room for a second doc
         second = await chunky.add_document(s, ORG, "kb", text_="a\n\n" + "word " * 700)
     await chunky.ingest(second.id)
-    async with db.session() as s:
+    async with as_org(db) as s:
         d = await s.get(__import__("tsp.vector", fromlist=["Document"]).Document, second.id)
     assert d.status == "failed" and "passages" in d.error
 
@@ -183,7 +202,7 @@ async def test_delete_document_removes_vectors_and_audits(db, embedder):
     svc, doc_id = await indexed(db, embedder)
     async with db.session() as s:
         await svc.delete_document(s, ORG, doc_id, actor=ACTOR)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (await svc.search(s, ORG, "kb", "cat")) == []
         assert (await s.execute(text("select count(*) from vector_chunks"))).scalar_one() == 0
         assert "vector.document_deleted" in [
@@ -204,7 +223,7 @@ async def test_reembed_switches_models_and_drops_the_old_vectors(db, embedder):
     cid = (await _collection(db)).id
     await svc.reembed(cid, "m2")
     assert (await _collection(db)).embed_model == "m2"
-    async with db.session() as s:
+    async with as_org(db) as s:
         models = (
             (await s.execute(text("select distinct embed_model from vector_chunks")))
             .scalars()
@@ -219,7 +238,7 @@ async def test_reembed_switches_models_and_drops_the_old_vectors(db, embedder):
 async def _collection(db):
     from tsp.vector import Collection
 
-    async with db.session() as s:
+    async with as_org(db) as s:
         return (await s.execute(select(Collection))).scalar_one()
 
 
@@ -254,7 +273,7 @@ async def test_compliance_exports_and_erases_a_users_documents(db, embedder):
         assert [d["title"] for d in await c.ex["vector"](s, "u1")] == ["Pets"]
         assert await c.ex["vector"](s, "someone-else") == []
         await c.er["vector"](s, "u1")
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (await s.execute(text("select count(*) from vector_chunks"))).scalar_one() == 0
         assert (await s.execute(text("select count(*) from vector_documents"))).scalar_one() == 0
 
@@ -263,7 +282,7 @@ async def test_delete_org_clears_everything(db, embedder):
     svc, _ = await indexed(db, embedder)
     async with db.session() as s:
         await svc.delete_org(s, ORG, actor=ACTOR)
-    async with db.session() as s:
+    async with as_org(db) as s:
         for t in ("vector_chunks", "vector_documents", "vector_collections"):
             assert (await s.execute(text(f"select count(*) from {t}"))).scalar_one() == 0
 
@@ -338,3 +357,30 @@ async def test_http_api(db, embedder):
         killed["on"] = False
         assert (await c.delete(f"{base}/documents/{r.json()['id']}")).status_code == 204
         assert (await c.get(f"{base}/documents")).json() == []
+
+
+async def test_collections_and_documents_are_isolated_by_organization(db, embedder):
+    from sqlalchemy.exc import DBAPIError
+    from tsp.db import scope_all_orgs
+    from tsp.vector import Collection, Document
+
+    svc = make(db, embedder)
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "kb")
+        await svc.add_document(s, ORG, "kb", text_="ours")
+        await svc.create_collection(s, "org2", "kb")
+        await svc.add_document(s, "org2", "kb", text_="theirs")
+    async with db.session() as s:
+        for model in (Collection, Document):
+            assert (await s.execute(select(model.org_id))).scalars().all() == []  # no scope
+        await scope_org(s, ORG)
+        for model in (Collection, Document):
+            assert (await s.execute(select(model.org_id))).scalars().all() == [ORG]
+        await scope_all_orgs(s)
+        assert sorted((await s.execute(select(Document.org_id))).scalars()) == [ORG, "org2"]
+        assert [c.name for c in await svc.collections(s, ORG)] == ["kb"]  # rescoped to ORG
+    async with as_org(db) as s:
+        s.add(Collection(org_id="org2", name="sneaky", embed_model="m1", dims=DIMS))
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()

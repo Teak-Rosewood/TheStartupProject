@@ -284,3 +284,41 @@ async def test_purge_applies_the_retention_schedule(pw, db):
         await s.execute(text("update pw_reads set at = now() - interval '401 days'"))
         assert await pw.purge(s) == 1
         assert (await s.execute(text("select count(*) from pw_reads"))).scalar_one() == 0
+
+
+# -- which policy applies -------------------------------------------------------------------------
+
+
+async def _policy(pw, db, name, free, **kw):
+    async with db.session() as s:
+        return (await pw.set_policy(s, ORG, name, free_items=free, window_days=7, **kw)).id
+
+
+async def test_the_newest_active_policy_applies(pw, db):
+    await _policy(pw, db, "generous", 5)
+    await _policy(pw, db, "strict", 0)  # made later, so it wins every time
+    for _ in range(3):
+        d = await read(pw, db, browser(), item(1))
+        assert not d.allowed and d.reason == "wall"
+
+
+async def test_a_policy_naming_the_type_beats_a_newer_catch_all(pw, db):
+    await _policy(pw, db, "recipes", 0, applies_to=["recipe"])
+    await _policy(pw, db, "everything", 5)
+    assert not (await read(pw, db, browser(), item(1))).allowed
+    other = Item("guide-1", ORG, "guide")  # only the catch-all covers this type
+    assert (await read(pw, db, browser(), other)).reason == "free_quota"
+
+
+async def test_switching_and_retiring_policies(pw, db):
+    old = await _policy(pw, db, "strict", 0)
+    new = await _policy(pw, db, "generous", 5, replace=True)
+    async with db.session() as s:
+        assert [p.id for p in await pw.policies(s, ORG)] == [new]
+        assert [p.id for p in await pw.policies(s, ORG, active_only=False)] == [new, old]
+    assert (await read(pw, db, browser(), item(1))).reason == "free_quota"
+    async with db.session() as s:
+        assert await pw.deactivate_policy(s, ORG, new) is True
+        assert await pw.deactivate_policy(s, ORG, new) is False  # already retired
+        assert await pw.deactivate_policy(s, "someone-else", old) is False
+    assert (await read(pw, db, browser(), item(2))).reason == "open"  # no active policy left

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,11 +18,18 @@ from .service import (
     ApiKeyInfo,
     ForbiddenError,
     InviteError,
+    InviteLimitError,
     NotFoundError,
     OwnershipError,
 )
 
-_STATUS = {NotFoundError: 404, ForbiddenError: 403, OwnershipError: 409, InviteError: 400}
+_STATUS = {
+    NotFoundError: 404,
+    ForbiddenError: 403,
+    OwnershipError: 409,
+    InviteError: 400,
+    InviteLimitError: 429,
+}
 
 
 def to_http(e: AccountsError) -> HTTPException:
@@ -52,6 +60,70 @@ class KeyIn(BaseModel):
 
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+
+
+class OrgMembership(BaseModel):
+    id: str
+    name: str
+    slug: str
+    role: str = Field(description="owner, admin or member")
+
+
+class MeOut(BaseModel):
+    sub: str
+    email: str | None = Field(description="Set only when the identity provider verified it")
+    name: str | None
+    organizations: list[OrgMembership]
+
+
+class ProfileOut(BaseModel):
+    sub: str
+    name: str | None
+
+
+class OrgOut(OrgMembership):
+    plan: str
+
+
+class MemberOut(BaseModel):
+    sub: str
+    role: str = Field(description="owner, admin or member")
+    email: str | None
+    name: str | None
+
+
+class RoleOut(BaseModel):
+    sub: str
+    role: str
+
+
+class InviteOut(BaseModel):
+    id: str
+    email: str
+    role: str
+    expires_at: datetime
+    token: str = Field(description="Shown once: email it to the invitee or copy the link")
+
+
+class AcceptedOut(BaseModel):
+    org_id: str
+    role: str
+
+
+class NewApiKeyOut(BaseModel):
+    id: str
+    name: str
+    scopes: list[str]
+    key: str = Field(description="Shown once; only its hash is stored")
+
+
+class ApiKeyOut(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    scopes: list[str]
+    last_used_at: datetime | None
+    revoked_at: datetime | None
 
 
 @dataclass
@@ -114,55 +186,55 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         wrapped.__signature__ = __import__("inspect").signature(fn)  # type: ignore[attr-defined]
         return wrapped
 
-    @r.get("/me")
-    async def me(u: User = Depends(account), s: AsyncSession = Depends(session)) -> dict[str, Any]:
+    @r.get("/me", response_model=MeOut)
+    async def me(u: User = Depends(account), s: AsyncSession = Depends(session)) -> MeOut:
         orgs = await accounts.list_orgs(s, u.sub)
-        return {
-            "sub": u.sub,
-            "email": u.email,
-            "name": u.name,
-            "organizations": [
-                {"id": o.id, "name": o.name, "slug": o.slug, "role": role} for o, role in orgs
+        return MeOut(
+            sub=u.sub,
+            email=u.email,
+            name=u.name,
+            organizations=[
+                OrgMembership(id=o.id, name=o.name, slug=o.slug, role=role) for o, role in orgs
             ],
-        }
+        )
 
-    @r.patch("/me")
-    async def update_me(body: ProfileIn, u: User = Depends(account)) -> dict[str, Any]:
+    @r.patch("/me", response_model=ProfileOut)
+    async def update_me(body: ProfileIn, u: User = Depends(account)) -> ProfileOut:
         u.name = body.name.strip()
-        return {"sub": u.sub, "name": u.name}
+        return ProfileOut(sub=u.sub, name=u.name)
 
-    @r.post("/orgs", status_code=201)
+    @r.post("/orgs", status_code=201, response_model=OrgMembership)
     @guard
     async def create_org(
         body: OrgIn,
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> OrgMembership:
         org = await accounts.create_org(s, u.sub, body.name, request=request)
-        return {"id": org.id, "name": org.name, "slug": org.slug, "role": "owner"}
+        return OrgMembership(id=org.id, name=org.name, slug=org.slug, role="owner")
 
-    @r.get("/orgs")
+    @r.get("/orgs", response_model=list[OrgOut])
     async def list_orgs(
         u: User = Depends(account), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[OrgOut]:
         return [
-            {"id": o.id, "name": o.name, "slug": o.slug, "plan": o.plan, "role": role}
+            OrgOut(id=o.id, name=o.name, slug=o.slug, plan=o.plan, role=role)
             for o, role in await accounts.list_orgs(s, u.sub)
         ]
 
-    @r.get("/orgs/{org_id}/members")
+    @r.get("/orgs/{org_id}/members", response_model=list[MemberOut])
     async def members(
         org_id: str,
         m: Membership = Depends(org_member("member")),  # noqa: B008
         s: AsyncSession = Depends(session),
-    ) -> list[dict[str, Any]]:
+    ) -> list[MemberOut]:
         return [
-            {"sub": mem.user_sub, "role": mem.role, "email": usr.email, "name": usr.name}
+            MemberOut(sub=mem.user_sub, role=mem.role, email=usr.email, name=usr.name)
             for mem, usr in await accounts.members(s, org_id)
         ]
 
-    @r.patch("/orgs/{org_id}/members/{sub}")
+    @r.patch("/orgs/{org_id}/members/{sub}", response_model=RoleOut)
     @guard
     async def change_role(
         org_id: str,
@@ -171,9 +243,9 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, str]:
+    ) -> RoleOut:
         await accounts.set_role(s, org_id, u.sub, sub, body.role, request=request)
-        return {"sub": sub, "role": body.role}
+        return RoleOut(sub=sub, role=body.role)
 
     @r.delete("/orgs/{org_id}/members/{sub}", status_code=204)
     @guard
@@ -186,7 +258,7 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
     ) -> None:
         await accounts.remove_member(s, org_id, u.sub, sub, request=request)
 
-    @r.post("/orgs/{org_id}/invites", status_code=201)
+    @r.post("/orgs/{org_id}/invites", status_code=201, response_model=InviteOut)
     @guard
     async def invite(
         org_id: str,
@@ -194,16 +266,12 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> InviteOut:
         inv, token = await accounts.invite(s, org_id, u.sub, body.email, body.role, request=request)
         # The token is shown once. Email it to the invitee (tsp.notify) or let the inviter copy the link.
-        return {
-            "id": inv.id,
-            "email": inv.email,
-            "role": inv.role,
-            "expires_at": inv.expires_at,
-            "token": token,
-        }
+        return InviteOut(
+            id=inv.id, email=inv.email, role=inv.role, expires_at=inv.expires_at, token=token
+        )
 
     @r.delete("/orgs/{org_id}/invites/{invite_id}", status_code=204)
     @guard
@@ -216,14 +284,14 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
     ) -> None:
         await accounts.revoke_invite(s, org_id, u.sub, invite_id, request=request)
 
-    @r.post("/invites/accept")
+    @r.post("/invites/accept", response_model=AcceptedOut)
     @guard
     async def accept(
         body: AcceptIn,
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, str]:
+    ) -> AcceptedOut:
         if not u.email:
             raise HTTPException(
                 400,
@@ -233,9 +301,9 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
                 },
             )
         m = await accounts.accept_invite(s, body.token, u.sub, u.email, request=request)
-        return {"org_id": m.org_id, "role": m.role}
+        return AcceptedOut(org_id=m.org_id, role=m.role)
 
-    @r.post("/orgs/{org_id}/api-keys", status_code=201)
+    @r.post("/orgs/{org_id}/api-keys", status_code=201, response_model=NewApiKeyOut)
     @guard
     async def create_key(
         org_id: str,
@@ -243,26 +311,26 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
         request: Request,
         u: User = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> NewApiKeyOut:
         key, raw = await accounts.create_api_key(
             s, org_id, u.sub, body.name, body.scopes, request=request
         )
-        return {"id": key.id, "name": key.name, "scopes": key.scopes, "key": raw}  # shown once
+        return NewApiKeyOut(id=key.id, name=key.name, scopes=key.scopes, key=raw)
 
-    @r.get("/orgs/{org_id}/api-keys")
+    @r.get("/orgs/{org_id}/api-keys", response_model=list[ApiKeyOut])
     @guard
     async def list_keys(
         org_id: str, u: User = Depends(account), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[ApiKeyOut]:
         return [
-            {
-                "id": k.id,
-                "name": k.name,
-                "prefix": k.prefix,
-                "scopes": k.scopes,
-                "last_used_at": k.last_used_at,
-                "revoked_at": k.revoked_at,
-            }
+            ApiKeyOut(
+                id=k.id,
+                name=k.name,
+                prefix=k.prefix,
+                scopes=k.scopes,
+                last_used_at=k.last_used_at,
+                revoked_at=k.revoked_at,
+            )
             for k in await accounts.list_api_keys(s, org_id, u.sub)
         ]
 

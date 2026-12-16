@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
@@ -130,6 +130,56 @@ class PublicTakes(BaseModel):
     items: list[PublicTake]
 
 
+class PollHistory(BaseModel):
+    """One poll the reader answered, with any publisher."""
+
+    poll_id: str
+    before: PollAnswer | None = None
+    after: PollAnswer | None = None
+    shift: tuple[float, float | None] | None = Field(
+        description="(dx, dy) from before to after, once both are answered; dy is null on one axis"
+    )
+
+
+class StreakOut(BaseModel):
+    current: int = Field(description="consecutive weeks that met the goal")
+    best: int
+    week: str = Field(description="this ISO week in the organization's time zone, e.g. 2026-W41")
+    progress: int = Field(description="items finished so far this week")
+    goal: int
+    met_this_week: bool
+
+
+class OnboardingState(BaseModel):
+    done: list[str]
+    remaining: list[str]
+
+
+class MeOut(BaseModel):
+    """The reader's private history with one publisher (polls cover every publisher)."""
+
+    polls: list[PollHistory]
+    streak: StreakOut
+    points: int
+    badges: list[str]
+    onboarding: OnboardingState
+    reads: int = Field(description="items finished with this publisher")
+
+
+class MySubmission(BaseModel):
+    """One of the reader's own takes, with any publisher, and where moderation stands."""
+
+    id: str
+    item_id: str
+    side: str
+    body: str
+    status: str = Field(description="pending, accepted, rejected or appealed")
+    reasons: list[str] = Field(description="why it was rejected, or flagged for a person")
+    needs_review: bool
+    points: int
+    appeal: str | None = Field(description="the appeal's complaint id, once appealed")
+
+
 def build_router(
     account: Callable[..., Any],
     session: Callable[..., Any],
@@ -148,8 +198,8 @@ def build_router(
     @r.get("/me")
     async def me(
         org_id: str, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
-        return await engage(s).me(u.sub, org_id)
+    ) -> MeOut:
+        return MeOut.model_validate(await engage(s).me(u.sub, org_id))
 
     @r.post("/receipts/{item_id}/ping")
     async def ping(
@@ -296,9 +346,14 @@ def build_submissions_router(
     session: Callable[..., Any],
     submissions_factory: Callable[[AsyncSession], Any],
     principal: Callable[..., Any] | None = None,
+    *,
+    allow_submit: Callable[[str], Awaitable[bool]] | None = None,
 ) -> APIRouter:
     """Readers' takes. ``account`` is the signed-in user; ``principal`` (the CMS staff dependency)
-    enables the review queue and appeal decisions. Public reading needs no sign-in."""
+    enables the review queue and appeal decisions. Public reading needs no sign-in.
+
+    ``allow_submit(user_sub)`` is asked before each submit or edit, because each one starts a
+    moderation run that calls a model; when it says no the reader gets 429 ``rate_limited``."""
     from tsp.audit import Actor
     from tsp.cms import Principal
 
@@ -337,6 +392,14 @@ def build_submissions_router(
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
     ) -> SubmissionRef:
+        if allow_submit is not None and not await allow_submit(u.sub):
+            raise HTTPException(
+                429,
+                detail={
+                    "type": "rate_limited",
+                    "message": "too many takes submitted, try again later",
+                },
+            )
         sub = await guard(
             submissions_factory(s).submit(
                 u.sub,
@@ -352,8 +415,8 @@ def build_submissions_router(
     @r.get("/me/submissions")
     async def mine(
         u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
-        return await submissions_factory(s).mine(u.sub)  # type: ignore[no-any-return]
+    ) -> list[MySubmission]:
+        return [MySubmission.model_validate(x) for x in await submissions_factory(s).mine(u.sub)]
 
     @r.post("/submissions/{submission_id}/appeal", status_code=201)
     async def appeal(

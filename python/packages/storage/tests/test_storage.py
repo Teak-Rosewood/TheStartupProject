@@ -5,8 +5,9 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, text
-from tsp.db import Database, upgrade
+from sqlalchemy import event, select, text
+from sqlalchemy.exc import DBAPIError
+from tsp.db import Database, scope_all_orgs, scope_org, upgrade
 from tsp.storage import (
     LocalObjectStore,
     QuotaExceeded,
@@ -19,6 +20,28 @@ from tsp.storage import (
 )
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+APP_ROLE = "tsp_storage_app"  # an ordinary role, so row-level security binds
+
+
+async def run_as_app_role(db):
+    """Run every transaction on ``db`` as an ordinary role, as production does. The tests connect
+    as a superuser, which skips row-level security, so a missing scope would otherwise pass here
+    and fail live. Returns the function that switches it off again."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)
 
 
 @pytest.fixture
@@ -38,7 +61,9 @@ async def db(tmp_path):
     (app / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (app / "script.py.mako").write_text("")
     await asyncio.to_thread(upgrade, URL, app, modules=["tsp.audit", "tsp.storage"])
+    stop = await run_as_app_role(d)
     yield d
+    stop()
     async with d.session() as s:
         await s.execute(text("ALTER TABLE audit_log DISABLE TRIGGER USER"))
         await s.execute(text(drop))
@@ -103,14 +128,7 @@ async def test_quota_counts_pending_and_ready_but_not_deleted(db, store):
         await up.request_upload(
             s, "org2", "u9", "c.png", "image/png", 1000
         )  # another organization has its own allowance
-        store.put(
-            next(iter(s.new)).key
-            if False
-            else (
-                await s.execute(select(StoredFile.key).where(StoredFile.id == first["file_id"]))
-            ).scalar_one(),
-            b"x" * 10,
-        )
+        store.put(first["upload"]["fields"]["key"], b"x" * 10)
         await up.complete(s, "org1", first["file_id"])
         await up.delete(s, "org1", first["file_id"], "u1")
         await up.request_upload(
@@ -152,6 +170,28 @@ async def test_other_organizations_cannot_touch_a_file(db, store):
             with pytest.raises(LookupError):
                 await op
         assert (await up.download_url(s, "org1", r["file_id"])).startswith("file://")
+
+
+async def test_files_are_isolated_by_organization_in_the_database(db, store):
+    up = uploads(store)
+    async with db.session() as s:
+        await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
+        await up.request_upload(s, "org2", "u2", "b.png", "image/png", 10)
+    async with db.session() as s:
+        names = select(StoredFile.filename).order_by(StoredFile.filename)
+        assert (await s.execute(names)).scalars().all() == []  # no scope: nothing
+        await scope_org(s, "org1")
+        assert (await s.execute(names)).scalars().all() == ["a.png"]
+        await scope_all_orgs(s)
+        assert (await s.execute(names)).scalars().all() == ["a.png", "b.png"]
+    async with db.session() as s:
+        await scope_org(s, "org1")
+        s.add(
+            StoredFile(org_id="org2", user_sub="u", key="k", filename="x", content_type="t", size=1)
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()
 
 
 async def test_scanner_can_reject_files(db, store):

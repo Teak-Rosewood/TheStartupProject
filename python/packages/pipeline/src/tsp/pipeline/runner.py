@@ -10,10 +10,10 @@ from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.ai.structured import structured
-from tsp.db import adopt_org, rescope_org
+from tsp.db import adopt_org, rescope_org, scope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from . import trace
@@ -115,12 +115,20 @@ class StepContext:
         max_out = call_params.get("max_tokens")
 
         async def call(m: list[dict[str, Any]]) -> Any:
-            self.check_budget(
-                chosen, estimate_tokens(" ".join(str(x.get("content", "")) for x in m)), max_out
-            )
-            resp = await self.runner.llm.chat.create(model=chosen, messages=m, **call_params)
-            await self._record(chosen, resp)
-            return resp
+            estimated = estimate_tokens(" ".join(str(x.get("content", "")) for x in m))
+            self.check_budget(chosen, estimated, max_out)
+            reserved = await self._reserve(chosen, estimated, max_out)
+            cost = reserved  # kept if the cost can't be worked out: fail safe for the budget
+            try:
+                resp = await self.runner.llm.chat.create(model=chosen, messages=m, **call_params)
+            except BaseException:
+                cost = Decimal(0)
+                raise
+            else:
+                cost = await self._record(chosen, resp)
+                return resp
+            finally:
+                await self._settle(reserved, cost)
 
         if response_schema is not None:
             parsed, _ = await structured(call, msgs, response_schema)
@@ -128,7 +136,59 @@ class StepContext:
         resp = await call(msgs)
         return "".join(c.message.content or "" for c in resp.choices)
 
-    async def _record(self, requested: str, resp: Any) -> None:
+    async def _reserve(self, model: str, estimated_in: int, max_out: int | None) -> Decimal:
+        """Hold the call's projected cost on the run before calling the model, in a transaction of
+        its own, so parallel steps and fan-outs see each other's calls. Raises
+        :class:`BudgetExceeded` when the run has no room for it. Returns the amount held."""
+        if self.budget is None:
+            return Decimal(0)
+        price = self._price(model)
+        if price is None:
+            raise UnpricedModel(f"model {model!r} has no price; add it to Runner(prices=...)")
+        projected = price.cost(estimated_in, max_out or 0)
+        async with self.runner.db.session() as s:
+            await scope_org(s, self.org_id)
+            held = (
+                await s.execute(
+                    text(
+                        "UPDATE pl_runs SET spent_usd = spent_usd + :p WHERE id = :id "
+                        "AND spent_usd < budget_usd AND spent_usd + :p <= budget_usd "
+                        "RETURNING spent_usd"
+                    ),
+                    {"p": projected, "id": self.run_id},
+                )
+            ).first()
+            if held is None:
+                spent = Decimal(
+                    str(
+                        (
+                            await s.execute(
+                                text("SELECT spent_usd FROM pl_runs WHERE id = :id"),
+                                {"id": self.run_id},
+                            )
+                        ).scalar_one()
+                    )
+                )
+                if spent >= self.budget:
+                    raise BudgetExceeded(f"spent ${spent} of ${self.budget}")
+                raise BudgetExceeded(
+                    f"next call could cost up to ${spent + projected} of ${self.budget}"
+                )
+        return projected
+
+    async def _settle(self, reserved: Decimal, cost: Decimal) -> None:
+        """Swap what :meth:`_reserve` held for what the call cost (in its own transaction, so the
+        spend is kept even if this step's transaction rolls back)."""
+        if reserved == cost == 0:
+            return
+        async with self.runner.db.session() as s:
+            await scope_org(s, self.org_id)
+            await s.execute(
+                text("UPDATE pl_runs SET spent_usd = spent_usd + :d WHERE id = :id"),
+                {"d": cost - reserved, "id": self.run_id},
+            )
+
+    async def _record(self, requested: str, resp: Any) -> Decimal:
         usage = resp.usage
         tin = usage.prompt_tokens if usage else 0
         tout = usage.completion_tokens if usage else 0
@@ -152,6 +212,7 @@ class StepContext:
             prompt=f"{self.prompt_key}@{self.prompt_version}" if self.prompt_key else None,
             priced=price is not None,
         )
+        return cost
 
     async def map(
         self,
@@ -467,7 +528,7 @@ class Runner:
         run = await self._lock(
             s, run_id
         )  # short critical section: the model calls are already done
-        run.spent_usd = Decimal(str(run.spent_usd)) + ctx.cost
+        # The run's spend was recorded call by call (StepContext._reserve and _settle).
         if error is None:
             step.status, step.output = "succeeded", output
             await trace.emit(s, run_id, "step.succeeded", step.name, cost_usd=str(ctx.cost))

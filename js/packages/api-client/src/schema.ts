@@ -1921,6 +1921,58 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** AcceptedOut */
+        AcceptedOut: {
+            /** Org Id */
+            org_id: string;
+            /** Role */
+            role: string;
+        };
+        /**
+         * AccessOut
+         * @description Whether this reader may read the item now, and why.
+         */
+        AccessOut: {
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Reason
+             * @description entitled (subscriber), free_quota, gift, unlocked, crawler, open (no policy applies) or wall
+             * @enum {string}
+             */
+            reason: "entitled" | "free_quota" | "gift" | "unlocked" | "crawler" | "wall" | "open";
+            /**
+             * Remaining
+             * @description further new items this reader may open in the window; -1 when not metered
+             */
+            remaining: number;
+            /**
+             * Require Account
+             * @description the wall here asks for a free account
+             */
+            require_account: boolean;
+            /**
+             * Wall
+             * @enum {string}
+             */
+            wall: "hard" | "soft";
+        };
+        /** AccountDeletionOut */
+        AccountDeletionOut: {
+            /** Id */
+            id: string;
+            /** Scheduled For */
+            scheduled_for: string | null;
+            /** Status */
+            status: string;
+        };
+        /** AccountDeletionStatusOut */
+        AccountDeletionStatusOut: {
+            /** Pending */
+            pending: boolean;
+            /** Scheduled For */
+            scheduled_for: string | null;
+        };
         /** AnswerBody */
         AnswerBody: {
             /** Phase */
@@ -1939,6 +1991,21 @@ export interface components {
                 number,
                 number | null
             ] | null;
+        };
+        /** ApiKeyOut */
+        ApiKeyOut: {
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
         };
         /** AppealBody */
         AppealBody: {
@@ -2047,6 +2114,30 @@ export interface components {
             /** Subscription Id */
             subscription_id?: string | null;
         };
+        /** ConsentStatusOut */
+        ConsentStatusOut: {
+            /**
+             * Required
+             * @description Documents to accept again, at this version
+             */
+            required: components["schemas"]["StaleDocument"][];
+            /** Up To Date */
+            up_to_date: boolean;
+        };
+        /** ConsentsAcceptedOut */
+        ConsentsAcceptedOut: {
+            /** Accepted */
+            accepted: {
+                [key: string]: string;
+            };
+        };
+        /** CookieCategory */
+        CookieCategory: {
+            /** Id */
+            id: string;
+            /** Required */
+            required: boolean;
+        };
         /**
          * CorrectionBody
          * @description Required when the item is already published: what changed, for readers.
@@ -2066,6 +2157,26 @@ export interface components {
         CorrectionsLog: {
             /** Corrections */
             corrections: components["schemas"]["PublicCorrection"][];
+        };
+        /** DataExportOut */
+        DataExportOut: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @description pending, completed, failed or cancelled
+             */
+            status: string;
+            /**
+             * Url
+             * @description A download link once the export is ready, for an hour
+             */
+            url: string | null;
+        };
+        /** DeletionCancelledOut */
+        DeletionCancelledOut: {
+            /** Cancelled */
+            cancelled: boolean;
         };
         /** DeviceIn */
         DeviceIn: {
@@ -2106,6 +2217,16 @@ export interface components {
              * @description not_signed_in, not_subscribed, onboarding_incomplete or not_read
              */
             reasons: string[];
+        };
+        /** EmailPreferencesOut */
+        EmailPreferencesOut: {
+            /**
+             * Email
+             * @description The account's verified email, if it has one
+             */
+            email: string | null;
+            /** Marketing */
+            marketing: boolean;
         };
         /**
          * EmbeddingRequest
@@ -2154,6 +2275,14 @@ export interface components {
              */
             type?: string;
         };
+        /** GiftOut */
+        GiftOut: {
+            /**
+             * Token
+             * @description add as ?g=<token> to the item's link
+             */
+            token: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2196,6 +2325,25 @@ export interface components {
              * @default member
              */
             role?: string;
+        };
+        /** InviteOut */
+        InviteOut: {
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /**
+             * Token
+             * @description Shown once: email it to the invitee or copy the link
+             */
+            token: string;
         };
         /** ItemBody */
         ItemBody: {
@@ -2362,6 +2510,52 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /** LegalConfigOut */
+        LegalConfigOut: {
+            /**
+             * Consent Required
+             * @description Ids of the documents a user must accept
+             */
+            consent_required: string[];
+            /** Cookie Categories */
+            cookie_categories: components["schemas"]["CookieCategory"][];
+            /** Documents */
+            documents: {
+                [key: string]: components["schemas"]["LegalDocumentRef"];
+            };
+        };
+        /** LegalDocumentOut */
+        LegalDocumentOut: {
+            /** Id */
+            id: string;
+            /** Requires Consent */
+            requires_consent: boolean;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
+        /** LegalDocumentRef */
+        LegalDocumentRef: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
+        /** LegalDocumentsOut */
+        LegalDocumentsOut: {
+            /** Documents */
+            documents: components["schemas"]["LegalDocumentOut"][];
+        };
+        /** MarkedReadOut */
+        MarkedReadOut: {
+            /** Marked */
+            marked: number;
+        };
         /** MeanShift */
         MeanShift: {
             /** Dx */
@@ -2370,6 +2564,67 @@ export interface components {
             dy: number | null;
             /** N */
             n: number;
+        };
+        /** MemberOut */
+        MemberOut: {
+            /** Email */
+            email: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Sub */
+            sub: string;
+        };
+        /**
+         * MySubmission
+         * @description One of the reader's own takes, with any publisher, and where moderation stands.
+         */
+        MySubmission: {
+            /**
+             * Appeal
+             * @description the appeal's complaint id, once appealed
+             */
+            appeal: string | null;
+            /** Body */
+            body: string;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Points */
+            points: number;
+            /**
+             * Reasons
+             * @description why it was rejected, or flagged for a person
+             */
+            reasons: string[];
+            /** Side */
+            side: string;
+            /**
+             * Status
+             * @description pending, accepted, rejected or appealed
+             */
+            status: string;
+        };
+        /** NewApiKeyOut */
+        NewApiKeyOut: {
+            /** Id */
+            id: string;
+            /**
+             * Key
+             * @description Shown once; only its hash is stored
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes: string[];
         };
         /** NoteIn */
         NoteIn: {
@@ -2383,6 +2638,36 @@ export interface components {
             /** Kind */
             kind: string;
         };
+        /** NotificationOut */
+        NotificationOut: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Read */
+            read: boolean;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string | null;
+        };
+        /** NotificationsOut */
+        NotificationsOut: {
+            /** Items */
+            items: components["schemas"]["NotificationOut"][];
+            /**
+             * Unread
+             * @description Unread notifications in all, not only on this page
+             */
+            unread: number;
+        };
         /** OnboardingOut */
         OnboardingOut: {
             /** Points */
@@ -2390,10 +2675,47 @@ export interface components {
             /** Remaining */
             remaining: string[];
         };
+        /** OnboardingState */
+        OnboardingState: {
+            /** Done */
+            done: string[];
+            /** Remaining */
+            remaining: string[];
+        };
         /** OrgIn */
         OrgIn: {
             /** Name */
             name: string;
+        };
+        /** OrgMembership */
+        OrgMembership: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Slug */
+            slug: string;
+        };
+        /** OrgOut */
+        OrgOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Plan */
+            plan: string;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Slug */
+            slug: string;
         };
         /** PingBody */
         PingBody: {
@@ -2473,6 +2795,24 @@ export interface components {
             /** Opens At */
             opens_at?: string | null;
         };
+        /**
+         * PollHistory
+         * @description One poll the reader answered, with any publisher.
+         */
+        PollHistory: {
+            after?: components["schemas"]["PollAnswer"] | null;
+            before?: components["schemas"]["PollAnswer"] | null;
+            /** Poll Id */
+            poll_id: string;
+            /**
+             * Shift
+             * @description (dx, dy) from before to after, once both are answered; dy is null on one axis
+             */
+            shift: [
+                number,
+                number | null
+            ] | null;
+        };
         /** PollOut */
         PollOut: {
             /** Axes */
@@ -2501,6 +2841,13 @@ export interface components {
         PrefsIn: {
             /** Marketing */
             marketing: boolean;
+        };
+        /** ProfileOut */
+        ProfileOut: {
+            /** Name */
+            name: string | null;
+            /** Sub */
+            sub: string;
         };
         /**
          * PublicCorrection
@@ -2667,6 +3014,13 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** RoleOut */
+        RoleOut: {
+            /** Role */
+            role: string;
+            /** Sub */
+            sub: string;
+        };
         /** ScheduleBody */
         ScheduleBody: {
             /**
@@ -2744,6 +3098,15 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** StaleDocument */
+        StaleDocument: {
+            /** Id */
+            id: string;
+            /** Url */
+            url: string;
+            /** Version */
+            version: string;
+        };
         /**
          * StoryAccess
          * @description Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -2756,6 +3119,12 @@ export interface components {
              * @description why, e.g. free_quota, entitled, gift, crawler or wall
              */
             reason: string;
+            /**
+             * Receipt
+             * @description a read receipt was started for this signed-in reader, so the page may send reading pings for the story's id
+             * @default false
+             */
+            receipt?: boolean;
             /**
              * Remaining
              * @description further new stories this window; -1 = unmetered
@@ -2770,6 +3139,30 @@ export interface components {
             require_account?: boolean;
             /** Wall */
             wall?: ("hard" | "soft") | null;
+        };
+        /** StreakOut */
+        StreakOut: {
+            /** Best */
+            best: number;
+            /**
+             * Current
+             * @description consecutive weeks that met the goal
+             */
+            current: number;
+            /** Goal */
+            goal: number;
+            /** Met This Week */
+            met_this_week: boolean;
+            /**
+             * Progress
+             * @description items finished so far this week
+             */
+            progress: number;
+            /**
+             * Week
+             * @description this ISO week in the organization's time zone, e.g. 2026-W41
+             */
+            week: string;
         };
         /** SubmissionRef */
         SubmissionRef: {
@@ -2791,6 +3184,21 @@ export interface components {
         TextBody: {
             /** Text */
             text: string;
+        };
+        /** UnlockOut */
+        UnlockOut: {
+            /**
+             * Credits
+             * @description the reader's credits left with this organization
+             */
+            credits: number;
+            /**
+             * Newly Unlocked
+             * @description false when the item was already unlocked
+             */
+            newly_unlocked: boolean;
+            /** Unlocked */
+            unlocked: boolean;
         };
         /** UploadIn */
         UploadIn: {
@@ -2902,6 +3310,20 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** MeOut */
+        tsp__accounts__api__MeOut: {
+            /**
+             * Email
+             * @description Set only when the identity provider verified it
+             */
+            email: string | null;
+            /** Name */
+            name: string | null;
+            /** Organizations */
+            organizations: components["schemas"]["OrgMembership"][];
+            /** Sub */
+            sub: string;
+        };
         /** ProfileIn */
         tsp__accounts__api__ProfileIn: {
             /** Name */
@@ -2916,6 +3338,25 @@ export interface components {
              * @default
              */
             reason?: string;
+        };
+        /**
+         * MeOut
+         * @description The reader's private history with one publisher (polls cover every publisher).
+         */
+        tsp__engage__api__MeOut: {
+            /** Badges */
+            badges: string[];
+            onboarding: components["schemas"]["OnboardingState"];
+            /** Points */
+            points: number;
+            /** Polls */
+            polls: components["schemas"]["PollHistory"][];
+            /**
+             * Reads
+             * @description items finished with this publisher
+             */
+            reads: number;
+            streak: components["schemas"]["StreakOut"];
         };
         /** ReviewBody */
         tsp__engage__api__ReviewBody: {
@@ -4030,9 +4471,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["tsp__engage__api__MeOut"];
                 };
             };
             /** @description Validation Error */
@@ -4061,9 +4500,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["MySubmission"][];
                 };
             };
         };
@@ -4608,9 +5045,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["AcceptedOut"];
                 };
             };
             /** @description Validation Error */
@@ -4808,9 +5243,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LegalConfigOut"];
                 };
             };
         };
@@ -4830,9 +5263,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LegalDocumentsOut"];
                 };
             };
         };
@@ -4852,9 +5283,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["tsp__accounts__api__MeOut"];
                 };
             };
         };
@@ -4878,9 +5307,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProfileOut"];
                 };
             };
             /** @description Validation Error */
@@ -4944,9 +5371,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConsentStatusOut"];
                 };
             };
         };
@@ -4970,9 +5395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ConsentsAcceptedOut"];
                 };
             };
             /** @description Validation Error */
@@ -5001,9 +5424,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccountDeletionStatusOut"];
                 };
             };
         };
@@ -5023,9 +5444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccountDeletionOut"];
                 };
             };
         };
@@ -5045,9 +5464,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["DeletionCancelledOut"];
                 };
             };
         };
@@ -5127,9 +5544,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EmailPreferencesOut"];
                 };
             };
         };
@@ -5153,9 +5568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EmailPreferencesOut"];
                 };
             };
             /** @description Validation Error */
@@ -5184,9 +5597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DataExportOut"];
                 };
             };
         };
@@ -5208,9 +5619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["DataExportOut"];
                 };
             };
             /** @description Validation Error */
@@ -5242,9 +5651,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NotificationsOut"];
                 };
             };
             /** @description Validation Error */
@@ -5277,9 +5684,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["MarkedReadOut"];
                 };
             };
             /** @description Validation Error */
@@ -5387,9 +5792,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["OrgOut"][];
                 };
             };
         };
@@ -5413,9 +5816,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OrgMembership"];
                 };
             };
             /** @description Validation Error */
@@ -5446,9 +5847,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ApiKeyOut"][];
                 };
             };
             /** @description Validation Error */
@@ -5483,9 +5882,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NewApiKeyOut"];
                 };
             };
             /** @description Validation Error */
@@ -6113,9 +6510,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["InviteOut"];
                 };
             };
             /** @description Validation Error */
@@ -6243,9 +6638,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["MemberOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6311,9 +6704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["RoleOut"];
                 };
             };
             /** @description Validation Error */
@@ -6590,9 +6981,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["GiftOut"];
                 };
             };
             /** @description Validation Error */
@@ -6625,9 +7014,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccessOut"];
                 };
             };
             /** @description Validation Error */
@@ -6660,9 +7047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccessOut"];
                 };
             };
             /** @description Validation Error */
@@ -6695,9 +7080,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UnlockOut"];
                 };
             };
             /** @description Validation Error */

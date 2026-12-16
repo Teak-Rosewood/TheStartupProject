@@ -1,6 +1,10 @@
 """The OpenAPI schema the TypeScript client is generated from (js/packages/api-client)."""
 
+import os
+from unittest import mock
+
 from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from tsp_api import openapi
 
@@ -72,3 +76,14 @@ def test_public_story_responses_are_typed():
         assert ok["$ref"] == f"#/components/schemas/{model}"
         assert set(paths[path]) == {"get"}  # read-only
     assert "access" in schema["components"]["schemas"]["PublicStory"]["properties"]
+
+
+def test_the_sample_app_serves_each_route_once():
+    """No route of the app is hidden behind another at the same path and method."""
+    with mock.patch.dict(os.environ, openapi.SCHEMA_ENV):
+        from tsp_api.main import build_app
+
+        app = build_app()
+    keys = [(c.path, m) for c in iter_route_contexts(app.routes) for m in (c.methods or ())]
+    assert sorted({k for k in keys if keys.count(k) > 1}) == []
+    assert keys.count(("/api/me", "GET")) == 1

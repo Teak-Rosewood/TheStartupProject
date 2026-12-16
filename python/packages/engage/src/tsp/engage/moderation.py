@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -159,20 +159,43 @@ class FactCheckHook:
         )
 
 
-def default_moderators(blocklist: Sequence[str] = ()) -> list[Moderator]:
-    """Cheap checks first, then the models. Substance is measured for the evidence bonus but does not block."""
+def default_moderators(
+    blocklist: Sequence[str] = (),
+    *,
+    thresholds: Mapping[str, tuple[float, float]] | None = None,
+) -> list[Moderator]:
+    """Cheap checks first, then the models. Substance is measured for the evidence bonus but does not block.
+
+    ``thresholds`` maps a rubric dimension (``civility``, ``relevance``, ``substance``) to its
+    ``(fail_below, flag_below)``; dimensions it leaves out keep 0.4 and 0.6."""
+    t = dict(thresholds or {})
+    unknown = set(t) - {"civility", "relevance", "substance"}
+    if unknown:
+        raise ValueError(f"no default rubric called {', '.join(sorted(unknown))}")
+
+    def rubric(dim: str, **kw: Any) -> LlmRubric:
+        fail, flag = t.get(dim, (0.4, 0.6))
+        return LlmRubric(dim, fail_below=fail, flag_below=flag, **kw)
+
     return [
         Length(),
         Blocklist(blocklist),
-        LlmRubric("civility"),
-        LlmRubric("relevance"),
-        LlmRubric("substance", enforce=False),
+        rubric("civility"),
+        rubric("relevance"),
+        rubric("substance", enforce=False),
     ]
 
 
-async def push_prompts(session: AsyncSession) -> dict[str, tuple[int, bool]]:
-    """Register the bundled rubric prompts (a new version only when the text changed)."""
-    return await PromptRegistry().push_dir(session, PROMPTS_DIR)
+async def push_prompts(
+    session: AsyncSession, *extra_dirs: str | Path
+) -> dict[str, tuple[int, bool]]:
+    """Register the bundled rubric prompts, then those in ``extra_dirs`` (a product's own prompt
+    files, for moderators with their own prompt keys). A new version only when the text changed."""
+    registry = PromptRegistry()
+    out = await registry.push_dir(session, PROMPTS_DIR)
+    for d in extra_dirs:
+        out |= await registry.push_dir(session, d)
+    return out
 
 
 def body_hash(body: str) -> str:

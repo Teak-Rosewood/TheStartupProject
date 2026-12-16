@@ -25,6 +25,7 @@ from tsp.cms import (
     default_registry,
 )
 from tsp.cms.models import Complaint, Item
+from tsp.engage import Receipts
 from tsp.notify import Notifier
 from tsp.paywall import COOKIE, Paywall, visitor_from_request
 from tsp.paywall import Item as PaywallItem
@@ -164,11 +165,21 @@ def principal_dependency(accounts: Accounts, account: Any, session: Any) -> Any:
 
 
 def story_access(
-    pw: Paywall, optional_user: Any, session: Any, *, secure_cookie: bool = True
+    pw: Paywall,
+    optional_user: Any,
+    session: Any,
+    *,
+    secure_cookie: bool = True,
+    receipts: bool = False,
 ) -> Any:
     """The paywall in front of the public story route: a FastAPI dependency giving the CMS a
     :data:`~tsp.cms.StoryCheck`. Each full or walled view counts as a read against the reader's meter,
-    exactly as ``POST /paywall/read`` would, so the reader site needs no second call."""
+    exactly as ``POST /paywall/read`` would, so the reader site needs no second call. Subscribers get
+    the whole story when the paywall was built with a subscriber check (``Paywall(entitled=...)``).
+
+    With ``receipts`` (the engage tables must exist), sending the whole story to a signed-in reader
+    also starts their read receipt (``tsp.engage.Receipts.start``) for the story's id and published
+    version, so the page's reading pings count; a walled preview never starts one."""
 
     async def dependency(
         request: Request,
@@ -181,6 +192,16 @@ def story_access(
             item = PaywallItem(str(story.item_id), story.org_id, story.type)
             d = await pw.check(s, visitor, item)
             await pw.record_read(s, visitor, item, d)
+            started = False
+            if receipts and d.allowed and uid:
+                await Receipts(s).start(
+                    uid,
+                    story.org_id,
+                    story.item_id,
+                    story.version_id,
+                    expected_seconds=story.reading_seconds,
+                )
+                started = True
             if d.set_cookie:
                 response.set_cookie(
                     COOKIE,
@@ -196,6 +217,7 @@ def story_access(
                 remaining=d.remaining,
                 wall=d.wall,
                 require_account=d.require_account,
+                receipt=started,
             )
 
         return check

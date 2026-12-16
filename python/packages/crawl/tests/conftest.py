@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.cache import NullCache
 from tsp.crawl import CrawlService, CrawlSettings, HttpFetcher, RobotsCache
@@ -21,6 +21,29 @@ DB_NAME = "tsp_crawl_test"  # own database: other suites drop shared tables in t
 URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + DB_NAME
 FIXTURES = Path(__file__).parent / "fixtures"
 DIMS = 1024
+APP_ROLE = "tsp_crawl_app"  # an ordinary role, so row-level security binds
+
+
+async def run_as_app_role(db):
+    """Run every transaction on ``db`` as an ordinary role, as production does. The tests connect
+    as a superuser, which skips row-level security, so a missing scope would otherwise pass here
+    and fail live. Returns the function that switches it off again."""
+    async with db.session() as s:
+        await s.execute(
+            text(
+                f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{APP_ROLE}') "
+                f"THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF; END $$"
+            )
+        )
+        await s.execute(text(f"GRANT USAGE ON SCHEMA public TO {APP_ROLE}"))  # recreated above
+        for kind in ("TABLES", "SEQUENCES"):
+            await s.execute(text(f"GRANT ALL ON ALL {kind} IN SCHEMA public TO {APP_ROLE}"))
+
+    def as_app_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {APP_ROLE}")
+
+    event.listen(db.engine.sync_engine, "begin", as_app_role)
+    return lambda: event.remove(db.engine.sync_engine, "begin", as_app_role)
 
 
 async def _ensure_database() -> bool:
@@ -58,7 +81,9 @@ async def db(tmp_path):
         app,
         modules=["tsp.audit", "tsp.jobs", "tsp.metering", "tsp.storage", "tsp.vector", "tsp.crawl"],
     )
+    stop = await run_as_app_role(d)
     yield d
+    stop()
     await d.dispose()
 
 

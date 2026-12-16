@@ -1,7 +1,7 @@
 from datetime import UTC
 
 import pytest
-from crawl_support import drain
+from crawl_support import as_org, drain
 from sqlalchemy import select, text
 from tsp.audit import Actor
 from tsp.crawl import CrawlPage, CrawlSource
@@ -32,7 +32,7 @@ async def add(db, svc, org=ORG, **kw):
 
 
 async def pages(db, source_id):
-    async with db.session() as s:
+    async with as_org(db) as s:
         rows = (
             await s.execute(
                 select(CrawlPage).where(CrawlPage.source_id == source_id).order_by(CrawlPage.url)
@@ -59,7 +59,7 @@ async def test_crawl_follows_links_and_indexes_pages(db, make_service, site):
         and got["/recipes/101"].depth == 1
         and got["/recipes/103"].depth == 2
     )
-    async with db.session() as s:
+    async with as_org(db) as s:
         docs = (await s.execute(select(Document))).scalars().all()
         assert len(docs) == 5 and {d.status for d in docs} == {"ready"}
         assert all(d.created_by == "u1" and d.org_id == ORG for d in docs)
@@ -96,7 +96,7 @@ async def test_plan_is_idempotent(db, make_service, site):
     sid = await add(db, svc)
     await svc.plan(sid)
     await svc.plan(sid)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert len((await s.execute(select(CrawlPage))).scalars().all()) == 1
         n = (
             await s.execute(text("SELECT count(*) FROM jobs WHERE name='crawl.fetch'"))
@@ -114,7 +114,7 @@ async def test_refetch_with_same_content_does_not_reingest(db, make_service, sit
     await svc.fetch_page(first.id)
     again = (await pages(db, sid))["/recipes"]
     assert again.status == "not_modified"  # the fake site answers 304 to our etag
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (
             await s.execute(text("SELECT count(*) FROM jobs WHERE name='vector.ingest'"))
         ).scalar_one() == 1
@@ -133,14 +133,14 @@ async def test_changed_page_replaces_its_document(db, make_service, site):
         + "</p></main></body></html>",
     )
     site.routes["/recipes"] = (*site.routes["/recipes"],)  # no etag match: content changed
-    async with db.session() as s:
+    async with as_org(db) as s:
         p = await s.get(CrawlPage, before.id)
         p.etag = None
     await svc.fetch_page(before.id)
     await drain(db, registry)
     after = (await pages(db, sid))["/recipes"]
     assert after.vector_document_id != before.vector_document_id
-    async with db.session() as s:
+    async with as_org(db) as s:
         ids = (await s.execute(select(Document.id))).scalars().all()
     assert ids == [after.vector_document_id]  # the old document and its chunks are gone
 
@@ -151,12 +151,12 @@ async def test_removed_page_deletes_its_document(db, make_service, site):
     await drain(db, registry)
     victim = (await pages(db, sid))["/recipes/102"]
     site.routes["/recipes/102"] = (410, "text/plain", b"")
-    async with db.session() as s:
+    async with as_org(db) as s:
         (await s.get(CrawlPage, victim.id)).etag = None
     await svc.fetch_page(victim.id)
     gone = (await pages(db, sid))["/recipes/102"]
     assert (gone.status, gone.vector_document_id, gone.http_status) == ("gone", None, 410)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (
             victim.vector_document_id not in (await s.execute(select(Document.id))).scalars().all()
         )
@@ -179,12 +179,24 @@ async def test_monthly_page_limit_stops_fetching(db, make_service, site):
 
     svc, registry = await setup(db, make_service, site, service={"limits": limits})
     sid = await add(db, svc)
-    # The cap is checked before each fetch, so concurrent workers can overshoot by up to
-    # (concurrency - 1) pages; one worker makes it exact.
     await drain(db, registry, concurrency=1)
     statuses = [p.status for p in (await pages(db, sid)).values()]
     assert statuses.count("ok") == 2
     assert "monthly page limit reached" in {p.error for p in (await pages(db, sid)).values()}
+
+
+async def test_parallel_fetches_never_pass_the_monthly_page_cap(db, make_service, site):
+    async def limits(session, org):
+        return {"crawl_pages_month": 2}
+
+    svc, registry = await setup(db, make_service, site, service={"limits": limits})
+    sid = await add(db, svc)
+    # After the seed page, its links are fetched side by side while one page of room is left.
+    await drain(db, registry, concurrency=8)
+    got = await pages(db, sid)
+    assert [p.status for p in got.values()].count("ok") == 2
+    async with db.session() as s:
+        assert await svc._pages_this_month(s, ORG) == 2
 
 
 async def test_max_pages_caps_the_frontier(db, make_service, site):
@@ -272,7 +284,7 @@ async def test_delete_source_removes_pages_and_documents(db, make_service, site)
         await svc.delete_source(s, ORG, sid, actor=ADMIN)
         assert await svc.sources(s, ORG) == []  # hidden at once
     await drain(db, registry)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (await s.execute(select(CrawlSource))).first() is None
         assert (await s.execute(select(CrawlPage))).first() is None
         assert (await s.execute(select(Document))).first() is None
@@ -300,7 +312,7 @@ async def test_refresh_queues_only_due_sources(db, make_service, site):
     sid = await add(db, svc, refresh_hours=24)
     await drain(db, registry)
     assert await svc.refresh_due() == 0  # just crawled
-    async with db.session() as s:
+    async with as_org(db) as s:
         from datetime import datetime, timedelta
 
         (await s.get(CrawlSource, sid)).last_run_at = datetime.now(UTC) - timedelta(hours=25)
@@ -328,10 +340,34 @@ async def test_metering_counts_fetched_pages(db, make_service, site):
     svc, registry = await setup(db, make_service, site)
     await add(db, svc)
     await drain(db, registry)
-    async with db.session() as s:
+    async with as_org(db) as s:
         n = (
             await s.execute(
                 text("SELECT count(*) FROM usage_records WHERE kind='crawl.page' AND org_id='org1'")
             )
         ).scalar_one()
     assert n == 5
+
+
+async def test_sources_and_pages_are_isolated_by_organization(db, make_service, site):
+    from sqlalchemy.exc import DBAPIError
+    from tsp.db import scope_all_orgs
+
+    svc, registry = await setup(db, make_service, site)
+    async with db.session() as s:
+        await svc.vector.create_collection(s, OTHER, "docs")
+    await add(db, svc)
+    await add(db, svc, org=OTHER)
+    await drain(db, registry)
+    async with db.session() as s:
+        for model in (CrawlSource, CrawlPage):
+            assert (await s.execute(select(model.org_id))).first() is None  # no scope
+        await scope_all_orgs(s)
+        assert sorted(set((await s.execute(select(CrawlPage.org_id))).scalars())) == [ORG, OTHER]
+    async with as_org(db) as s:
+        for model in (CrawlSource, CrawlPage):
+            assert set((await s.execute(select(model.org_id))).scalars()) == {ORG}
+        s.add(CrawlSource(org_id=OTHER, collection_id="c", seed_url=SEED))
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()

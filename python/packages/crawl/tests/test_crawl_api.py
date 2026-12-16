@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from crawl_support import drain
+from crawl_support import as_org, drain
 from fastapi import FastAPI
 from sqlalchemy import select
 from tsp.crawl import CrawlSource, build_router, register_with_compliance
@@ -103,5 +103,5 @@ async def test_compliance_export_and_erase(db, make_service, site):
     async with db.session() as s:
         await comp.erasers["crawl"](s, "leaver")
     await drain(db, registry)
-    async with db.session() as s:
+    async with as_org(db) as s:
         assert (await s.execute(select(CrawlSource))).first() is None

@@ -142,6 +142,33 @@ async def test_budget_stops_the_run_before_the_expensive_step(db, make):
     assert float(run.spent_usd) == pytest.approx(0.002)  # 200 tokens at $10 per million
 
 
+async def test_parallel_steps_cannot_spend_past_the_budget_together(db, make):
+    wf = Workflow("parallel_budget")
+
+    class SlowLLM(FakeLLM):
+        async def create(self, model, messages, **params):
+            await asyncio.sleep(0.2)  # both steps are mid-call at the same time
+            return await super().create(model, messages, **params)
+
+    for name in ("left", "right"):
+
+        @wf.step(name, model="m-cheap")
+        async def ask(ctx, inp):
+            # Up to $0.006 each (600 tokens at $10 per million): one fits a $0.01 budget, two don't.
+            return await ctx.llm(messages=[{"role": "user", "content": "hi"}], max_tokens=599)
+
+    llm = SlowLLM(tin=10, tout=10)
+    h = make([wf], llm=llm)
+    run_id = await h.runner.start(ORG, wf, {}, budget_usd=0.01)
+    await h.drain()
+    run = await run_of(db, run_id)
+    assert run.status == "failed" and run.error.startswith("budget:")
+    assert len(llm.calls) == 1  # the second call was refused before it reached the model
+    st = await steps_of(db, run_id)
+    assert float(run.spent_usd) == pytest.approx(sum(float(x.cost_usd) for x in st.values()))
+    assert float(run.spent_usd) == pytest.approx(0.0002)  # the call's real cost, not its estimate
+
+
 async def test_a_budgeted_run_refuses_unpriced_models(db, make):
     wf = Workflow("unpriced")
 

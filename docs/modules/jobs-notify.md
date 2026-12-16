@@ -14,11 +14,13 @@ registry.schedule("nightly-report", "daily 02:30", "send_report", {"kind": "usag
 
 await enqueue(session, "send_report", {"org": org_id}, unique_key=f"report:{org_id}:2026-10")
 ```
+- **Handler context.** `ctx.session` is the job's own transaction; `ctx.database` is the worker's `Database`, for a handler that opens sessions of its own (the SES bounce poller commits one per event).
 - **Transactional enqueue.** `enqueue` writes in *your* transaction: if the request rolls back, the job never existed; if it commits, the job is guaranteed to run. This is the outbox pattern for free.
-- **At-least-once.** Workers claim jobs with `FOR UPDATE SKIP LOCKED`, so any number can run side by side and each job runs on exactly one at a time (the test runs 4 workers over 40 jobs: every job once). A worker that dies loses its lease after 10 minutes and the job is taken again, so write handlers to survive a repeat (use `unique_key`, idempotency refs).
-- **Retries.** Failures re-queue with exponential backoff (10 s doubling, capped at an hour, jittered) up to `max_attempts` (default 5), then the job is `dead` and keeps its error for you to read in the database. A job with no registered handler goes straight to `dead`.
+- **At-least-once.** Workers claim jobs with `FOR UPDATE SKIP LOCKED`, so any number can run side by side and each job runs on exactly one at a time (the test runs 4 workers over 40 jobs: every job once). A running job's lease (10 minutes) is renewed every third of it while the handler works, so a long job is never taken by a second worker; a worker that dies stops renewing, and the job is taken again once the lease runs out. Only the worker holding the lease can mark a job done or failed (`finish_job` and `fail_job` take `worker_id`). Write handlers to survive a repeat (use `unique_key`, idempotency refs).
+- **Retries.** Failures re-queue with exponential backoff (10 s doubling, capped at an hour, jittered) up to `max_attempts` (default 5), then the job is `dead` and keeps its error for you to read in the database. A worker claims only jobs its registry has a handler for and leaves the rest queued, so workers with different registries can share a database (upgrade every worker first: older ones claimed every job and marked one they had no handler for `dead`).
 - **Schedules** (`every 15m`, `every 2h`, `daily 02:30`) are rows in `cron_jobs`; due schedules become jobs with a unique key per tick, so two workers racing create one.
 - **Where it runs.** At stage 0 inside the API process (`create_app(background=[worker_lifespan(registry)])`, no spare memory for another container). For scale-out set `TSP_JOBS_INLINE=0` and run `tsp-jobs worker --registry tsp_api.notifications:...` as a second ECS service from the same image.
+- **Stopping.** On SIGTERM or SIGINT `tsp-jobs worker` stops claiming, gives running jobs `--grace` seconds (default 30, `TSP_JOBS_STOP_GRACE`) to finish, and hands any still running back to the queue at once without using up an attempt (`release_job`); the in-API worker does the same with 10 seconds when the app shuts down. Keep the ECS stop timeout above the grace period.
 
 - **Tracing and errors.** With tracing on ([08 Observability](../aws/08-observability.md)), each attempt is a span linked to the request that enqueued the job (saved in `trace_context`), and a job's final failure goes to the error tracker. Retries are not reported. The standalone `tsp-jobs worker` reads the same `TSP_TRACING` and `TSP_ERROR_TRACKER` settings and names its spans' service `tsp-jobs`.
 
@@ -36,7 +38,7 @@ Jobs this repo ships (`python/apps/api/src/tsp_api/notifications.py`): send emai
 ### Push, SMS, in-app
 - **Push:** FCM HTTP v1 (`FcmPush`) from a service-account JSON; one OAuth token is reused, dead tokens are returned for deletion. Device tokens: `PUT /me/devices`.
 - **SMS:** `SnsSms` via Amazon SNS. In India every transactional SMS needs a **DLT-registered sender id and content template**; registration takes days and the template ids go in as message attributes. Budget for per-message cost and prefer email, push or passkeys for sign-in codes.
-- **In-app:** `notify_user(...)`, `GET /me/notifications`, `POST /me/notifications/read`.
+- **In-app:** `notify_user(...)`, `GET /me/notifications` (`NotificationsOut`: the unread count and a page of `NotificationOut`), `POST /me/notifications/read` (`MarkedReadOut`). `GET` and `PUT /me/email-preferences` answer with `EmailPreferencesOut`. The generated API client carries these shapes.
 
 ### Setup
 See [aws/15-email.md](../aws/15-email.md) (DNS records, SES production access, DMARC).

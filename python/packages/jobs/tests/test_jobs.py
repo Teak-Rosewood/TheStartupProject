@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -112,14 +113,56 @@ async def test_jobs_that_keep_failing_end_up_dead_not_retried_forever(db):
     reg, w, _ = make(db)
     async with db.session() as s:
         await enqueue(s, "always_fails", max_attempts=2)
-        await enqueue(s, "unknown_job", max_attempts=5)
     for _ in range(3):
         await w.run_once()
         async with db.session() as s:
             await s.execute(text("UPDATE jobs SET run_at = now() WHERE status = 'queued'"))
-    jobs = {j.name: j for j in await rows(db)}
-    assert jobs["always_fails"].status == "dead" and jobs["always_fails"].attempts == 2
-    assert jobs["unknown_job"].status == "dead" and "no handler" in jobs["unknown_job"].last_error
+    (job,) = await rows(db)
+    assert job.status == "dead" and job.attempts == 2
+
+
+async def test_a_worker_leaves_jobs_it_has_no_handler_for_queued(db):
+    reg, w, _ = make(db)
+    async with db.session() as s:
+        await enqueue(s, "someone_elses_job")
+    assert await w.run_once() == 0
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by, job.last_error) == ("queued", 0, None, None)
+
+
+async def test_workers_with_different_registries_share_a_database(db):
+    ran = []
+    api_reg, worker_reg = JobRegistry(), JobRegistry()
+
+    @api_reg.job("send_email")
+    async def send(ctx, payload):
+        ran.append(("api", ctx.name))
+
+    @worker_reg.job("fetch_sources")
+    async def fetch(ctx, payload):
+        ran.append(("worker", ctx.name))
+
+    api, worker = Worker(api_reg, db), Worker(worker_reg, db)
+    async with db.session() as s:
+        for _ in range(3):
+            await enqueue(s, "fetch_sources")
+            await enqueue(s, "send_email")
+    assert await api.run_once(limit=10) == 3
+    assert await worker.run_once(limit=10) == 3
+    assert sorted(set(ran)) == [("api", "send_email"), ("worker", "fetch_sources")]
+    assert {j.status for j in await rows(db)} == {"done"}
+
+
+async def test_a_claimed_job_with_no_handler_is_dead(db):
+    from tsp.jobs import claim_jobs
+
+    reg, w, _ = make(db)
+    async with db.session() as s:
+        await enqueue(s, "unknown_job", max_attempts=5)
+    (job,) = await claim_jobs(db, ["default"], w.id, w.lease, 1)  # no name filter
+    await w._run(job)
+    (row,) = await rows(db)
+    assert row.status == "dead" and "no handler" in row.last_error
 
 
 async def test_a_crashed_worker_lease_expires(db):
@@ -237,3 +280,165 @@ async def test_worker_runs_inside_an_app_lifespan(db):
             await enqueue(s, "ping")
         await asyncio.wait_for(done.wait(), timeout=5)
     assert (await rows(db))[0].status == "done"
+
+
+async def test_handlers_get_the_workers_database(db):
+    reg = JobRegistry()
+    seen = []
+
+    @reg.job("own_sessions")
+    async def own_sessions(ctx, payload):
+        seen.append(ctx.database)
+        async with ctx.database.session() as s:  # a session of its own, as pollers use
+            assert (await s.execute(text("SELECT 1"))).scalar() == 1
+
+    async with db.session() as s:
+        await enqueue(s, "own_sessions")
+    assert await Worker(reg, db).run_once() == 1
+    assert seen == [db]
+
+
+async def test_a_long_job_keeps_its_lease_so_no_second_worker_takes_it(db):
+    reg = JobRegistry()
+    runs = []
+    started = asyncio.Event()
+
+    @reg.job("slow")
+    async def slow(ctx, payload):
+        runs.append(ctx.attempt)
+        started.set()
+        await asyncio.sleep(1.0)  # well past the 0.3 s lease
+
+    lease = timedelta(seconds=0.3)
+    first, second = Worker(reg, db, lease=lease), Worker(reg, db, lease=lease)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    running = asyncio.create_task(first.run_once())
+    await started.wait()
+    for _ in range(5):
+        await asyncio.sleep(0.2)
+        assert await second.run_once() == 0  # the lease is renewed while the handler works
+    assert await running == 1
+    assert runs == [1] and (await rows(db))[0].status == "done"
+
+
+async def test_a_worker_that_lost_its_lease_cannot_finish_or_fail_the_job(db):
+    reg = JobRegistry()
+
+    async def taken_over(ctx):
+        async with db.session() as s:  # the lease ran out and another worker claimed the job
+            await s.execute(
+                text("UPDATE jobs SET locked_by = 'other', attempts = attempts + 1 WHERE id = :id"),
+                {"id": ctx.job_id},
+            )
+
+    @reg.job("finishes")
+    async def finishes(ctx, payload):
+        await taken_over(ctx)
+
+    @reg.job("fails")
+    async def fails(ctx, payload):
+        await taken_over(ctx)
+        raise RuntimeError("late")
+
+    async with db.session() as s:
+        await enqueue(s, "finishes")
+        await enqueue(s, "fails")
+    assert await Worker(reg, db).run_once() == 2
+    for job in await rows(db):
+        assert (job.status, job.locked_by, job.attempts, job.last_error) == (
+            "running",
+            "other",
+            2,
+            None,
+        )  # left to the worker that holds it now
+
+
+def _slow_registry(seconds: float):
+    reg = JobRegistry()
+    started = asyncio.Event()
+
+    @reg.job("slow")
+    async def slow(ctx, payload):
+        started.set()
+        await asyncio.sleep(seconds)
+
+    return reg, started
+
+
+async def test_stopping_lets_running_jobs_finish_within_the_grace_period(db):
+    reg, started = _slow_registry(0.3)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    stop = asyncio.Event()
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever(stop, grace=5))
+    await started.wait()
+    stop.set()
+    await asyncio.wait_for(run, 5)
+    assert (await rows(db))[0].status == "done"
+
+
+async def test_a_job_still_running_when_the_grace_ends_goes_back_to_the_queue(db):
+    reg, started = _slow_registry(30)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    stop = asyncio.Event()
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever(stop, grace=0.2))
+    await started.wait()
+    stop.set()
+    await asyncio.wait_for(run, 5)
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)  # no attempt used
+    assert job.run_at <= datetime.now(UTC)  # free to run again at once
+
+
+async def test_cancelling_the_worker_hands_its_jobs_back(db):
+    reg, started = _slow_registry(30)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    run = asyncio.create_task(Worker(reg, db, poll_interval=0.05).run_forever())
+    await started.wait()
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)
+
+
+async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
+    import signal
+    import subprocess
+    import sys
+
+    # The jobs suite's database (not `from conftest import URL`: in a full run that can be
+    # another package's conftest).
+    url = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+    (tmp_path / "slow_jobs.py").write_text(
+        "import asyncio\n"
+        "from tsp.jobs import JobRegistry\n"
+        "registry = JobRegistry()\n"
+        "@registry.job('slow')\n"
+        "async def slow(ctx, payload):\n"
+        "    await asyncio.sleep(30)\n"
+    )
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    env = {**os.environ, "PYTHONPATH": str(tmp_path), "DATABASE_URL": url}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "tsp.jobs.cli", "worker", "--registry", "slow_jobs:registry",
+         "--grace", "0.5"],
+        env=env, stderr=subprocess.PIPE, text=True,
+    )  # fmt: skip
+    try:
+        for _ in range(100):
+            await asyncio.sleep(0.1)
+            if (await rows(db))[0].status == "running":
+                break
+        else:
+            raise AssertionError("the worker never started the job")
+        proc.send_signal(signal.SIGTERM)
+        assert await asyncio.to_thread(proc.wait, 15) == 0, proc.stderr.read()
+    finally:
+        proc.kill()
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)

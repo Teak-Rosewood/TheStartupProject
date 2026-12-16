@@ -1,9 +1,17 @@
+import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
-from tsp.accounts import Accounts, ForbiddenError, NotFoundError, OwnershipError, has_role
+from tsp.accounts import (
+    Accounts,
+    ForbiddenError,
+    InviteLimitError,
+    NotFoundError,
+    OwnershipError,
+    has_role,
+)
 from tsp.accounts.service import InviteError
 from tsp.audit import Actor, AuditLog
 
@@ -100,6 +108,51 @@ async def test_invite_rules(db, acc):
     async with db.session() as s:
         with pytest.raises(InviteError):  # single use
             await acc.accept_invite(s, tok, B, "bea@example.com")
+
+
+async def test_an_organization_can_send_only_so_many_invites_a_day(db):
+    acc = Accounts(invites_per_day=2)
+    async with db.session() as s:
+        await user(acc, s, A)
+        org = await acc.create_org(s, A, "Acme")
+        other = await acc.create_org(s, A, "Other")
+        await acc.invite(s, org.id, A, "one@example.com")
+        await acc.invite(s, org.id, A, "two@example.com")
+        with pytest.raises(InviteLimitError, match="2 invites"):
+            await acc.invite(s, org.id, A, "three@example.com")
+        await acc.invite(s, other.id, A, "one@example.com")  # the cap is per organization
+        # invites older than a day no longer count
+        await s.execute(
+            text("UPDATE invites SET created_at = now() - interval '25 hours' WHERE org_id = :o"),
+            {"o": org.id},
+        )
+        await acc.invite(s, org.id, A, "three@example.com")
+    with pytest.raises(ValueError):
+        Accounts(invites_per_day=0)
+    assert Accounts(invites_per_day=None).invites_per_day is None
+
+
+async def test_parallel_invites_cannot_pass_the_daily_cap(db):
+    acc = Accounts(invites_per_day=3)
+    async with db.session() as s:
+        await user(acc, s, A)
+        org_id = (await acc.create_org(s, A, "Acme")).id
+
+    async def one(i):
+        try:
+            async with db.session() as s:
+                await acc.invite(s, org_id, A, f"p{i}@example.com")
+            return True
+        except InviteLimitError:
+            return False
+
+    results = await asyncio.gather(*(one(i) for i in range(8)))
+    assert results.count(True) == 3
+    async with db.session() as s:
+        count = (
+            await s.execute(text("SELECT count(*) FROM invites WHERE org_id = :o"), {"o": org_id})
+        ).scalar_one()
+    assert count == 3
 
 
 async def test_expired_and_revoked_invites(db):

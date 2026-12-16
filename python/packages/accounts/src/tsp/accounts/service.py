@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
@@ -41,6 +41,12 @@ class OwnershipError(AccountsError):
 
 class InviteError(AccountsError):
     code = "invalid_invite"
+
+
+class InviteLimitError(AccountsError):
+    """The organization sent its invites for the day (``Accounts(invites_per_day=)``)."""
+
+    code = "rate_limited"
 
 
 def has_role(role: str, minimum: str) -> bool:
@@ -88,7 +94,13 @@ class Accounts:
         touch_interval: timedelta = timedelta(minutes=5),
         invite_hook: Callable[[AsyncSession, Invite, str, Org], Awaitable[None]] | None = None,
         user_created_hook: Callable[[AsyncSession, User], Awaitable[None]] | None = None,
+        invites_per_day: int | None = 50,
     ):
+        """``invites_per_day`` caps the invites one organization creates in any 24 hours, since
+        each one can send an email to any address; ``None`` turns the cap off."""
+        if invites_per_day is not None and invites_per_day < 1:
+            raise ValueError("invites_per_day must be at least 1, or None for no cap")
+        self.invites_per_day = invites_per_day
         self.invite_ttl = invite_ttl
         self.touch_interval = touch_interval
         self.invite_hook = invite_hook
@@ -320,6 +332,24 @@ class Accounts:
                 "invites can grant member or admin; owners are promoted afterwards"
             )
         await self.require_membership(session, org_id, actor_sub, "admin")
+        if self.invites_per_day is not None:
+            # Serialize this organization's invites so parallel requests cannot pass the cap.
+            await session.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('accounts.invites:' || :o))"),
+                {"o": org_id},
+            )
+            sent = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(Invite)
+                    .where(Invite.org_id == org_id, Invite.created_at > _now() - timedelta(days=1))
+                )
+            ).scalar_one()
+            if sent >= self.invites_per_day:
+                raise InviteLimitError(
+                    f"this organization sent {sent} invites in the last 24 hours, the most allowed;"
+                    " try again later"
+                )
         token = secrets.token_urlsafe(32)
         inv = Invite(
             org_id=org_id,

@@ -37,11 +37,6 @@ class KvIn(BaseModel):
     value: Any
 
 
-@router.get("/me")
-async def me(user: Claims = Depends(current_user)) -> dict[str, Any]:
-    return {"sub": user.sub, "email": user.email, "groups": user.groups}
-
-
 @gated.post("/notes", status_code=201)
 async def add_note(
     body: NoteIn, user: Claims = Depends(current_user), s: AsyncSession = Depends(db_session)

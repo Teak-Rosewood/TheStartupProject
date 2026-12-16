@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cache import Cache
-from tsp.db import Database
+from tsp.db import Database, adopt_org, rescope_all_orgs, rescope_org, scope_org
 from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
 from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
@@ -188,12 +188,14 @@ class CrawlService:
         return src
 
     async def source(self, session: AsyncSession, org_id: str, source_id: str) -> CrawlSource:
+        await rescope_org(session, org_id)  # crawl sources and pages have row-level security
         src = await session.get(CrawlSource, source_id)
         if src is None or src.org_id != org_id or src.status == "deleting":
             raise NotFound("no such source")
         return src
 
     async def sources(self, session: AsyncSession, org_id: str) -> list[CrawlSource]:
+        await rescope_org(session, org_id)
         q = select(CrawlSource).where(
             CrawlSource.org_id == org_id, CrawlSource.status != "deleting"
         )
@@ -269,6 +271,7 @@ class CrawlService:
         now = datetime.now(UTC)
         n = 0
         async with self._session() as s:
+            await rescope_all_orgs(s)  # the schedule covers every organization's sources
             rows = (
                 await s.execute(select(CrawlSource).where(CrawlSource.status == "active"))
             ).scalars()
@@ -308,7 +311,7 @@ class CrawlService:
         """Expand a source into pages and queue a fetch for each. Safe to run twice."""
         now = datetime.now(UTC)
         async with self._session() as s:
-            src = await s.get(CrawlSource, source_id)
+            src = await adopt_org(s, CrawlSource, source_id)  # the job knows only the id
             if src is None or src.status != "active":
                 return 0
             candidates = [src.seed_url, *await self._sitemap_urls(src)]
@@ -382,10 +385,25 @@ class CrawlService:
         month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         return await usage_count(s, org_id, "crawl.page", month)
 
+    async def _over_cap(self, s: AsyncSession, org_id: str) -> bool:
+        """Whether the organization has used its monthly pages, checked under a per-organization
+        lock held until the transaction ends, so parallel fetches can't count past the cap."""
+        if self.limits is None:
+            return False
+        cap = (await self.limits(s, org_id)).get("crawl_pages_month")
+        if cap is None:
+            return False
+        await s.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"crawl.cap:{org_id}"}
+        )
+        return await self._pages_this_month(s, org_id) >= cap
+
     async def prepare(self, page_id: str) -> _Job | None:
         """Load what a fetch needs. ``None`` when there is nothing to do: the page or source is gone
         or paused, or the organization has used its monthly pages (the page is marked then)."""
         async with self._session() as s:
+            if await adopt_org(s, CrawlPage, page_id) is None:
+                return None
             row = (
                 await s.execute(
                     select(CrawlPage, CrawlSource)
@@ -397,7 +415,7 @@ class CrawlService:
                 return None
             page, src = row
             caps = await self.limits(s, src.org_id) if self.limits else {}
-            cap = caps.get("crawl_pages_month")  # soft under concurrency: see docs
+            cap = caps.get("crawl_pages_month")  # a quick early check; _store_page enforces it
             if cap is not None and await self._pages_this_month(s, src.org_id) >= cap:
                 page.status, page.error = "error", "monthly page limit reached"
                 return None
@@ -460,6 +478,7 @@ class CrawlService:
 
     async def _apply(self, s: AsyncSession, job: _Job, outcome: tuple[str, Any]) -> str | None:
         """Write the fetch result. Returns an error message when the job should be retried."""
+        await scope_org(s, job.org_id)
         page = await s.get(CrawlPage, job.page_id)
         if page is None:
             return None  # the source was purged while we were fetching
@@ -495,6 +514,9 @@ class CrawlService:
     ) -> None:
         page.final_url, page.etag, page.last_modified = got.final_url, got.etag, got.last_modified
         page.http_status, page.error = got.status, None
+        if await self._over_cap(s, job.org_id):
+            page.status, page.error = "error", "monthly page limit reached"
+            return
         await record_usage(
             s, org_id=job.org_id, kind="crawl.page", units_in=1, source_id=job.source_id
         )
@@ -507,7 +529,7 @@ class CrawlService:
             doc = await self.vector.add_document(
                 s,
                 job.org_id,
-                await self._collection_name(s, job.collection_id),
+                await self._collection_name(s, job.org_id, job.collection_id),
                 text_=got.markdown,
                 source_uri=job.url,
                 title=got.title or "",
@@ -519,9 +541,10 @@ class CrawlService:
                 await self._drop_document(s, job.org_id, page.id, previous)
         await self._follow_links(s, job, got.links, now)
 
-    async def _collection_name(self, s: AsyncSession, collection_id: str) -> str:
+    async def _collection_name(self, s: AsyncSession, org_id: str, collection_id: str) -> str:
         from tsp.vector import Collection
 
+        await rescope_org(s, org_id)  # vector collections have row-level security
         col = await s.get(Collection, collection_id)
         if col is None:
             raise NotFound("the source's collection no longer exists")
@@ -677,7 +700,7 @@ class CrawlService:
         """Delete a source's documents in batches, then the source and its pages."""
         while True:
             async with self._session() as s:
-                src = await s.get(CrawlSource, source_id)
+                src = await adopt_org(s, CrawlSource, source_id)
                 if src is None or src.status != "deleting":
                     return
                 batch = (

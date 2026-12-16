@@ -32,6 +32,131 @@
         "title": "AcceptIn",
         "type": "object"
       },
+      "AcceptedOut": {
+        "properties": {
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org_id",
+          "role"
+        ],
+        "title": "AcceptedOut",
+        "type": "object"
+      },
+      "AccessOut": {
+        "description": "Whether this reader may read the item now, and why.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "entitled (subscriber), free_quota, gift, unlocked, crawler, open (no policy applies) or wall",
+            "enum": [
+              "entitled",
+              "free_quota",
+              "gift",
+              "unlocked",
+              "crawler",
+              "wall",
+              "open"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "remaining": {
+            "description": "further new items this reader may open in the window; -1 when not metered",
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "require_account": {
+            "description": "the wall here asks for a free account",
+            "title": "Require Account",
+            "type": "boolean"
+          },
+          "wall": {
+            "enum": [
+              "hard",
+              "soft"
+            ],
+            "title": "Wall",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed",
+          "reason",
+          "remaining",
+          "wall",
+          "require_account"
+        ],
+        "title": "AccessOut",
+        "type": "object"
+      },
+      "AccountDeletionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "scheduled_for"
+        ],
+        "title": "AccountDeletionOut",
+        "type": "object"
+      },
+      "AccountDeletionStatusOut": {
+        "properties": {
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled For"
+          }
+        },
+        "required": [
+          "pending",
+          "scheduled_for"
+        ],
+        "title": "AccountDeletionStatusOut",
+        "type": "object"
+      },
       "AnswerBody": {
         "properties": {
           "phase": {
@@ -101,6 +226,63 @@
           "shift"
         ],
         "title": "AnswerOut",
+        "type": "object"
+      },
+      "ApiKeyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "ApiKeyOut",
         "type": "object"
       },
       "AppealBody": {
@@ -398,6 +580,62 @@
         "title": "ConfirmIn",
         "type": "object"
       },
+      "ConsentStatusOut": {
+        "properties": {
+          "required": {
+            "description": "Documents to accept again, at this version",
+            "items": {
+              "$ref": "#/components/schemas/StaleDocument"
+            },
+            "title": "Required",
+            "type": "array"
+          },
+          "up_to_date": {
+            "title": "Up To Date",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "up_to_date",
+          "required"
+        ],
+        "title": "ConsentStatusOut",
+        "type": "object"
+      },
+      "ConsentsAcceptedOut": {
+        "properties": {
+          "accepted": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Accepted",
+            "type": "object"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "ConsentsAcceptedOut",
+        "type": "object"
+      },
+      "CookieCategory": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "required"
+        ],
+        "title": "CookieCategory",
+        "type": "object"
+      },
       "CorrectionBody": {
         "description": "Required when the item is already published: what changed, for readers.",
         "properties": {
@@ -446,6 +684,51 @@
           "corrections"
         ],
         "title": "CorrectionsLog",
+        "type": "object"
+      },
+      "DataExportOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending, completed, failed or cancelled",
+            "title": "Status",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A download link once the export is ready, for an hour",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "url"
+        ],
+        "title": "DataExportOut",
+        "type": "object"
+      },
+      "DeletionCancelledOut": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ],
+        "title": "DeletionCancelledOut",
         "type": "object"
       },
       "DeviceIn": {
@@ -545,6 +828,32 @@
           "onboarding_remaining"
         ],
         "title": "EligibilityOut",
+        "type": "object"
+      },
+      "EmailPreferencesOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The account's verified email, if it has one",
+            "title": "Email"
+          },
+          "marketing": {
+            "title": "Marketing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "marketing"
+        ],
+        "title": "EmailPreferencesOut",
         "type": "object"
       },
       "EmbeddingRequest": {
@@ -657,6 +966,20 @@
         "title": "GiftIn",
         "type": "object"
       },
+      "GiftOut": {
+        "properties": {
+          "token": {
+            "description": "add as ?g=<token> to the item's link",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "GiftOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -763,6 +1086,41 @@
           "email"
         ],
         "title": "InviteIn",
+        "type": "object"
+      },
+      "InviteOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: email it to the invitee or copy the link",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "expires_at",
+          "token"
+        ],
+        "title": "InviteOut",
         "type": "object"
       },
       "ItemBody": {
@@ -1293,6 +1651,124 @@
         "title": "KvIn",
         "type": "object"
       },
+      "LegalConfigOut": {
+        "properties": {
+          "consent_required": {
+            "description": "Ids of the documents a user must accept",
+            "items": {
+              "type": "string"
+            },
+            "title": "Consent Required",
+            "type": "array"
+          },
+          "cookie_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CookieCategory"
+            },
+            "title": "Cookie Categories",
+            "type": "array"
+          },
+          "documents": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LegalDocumentRef"
+            },
+            "title": "Documents",
+            "type": "object"
+          }
+        },
+        "required": [
+          "consent_required",
+          "documents",
+          "cookie_categories"
+        ],
+        "title": "LegalConfigOut",
+        "type": "object"
+      },
+      "LegalDocumentOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "requires_consent": {
+            "title": "Requires Consent",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "url",
+          "requires_consent"
+        ],
+        "title": "LegalDocumentOut",
+        "type": "object"
+      },
+      "LegalDocumentRef": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "version",
+          "url"
+        ],
+        "title": "LegalDocumentRef",
+        "type": "object"
+      },
+      "LegalDocumentsOut": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LegalDocumentOut"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "LegalDocumentsOut",
+        "type": "object"
+      },
+      "MarkedReadOut": {
+        "properties": {
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marked"
+        ],
+        "title": "MarkedReadOut",
+        "type": "object"
+      },
       "MeanShift": {
         "properties": {
           "dx": {
@@ -1321,6 +1797,148 @@
           "dy"
         ],
         "title": "MeanShift",
+        "type": "object"
+      },
+      "MemberOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "role",
+          "email",
+          "name"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
+      "MySubmission": {
+        "description": "One of the reader's own takes, with any publisher, and where moderation stands.",
+        "properties": {
+          "appeal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the appeal's complaint id, once appealed",
+            "title": "Appeal"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "why it was rejected, or flagged for a person",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending, accepted, rejected or appealed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "status",
+          "reasons",
+          "needs_review",
+          "points",
+          "appeal"
+        ],
+        "title": "MySubmission",
+        "type": "object"
+      },
+      "NewApiKeyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "description": "Shown once; only its hash is stored",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "key"
+        ],
+        "title": "NewApiKeyOut",
         "type": "object"
       },
       "NoteIn": {
@@ -1356,6 +1974,79 @@
         "title": "NoteRef",
         "type": "object"
       },
+      "NotificationOut": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "read": {
+            "title": "Read",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "url",
+          "created_at",
+          "read"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
+      "NotificationsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unread": {
+            "description": "Unread notifications in all, not only on this page",
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
+          "items"
+        ],
+        "title": "NotificationsOut",
+        "type": "object"
+      },
       "OnboardingOut": {
         "properties": {
           "points": {
@@ -1377,6 +2068,30 @@
         "title": "OnboardingOut",
         "type": "object"
       },
+      "OnboardingState": {
+        "properties": {
+          "done": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "remaining": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Remaining",
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "remaining"
+        ],
+        "title": "OnboardingState",
+        "type": "object"
+      },
       "OrgIn": {
         "properties": {
           "name": {
@@ -1390,6 +2105,69 @@
           "name"
         ],
         "title": "OrgIn",
+        "type": "object"
+      },
+      "OrgMembership": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role"
+        ],
+        "title": "OrgMembership",
+        "type": "object"
+      },
+      "OrgOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plan": {
+            "title": "Plan",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role",
+          "plan"
+        ],
+        "title": "OrgOut",
         "type": "object"
       },
       "PingBody": {
@@ -1645,6 +2423,70 @@
         "title": "PollBody",
         "type": "object"
       },
+      "PollHistory": {
+        "description": "One poll the reader answered, with any publisher.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(dx, dy) from before to after, once both are answered; dy is null on one axis",
+            "title": "Shift"
+          }
+        },
+        "required": [
+          "poll_id",
+          "shift"
+        ],
+        "title": "PollHistory",
+        "type": "object"
+      },
       "PollOut": {
         "properties": {
           "axes": {
@@ -1740,6 +2582,31 @@
           "marketing"
         ],
         "title": "PrefsIn",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "name"
+        ],
+        "title": "ProfileOut",
         "type": "object"
       },
       "PublicCorrection": {
@@ -2172,6 +3039,24 @@
         "title": "RoleIn",
         "type": "object"
       },
+      "RoleOut": {
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "role"
+        ],
+        "title": "RoleOut",
+        "type": "object"
+      },
       "ScheduleBody": {
         "properties": {
           "at": {
@@ -2337,6 +3222,29 @@
         "title": "SourcePatch",
         "type": "object"
       },
+      "StaleDocument": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "url"
+        ],
+        "title": "StaleDocument",
+        "type": "object"
+      },
       "StoryAccess": {
         "description": "Whether this reader gets the whole story, as the app's access check decided (a paywall).",
         "properties": {
@@ -2348,6 +3256,12 @@
             "description": "why, e.g. free_quota, entitled, gift, crawler or wall",
             "title": "Reason",
             "type": "string"
+          },
+          "receipt": {
+            "default": false,
+            "description": "a read receipt was started for this signed-in reader, so the page may send reading pings for the story's id",
+            "title": "Receipt",
+            "type": "boolean"
           },
           "remaining": {
             "default": -1,
@@ -2382,6 +3296,47 @@
           "reason"
         ],
         "title": "StoryAccess",
+        "type": "object"
+      },
+      "StreakOut": {
+        "properties": {
+          "best": {
+            "title": "Best",
+            "type": "integer"
+          },
+          "current": {
+            "description": "consecutive weeks that met the goal",
+            "title": "Current",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "integer"
+          },
+          "met_this_week": {
+            "title": "Met This Week",
+            "type": "boolean"
+          },
+          "progress": {
+            "description": "items finished so far this week",
+            "title": "Progress",
+            "type": "integer"
+          },
+          "week": {
+            "description": "this ISO week in the organization's time zone, e.g. 2026-W41",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "best",
+          "week",
+          "progress",
+          "goal",
+          "met_this_week"
+        ],
+        "title": "StreakOut",
         "type": "object"
       },
       "SubmissionRef": {
@@ -2442,6 +3397,31 @@
           "text"
         ],
         "title": "TextBody",
+        "type": "object"
+      },
+      "UnlockOut": {
+        "properties": {
+          "credits": {
+            "description": "the reader's credits left with this organization",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "newly_unlocked": {
+            "description": "false when the item was already unlocked",
+            "title": "Newly Unlocked",
+            "type": "boolean"
+          },
+          "unlocked": {
+            "title": "Unlocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unlocked",
+          "newly_unlocked",
+          "credits"
+        ],
+        "title": "UnlockOut",
         "type": "object"
       },
       "UploadIn": {
@@ -2694,6 +3674,52 @@
         "title": "VersionSummary",
         "type": "object"
       },
+      "tsp__accounts__api__MeOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only when the identity provider verified it",
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organizations": {
+            "items": {
+              "$ref": "#/components/schemas/OrgMembership"
+            },
+            "title": "Organizations",
+            "type": "array"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "email",
+          "name",
+          "organizations"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "tsp__accounts__api__ProfileIn": {
         "properties": {
           "name": {
@@ -2725,6 +3751,50 @@
           "decision"
         ],
         "title": "ReviewBody",
+        "type": "object"
+      },
+      "tsp__engage__api__MeOut": {
+        "description": "The reader's private history with one publisher (polls cover every publisher).",
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollHistory"
+            },
+            "title": "Polls",
+            "type": "array"
+          },
+          "reads": {
+            "description": "items finished with this publisher",
+            "title": "Reads",
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "polls",
+          "streak",
+          "points",
+          "badges",
+          "onboarding",
+          "reads"
+        ],
+        "title": "MeOut",
         "type": "object"
       },
       "tsp__engage__api__ReviewBody": {
@@ -4676,9 +5746,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Me Api Engage Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/tsp__engage__api__MeOut"
                 }
               }
             },
@@ -4707,8 +5775,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MySubmission"
                   },
                   "title": "Response Mine Api Engage Me Submissions Get",
                   "type": "array"
@@ -5508,11 +6575,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Accept Api Invites Accept Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AcceptedOut"
                 }
               }
             },
@@ -5755,9 +6818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Config Api Legal Config Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LegalConfigOut"
                 }
               }
             },
@@ -5775,9 +6836,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Documents Api Legal Documents Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LegalDocumentsOut"
                 }
               }
             },
@@ -5795,9 +6854,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Me Api Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/tsp__accounts__api__MeOut"
                 }
               }
             },
@@ -5823,9 +6880,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Update Me Api Me Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProfileOut"
                 }
               }
             },
@@ -5894,9 +6949,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response My Consents Api Me Consents Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConsentStatusOut"
                 }
               }
             },
@@ -5922,9 +6975,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Accept Api Me Consents Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConsentsAcceptedOut"
                 }
               }
             },
@@ -5952,9 +7003,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Status Api Me Delete Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccountDeletionStatusOut"
                 }
               }
             },
@@ -5970,9 +7019,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Api Me Delete Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccountDeletionOut"
                 }
               }
             },
@@ -5990,11 +7037,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Delete Cancel Api Me Delete Cancel Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DeletionCancelledOut"
                 }
               }
             },
@@ -6075,9 +7118,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Prefs Api Me Email Preferences Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EmailPreferencesOut"
                 }
               }
             },
@@ -6103,9 +7144,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Put Prefs Api Me Email Preferences Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EmailPreferencesOut"
                 }
               }
             },
@@ -6133,9 +7172,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Export Api Me Export Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DataExportOut"
                 }
               }
             },
@@ -6164,9 +7201,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Export Status Api Me Export  Request Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/DataExportOut"
                 }
               }
             },
@@ -6217,9 +7252,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Notifications Api Me Notifications Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NotificationsOut"
                 }
               }
             },
@@ -6257,11 +7290,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Read Api Me Notifications Read Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MarkedReadOut"
                 }
               }
             },
@@ -6371,8 +7400,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/OrgOut"
                   },
                   "title": "Response List Orgs Api Orgs Get",
                   "type": "array"
@@ -6401,9 +7429,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Org Api Orgs Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OrgMembership"
                 }
               }
             },
@@ -6443,8 +7469,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/ApiKeyOut"
                   },
                   "title": "Response List Keys Api Orgs  Org Id  Api Keys Get",
                   "type": "array"
@@ -6494,9 +7519,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Key Api Orgs  Org Id  Api Keys Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NewApiKeyOut"
                 }
               }
             },
@@ -7411,9 +8434,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Invite Api Orgs  Org Id  Invites Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/InviteOut"
                 }
               }
             },
@@ -7597,8 +8618,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MemberOut"
                   },
                   "title": "Response Members Api Orgs  Org Id  Members Get",
                   "type": "array"
@@ -7698,11 +8718,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Change Role Api Orgs  Org Id  Members  Sub  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RoleOut"
                 }
               }
             },
@@ -8087,11 +9103,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Gift Api Paywall Gifts Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/GiftOut"
                 }
               }
             },
@@ -8129,9 +9141,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Read Api Paywall Read Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccessOut"
                 }
               }
             },
@@ -8189,9 +9199,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Status Api Paywall Status Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccessOut"
                 }
               }
             },
@@ -8229,9 +9237,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Unlock Api Paywall Unlock Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UnlockOut"
                 }
               }
             },

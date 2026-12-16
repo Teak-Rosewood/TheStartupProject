@@ -157,3 +157,27 @@ def test_deleting_an_account_blocks_it_then_erases_after_grace(ctx):
 
     assert asyncio.run(purge()) == (1, 0)
     assert ("delete", SUB) in ctx.c.identity.calls
+
+
+def test_compliance_routes_declare_their_shapes(ctx):
+    paths = ctx.app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+        return schema["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/legal/documents", "get") == "LegalDocumentsOut"
+    assert ref("/api/legal/config", "get") == "LegalConfigOut"
+    assert ref("/api/me/consents", "get") == "ConsentStatusOut"
+    assert ref("/api/me/consents", "post", "201") == "ConsentsAcceptedOut"
+    assert ref("/api/me/export", "post", "201") == "DataExportOut"
+    assert ref("/api/me/export/{request_id}", "get") == "DataExportOut"
+    assert ref("/api/me/delete", "post", "202") == "AccountDeletionOut"
+    assert ref("/api/me/delete", "get") == "AccountDeletionStatusOut"
+    assert ref("/api/me/delete/cancel", "post") == "DeletionCancelledOut"
+    status = ctx.get("/api/me/consents").json()
+    assert set(status) == {"up_to_date", "required"}
+    assert set(status["required"][0]) == {"id", "version", "url"}
+    (doc, *_) = ctx.get("/api/legal/documents").json()["documents"]
+    assert set(doc) == {"id", "title", "version", "url", "requires_consent"}
+    assert ctx.get("/api/me/delete").json() == {"pending": False, "scheduled_for": None}

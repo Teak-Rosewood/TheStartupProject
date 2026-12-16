@@ -150,6 +150,11 @@ class StoryAccess(BaseModel):
     )
     wall: Literal["hard", "soft"] | None = None
     require_account: bool = Field(default=False, description="the wall is: create a free account")
+    receipt: bool = Field(
+        default=False,
+        description="a read receipt was started for this signed-in reader, so the page may send "
+        "reading pings for the story's id",
+    )
 
 
 class PublicStorySummary(BaseModel):

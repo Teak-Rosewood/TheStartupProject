@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from crawl_support import drain
+from crawl_support import as_org, drain
 from fastapi import FastAPI
 from sqlalchemy import select, text
 from tsp.crawl import CrawlPage, build_render_router, render_worker
@@ -44,13 +44,13 @@ def worker_api(db):
 
 
 async def queue_of(db):
-    async with db.session() as s:
+    async with as_org(db) as s:
         rows = (await s.execute(text("SELECT name, queue, status FROM jobs ORDER BY id"))).all()
     return [tuple(r) for r in rows]
 
 
 async def page_of(db, sid):
-    async with db.session() as s:
+    async with as_org(db) as s:
         return (
             (await s.execute(select(CrawlPage).where(CrawlPage.source_id == sid))).scalars().all()
         )
@@ -92,7 +92,7 @@ async def test_render_worker_renders_and_the_page_is_indexed(db, make_service, s
     await drain(db, registry)  # vector.ingest
     (page,) = await page_of(db, sid)
     assert page.status == "ok" and page.vector_document_id
-    async with db.session() as s:
+    async with as_org(db) as s:
         doc = (await s.execute(select(Document))).scalar_one()
         assert doc.created_by == "u1" and doc.status == "ready"
         assert (await s.execute(text("SELECT count(*) FROM vector_chunks"))).scalar_one() > 0

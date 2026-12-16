@@ -6,6 +6,7 @@ Metered ("one recipe a week free") or hard paywalls that hold without blocking m
 In this order: **verified search crawler**, **subscriber**, **item already unlocked**, **valid gift link**, **free quota**, **wall**. `Decision` carries `allowed`, `reason`, `remaining` (-1 when the item is not metered), `wall` (`hard` or `soft`), `require_account` and the cookie to set.
 
 - A `Policy` says how many different items a reader may open per window (`free_items` per `window_days`), for which item types, and whether a free account is required after N anonymous reads. Reopening an item already counted in the window is free.
+- **Which policy applies:** an organization can have several active policies. For an item, a policy whose `applies_to` names the item's type beats a catch-all one (empty `applies_to`), and among those the newest wins. `set_policy(..., replace=True)` deactivates the organization's other active policies in the same transaction, `deactivate_policy(session, org_id, policy_id)` retires one, and `policies(session, org_id, active_only=True)` lists them newest first. Retired policies stay in `pw_policies` for the record.
 - `wall="soft"` still returns `allowed=False`; your page decides whether to show a dismissible prompt or a truncated preview. The server never enforces a soft wall by itself.
 - **Anonymous meter:** a first-party, HMAC-signed cookie `pw_m` (HttpOnly, SameSite=Lax, about 13 months). A missing, forged or expired cookie is replaced with a new meter.
 - **Cookie cleared on purpose:** a coarse device key (your /24 network or IPv6 /48, browser family and first language, keyed hash) is kept in the cache for 24 hours with the meters seen under it. A visitor with no valid cookie inherits the reads of earlier meters under the same key, and keeps that link in later requests.
@@ -33,13 +34,15 @@ Reads are personal data for signed-in users: they are exported and erased with t
 | `POST /gifts` | signed in | creates a gift link token |
 | `POST /unlock` | signed in | spends one credit; 402 when none are left |
 
+`status` and `read` answer with `AccessOut` (`allowed`, `reason`, `remaining`, `wall`, `require_account`; `remaining` is -1 when nothing is metered), `gifts` with `GiftOut` (`token`) and `unlock` with `UnlockOut` (`unlocked`, `newly_unlocked`, `credits`). The generated API client carries these shapes.
+
 Pass `?g=TOKEN` to `status` or `read` to redeem a gift. Do not cache pages that include paywalled content at the edge without varying on the cookie.
 
 ## Row-level security
 Every paywall table (`pw_policies`, `pw_reads`, `pw_gifts`, `pw_credits`, `pw_unlocks`) has a Postgres policy (migration `paywall_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `Paywall` sets the scope for you, to the item's organization or the `org_id` it is given. The daily limit on gift links counts a giver's links in every organization, and `purge` and the compliance export and erasure see every organization. Code of your own that queries `pw_*` tables directly must scope first. The paywall tests run entirely as an ordinary role. Rollback: downgrading `paywall_0002` drops the policies and touches no data.
 
 ## In the sample API
-Set `PAYWALL_SECRET` (32 or more random characters; keep it in Secrets Manager) to turn the routes on. Without it the module is off. The subscriber check (`Paywall(entitled=...)`) is not wired in the sample, because who counts as a subscriber depends on your catalogue; give it a function `(session, user_id, org_id) -> bool` built on `tsp.payments`. Policies are rows in `pw_policies` (`Paywall.set_policy`); there is no admin screen for them yet.
+Set `PAYWALL_SECRET` (32 or more random characters; keep it in Secrets Manager) to turn the routes on. Without it the module is off. When payments are on, the sample builds the paywall with a subscriber check (`Paywall(entitled=...)`, from `tsp_api.subscribers.subscriber_check`): a signed-in reader gets every item with reason `entitled`, unmetered, when an organization they belong to has a subscription that grants access by the payments module's rules (active or authenticated, in the grace period after a failed renewal, or cancelled with paid-for time left). Any paid plan counts; set `SUBSCRIBER_PLANS` (comma separated plan codes) when only some plans should open the paywall, for example reader plans next to a newsroom's own software plan. Engage submissions use the same check. A product with its own idea of a subscriber passes its own function `(session, user_id, org_id) -> bool`. Policies are rows in `pw_policies` (`Paywall.set_policy`); there is no admin screen for them yet.
 
 ## Not built
 Admin views (policies, read counts per day, shared-network detections), a bypass for people behind privacy relays, and edge enforcement.

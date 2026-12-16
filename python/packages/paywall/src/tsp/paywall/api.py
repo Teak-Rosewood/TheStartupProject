@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import client_ip
 
 from .meter import COOKIE, MAX_AGE_S
-from .service import Decision, InsufficientCredits, Item, Paywall, Visitor
+from .service import Decision, InsufficientCredits, Item, Paywall, Reason, Visitor
 
 
 class ItemIn(BaseModel):
@@ -34,14 +34,39 @@ def visitor_from_request(request: Request, user_id: str | None = None) -> Visito
     )
 
 
-def _out(d: Decision) -> dict[str, Any]:
-    return {
-        "allowed": d.allowed,
-        "reason": d.reason,
-        "remaining": d.remaining,
-        "wall": d.wall,
-        "require_account": d.require_account,
-    }
+class AccessOut(BaseModel):
+    """Whether this reader may read the item now, and why."""
+
+    allowed: bool
+    reason: Reason = Field(
+        description="entitled (subscriber), free_quota, gift, unlocked, crawler, open (no "
+        "policy applies) or wall"
+    )
+    remaining: int = Field(
+        description="further new items this reader may open in the window; -1 when not metered"
+    )
+    wall: Literal["hard", "soft"]
+    require_account: bool = Field(description="the wall here asks for a free account")
+
+
+class GiftOut(BaseModel):
+    token: str = Field(description="add as ?g=<token> to the item's link")
+
+
+class UnlockOut(BaseModel):
+    unlocked: bool
+    newly_unlocked: bool = Field(description="false when the item was already unlocked")
+    credits: int = Field(description="the reader's credits left with this organization")
+
+
+def _out(d: Decision) -> AccessOut:
+    return AccessOut(
+        allowed=d.allowed,
+        reason=d.reason,
+        remaining=d.remaining,
+        wall=d.wall,
+        require_account=d.require_account,
+    )
 
 
 def build_router(
@@ -77,7 +102,7 @@ def build_router(
         type: str = "article",
         uid: str | None = Depends(optional_user),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> AccessOut:
         d = await pw.check(s, visitor_from_request(request, uid), Item(item, org_id, type))
         stamp(response, d)
         return _out(d)
@@ -89,7 +114,7 @@ def build_router(
         response: Response,
         uid: str | None = Depends(optional_user),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> AccessOut:
         v, it = visitor_from_request(request, uid), Item(body.item_id, body.org_id, body.type)
         d = await pw.check(s, v, it)
         await pw.record_read(s, v, it, d)
@@ -99,7 +124,7 @@ def build_router(
     @r.post("/gifts", status_code=201)
     async def gift(
         body: GiftIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, str]:
+    ) -> GiftOut:
         try:
             token = await pw.create_gift(
                 s,
@@ -110,22 +135,20 @@ def build_router(
             )
         except ValueError as e:
             raise HTTPException(429, detail={"type": "rate_limited", "message": str(e)}) from e
-        return {"token": token}
+        return GiftOut(token=token)
 
     @r.post("/unlock")
     async def unlock(
         body: ItemIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> UnlockOut:
         try:
             new = await pw.unlock(s, u.sub, Item(body.item_id, body.org_id, body.type))
         except InsufficientCredits as e:
             raise HTTPException(
                 402, detail={"type": "insufficient_credits", "message": str(e)}
             ) from e
-        return {
-            "unlocked": True,
-            "newly_unlocked": new,
-            "credits": await pw.balance(s, u.sub, body.org_id),
-        }
+        return UnlockOut(
+            unlocked=True, newly_unlocked=new, credits=await pw.balance(s, u.sub, body.org_id)
+        )
 
     return r

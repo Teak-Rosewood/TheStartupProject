@@ -62,6 +62,7 @@ def client():
     )
     with TestClient(app) as c:
         c.who = who
+        c.accounts = accounts
         yield c
     asyncio.run(_drop())
 
@@ -69,6 +70,29 @@ def client():
 def test_first_request_creates_the_profile(client):
     me = client.get("/api/me").json()
     assert (me["sub"], me["email"], me["organizations"]) == (ANN, "ann@example.com", [])
+
+
+def test_profile_and_org_routes_declare_their_shapes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    assert set(org) == {"id", "name", "slug", "role"}
+    assert client.get("/api/orgs").json() == [
+        {"id": org["id"], "name": "Acme", "slug": org["slug"], "plan": "free", "role": "owner"}
+    ]
+    me = client.get("/api/me").json()
+    assert me["organizations"] == [
+        {"id": org["id"], "name": "Acme", "slug": org["slug"], "role": "owner"}
+    ]
+    assert client.patch("/api/me", json={"name": " Ann "}).json() == {"sub": ANN, "name": "Ann"}
+    paths = client.app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+        return (schema.get("items") or schema)["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/me", "get") == "MeOut"
+    assert ref("/api/me", "patch") == "ProfileOut"
+    assert ref("/api/orgs", "post", "201") == "OrgMembership"
+    assert ref("/api/orgs", "get") == "OrgOut"
 
 
 def test_team_flow_end_to_end(client):
@@ -98,6 +122,58 @@ def test_team_flow_end_to_end(client):
         == 200
     )
     assert client.delete(f"/api/orgs/{org['id']}/members/{ANN}").status_code == 409  # last owner
+
+
+def test_team_routes_declare_their_shapes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}"
+    inv = client.post(f"{base}/invites", json={"email": "bea@example.com"}).json()
+    assert set(inv) == {"id", "email", "role", "expires_at", "token"}
+    key = client.post(f"{base}/api-keys", json={"name": "ci", "scopes": ["chat"]}).json()
+    assert set(key) == {"id", "name", "scopes", "key"}
+    (listed,) = client.get(f"{base}/api-keys").json()
+    assert set(listed) == {"id", "name", "prefix", "scopes", "last_used_at", "revoked_at"}
+    client.who.update(sub=BEA, email="bea@example.com")
+    assert client.post("/api/invites/accept", json={"token": inv["token"]}).json() == {
+        "org_id": org["id"],
+        "role": "member",
+    }
+    client.who.update(sub=ANN, email="ann@example.com")
+    members = {m["sub"]: m for m in client.get(f"{base}/members").json()}
+    assert members[BEA] == {
+        "sub": BEA,
+        "role": "member",
+        "email": "bea@example.com",
+        "name": "Someone",
+    }
+    assert client.patch(f"{base}/members/{BEA}", json={"role": "admin"}).json() == {
+        "sub": BEA,
+        "role": "admin",
+    }
+    paths = client.app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+        return (schema.get("items") or schema)["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/orgs/{org_id}/members", "get") == "MemberOut"
+    assert ref("/api/orgs/{org_id}/members/{sub}", "patch") == "RoleOut"
+    assert ref("/api/orgs/{org_id}/invites", "post", "201") == "InviteOut"
+    assert ref("/api/invites/accept", "post") == "AcceptedOut"
+    assert ref("/api/orgs/{org_id}/api-keys", "post", "201") == "NewApiKeyOut"
+    assert ref("/api/orgs/{org_id}/api-keys", "get") == "ApiKeyOut"
+
+
+def test_invites_past_the_daily_cap_are_refused(client, monkeypatch):
+    from tsp_api.main import invites_per_day
+
+    assert invites_per_day({}) == 50 and invites_per_day({"INVITES_PER_DAY": "0"}) is None
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    monkeypatch.setattr(client.accounts, "invites_per_day", 1)
+    url = f"/api/orgs/{org['id']}/invites"
+    assert client.post(url, json={"email": "a@example.com"}).status_code == 201
+    r = client.post(url, json={"email": "b@example.com"})
+    assert r.status_code == 429 and r.json()["error"]["type"] == "rate_limited"
 
 
 def test_invite_for_someone_else_is_refused(client):

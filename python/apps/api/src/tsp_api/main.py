@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,7 @@ from tsp.crawl import (
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
+from tsp.engage import Moderator
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
 from tsp.engage import build_submissions_router as engage_submissions_router
@@ -64,6 +66,7 @@ from tsp.paywall import Paywall
 from tsp.paywall import build_router as paywall_router
 from tsp.paywall import register_jobs as paywall_jobs
 from tsp.paywall import register_with_compliance as paywall_compliance
+from tsp.pipeline import Price
 from tsp.server import (
     Settings,
     configure_logging,
@@ -90,15 +93,82 @@ from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
 from .cms import Cms, cms_settings, principal_dependency, story_access
-from .engage import EngageModeration, engage_config, subscriber_check
+from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
 from .routes import erase_notes, export_notes, gated, router
+from .subscribers import subscriber_check, subscriber_plans
+
+# Modules the sample API migrates when ``TSP_MIGRATE_MODULES`` is unset (the Dockerfile sets the
+# same list).
+MIGRATE_MODULES = (
+    "tsp.audit",
+    "tsp.compliance",
+    "tsp.accounts",
+    "tsp.payments",
+    "tsp.jobs",
+    "tsp.notify",
+    "tsp.growth",
+    "tsp.flags",
+    "tsp.storage",
+    "tsp.metering",
+    "tsp.vector",
+    "tsp.paywall",
+    "tsp.crawl",
+    "tsp.cms",
+    "tsp.pipeline",
+    "tsp.engage",
+)
+
+
+def _has_env(folder: Path) -> bool:
+    return (folder / "env.py").is_file()
+
+
+def migrations_location(env: Mapping[str, str] | None = None) -> Path:
+    """The Alembic folder migrate-on-start runs: ``TSP_MIGRATIONS`` when set, else ``./migrations``,
+    else the copy that ships inside the installed ``tsp_api`` package (a wheel or a tag install),
+    else the checkout's ``apps/api/migrations``. Raises with what is missing when none has an
+    ``env.py``."""
+    env = os.environ if env is None else env
+    named = env.get("TSP_MIGRATIONS")
+    if named:
+        if not _has_env(Path(named)):
+            raise RuntimeError(
+                f"TSP_MIGRATIONS={named} has no env.py; point it at an Alembic folder or unset it "
+                "to use the migrations that ship with the API"
+            )
+        return Path(named)
+    candidates = [
+        Path("migrations"),
+        Path(str(files("tsp_api") / "migrations")),
+        Path(__file__).resolve().parents[2] / "migrations",
+    ]
+    for folder in candidates:
+        if _has_env(folder):
+            return folder
+    raise RuntimeError(
+        "TSP_MIGRATE_ON_START=1 but no migrations folder was found (looked in "
+        + ", ".join(str(c) for c in candidates)
+        + "); set TSP_MIGRATIONS to an Alembic folder with an env.py"
+    )
+
+
+def migrate_modules(env: Mapping[str, str] | None = None) -> list[str]:
+    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`."""
+    env = os.environ if env is None else env
+    named = env.get("TSP_MIGRATE_MODULES")
+    if named is None:
+        return list(MIGRATE_MODULES)
+    return [m.strip() for m in named.split(",") if m.strip()]
 
 
 def migrate_on_start(settings: Settings) -> None:
     """Apply migrations before serving. A failure crashes the container, so ECS's deployment
     circuit breaker rolls the release back and the previous version keeps running.
+
+    Works from a checkout and from an installed package: the API's own migrations ship inside
+    ``tsp_api`` and each module's inside its package (:func:`migrations_location`).
 
     With a separate owner (``DB_MIGRATE_USER`` or ``MIGRATION_DATABASE_URL``), migrations run as
     the owner and the role the app connects as (``DB_USER``) is then created or updated as an
@@ -106,12 +176,11 @@ def migrate_on_start(settings: Settings) -> None:
     from tsp.db import upgrade
 
     if os.environ.get("TSP_MIGRATE_ON_START") == "1" and settings.database_url:
-        modules = [m for m in os.environ.get("TSP_MIGRATE_MODULES", "").split(",") if m]
         owner = settings.migration_database_url
         upgrade(
             owner or settings.database_url,
-            os.environ.get("TSP_MIGRATIONS", "migrations"),
-            modules=modules,
+            migrations_location(),
+            modules=migrate_modules(),
             app_url=settings.database_url if owner else None,
         )
 
@@ -316,12 +385,33 @@ def build_admin_settings(env: dict[str, str] | None = None) -> AdminSettings | N
     )
 
 
-def build_app() -> FastAPI:
+def invites_per_day(env: Mapping[str, str] | None = None) -> int | None:
+    """``INVITES_PER_DAY``: invites one organization may create in any 24 hours (default 50);
+    ``0`` turns the cap off. Each invite can send an email to any address."""
+    e = os.environ if env is None else env
+    n = int(e.get("INVITES_PER_DAY", "50"))
+    return n if n > 0 else None
+
+
+def build_app(
+    *,
+    engage_moderators: Sequence[Moderator] | None = None,
+    engage_prompt_dirs: Sequence[str | Path] = (),
+    engage_prices: Mapping[str, Price] | None = None,
+) -> FastAPI:
+    """The sample API. A product that installs the kit can pass its own engage moderation rubric:
+    ``engage_moderators`` (replacing the defaults), ``engage_prompt_dirs`` (prompt files for
+    their prompt keys) and ``engage_prices`` (any other model they call); see
+    :class:`tsp_api.engage.EngageModeration`."""
     settings = Settings.from_env()
     notifier = build_notifier()
     hooks = Hooks(notifier, notifier.base_url)
     compliance = build_compliance(settings, on_deletion_requested=hooks.deletion_requested)
-    accounts = Accounts(invite_hook=hooks.invite, user_created_hook=hooks.user_created)
+    accounts = Accounts(
+        invite_hook=hooks.invite,
+        user_created_hook=hooks.user_created,
+        invites_per_day=invites_per_day(),
+    )
     accounts.register_with_compliance(compliance)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
     llm = build_llm()
@@ -344,8 +434,19 @@ def build_app() -> FastAPI:
     engage_cfg = engage_config()
     engage_compliance(compliance)
     engage_jobs(registry)
+    # One subscriber check for the paywall and for submissions (None when payments are off).
+    entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
-        EngageModeration(engage_cfg, llm, flags, cms.desk, subscriber_check(accounts, payments))
+        EngageModeration(
+            engage_cfg,
+            llm,
+            flags,
+            cms.desk,
+            entitled,
+            moderators=engage_moderators,
+            prompt_dirs=engage_prompt_dirs,
+            prices=engage_prices,
+        )
         if llm is not None
         else None
     )
@@ -383,7 +484,7 @@ def build_app() -> FastAPI:
         background.insert(0, llm_lifespan(llm))
         background.append(catalog_lifespan(llm))
     paywall = (
-        Paywall(os.environ["PAYWALL_SECRET"], NullCache())
+        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled)
         if os.environ.get("PAYWALL_SECRET")
         else None
     )
@@ -392,6 +493,7 @@ def build_app() -> FastAPI:
         paywall_jobs(registry, paywall)
         background.insert(0, paywall_lifespan(paywall))
     app = create_app(settings, background=background)
+    app.state.engage_moderation = moderation
     app.state.compliance, app.state.accounts, app.state.payments, app.state.notifier = (
         compliance,
         accounts,
@@ -476,7 +578,11 @@ def build_app() -> FastAPI:
                 service_factory=cms.service,
                 access=(
                     story_access(
-                        paywall, optional_sub, db_session, secure_cookie=settings.env != "dev"
+                        paywall,
+                        optional_sub,
+                        db_session,
+                        secure_cookie=settings.env != "dev",
+                        receipts=True,  # engage is always mounted below
                     )
                     if paywall is not None
                     else None
@@ -499,8 +605,9 @@ def build_app() -> FastAPI:
             prefix=settings.api_prefix,
         )
     # Readers: polls, read receipts, streaks and points; takes with moderation need an AI provider.
+    allow_ping, allow_submit = engage_limiters(app.state, engage_limits())
     app.include_router(
-        engage_router(api.account, db_session, engage_cfg, allow_ping=None),
+        engage_router(api.account, db_session, engage_cfg, allow_ping=allow_ping),
         prefix=settings.api_prefix,
     )
     app.include_router(
@@ -509,7 +616,11 @@ def build_app() -> FastAPI:
     if moderation is not None:
         app.include_router(
             engage_submissions_router(
-                api.account, db_session, moderation.submissions, cms_principal
+                api.account,
+                db_session,
+                moderation.submissions,
+                cms_principal,
+                allow_submit=allow_submit,
             ),
             prefix=settings.api_prefix,
         )
