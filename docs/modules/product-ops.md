@@ -18,7 +18,7 @@ Four small modules that most products need once real customers arrive. All are w
 - `files` has a Postgres policy (migration `storage_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `Uploads` method scopes the session to the organization it is given (so the caller's later queries on other protected tables see that organization too); the export and erasure hooks look across organizations, because one user's uploads can sit with several. Rollback: downgrading `storage_0002` drops the policy and touches no data.
 
 ## Usage metering (`tsp.metering`)
-- `usage_records` is an append-only log of metered events per organization. `Rates` converts tokens to credits (rounded up, with a minimum charge). `GET /api/orgs/{id}/usage` shows recent usage.
+- `usage_records` is an append-only log of metered events per organization. `Rates` converts tokens to credits (rounded up, with a minimum charge). `RateTable(default, by_model)` holds rates per model when models cost you different amounts: `for_model(model, provider)` takes an exact `provider/model` or `model` name first, then the longest matching pattern with `*` (`claude-opus-*`, `groq/*`), else the default; `RateTable.parse({"gpt-4o": {"in": 2.5, "out": 10}})` reads one from plain data, filling a missing `in`, `out` or `min` from the default. `GET /api/orgs/{id}/usage` shows recent usage.
 - `usage_records` has a Postgres policy (migration `metering_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `record_usage` writes each record under its own organization and then puts the caller's scope back (with `tsp.db.org_scope`), so any module can call it mid-transaction; `usage_count(session, org_id, kind, since)` counts records the same way, for caps such as the crawler's monthly pages. Rollback: downgrading `metering_0002` drops the policy and touches no data.
 - Credits are charged against the payments credits ledger, so prepaid plans and usage billing share one balance.
 
@@ -30,4 +30,4 @@ Four small modules that most products need once real customers arrive. All are w
 - A daily job (04:10) re-probes models and stores the working list in the `ai_catalog` table, so a model that disappears stops being routed to. Set `AI_VERIFY_FREE_ONLY=0` to probe paid models too (this costs a few tokens each).
 
 ## Not covered
-Content moderation providers and per-model pricing tables are hooks or follow-ups, not built. `on_balance` takes any hook with the signature `(session, org_id, balance, state)` for other channels.
+Content moderation providers are a hook, not built. `on_balance` takes any hook with the signature `(session, org_id, balance, state)` for other channels.

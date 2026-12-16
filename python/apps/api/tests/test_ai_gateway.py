@@ -223,6 +223,35 @@ def test_authentication_and_scope(ctx):
     assert ctx.llm.chat.calls == []  # nothing reached the model
 
 
+def test_each_model_is_charged_at_its_own_rates(ctx, monkeypatch):
+    from tsp.metering import RateTable
+
+    monkeypatch.setattr(ctx.gw, "rates", RateTable(Rates(1, 3, 1), {"groq/llama-*": Rates(2, 6)}))
+    r = ctx.post("/api/v1/chat/completions", json=BODY)
+    assert r.headers["x-credits-charged"] == "8"  # 1000 in * 2/1k + 1000 out * 6/1k
+    monkeypatch.setattr(ctx.gw, "rates", RateTable(Rates(1, 3, 1), {"gpt-*": Rates(9, 9)}))
+    r = ctx.post("/api/v1/chat/completions", json=BODY)
+    assert r.headers["x-credits-charged"] == "4"  # no match: the default rates
+
+
+def test_the_sample_app_reads_per_model_rates(tmp_path):
+    from tsp.metering import RateTable
+    from tsp_api.main import build_rates
+
+    assert build_rates({}) == Rates(1, 3, 1)
+    env = {"AI_CREDITS_PER_1K_IN": "2", "AI_MODEL_RATES": '{"claude-*": {"in": 3, "out": 15}}'}
+    table = build_rates(env)
+    assert isinstance(table, RateTable) and table.default == Rates(2, 3, 1)
+    assert table.for_model("claude-sonnet") == Rates(3, 15, 1)
+    f = tmp_path / "rates.json"
+    f.write_text('{"gpt-4o": {"out": 12}}')
+    assert build_rates({"AI_MODEL_RATES_FILE": str(f)}).for_model("gpt-4o") == Rates(1, 12, 1)
+    with pytest.raises(ValueError):
+        build_rates({"AI_MODEL_RATES": '["claude-*"]'})
+    with pytest.raises(ValueError):
+        build_rates({"AI_MODEL_RATES": '{"claude-*": {"in": "lots"}}'})
+
+
 def test_a_request_is_priced_from_tokens_and_recorded(ctx):
     r = ctx.post("/api/v1/chat/completions", json=BODY)
     assert r.status_code == 200 and r.json()["choices"][0]["message"]["content"] == "hello there"

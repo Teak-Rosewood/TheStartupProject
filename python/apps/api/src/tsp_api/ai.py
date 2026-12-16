@@ -23,7 +23,7 @@ from tsp.ai.server import ChatRequest, error_body, http_status, sse_frame
 from tsp.cache import Cache
 from tsp.db import rescope_org
 from tsp.flags import Flags
-from tsp.metering import Rates, estimate_tokens, price_credits, record_usage
+from tsp.metering import Rates, RateTable, estimate_tokens, price_credits, rates_for, record_usage
 from tsp.payments import InsufficientCredits, Payments
 
 log = logging.getLogger("tsp_api.ai")
@@ -282,7 +282,7 @@ class AiGateway:
     accounts: Accounts
     flags: Flags
     payments: Payments | None = None
-    rates: Rates = Rates()
+    rates: Rates | RateTable = Rates()  # a RateTable charges each model at its own rates
     default_rpm: int = 20  # requests per minute for organizations whose plan sets no `ai_rpm`
     min_balance: int = 1  # credits needed to start a request
     # Return a reason to refuse (and record) a request; None lets it through. Plug in a moderation service here.
@@ -376,7 +376,9 @@ def build_router(gw: AiGateway) -> APIRouter:
         kind: str = KIND,
     ) -> int:
         """Charge and record. Idempotent per request id; never charges more than the balance holds."""
-        credits = price_credits(tin, tout, gw.rates) if status == "ok" else 0
+        credits = (
+            price_credits(tin, tout, rates_for(gw.rates, model, provider)) if status == "ok" else 0
+        )
         rid = request.state.request_id
         charged = 0
         async with request.app.state.db.session() as s:

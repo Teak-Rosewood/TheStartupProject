@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
@@ -58,7 +59,7 @@ from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
 from tsp.jobs import worker_lifespan
-from tsp.metering import Rates
+from tsp.metering import Rates, RateTable
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
 from tsp.notify import notify_user, push_to_user
@@ -237,12 +238,26 @@ def build_uploads(settings: Settings) -> Uploads:
     return Uploads(store, policy, scan=ClamdScanner(store, host, int(port)))
 
 
-def build_rates() -> Rates:
-    return Rates(
-        in_per_1k=float(os.environ.get("AI_CREDITS_PER_1K_IN", "1")),
-        out_per_1k=float(os.environ.get("AI_CREDITS_PER_1K_OUT", "3")),
-        min_charge=int(os.environ.get("AI_MIN_CREDITS_PER_REQUEST", "1")),
+def build_rates(env: Mapping[str, str] | None = None) -> Rates | RateTable:
+    """Credits per 1,000 tokens from ``AI_CREDITS_PER_1K_IN``, ``AI_CREDITS_PER_1K_OUT`` and
+    ``AI_MIN_CREDITS_PER_REQUEST``, with rates per model from ``AI_MODEL_RATES`` (JSON) or the file
+    named in ``AI_MODEL_RATES_FILE``: ``{"claude-*": {"in": 3, "out": 15}}``. A bad table stops
+    the app at start rather than charging the wrong amount."""
+    env = os.environ if env is None else env
+    base = Rates(
+        in_per_1k=float(env.get("AI_CREDITS_PER_1K_IN", "1")),
+        out_per_1k=float(env.get("AI_CREDITS_PER_1K_OUT", "3")),
+        min_charge=int(env.get("AI_MIN_CREDITS_PER_REQUEST", "1")),
     )
+    raw = env.get("AI_MODEL_RATES") or (
+        Path(env["AI_MODEL_RATES_FILE"]).read_text() if env.get("AI_MODEL_RATES_FILE") else ""
+    )
+    if not raw.strip():
+        return base
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("AI_MODEL_RATES must be a JSON object of model names")
+    return RateTable.parse(data, base)
 
 
 def build_llm() -> LLMClient | None:
