@@ -7,6 +7,7 @@ export type ItemOut = Schemas["ItemOut"];
 export type Version = Schemas["VersionOut"];
 export type VersionDiff = Schemas["VersionDiff"];
 export type Variant = Schemas["VariantOut"];
+export type Translated = Schemas["TranslatedOut"];
 export type Window = Schemas["WindowOut"];
 export type WindowBody = Schemas["WindowBody"];
 type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
@@ -147,6 +148,15 @@ export class CmsApi {
   }
 
   /** Say the latest version in `lang` is ready to ship; saving a new one in `lang` makes it a draft again. */
+  /** Drafts `lang` by machine-translating the primary language's latest version (editor role). */
+  translate(itemId: string, lang: string): Promise<Translated> {
+    return call(
+      this.client.POST("/api/cms/items/{item_id}/variants/{lang}/translate", {
+        params: { header: this.header, path: { item_id: itemId, lang } },
+      }),
+    );
+  }
+
   markVariantReady(itemId: string, lang: string): Promise<Variant> {
     return call(
       this.client.POST("/api/cms/items/{item_id}/variants/{lang}/ready", {
