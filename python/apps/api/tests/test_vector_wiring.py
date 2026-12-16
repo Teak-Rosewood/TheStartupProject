@@ -16,7 +16,7 @@ from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from tsp.auth import Claims
-from tsp.db import Database, upgrade
+from tsp.db import Database, scope_all_orgs, upgrade
 from tsp.server import current_user
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
@@ -164,4 +164,76 @@ def test_kill_switch_and_usage_are_wired(client):
     assert sorted(set(asyncio.run(read()))) == ["ai.embed", "vector.search"]
     client.app.state.flags.invalidate()
     r = client.post(f"{base}/search", json={"collection": "kb", "query": "cat"})
+    assert r.status_code == 503 and r.json()["error"]["type"] == "feature_disabled"
+
+
+def gateway_setup(client, scopes):
+    """An organization with a ready collection and an API key with ``scopes``. The sample app has
+    no payment provider here, so nothing is charged (tests/test_ai_gateway.py covers charging)."""
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()["id"]
+    base = f"/api/orgs/{org}/vector"
+    client.post(f"{base}/collections", json={"name": "kb"})
+    client.post(f"{base}/documents", json={"collection": "kb", "text": DOC, "title": "Pets"})
+    wait_ready(client, base)
+    key = client.post(f"/api/orgs/{org}/api-keys", json={"name": "app", "scopes": scopes}).json()
+    return org, {"Authorization": f"Bearer {key['key']}"}
+
+
+def usage(org):
+    async def read():
+        d = Database(DB)
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            rows = await s.execute(
+                text(
+                    "select kind, credits, api_key_id from usage_records where org_id = :o order by id"
+                ),
+                {"o": org},
+            )
+            out = [tuple(r) for r in rows]
+        await d.dispose()
+        return out
+
+    return asyncio.run(read())
+
+
+def test_retrieve_through_the_gateway_with_an_api_key(client):
+    org, h = gateway_setup(client, ["retrieve"])
+    r = client.post(
+        "/api/v1/retrieve", json={"collection": "kb", "query": "where did the cat sit", "k": 2},
+        headers=h,
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["object"] == "list" and body["collection"] == "kb"
+    assert "cat sat" in body["data"][0]["content"] and body["data"][0]["title"] == "Pets"
+    rows = usage(org)
+    assert [k for k, _, _ in rows][-3:] == ["ai.embed", "vector.search", "ai.retrieve"]
+    assert all(key_id for _, _, key_id in rows[-3:])  # every record names the API key
+
+    missing = client.post(
+        "/api/v1/retrieve", json={"collection": "nope", "query": "cat"}, headers=h
+    )
+    assert missing.status_code == 404 and missing.json()["error"]["type"] == "not_found"
+    assert [k for k, _, _ in usage(org)].count("ai.retrieve") == 1  # the miss was not charged
+
+
+def test_retrieve_needs_its_scope_and_respects_the_kill_switch(client):
+    _, chat_only = gateway_setup(client, ["chat"])
+    r = client.post(
+        "/api/v1/retrieve", json={"collection": "kb", "query": "cat"}, headers=chat_only
+    )
+    assert r.status_code == 403 and r.json()["error"]["type"] == "insufficient_scope"
+
+    _, h = gateway_setup(client, ["retrieve"])
+
+    async def kill():
+        d = Database(DB)
+        async with d.session() as s:
+            await s.execute(text("insert into flags (key, enabled) values ('kill:vector', true)"))
+        await d.dispose()
+
+    asyncio.run(kill())
+    client.app.state.flags.invalidate()
+    r = client.post("/api/v1/retrieve", json={"collection": "kb", "query": "cat"}, headers=h)
     assert r.status_code == 503 and r.json()["error"]["type"] == "feature_disabled"

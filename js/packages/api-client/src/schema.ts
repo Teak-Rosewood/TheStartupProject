@@ -2005,6 +2005,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retrieve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retrieve */
+        post: operations["retrieve_api_v1_retrieve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/webhooks/{provider}": {
         parameters: {
             query?: never;
@@ -3796,6 +3813,62 @@ export interface components {
             correction_note?: string | null;
             /** Resolution */
             resolution: string;
+        };
+        /**
+         * RetrieveRequest
+         * @description Body of ``POST /v1/retrieve``: search one of the organization's vector collections.
+         */
+        RetrieveRequest: {
+            /** Collection */
+            collection: string;
+            /**
+             * Filter
+             * @description Exact matches on document metadata
+             */
+            filter?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * K
+             * @default 5
+             */
+            k?: number;
+            /** Query */
+            query: string;
+        };
+        /**
+         * RetrieveResponse
+         * @description Answer of ``POST /v1/retrieve``: the best chunks first.
+         */
+        RetrieveResponse: {
+            /** Collection */
+            collection: string;
+            /** Data */
+            data: components["schemas"]["RetrievedChunk"][];
+            /**
+             * Object
+             * @default list
+             * @constant
+             */
+            object?: "list";
+        };
+        /** RetrievedChunk */
+        RetrievedChunk: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Content */
+            content: string;
+            /** Document Id */
+            document_id: string;
+            /** Score */
+            score: number;
+            /**
+             * Source
+             * @description Where the document came from, when it was added from one
+             */
+            source: string | null;
+            /** Title */
+            title: string;
         };
         /** RoleIn */
         RoleIn: {
@@ -8480,6 +8553,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelList"];
+                };
+            };
+        };
+    };
+    retrieve_api_v1_retrieve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrieveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrieveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

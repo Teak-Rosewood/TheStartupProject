@@ -25,6 +25,7 @@ from tsp.payments import InsufficientCredits, Payments
 log = logging.getLogger("tsp_api.ai")
 KIND = "ai.chat"
 EMBED_KIND = "ai.embed"
+RETRIEVE_KIND = "ai.retrieve"
 MAX_EMBED_INPUTS = 256  # per request; larger jobs batch on the client side
 
 
@@ -55,6 +56,36 @@ class EmbeddingList(BaseModel):
     model: str
     data: list[EmbeddingData]
     usage: EmbeddingUsage
+
+
+class RetrieveRequest(BaseModel):
+    """Body of ``POST /v1/retrieve``: search one of the organization's vector collections."""
+
+    collection: str = Field(min_length=1, max_length=80)
+    query: str = Field(min_length=1, max_length=2000)
+    k: int = Field(default=5, ge=1, le=50)
+    filter: dict[str, Any] | None = Field(
+        default=None, description="Exact matches on document metadata"
+    )
+
+
+class RetrievedChunk(BaseModel):
+    chunk_id: str
+    document_id: str
+    title: str
+    source: str | None = Field(
+        description="Where the document came from, when it was added from one"
+    )
+    score: float
+    content: str
+
+
+class RetrieveResponse(BaseModel):
+    """Answer of ``POST /v1/retrieve``: the best chunks first."""
+
+    object: Literal["list"] = "list"
+    collection: str
+    data: list[RetrievedChunk]
 
 
 class ModelEntry(BaseModel):
@@ -90,6 +121,8 @@ class AiGateway:
     min_balance: int = 1  # credits needed to start a request
     # Return a reason to refuse (and record) a request; None lets it through. Plug in a moderation service here.
     moderate: Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None = None
+    # A tsp.vector VectorService: turns on POST /v1/retrieve.
+    vector: Any = None
 
 
 def _err(status: int, kind: str, message: str) -> HTTPException:
@@ -152,7 +185,7 @@ def build_router(gw: AiGateway) -> APIRouter:
         request: Request,
         key: ApiKeyInfo,
         *,
-        model: str,
+        model: str | None,
         provider: str | None,
         tin: int,
         tout: int,
@@ -340,6 +373,46 @@ def build_router(gw: AiGateway) -> APIRouter:
             data=[EmbeddingData(index=d.index, embedding=d.embedding) for d in resp.data],
             usage=EmbeddingUsage(prompt_tokens=tokens, total_tokens=tokens),
         )
+        return JSONResponse(out.model_dump(), headers={"x-credits-charged": str(charged)})
+
+    async def search(
+        request: Request, key: ApiKeyInfo, collection: str, query: str, k: int, filter: Any
+    ) -> list[dict[str, Any]]:
+        if gw.vector is None:
+            raise _err(404, "not_found", "retrieval is not set up on this server")
+        async with request.app.state.db.session() as s:
+            if await gw.flags.killed(s, "vector"):
+                raise _err(503, "feature_disabled", "retrieval is temporarily unavailable")
+            try:
+                hits: list[dict[str, Any]] = await gw.vector.search(
+                    s,
+                    key.org_id,
+                    collection,
+                    query,
+                    k=k,
+                    filter=filter,
+                    api_key_id=key.id,
+                    request_id=request.state.request_id,
+                )
+            except Exception as e:
+                status, kind = getattr(e, "status", None), getattr(e, "type", None)
+                if isinstance(status, int) and isinstance(kind, str):  # a tsp.vector error
+                    raise _err(status, kind, str(e)) from e
+                raise
+        return hits
+
+    @r.post("/v1/retrieve", response_model=None, responses={200: {"model": RetrieveResponse}})
+    async def retrieve(body: RetrieveRequest, request: Request) -> Any:
+        key = await authenticate(request, "retrieve")
+        await preflight(request, key, [{"role": "user", "content": body.query}], kind=RETRIEVE_KIND)
+        started = time.perf_counter()
+        hits = await search(request, key, body.collection, body.query, body.k, body.filter)
+        tokens = estimate_tokens(body.query)
+        charged = await settle(
+            request, key, model=None, provider=None, tin=tokens, tout=0,
+            started=started, kind=RETRIEVE_KIND,
+        )  # fmt: skip
+        out = RetrieveResponse(collection=body.collection, data=[RetrievedChunk(**h) for h in hits])
         return JSONResponse(out.model_dump(), headers={"x-credits-charged": str(charged)})
 
     @r.get("/v1/models")

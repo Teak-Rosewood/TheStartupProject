@@ -89,6 +89,30 @@ class FakeEmbeddings:
         )
 
 
+class FakeVector:
+    """A tsp.vector VectorService stand-in: one collection, "kb"."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def search(self, session, org_id, collection, query, **kw):
+        self.calls.append((org_id, collection, query, kw))
+        if collection != "kb":
+            err = LookupError(f"no collection named {collection!r}")
+            err.status, err.type = 404, "not_found"
+            raise err
+        return [
+            {
+                "chunk_id": "c1",
+                "document_id": "d1",
+                "title": "Pets",
+                "source": None,
+                "score": 0.9,
+                "content": "The cat sat on the mat.",
+            }
+        ][: kw.get("k", 5)]
+
+
 class FakeLLM:
     def __init__(self):
         self.chat = FakeChat()
@@ -128,7 +152,9 @@ def ctx():
     pay = Payments(
         {"razorpay": object()}, default_provider="razorpay"
     )  # only credits and entitlements are used here
-    gw = AiGateway(llm, accounts, flags, pay, rates=Rates(1, 3, 1), default_rpm=3)
+    gw = AiGateway(
+        llm, accounts, flags, pay, rates=Rates(1, 3, 1), default_rpm=3, vector=FakeVector()
+    )
     app = create_app(Settings(database_url=APP_DB, cache_url=CACHE))
     app.include_router(build_router(gw), prefix="/api")
 
@@ -140,11 +166,14 @@ def ctx():
             good, raw_good = await accounts.create_api_key(s, org.id, OWNER, "app", ["chat"])
             _, raw_noscope = await accounts.create_api_key(s, org.id, OWNER, "readonly", [])
             _, raw_embed = await accounts.create_api_key(s, org.id, OWNER, "search", ["embed"])
+            _, raw_rag = await accounts.create_api_key(
+                s, org.id, OWNER, "rag", ["chat", "retrieve"]
+            )
             await pay.grant_credits(s, org.id, 100, reason="seed", ref="seed")
         await d.dispose()
-        return org.id, raw_good, raw_noscope, raw_embed
+        return org.id, raw_good, raw_noscope, raw_embed, raw_rag
 
-    org_id, key, noscope, embed_key = asyncio.run(seed())
+    org_id, key, noscope, embed_key, rag_key = asyncio.run(seed())
     with TestClient(app) as c:
         c.llm, c.gw, c.pay, c.flags, c.org, c.key, c.noscope, c.embed_key = (
             llm,
@@ -156,6 +185,7 @@ def ctx():
             noscope,
             embed_key,
         )
+        c.rag_key = rag_key
         c.headers["Authorization"] = f"Bearer {key}"
         yield c
     asyncio.run(_drop())
@@ -491,3 +521,31 @@ def test_embedding_failures_are_returned_recorded_and_not_charged(ctx):
         bal == 100
         and [(x.kind, x.status, x.credits) for x in rows] == [("ai.embed", "error", 0)] * 2
     )
+
+
+def rag_headers(c):
+    return {"Authorization": f"Bearer {c.rag_key}"}
+
+
+def test_retrieve_is_charged_like_an_embedding_and_refused_without_its_scope(ctx):
+    r = ctx.post(
+        "/api/v1/retrieve",
+        json={"collection": "kb", "query": "cat", "k": 3},
+        headers=rag_headers(ctx),
+    )
+    assert r.status_code == 200 and r.headers["x-credits-charged"] == "1"
+    assert r.json()["data"][0]["chunk_id"] == "c1"
+    org, collection, query, kw = ctx.gw.vector.calls[0]
+    assert (org, collection, query, kw["k"]) == (ctx.org, "kb", "cat", 3) and kw["api_key_id"]
+    bal, rows = state(ctx)
+    assert bal == 99 and [(x.kind, x.credits) for x in rows] == [("ai.retrieve", 1)]
+
+    missing = ctx.post(
+        "/api/v1/retrieve", json={"collection": "x", "query": "cat"}, headers=rag_headers(ctx)
+    )
+    assert missing.status_code == 404 and missing.json()["error"]["type"] == "not_found"
+    assert state(ctx)[0] == 99  # a miss is not charged
+
+    refused = ctx.post("/api/v1/retrieve", json={"collection": "kb", "query": "cat"})
+    assert refused.status_code == 403  # the default key has only "chat"
+    assert len(ctx.gw.vector.calls) == 2

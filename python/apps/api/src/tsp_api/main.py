@@ -566,6 +566,7 @@ def build_app(
             payments,
             rates=build_rates(),
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
+            vector=vector,
         )
         app.state.ai_gateway = gateway
         app.include_router(build_ai_router(gateway), prefix=settings.api_prefix)
