@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -15,8 +16,10 @@ from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
-from .lifecycle import KINDS, LifecycleConfig
+from .lifecycle import KINDS, LifecycleConfig, is_refreshable
 from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+
+log = logging.getLogger(__name__)
 
 SYSTEM = Actor("system", "system")
 DEFAULT_DISCLOSURES = {
@@ -403,6 +406,64 @@ class CmsService:
                 item, "variant_translated", actor, lang=lang, version=str(v.id), source=str(src.id)
             )
         return v, missed
+
+    async def translate_missing(
+        self,
+        languages: Sequence[str],
+        translate: Translator,
+        *,
+        limit: int = 10,
+        settle: timedelta = timedelta(minutes=30),
+        system: Actor = SYSTEM,
+    ) -> list[tuple[uuid.UUID, str]]:
+        """Draft the ``languages`` that items are missing, across every organization, with
+        ``draft_translation``; returns the ``(item id, language)`` pairs drafted.
+
+        Only drafts and published items are picked: a new version would send an item in review,
+        approved or scheduled back to draft. An item whose primary text was saved less than
+        ``settle`` ago is still being written and waits. Frozen and unpublished items are left
+        alone (``is_refreshable``). At most ``limit`` languages are drafted per call, oldest item
+        first, so the model spend per run stays bounded. A translation that fails is logged and
+        skipped. The drafts stay drafts until an editor marks them ready."""
+        wanted = list(dict.fromkeys(languages))
+        if not wanted or limit <= 0:
+            return []
+        await rescope_all_orgs(self.s)
+        cutoff = self.now() - settle
+        rows = (
+            await self.s.execute(
+                select(Item, Version.created_at)
+                .join(Version, Version.id == Item.current_version_id)
+                .where(Item.state.in_(("draft", "published")), Item.lifecycle != "frozen")
+                .order_by(Item.created_at, Item.id)
+            )
+        ).all()
+        done: list[tuple[uuid.UUID, str]] = []
+        for item, saved_at in rows:
+            if len(done) >= limit:
+                break
+            if saved_at > cutoff or (item.state == "published" and not is_refreshable(item)):
+                continue
+            await rescope_all_orgs(self.s)  # drafting scopes the session to one organization
+            have = await self.variants(item.id)
+            if item.primary_lang not in have:
+                continue
+            for lang in wanted:
+                if len(done) >= limit:
+                    break
+                if lang == item.primary_lang or lang in have:
+                    continue
+                try:
+                    async with self.s.begin_nested():
+                        await self.draft_translation(
+                            item.org_id, item.id, lang, translate, actor=system
+                        )
+                except Exception:
+                    log.exception("could not draft %s for CMS item %s", lang, item.id)
+                    continue
+                done.append((item.id, lang))
+        await rescope_all_orgs(self.s)
+        return done
 
     async def set_disclosure_template(self, org_id: str, type: str, lang: str, text: str) -> None:
         await rescope_org(self.s, org_id)

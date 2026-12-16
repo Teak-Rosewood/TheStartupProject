@@ -240,6 +240,33 @@ def test_vector_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatc
     assert cw.calls and cw.calls[0]["Namespace"] == "TSP/Vector"
 
 
+def test_missing_cms_translations_are_drafted_only_when_configured(client, monkeypatch):
+    import tsp_api.main as main
+    from tsp_api.cms import auto_translate_settings
+
+    assert auto_translate_settings({}) == ([], 10)
+    env = {"CMS_AUTO_TRANSLATE": " hi, fr,,hi ", "CMS_AUTO_TRANSLATE_LIMIT": "3"}
+    assert auto_translate_settings(env) == (["hi", "fr"], 3)
+
+    seen = []
+    real = main.cms_jobs
+
+    def spy(registry, **kw):
+        seen.append(kw)
+        real(registry, **kw)
+
+    monkeypatch.setattr(main, "cms_jobs", spy)
+    main.build_app()
+    assert seen[-1]["translate"] is None  # off unless languages are listed
+    monkeypatch.setenv("CMS_AUTO_TRANSLATE", "hi,fr")
+    main.build_app()
+    assert callable(seen[-1]["translate"]) and seen[-1]["translate_languages"] == ["hi", "fr"]
+    assert seen[-1]["translate_limit"] == 10
+    monkeypatch.setattr(main, "build_llm", lambda: None)
+    main.build_app()
+    assert seen[-1]["translate"] is None  # no model, nothing to translate with
+
+
 def test_the_render_scaler_sends_its_metrics(monkeypatch):
     import tsp_api.main as main
 

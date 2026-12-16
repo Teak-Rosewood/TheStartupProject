@@ -99,7 +99,14 @@ from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_job
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
-from .cms import Cms, cms_settings, cms_translator, principal_dependency, story_access
+from .cms import (
+    Cms,
+    auto_translate_settings,
+    cms_settings,
+    cms_translator,
+    principal_dependency,
+    story_access,
+)
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_push, build_registry
@@ -475,10 +482,15 @@ def build_app(
         register_batch_jobs(registry, llm)
     flags = Flags()
     cms = Cms(cms_settings(), notifier, push=send_push)
+    # CMS_AUTO_TRANSLATE=hi,fr drafts those languages for items that lack them (needs a model).
+    auto_langs, auto_limit = auto_translate_settings()
     cms_jobs(
         registry,
         flags=flags,
         desk=cms.desk,
+        translate=cms_translator(llm) if llm is not None and auto_langs else None,
+        translate_languages=auto_langs,
+        translate_limit=auto_limit,
         checks=cms.checks,
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,

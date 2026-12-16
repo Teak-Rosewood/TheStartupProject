@@ -1,11 +1,15 @@
+from datetime import timedelta
+from types import SimpleNamespace
+
 import pytest
 from cms_support import ORG, OTHER, URL
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from tsp.audit import Actor, AuditLog
-from tsp.cms import CmsError, CmsService, Principal, Version, build_router
-from tsp.db import Database
+from tsp.cms import CmsError, CmsService, Principal, Version, build_router, register_jobs
+from tsp.db import Database, rescope_all_orgs
+from tsp.jobs import JobRegistry
 
 ANN = Actor("ann", "editor")
 BODY = [
@@ -139,3 +143,112 @@ async def test_image_alt_text_and_ai_labels_are_translated(svc):
     item = await draft(svc, body=[pic])
     v, _ = await svc.draft_translation(ORG, item.id, "hi", fake)
     assert v.body == [{**pic, "alt": "[en>hi] A pan", "ai_label": "[en>hi] AI art"}]
+
+
+BO = Actor("bo", "reviewer")
+
+
+async def item_in(svc, org, slug, lang="en"):
+    item = await svc.create(org, "recipe", slug, "ann", primary_lang=lang)
+    body = [{"type": "paragraph", "text": f"About {slug}."}]
+    await svc.save_version(org, item.id, lang, title=slug, body=body, created_by="ann")
+    return item
+
+
+async def settled(svc, session, clock, item):
+    """Move the clock past the settle time of ``item``'s latest primary version."""
+    await rescope_all_orgs(session)
+    v = await session.get(Version, item.current_version_id)
+    clock.at = v.created_at + timedelta(minutes=31)
+
+
+async def test_translate_missing_drafts_the_gaps_across_organizations_oldest_first(
+    svc, session, clock
+):
+    a = await item_in(svc, ORG, "a")
+    b = await item_in(svc, OTHER, "b", lang="hi")
+    await svc.draft_translation(OTHER, b.id, "fr", fake)
+    await settled(svc, session, clock, b)
+
+    done = await svc.translate_missing(["hi", "fr", "hi"], fake, limit=2)
+    assert done == [(a.id, "hi"), (a.id, "fr")]  # the oldest item first, the limit holds
+    done = await svc.translate_missing(["hi", "fr"], fake, limit=2)
+    assert done == []  # b's primary is hi and fr is drafted; nothing left
+    done = await svc.translate_missing(["en"], fake)
+    assert done == [(b.id, "en")]
+
+    await rescope_all_orgs(session)
+    v = await session.get(Version, (await svc.variants(b.id))["en"].version_id)
+    assert v.title == "[hi>en] b" and v.author_kind == "ai"
+    log = (
+        await session.execute(
+            select(AuditLog).where(
+                AuditLog.action == "cms.item.variant_translated", AuditLog.actor_sub == "system"
+            )
+        )
+    ).scalars()
+    assert len(list(log)) == 3
+
+
+async def test_translate_missing_waits_for_text_being_written(svc, session, clock):
+    item = await item_in(svc, ORG, "a")
+    await rescope_all_orgs(session)
+    saved = (await session.get(Version, item.current_version_id)).created_at
+    clock.at = saved + timedelta(minutes=10)
+    assert await svc.translate_missing(["hi"], fake) == []
+    assert await svc.translate_missing(["hi"], fake, settle=timedelta(minutes=5)) == [
+        (item.id, "hi")
+    ]
+
+
+async def test_translate_missing_leaves_review_frozen_and_unpublished_items_alone(
+    svc, session, clock
+):
+    review = await item_in(svc, ORG, "review")
+    await svc.submit(ORG, review.id, ANN)
+    approved = await item_in(svc, ORG, "approved")
+    await svc.submit(ORG, approved.id, ANN)
+    await svc.approve(ORG, approved.id, BO)
+    live, frozen, gone = [await item_in(svc, ORG, s) for s in ("live", "frozen", "gone")]
+    for i in (live, frozen, gone):
+        await svc.submit(ORG, i.id, ANN)
+        await svc.approve(ORG, i.id, BO)
+        await svc.publish(ORG, i.id, BO)
+    await svc.decide_review(ORG, frozen.id, "frozen", BO, "done")
+    await svc.unpublish(ORG, gone.id, "wrong", BO)
+    await settled(svc, session, clock, gone)
+
+    assert await svc.translate_missing(["hi"], fake) == [(live.id, "hi")]
+    await rescope_all_orgs(session)
+    assert (await session.get(type(live), live.id)).state == "published"  # still live
+    assert (await session.get(type(review), review.id)).state == "in_review"
+
+
+async def test_a_failed_translation_is_logged_and_skipped(svc, session, clock, caplog):
+    item = await item_in(svc, ORG, "a")
+    await settled(svc, session, clock, item)
+
+    async def flaky(text, target, source):
+        if target == "fr":
+            raise RuntimeError("model down")
+        return await fake(text, target, source)
+
+    assert await svc.translate_missing(["fr", "hi"], flaky) == [(item.id, "hi")]
+    assert "could not draft fr" in caplog.text
+    assert set(await svc.variants(item.id)) == {"en", "hi"}
+
+
+async def test_the_translate_job_is_opt_in(svc, session, clock):
+    reg = JobRegistry()
+    register_jobs(reg, clock=clock)
+    assert "cms-translate-missing" not in reg.schedules
+    register_jobs(reg := JobRegistry(), translate=fake, translate_languages=[], clock=clock)
+    assert "cms-translate-missing" not in reg.schedules
+
+    item = await item_in(svc, ORG, "a")
+    await settled(svc, session, clock, item)
+    reg = JobRegistry()
+    register_jobs(reg, translate=fake, translate_languages=["hi"], clock=clock)
+    assert "cms-translate-missing" in reg.schedules
+    await reg.handlers["cms.translate_missing"](SimpleNamespace(session=session), {})
+    assert "hi" in await svc.variants(item.id)

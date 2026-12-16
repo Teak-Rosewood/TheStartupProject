@@ -284,3 +284,12 @@ def cms_translator(
         return t.text, list(t.missing)
 
     return run
+
+
+def auto_translate_settings(env: Mapping[str, str] | None = None) -> tuple[list[str], int]:
+    """The languages the ``cms.translate_missing`` job drafts, from ``CMS_AUTO_TRANSLATE`` (comma
+    separated, empty means off), and how many it drafts per run, from
+    ``CMS_AUTO_TRANSLATE_LIMIT`` (default 10)."""
+    env = os.environ if env is None else env
+    langs = [x.strip() for x in env.get("CMS_AUTO_TRANSLATE", "").split(",") if x.strip()]
+    return list(dict.fromkeys(langs)), int(env.get("CMS_AUTO_TRANSLATE_LIMIT", "10"))
