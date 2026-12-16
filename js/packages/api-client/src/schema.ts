@@ -2362,6 +2362,25 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /**
+         * MeOut
+         * @description The reader's private history with one publisher (polls cover every publisher).
+         */
+        MeOut: {
+            /** Badges */
+            badges: string[];
+            onboarding: components["schemas"]["OnboardingState"];
+            /** Points */
+            points: number;
+            /** Polls */
+            polls: components["schemas"]["PollHistory"][];
+            /**
+             * Reads
+             * @description items finished with this publisher
+             */
+            reads: number;
+            streak: components["schemas"]["StreakOut"];
+        };
         /** MeanShift */
         MeanShift: {
             /** Dx */
@@ -2370,6 +2389,39 @@ export interface components {
             dy: number | null;
             /** N */
             n: number;
+        };
+        /**
+         * MySubmission
+         * @description One of the reader's own takes, with any publisher, and where moderation stands.
+         */
+        MySubmission: {
+            /**
+             * Appeal
+             * @description the appeal's complaint id, once appealed
+             */
+            appeal: string | null;
+            /** Body */
+            body: string;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Points */
+            points: number;
+            /**
+             * Reasons
+             * @description why it was rejected, or flagged for a person
+             */
+            reasons: string[];
+            /** Side */
+            side: string;
+            /**
+             * Status
+             * @description pending, accepted, rejected or appealed
+             */
+            status: string;
         };
         /** NoteIn */
         NoteIn: {
@@ -2387,6 +2439,13 @@ export interface components {
         OnboardingOut: {
             /** Points */
             points: number;
+            /** Remaining */
+            remaining: string[];
+        };
+        /** OnboardingState */
+        OnboardingState: {
+            /** Done */
+            done: string[];
             /** Remaining */
             remaining: string[];
         };
@@ -2472,6 +2531,24 @@ export interface components {
             kind: string;
             /** Opens At */
             opens_at?: string | null;
+        };
+        /**
+         * PollHistory
+         * @description One poll the reader answered, with any publisher.
+         */
+        PollHistory: {
+            after?: components["schemas"]["PollAnswer"] | null;
+            before?: components["schemas"]["PollAnswer"] | null;
+            /** Poll Id */
+            poll_id: string;
+            /**
+             * Shift
+             * @description (dx, dy) from before to after, once both are answered; dy is null on one axis
+             */
+            shift: [
+                number,
+                number | null
+            ] | null;
         };
         /** PollOut */
         PollOut: {
@@ -2776,6 +2853,30 @@ export interface components {
             require_account?: boolean;
             /** Wall */
             wall?: ("hard" | "soft") | null;
+        };
+        /** StreakOut */
+        StreakOut: {
+            /** Best */
+            best: number;
+            /**
+             * Current
+             * @description consecutive weeks that met the goal
+             */
+            current: number;
+            /** Goal */
+            goal: number;
+            /** Met This Week */
+            met_this_week: boolean;
+            /**
+             * Progress
+             * @description items finished so far this week
+             */
+            progress: number;
+            /**
+             * Week
+             * @description this ISO week in the organization's time zone, e.g. 2026-W41
+             */
+            week: string;
         };
         /** SubmissionRef */
         SubmissionRef: {
@@ -4036,9 +4137,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MeOut"];
                 };
             };
             /** @description Validation Error */
@@ -4067,9 +4166,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["MySubmission"][];
                 };
             };
         };

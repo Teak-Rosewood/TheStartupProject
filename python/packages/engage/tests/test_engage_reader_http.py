@@ -71,3 +71,46 @@ async def test_pings_and_onboarding_answer_with_their_typed_shapes(db):
         assert ping.json() == {"read": False, "points": 0, "badges": [], "streak_week_met": False}
         done = await h.post("/api/engage/onboarding/welcome", params={"org_id": ORG})
         assert done.json()["remaining"] == [] and done.json()["points"] >= 0
+
+
+async def test_the_readers_own_history_has_a_typed_shape(db):
+    who = {"u": SimpleNamespace(sub="u1")}
+    async with db.session() as s:
+        poll = await Polls(s).create(ORG, "pancakes", "scale1d", AX)
+    app = app_for(db, who)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as h:
+        await h.post(f"/api/engage/polls/{poll.id}/answers", json={"phase": "before", "x": 2})
+        await h.post(f"/api/engage/polls/{poll.id}/answers", json={"phase": "after", "x": 6})
+        me = (await h.get("/api/engage/me", params={"org_id": ORG})).json()
+    assert set(me) == {"polls", "streak", "points", "badges", "onboarding", "reads"}
+    [answered] = me["polls"]
+    assert answered["poll_id"] == str(poll.id) and answered["shift"] == [4, None]
+    assert answered["before"]["x"] == 2 and answered["after"]["x"] == 6
+    assert set(me["streak"]) == {"current", "best", "week", "progress", "goal", "met_this_week"}
+    assert me["onboarding"] == {"done": [], "remaining": ["welcome"]} and me["reads"] == 0
+
+
+def test_the_readers_own_routes_declare_their_responses():
+    from tsp.engage import build_submissions_router
+
+    async def account():
+        return None
+
+    app = create_app(Settings())
+    app.include_router(build_router(account, db_session), prefix="/api")
+    app.include_router(build_submissions_router(account, db_session, lambda s: None), prefix="/api")
+    spec = app.openapi()
+
+    def response(path):
+        return spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
+
+    me = response("/api/engage/me")["schema"]["$ref"].rsplit("/", 1)[1]
+    assert set(spec["components"]["schemas"][me]["properties"]) == {
+        "polls", "streak", "points", "badges", "onboarding", "reads"
+    }  # fmt: skip
+    mine = response("/api/engage/me/submissions")["schema"]
+    item = mine["items"]["$ref"].rsplit("/", 1)[1]
+    assert {"id", "item_id", "status", "reasons", "appeal"} <= set(
+        spec["components"]["schemas"][item]["properties"]
+    )

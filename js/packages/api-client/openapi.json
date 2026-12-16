@@ -1293,6 +1293,50 @@
         "title": "KvIn",
         "type": "object"
       },
+      "MeOut": {
+        "description": "The reader's private history with one publisher (polls cover every publisher).",
+        "properties": {
+          "badges": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Badges",
+            "type": "array"
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/components/schemas/PollHistory"
+            },
+            "title": "Polls",
+            "type": "array"
+          },
+          "reads": {
+            "description": "items finished with this publisher",
+            "title": "Reads",
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "polls",
+          "streak",
+          "points",
+          "badges",
+          "onboarding",
+          "reads"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "MeanShift": {
         "properties": {
           "dx": {
@@ -1321,6 +1365,73 @@
           "dy"
         ],
         "title": "MeanShift",
+        "type": "object"
+      },
+      "MySubmission": {
+        "description": "One of the reader's own takes, with any publisher, and where moderation stands.",
+        "properties": {
+          "appeal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the appeal's complaint id, once appealed",
+            "title": "Appeal"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "needs_review": {
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "why it was rejected, or flagged for a person",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "status": {
+            "description": "pending, accepted, rejected or appealed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "status",
+          "reasons",
+          "needs_review",
+          "points",
+          "appeal"
+        ],
+        "title": "MySubmission",
         "type": "object"
       },
       "NoteIn": {
@@ -1375,6 +1486,30 @@
           "remaining"
         ],
         "title": "OnboardingOut",
+        "type": "object"
+      },
+      "OnboardingState": {
+        "properties": {
+          "done": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "remaining": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Remaining",
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "remaining"
+        ],
+        "title": "OnboardingState",
         "type": "object"
       },
       "OrgIn": {
@@ -1643,6 +1778,70 @@
           "axes"
         ],
         "title": "PollBody",
+        "type": "object"
+      },
+      "PollHistory": {
+        "description": "One poll the reader answered, with any publisher.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PollAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "(dx, dy) from before to after, once both are answered; dy is null on one axis",
+            "title": "Shift"
+          }
+        },
+        "required": [
+          "poll_id",
+          "shift"
+        ],
+        "title": "PollHistory",
         "type": "object"
       },
       "PollOut": {
@@ -2388,6 +2587,47 @@
           "reason"
         ],
         "title": "StoryAccess",
+        "type": "object"
+      },
+      "StreakOut": {
+        "properties": {
+          "best": {
+            "title": "Best",
+            "type": "integer"
+          },
+          "current": {
+            "description": "consecutive weeks that met the goal",
+            "title": "Current",
+            "type": "integer"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "integer"
+          },
+          "met_this_week": {
+            "title": "Met This Week",
+            "type": "boolean"
+          },
+          "progress": {
+            "description": "items finished so far this week",
+            "title": "Progress",
+            "type": "integer"
+          },
+          "week": {
+            "description": "this ISO week in the organization's time zone, e.g. 2026-W41",
+            "title": "Week",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current",
+          "best",
+          "week",
+          "progress",
+          "goal",
+          "met_this_week"
+        ],
+        "title": "StreakOut",
         "type": "object"
       },
       "SubmissionRef": {
@@ -4682,9 +4922,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Me Api Engage Me Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MeOut"
                 }
               }
             },
@@ -4713,8 +4951,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MySubmission"
                   },
                   "title": "Response Mine Api Engage Me Submissions Get",
                   "type": "array"
