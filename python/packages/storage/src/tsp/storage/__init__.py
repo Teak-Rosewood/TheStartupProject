@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
+from .jobs import SWEEP, register_jobs
 from .models import StoredFile
 from .service import (
     LocalObjectStore,
@@ -20,12 +21,14 @@ __all__ = [
     "ObjectStore",
     "QuotaExceeded",
     "S3ObjectStore",
+    "SWEEP",
     "StoredFile",
     "UploadPolicy",
     "UploadRejected",
     "Uploads",
     "build_router",
     "migrations_path",
+    "register_jobs",
     "safe_filename",
 ]
 

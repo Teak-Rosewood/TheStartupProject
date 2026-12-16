@@ -4,6 +4,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -43,6 +44,9 @@ class UploadPolicy:
     org_quota_bytes: int = 1024 * 1024 * 1024
     url_ttl_seconds: int = 300
     prefix: str = "uploads"
+    # An upload still pending this long after it was requested is abandoned: the sweep deletes any
+    # object that arrived and stops counting it against the quota. Never shorter than the link.
+    abandon_after_seconds: int = 3600
 
 
 class ObjectStore(Protocol):
@@ -301,6 +305,32 @@ class Uploads:
             request=request,
             org=org_id,
         )
+
+    async def sweep_abandoned(
+        self, session: AsyncSession, *, now: datetime | None = None, limit: int = 500
+    ) -> int:
+        """Mark uploads still pending well after their upload link expired as ``abandoned``, delete
+        any object that arrived, and so free their quota. Looks across organizations; returns how
+        many it marked. Run it from a job (``tsp.storage.register_jobs``)."""
+        await rescope_all_orgs(session)
+        wait = max(self.policy.abandon_after_seconds, self.policy.url_ttl_seconds)
+        cutoff = (now or datetime.now(UTC)) - timedelta(seconds=wait)
+        rows = (
+            (
+                await session.execute(
+                    select(StoredFile)
+                    .where(StoredFile.status == "pending", StoredFile.created_at < cutoff)
+                    .order_by(StoredFile.created_at)
+                    .limit(limit)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for f in rows:
+            await self.store.delete(f.key)
+            f.status = "abandoned"
+        return len(rows)
 
     def register_with_compliance(self, compliance: Any) -> None:
         """Include a user's uploads in their export and delete them with the account."""

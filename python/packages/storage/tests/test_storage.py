@@ -246,3 +246,101 @@ async def test_s3_signed_post_carries_the_limits_s3_will_enforce(monkeypatch):
         and "evil_name.png" in url
         and ".." not in url.split("?")[1]
     )
+
+
+def router_client(db, up):
+    """The storage routes in a small app, with sign-in and membership stubbed out."""
+    import httpx
+    from fastapi import FastAPI
+    from tsp.storage import build_router
+
+    async def session():
+        async with db.session() as s:
+            yield s
+
+    def account():
+        return SimpleNamespace(sub="u1")
+
+    def org_member(_role):
+        return lambda: None
+
+    app = FastAPI()
+    app.include_router(build_router(up, account, org_member, session))
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+
+
+async def test_a_rejected_upload_stays_rejected_through_the_api(db, store):
+    up = uploads(store, org_quota_bytes=1000)
+    async with router_client(db, up) as c:
+        r = await c.post(
+            "/orgs/org1/files", json={"filename": "a.png", "content_type": "image/png", "size": 900}
+        )
+        assert r.status_code == 201
+        fid, key = r.json()["file_id"], r.json()["upload"]["fields"]["key"]
+        store.put(key, b"x" * 950)  # bigger than declared
+        r = await c.post(f"/orgs/org1/files/{fid}/complete")
+        assert r.status_code == 422 and r.json()["detail"]["type"] == "upload_rejected"
+        async with db.session() as s:
+            await scope_org(s, "org1")
+            assert (await s.get(StoredFile, fid)).status == "rejected"
+        r = await c.post(  # the rejected file no longer holds the quota
+            "/orgs/org1/files", json={"filename": "b.png", "content_type": "image/png", "size": 900}
+        )
+        assert r.status_code == 201
+
+
+async def test_the_sweep_frees_the_quota_of_uploads_nobody_completed(db, store):
+    from datetime import UTC, datetime, timedelta
+
+    up = uploads(store, org_quota_bytes=2000)
+    async with db.session() as s:
+        old = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 1000)
+        other_org = await up.request_upload(s, "org2", "u2", "a.png", "image/png", 1000)
+        done = await up.request_upload(s, "org1", "u1", "b.png", "image/png", 500)
+        store.put(done["upload"]["fields"]["key"], b"x" * 500)
+        await up.complete(s, "org1", done["file_id"])
+        store.put(old["upload"]["fields"]["key"], b"x" * 10)  # arrived, never completed
+        with pytest.raises(QuotaExceeded):
+            await up.request_upload(s, "org1", "u1", "c.png", "image/png", 1000)
+    async with db.session() as s:
+        await scope_all_orgs(s)
+        await s.execute(
+            text("UPDATE files SET created_at = now() - interval '2 hours' WHERE status <> 'ready'")
+        )
+    later = datetime.now(UTC) + timedelta(hours=1)
+    async with db.session() as s:
+        assert await up.sweep_abandoned(s, now=datetime.now(UTC) - timedelta(hours=2)) == 0
+        assert await up.sweep_abandoned(s) == 2  # both organizations, ready files untouched
+        assert await up.sweep_abandoned(s, now=later) == 0  # nothing pending is left
+    async with db.session() as s:
+        await scope_all_orgs(s)
+        status = dict((await s.execute(select(StoredFile.id, StoredFile.status))).tuples().all())
+    assert status == {
+        old["file_id"]: "abandoned",
+        other_org["file_id"]: "abandoned",
+        done["file_id"]: "ready",
+    }
+    assert await store.head(old["upload"]["fields"]["key"]) is None
+    assert await store.head(done["upload"]["fields"]["key"]) is not None
+    async with db.session() as s:
+        await up.request_upload(s, "org1", "u1", "c.png", "image/png", 1000)  # quota freed
+
+
+async def test_a_pending_upload_is_never_swept_before_its_link_expires(db, store):
+    up = uploads(store, abandon_after_seconds=0, url_ttl_seconds=600)
+    async with db.session() as s:
+        await up.request_upload(s, "org1", "u1", "a.png", "image/png", 10)
+    async with db.session() as s:
+        assert await up.sweep_abandoned(s) == 0
+
+
+def test_the_sweep_job_is_registered_hourly(store):
+    from tsp.storage import SWEEP, register_jobs
+
+    jobs, schedules = {}, {}
+    registry = SimpleNamespace(
+        job=lambda name: lambda fn: jobs.setdefault(name, fn),
+        schedule=lambda name, spec, job: schedules.setdefault(name, (spec, job)),
+    )
+    register_jobs(registry, uploads(store))
+    assert SWEEP in jobs and schedules == {"storage-sweep": ("every 1h", SWEEP)}

@@ -10,7 +10,7 @@ Four small modules that most products need once real customers arrive. All are w
 
 ## File uploads (`tsp.storage`)
 - The browser asks the API for a presigned S3 POST (`/api/orgs/{id}/files`). S3 itself enforces the size limit, content type and key prefix, so file bytes never pass through the API.
-- Files live under a per-organization prefix with a per-organization quota (`UPLOAD_MAX_MB`, `UPLOAD_ORG_QUOTA_MB`).
+- Files live under a per-organization prefix with a per-organization quota (`UPLOAD_MAX_MB`, `UPLOAD_ORG_QUOTA_MB`). Pending and ready files count. A rejected upload stops counting at once, and the hourly `storage.sweep_abandoned` job (`tsp.storage.register_jobs`, wired into the sample API) marks uploads still pending an hour after they were requested (`UploadPolicy.abandon_after_seconds`, never shorter than the upload link) as `abandoned`, deletes any object that arrived, and frees their quota.
 - A scan hook lets you plug in malware scanning before a file becomes available. None is bundled; add one before accepting files from untrusted users.
 - Enable with `uploads=UploadsConfig(enabled=True)` in the environment config. The bucket is private, retained on stack deletion, and CORS allows only your app origin.
 - Files are exported and erased with the user's other data (see [compliance](compliance.md)).

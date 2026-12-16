@@ -55,6 +55,9 @@ def build_router(
         except LookupError as e:
             raise HTTPException(404, "not found") from e
         except UploadRejected as e:
+            # Keep the rejection (and its freed quota): raising would roll the session back and
+            # leave the file pending although its object is gone.
+            await s.commit()
             raise HTTPException(422, detail={"type": "upload_rejected", "message": str(e)}) from e
         return {"file_id": f.id, "status": f.status, "size": f.size}
 

@@ -77,6 +77,7 @@ from tsp.server import (
 )
 from tsp.storage import LocalObjectStore, S3ObjectStore, UploadPolicy, Uploads
 from tsp.storage import build_router as storage_router
+from tsp.storage import register_jobs as storage_jobs
 from tsp.vector import (
     PgVectorStore,
     S3VectorStore,
@@ -454,6 +455,7 @@ def build_app(
         moderation.runner.register(registry)
     uploads = build_uploads(settings)
     uploads.register_with_compliance(compliance)
+    storage_jobs(registry, uploads)
     vector = build_vector(settings, llm, uploads, flags, payments) if llm is not None else None
     if vector is not None:
         vector_jobs(registry, vector)

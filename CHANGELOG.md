@@ -51,6 +51,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Two pipeline steps running in parallel could deadlock when they finished at the same moment, failing one of them for a retry (seen as a flaky `test_parallel_branches_join_and_fan_out_keeps_order` on master). The runner now locks the run with `FOR NO KEY UPDATE`, which does not wait on the key-share locks its own step and trace rows hold through their foreign keys.
 - `GdeltVolumeSignal` returned nothing for a topic with a single keyword: it sent `("keyword")`, which GDELT refuses because it only accepts parentheses around OR'd terms. The query is now built by `tsp.trends.gdelt_query`, which leaves one keyword bare. The nightly live check now tests the query the signal sends, for one and two keywords.
 
+- Rejected and abandoned uploads no longer use up an organization's storage quota (#74). A rejection on `POST /orgs/{org}/files/{id}/complete` is kept (the 422 used to roll it back, leaving the file pending with its object deleted), and the new hourly `storage.sweep_abandoned` job marks uploads still pending an hour after they were requested as `abandoned` and deletes any object that arrived (`Uploads.sweep_abandoned`, `tsp.storage.register_jobs`, `UploadPolicy.abandon_after_seconds`).
 ## 0.2.0 — 2026-12-14
 First tagged release. From here on, every release is a tag `vX.Y.Z` with one version for all packages ([ADR 0002](docs/adr/0002-versioning-and-releases.md)). Release notes: [docs/releases/0.2.0.md](docs/releases/0.2.0.md).
 
