@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
+from tsp.db import all_orgs_scope, org_scope, rescope_all_orgs, rescope_org, scope_org
 
 from .models import ApiKey, Invite, Membership, Org, User
 
@@ -184,6 +185,7 @@ class Accounts:
         org = Org(name=name.strip(), slug=slug, created_by=sub)
         session.add(org)
         await session.flush()
+        await scope_org(session, org.id)
         session.add(Membership(org_id=org.id, user_sub=sub, role="owner"))
         await record(
             session,
@@ -196,26 +198,30 @@ class Accounts:
         return org
 
     async def list_orgs(self, session: AsyncSession, sub: str) -> list[tuple[Org, str]]:
-        rows = await session.execute(
-            select(Org, Membership.role)
-            .join(Membership, Membership.org_id == Org.id)
-            .where(Membership.user_sub == sub, Org.deleted_at.is_(None))
-            .order_by(Org.created_at)
-        )
-        return [(o, r) for o, r in rows]
+        # One person's memberships span organizations; other modules call this mid-request.
+        async with all_orgs_scope(session):
+            rows = await session.execute(
+                select(Org, Membership.role)
+                .join(Membership, Membership.org_id == Org.id)
+                .where(Membership.user_sub == sub, Org.deleted_at.is_(None))
+                .order_by(Org.created_at)
+            )
+            return [(o, r) for o, r in rows]
 
     async def membership(self, session: AsyncSession, org_id: str, sub: str) -> Membership | None:
-        return (
-            await session.execute(
-                select(Membership)
-                .join(Org, Org.id == Membership.org_id)
-                .where(
-                    Membership.org_id == org_id,
-                    Membership.user_sub == sub,
-                    Org.deleted_at.is_(None),
+        # Route dependencies and other modules ask this, so their own scope comes back afterwards.
+        async with org_scope(session, org_id):
+            return (
+                await session.execute(
+                    select(Membership)
+                    .join(Org, Org.id == Membership.org_id)
+                    .where(
+                        Membership.org_id == org_id,
+                        Membership.user_sub == sub,
+                        Org.deleted_at.is_(None),
+                    )
                 )
-            )
-        ).scalar_one_or_none()
+            ).scalar_one_or_none()
 
     async def require_membership(
         self, session: AsyncSession, org_id: str, sub: str, minimum: str = "member"
@@ -228,6 +234,7 @@ class Accounts:
         return m
 
     async def members(self, session: AsyncSession, org_id: str) -> list[tuple[Membership, User]]:
+        await rescope_org(session, org_id)
         rows = await session.execute(
             select(Membership, User)
             .join(User, User.sub == Membership.user_sub)
@@ -259,6 +266,7 @@ class Accounts:
     ) -> None:
         if role not in ROLES:
             raise ForbiddenError("unknown role")
+        await rescope_org(session, org_id)
         actor = await self.require_membership(session, org_id, actor_sub, "admin")
         target = await self.membership(session, org_id, target_sub)
         if target is None:
@@ -293,6 +301,7 @@ class Accounts:
         request: Any = None,
     ) -> None:
         # Members may remove themselves; otherwise admin+ (and only owners may remove owners).
+        await rescope_org(session, org_id)
         actor = await self.require_membership(
             session, org_id, actor_sub, "member" if actor_sub == target_sub else "admin"
         )
@@ -331,6 +340,7 @@ class Accounts:
             raise ForbiddenError(
                 "invites can grant member or admin; owners are promoted afterwards"
             )
+        await rescope_org(session, org_id)
         await self.require_membership(session, org_id, actor_sub, "admin")
         if self.invites_per_day is not None:
             # Serialize this organization's invites so parallel requests cannot pass the cap.
@@ -378,11 +388,14 @@ class Accounts:
     async def accept_invite(
         self, session: AsyncSession, token: str, sub: str, email: str | None, *, request: Any = None
     ) -> Membership:
+        # The token names the invite in whichever organization sent it.
+        await rescope_all_orgs(session)
         inv = (
             await session.execute(
                 select(Invite).where(Invite.token_hash == _hash(token)).with_for_update()
             )
         ).scalar_one_or_none()
+        await scope_org(session, inv.org_id if inv is not None else "")
         if inv is None or inv.revoked_at or inv.accepted_at or inv.expires_at < _now():
             raise InviteError("this invitation is invalid or has expired")
         if not email or email.lower() != inv.email:
@@ -415,6 +428,7 @@ class Accounts:
         *,
         request: Any = None,
     ) -> None:
+        await rescope_org(session, org_id)
         await self.require_membership(session, org_id, actor_sub, "admin")
         inv = await session.get(Invite, invite_id)
         if inv is None or inv.org_id != org_id:
@@ -442,6 +456,7 @@ class Accounts:
         expires_at: datetime | None = None,
         request: Any = None,
     ) -> tuple[ApiKey, str]:
+        await rescope_org(session, org_id)
         await self.require_membership(session, org_id, actor_sub, "admin")
         prefix, secret = secrets.token_hex(4), secrets.token_urlsafe(32)
         key = ApiKey(
@@ -469,6 +484,7 @@ class Accounts:
     async def list_api_keys(
         self, session: AsyncSession, org_id: str, actor_sub: str
     ) -> list[ApiKey]:
+        await rescope_org(session, org_id)
         await self.require_membership(session, org_id, actor_sub, "admin")
         return list(
             (
@@ -487,6 +503,7 @@ class Accounts:
         *,
         request: Any = None,
     ) -> None:
+        await rescope_org(session, org_id)
         await self.require_membership(session, org_id, actor_sub, "admin")
         key = await session.get(ApiKey, key_id)
         if key is None or key.org_id != org_id:
@@ -506,9 +523,12 @@ class Accounts:
         if not m:
             return None
         prefix, secret = m.groups()
+        # The prefix names the key in any organization; the request then belongs to the key's.
+        await rescope_all_orgs(session)
         key = (
             await session.execute(select(ApiKey).where(ApiKey.prefix == prefix))
         ).scalar_one_or_none()
+        await scope_org(session, key.org_id if key is not None else "")
         # Compare even when the key is unknown so timing does not reveal which prefixes exist.
         expected = key.key_hash if key else _hash("x")
         if not hmac.compare_digest(expected, _hash(secret)) or key is None:
@@ -530,6 +550,7 @@ class Accounts:
         compliance.register_eraser("accounts", self._erase)
 
     async def _export(self, session: AsyncSession, sub: str) -> dict[str, Any]:
+        await rescope_all_orgs(session)
         user = await session.get(User, sub)
         orgs = await self.list_orgs(session, sub)
         keys = (
@@ -547,6 +568,7 @@ class Accounts:
         }
 
     async def _erase(self, session: AsyncSession, sub: str) -> None:
+        await rescope_all_orgs(session)
         for org, _ in await self.list_orgs(session, sub):
             m = await self.membership(session, org.id, sub)
             if m is None:

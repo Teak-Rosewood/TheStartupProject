@@ -1,9 +1,10 @@
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from tsp.accounts import (
     Accounts,
     ForbiddenError,
@@ -12,8 +13,10 @@ from tsp.accounts import (
     OwnershipError,
     has_role,
 )
+from tsp.accounts.models import ApiKey, Invite, Membership
 from tsp.accounts.service import InviteError
 from tsp.audit import Actor, AuditLog
+from tsp.db import scope_all_orgs, scope_org
 
 A, B, C = "sub-a", "sub-b", "sub-c"
 
@@ -122,6 +125,7 @@ async def test_an_organization_can_send_only_so_many_invites_a_day(db):
             await acc.invite(s, org.id, A, "three@example.com")
         await acc.invite(s, other.id, A, "one@example.com")  # the cap is per organization
         # invites older than a day no longer count
+        await scope_org(s, org.id)
         await s.execute(
             text("UPDATE invites SET created_at = now() - interval '25 hours' WHERE org_id = :o"),
             {"o": org.id},
@@ -149,6 +153,7 @@ async def test_parallel_invites_cannot_pass_the_daily_cap(db):
     results = await asyncio.gather(*(one(i) for i in range(8)))
     assert results.count(True) == 3
     async with db.session() as s:
+        await scope_all_orgs(s)
         count = (
             await s.execute(text("SELECT count(*) FROM invites WHERE org_id = :o"), {"o": org_id})
         ).scalar_one()
@@ -262,3 +267,41 @@ async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
     async with db.session() as s:
         with pytest.raises(OwnershipError, match="transfer ownership"):
             await registry.erasers["accounts"](s, A)
+
+
+async def test_memberships_invites_and_keys_are_isolated_by_organization(db):
+    acc = Accounts()
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B)
+        acme = await acc.create_org(s, A, "Acme")
+        other = await acc.create_org(s, B, "Other")
+        await acc.invite(s, acme.id, A, "x@example.com")
+        _, raw = await acc.create_api_key(s, other.id, B, "ci")
+    async with db.session() as s:
+        orgs = select(Membership.org_id).order_by(Membership.org_id)
+        assert (await s.execute(orgs)).scalars().all() == []  # no scope: nothing
+        await scope_org(s, acme.id)
+        assert (await s.execute(orgs)).scalars().all() == [acme.id]
+        assert (await s.execute(select(ApiKey))).scalars().all() == []
+        # Lookups that start from a person or a key still find their rows, and give the scope back.
+        assert [o.id for o, _ in await acc.list_orgs(s, B)] == [other.id]
+        assert await acc.membership(s, other.id, B) is not None
+        assert (await s.execute(orgs)).scalars().all() == [acme.id]
+        info = await acc.verify_api_key(s, raw)
+        assert info is not None and info.org_id == other.id
+    async with db.session() as s:
+        await scope_org(s, acme.id)
+        s.add(
+            Invite(
+                org_id=other.id,
+                email="y@example.com",
+                role="member",
+                token_hash="h",
+                invited_by=A,
+                expires_at=datetime.now(UTC),
+            )
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await s.flush()
+        await s.rollback()
