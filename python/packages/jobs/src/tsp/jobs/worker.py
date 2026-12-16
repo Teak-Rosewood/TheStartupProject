@@ -47,32 +47,74 @@ async def claim_jobs(
         return [dict(r._mapping) for r in rows]
 
 
-async def finish_job(db: Database, job_id: int) -> None:
+def _owned(worker_id: str | None, attempt: int | None) -> tuple[str, dict[str, Any]]:
+    """Extra ``WHERE`` for a write that only the job's current lease holder may make."""
+    if worker_id is None:
+        return "", {}
+    return (
+        " AND status = 'running' AND locked_by = :w AND attempts = :a",
+        {"w": worker_id, "a": attempt},
+    )
+
+
+async def finish_job(
+    db: Database, job_id: int, *, worker_id: str | None = None, attempt: int | None = None
+) -> bool:
+    """Mark the job done. With ``worker_id`` and ``attempt``, only while that worker still holds
+    this attempt's lease (a worker that lost it changes nothing). Returns whether it was marked."""
+    cond, params = _owned(worker_id, attempt)
     async with db.session() as s:
-        await s.execute(
+        r = await s.execute(
             text(
-                "UPDATE jobs SET status = 'done', finished_at = now(), locked_at = NULL, locked_by = NULL, last_error = NULL WHERE id = :id"
+                "UPDATE jobs SET status = 'done', finished_at = now(), locked_at = NULL, locked_by = NULL, "
+                "last_error = NULL WHERE id = :id" + cond
             ),
-            {"id": job_id},
+            {"id": job_id, **params},
         )
+        return bool(r.rowcount)  # type: ignore[attr-defined]
 
 
-async def fail_job(db: Database, job: dict[str, Any], error: str, *, dead: bool = False) -> None:
-    """Retry later with backoff, or mark dead once ``max_attempts`` is used up (or ``dead``)."""
-    dead = dead or job["attempts"] >= job["max_attempts"]
+async def renew_lease(db: Database, job_id: int, worker_id: str, attempt: int) -> bool:
+    """Push the lease of a job this worker is running forward. False once another worker has it."""
     async with db.session() as s:
-        await s.execute(
+        r = await s.execute(
+            text(
+                "UPDATE jobs SET locked_at = now() WHERE id = :id AND status = 'running' "
+                "AND locked_by = :w AND attempts = :a"
+            ),
+            {"id": job_id, "w": worker_id, "a": attempt},
+        )
+        return bool(r.rowcount)  # type: ignore[attr-defined]
+
+
+async def fail_job(
+    db: Database,
+    job: dict[str, Any],
+    error: str,
+    *,
+    dead: bool = False,
+    worker_id: str | None = None,
+) -> bool:
+    """Retry later with backoff, or mark dead once ``max_attempts`` is used up (or ``dead``). With
+    ``worker_id``, only while that worker still holds this attempt's lease."""
+    dead = dead or job["attempts"] >= job["max_attempts"]
+    cond, params = _owned(worker_id, job["attempts"])
+    async with db.session() as s:
+        r = await s.execute(
             text(
                 "UPDATE jobs SET status = :st, last_error = :err, run_at = :at, locked_at = NULL, locked_by = NULL, "
                 "finished_at = CASE WHEN :st = 'dead' THEN now() ELSE NULL END WHERE id = :id"
+                + cond
             ),
             {
                 "st": "dead" if dead else "queued",
                 "err": error[:1000],
                 "at": datetime.now(UTC) + backoff(job["attempts"]),
                 "id": job["id"],
+                **params,
             },
         )
+        return bool(r.rowcount)  # type: ignore[attr-defined]
 
 
 class Worker:
@@ -152,6 +194,28 @@ class Worker:
                 c.last_run_at, c.next_run_at = now, next_run(c.schedule, now)
         return n
 
+    @asynccontextmanager
+    async def _holding(self, job: dict[str, Any]) -> AsyncIterator[None]:
+        """Renew ``job``'s lease every third of the lease while the block runs."""
+        every = max(self.lease.total_seconds() / 3, 0.05)
+
+        async def beat() -> None:
+            while True:
+                await asyncio.sleep(every)
+                try:
+                    if not await renew_lease(self.db, job["id"], self.id, job["attempts"]):
+                        return  # another worker has it now; finishing will be refused
+                except Exception:
+                    log.warning("job %s: could not renew its lease", job["id"], exc_info=True)
+
+        task = asyncio.create_task(beat(), name=f"tsp-jobs-lease-{job['id']}")
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
     async def _claim(self, limit: int) -> list[dict[str, Any]]:
         return await claim_jobs(self.db, self.queues, self.id, self.lease, limit)
 
@@ -173,8 +237,9 @@ class Worker:
             try:
                 if handler is None:
                     raise LookupError(f"no handler registered for job {job['name']!r}")
-                # The handler's session commits only if it returns normally.
-                async with self.db.session() as s:
+                # The handler's session commits only if it returns normally. The lease is renewed
+                # while it runs, so a long job is not claimed by a second worker.
+                async with self._holding(job), self.db.session() as s:
                     ctx = JobContext(s, job["id"], job["attempts"], job["name"], database=self.db)
                     await handler(ctx, job["payload"])
             except Exception as e:
@@ -194,9 +259,15 @@ class Worker:
                         job_name=job["name"],
                         attempts=job["attempts"],
                     )
-                await fail_job(self.db, job, f"{type(e).__name__}: {e}", dead=dead)
+                if not await fail_job(
+                    self.db, job, f"{type(e).__name__}: {e}", dead=dead, worker_id=self.id
+                ):
+                    log.warning(
+                        "job %s: lease lost while it ran; left to its new worker", job["id"]
+                    )
                 return
-            await finish_job(self.db, job["id"])
+            if not await finish_job(self.db, job["id"], worker_id=self.id, attempt=job["attempts"]):
+                log.warning("job %s: lease lost while it ran; left to its new worker", job["id"])
 
     async def run_once(self, limit: int | None = None) -> int:
         """Claim and run up to ``limit`` due jobs (concurrently). Returns how many were attempted."""

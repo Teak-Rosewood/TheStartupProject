@@ -253,3 +253,59 @@ async def test_handlers_get_the_workers_database(db):
         await enqueue(s, "own_sessions")
     assert await Worker(reg, db).run_once() == 1
     assert seen == [db]
+
+
+async def test_a_long_job_keeps_its_lease_so_no_second_worker_takes_it(db):
+    reg = JobRegistry()
+    runs = []
+    started = asyncio.Event()
+
+    @reg.job("slow")
+    async def slow(ctx, payload):
+        runs.append(ctx.attempt)
+        started.set()
+        await asyncio.sleep(1.0)  # well past the 0.3 s lease
+
+    lease = timedelta(seconds=0.3)
+    first, second = Worker(reg, db, lease=lease), Worker(reg, db, lease=lease)
+    async with db.session() as s:
+        await enqueue(s, "slow")
+    running = asyncio.create_task(first.run_once())
+    await started.wait()
+    for _ in range(5):
+        await asyncio.sleep(0.2)
+        assert await second.run_once() == 0  # the lease is renewed while the handler works
+    assert await running == 1
+    assert runs == [1] and (await rows(db))[0].status == "done"
+
+
+async def test_a_worker_that_lost_its_lease_cannot_finish_or_fail_the_job(db):
+    reg = JobRegistry()
+
+    async def taken_over(ctx):
+        async with db.session() as s:  # the lease ran out and another worker claimed the job
+            await s.execute(
+                text("UPDATE jobs SET locked_by = 'other', attempts = attempts + 1 WHERE id = :id"),
+                {"id": ctx.job_id},
+            )
+
+    @reg.job("finishes")
+    async def finishes(ctx, payload):
+        await taken_over(ctx)
+
+    @reg.job("fails")
+    async def fails(ctx, payload):
+        await taken_over(ctx)
+        raise RuntimeError("late")
+
+    async with db.session() as s:
+        await enqueue(s, "finishes")
+        await enqueue(s, "fails")
+    assert await Worker(reg, db).run_once() == 2
+    for job in await rows(db):
+        assert (job.status, job.locked_by, job.attempts, job.last_error) == (
+            "running",
+            "other",
+            2,
+            None,
+        )  # left to the worker that holds it now
