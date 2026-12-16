@@ -38,7 +38,7 @@ Jobs this repo ships (`python/apps/api/src/tsp_api/notifications.py`): send emai
 ### Push, SMS, in-app
 - **Push:** FCM HTTP v1 (`FcmPush`) from a service-account JSON; one OAuth token is reused, dead tokens are returned for deletion. Device tokens: `PUT /me/devices`.
 - **SMS:** `SnsSms` via Amazon SNS. In India every transactional SMS needs a **DLT-registered sender id and content template**; registration takes days and the template ids go in as message attributes. Budget for per-message cost and prefer email, push or passkeys for sign-in codes.
-- **In-app:** `notify_user(...)`, `GET /me/notifications`, `POST /me/notifications/read`.
+- **In-app:** `notify_user(...)`, `GET /me/notifications` (`NotificationsOut`: the unread count and a page of `NotificationOut`), `POST /me/notifications/read` (`MarkedReadOut`). `GET` and `PUT /me/email-preferences` answer with `EmailPreferencesOut`. The generated API client carries these shapes.
 
 ### Setup
 See [aws/15-email.md](../aws/15-email.md) (DNS records, SES production access, DMARC).

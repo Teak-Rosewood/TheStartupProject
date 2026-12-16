@@ -2218,6 +2218,16 @@ export interface components {
              */
             reasons: string[];
         };
+        /** EmailPreferencesOut */
+        EmailPreferencesOut: {
+            /**
+             * Email
+             * @description The account's verified email, if it has one
+             */
+            email: string | null;
+            /** Marketing */
+            marketing: boolean;
+        };
         /**
          * EmbeddingRequest
          * @description Body of ``POST /v1/embeddings`` (OpenAI shape, plus ``input_type`` for retrieval models).
@@ -2541,6 +2551,11 @@ export interface components {
             /** Documents */
             documents: components["schemas"]["LegalDocumentOut"][];
         };
+        /** MarkedReadOut */
+        MarkedReadOut: {
+            /** Marked */
+            marked: number;
+        };
         /** MeanShift */
         MeanShift: {
             /** Dx */
@@ -2622,6 +2637,36 @@ export interface components {
             id: string;
             /** Kind */
             kind: string;
+        };
+        /** NotificationOut */
+        NotificationOut: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Read */
+            read: boolean;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string | null;
+        };
+        /** NotificationsOut */
+        NotificationsOut: {
+            /** Items */
+            items: components["schemas"]["NotificationOut"][];
+            /**
+             * Unread
+             * @description Unread notifications in all, not only on this page
+             */
+            unread: number;
         };
         /** OnboardingOut */
         OnboardingOut: {
@@ -5499,9 +5544,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EmailPreferencesOut"];
                 };
             };
         };
@@ -5525,9 +5568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EmailPreferencesOut"];
                 };
             };
             /** @description Validation Error */
@@ -5610,9 +5651,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NotificationsOut"];
                 };
             };
             /** @description Validation Error */
@@ -5645,9 +5684,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["MarkedReadOut"];
                 };
             };
             /** @description Validation Error */

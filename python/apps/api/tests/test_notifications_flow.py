@@ -165,8 +165,23 @@ def test_devices_and_in_app_notifications(client):
     asyncio.run(seed())
     got = client.get("/api/me/notifications").json()
     assert got["unread"] == 1 and got["items"][0]["title"] == "Hello"
+    assert set(got["items"][0]) == {"id", "kind", "title", "body", "url", "created_at", "read"}
     assert client.post("/api/me/notifications/read", json={}).json() == {"marked": 1}
     assert client.get("/api/me/notifications?unread=true").json()["items"] == []
+
+
+def test_notification_routes_declare_their_shapes(client):
+    paths = client.app.openapi()["paths"]
+
+    def ref(path, method):
+        schema = paths[path][method]["responses"]["200"]["content"]["application/json"]["schema"]
+        return schema["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/me/email-preferences", "get") == "EmailPreferencesOut"
+    assert ref("/api/me/email-preferences", "put") == "EmailPreferencesOut"
+    assert ref("/api/me/notifications", "get") == "NotificationsOut"
+    assert ref("/api/me/notifications/read", "post") == "MarkedReadOut"
+    assert set(client.get("/api/me/email-preferences").json()) == {"email", "marketing"}
 
 
 def test_housekeeping_and_schedules_are_registered(client):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -28,6 +29,30 @@ class DeviceIn(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = None
+
+
+class EmailPreferencesOut(BaseModel):
+    email: str | None = Field(description="The account's verified email, if it has one")
+    marketing: bool
+
+
+class NotificationOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    url: str | None
+    created_at: datetime
+    read: bool
+
+
+class NotificationsOut(BaseModel):
+    unread: int = Field(description="Unread notifications in all, not only on this page")
+    items: list[NotificationOut]
+
+
+class MarkedReadOut(BaseModel):
+    marked: int
 
 
 def build_router(
@@ -62,24 +87,24 @@ def build_router(
         await notifier.set_marketing(s, _email(token), False)
         return "You have been unsubscribed from marketing email."
 
-    @r.get("/me/email-preferences")
+    @r.get("/me/email-preferences", response_model=EmailPreferencesOut)
     async def get_prefs(
         u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> EmailPreferencesOut:
         pref = await s.get(EmailPreference, (u.email or "").lower()) if u.email else None
-        return {"email": u.email, "marketing": bool(pref and pref.marketing)}
+        return EmailPreferencesOut(email=u.email, marketing=bool(pref and pref.marketing))
 
-    @r.put("/me/email-preferences")
+    @r.put("/me/email-preferences", response_model=EmailPreferencesOut)
     async def put_prefs(
         body: PrefsIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> EmailPreferencesOut:
         if not u.email:
             raise HTTPException(
                 400,
                 detail={"type": "email_unknown", "message": "no verified email on this account"},
             )
         await notifier.set_marketing(s, u.email, body.marketing)
-        return {"email": u.email, "marketing": body.marketing}
+        return EmailPreferencesOut(email=u.email, marketing=body.marketing)
 
     @r.put("/me/devices", status_code=204)
     async def add_device(
@@ -97,13 +122,13 @@ def build_router(
         if row is not None and row.user_sub == u.sub:
             await s.delete(row)
 
-    @r.get("/me/notifications")
+    @r.get("/me/notifications", response_model=NotificationsOut)
     async def notifications(
         unread: bool = False,
         limit: int = Query(30, le=100),
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> NotificationsOut:
         q = (
             select(Notification)
             .where(Notification.user_sub == u.sub)
@@ -113,26 +138,26 @@ def build_router(
         if unread:
             q = q.where(Notification.read_at.is_(None))
         rows = (await s.execute(q)).scalars().all()
-        return {
-            "unread": await inapp.unread_count(s, u.sub),
-            "items": [
-                {
-                    "id": n.id,
-                    "kind": n.kind,
-                    "title": n.title,
-                    "body": n.body,
-                    "url": n.url,
-                    "created_at": n.created_at,
-                    "read": n.read_at is not None,
-                }
+        return NotificationsOut(
+            unread=await inapp.unread_count(s, u.sub),
+            items=[
+                NotificationOut(
+                    id=n.id,
+                    kind=n.kind,
+                    title=n.title,
+                    body=n.body,
+                    url=n.url,
+                    created_at=n.created_at,
+                    read=n.read_at is not None,
+                )
                 for n in rows
             ],
-        }
+        )
 
-    @r.post("/me/notifications/read")
+    @r.post("/me/notifications/read", response_model=MarkedReadOut)
     async def read(
         body: ReadIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
-    ) -> dict[str, int]:
-        return {"marked": await inapp.mark_read(s, u.sub, body.ids)}
+    ) -> MarkedReadOut:
+        return MarkedReadOut(marked=await inapp.mark_read(s, u.sub, body.ids))
 
     return r
