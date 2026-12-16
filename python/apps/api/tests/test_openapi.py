@@ -140,9 +140,12 @@ def test_responses_name_their_models():
     }
     chat = _ok("/api/v1/chat/completions", "post")
     assert chat["application/json"]["schema"] == {
-        "$ref": "#/components/schemas/ChatCompletionResponse"
+        "$ref": "#/components/schemas/GatewayChatResponse"
     }
     assert "text/event-stream" in chat
+    assert _ok("/api/v1/retrieve", "post")["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/RetrieveResponse"
+    }
     ready = openapi.build_schema()["paths"]["/api/ready"]["get"]["responses"]
     assert ready["503"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/Readiness"

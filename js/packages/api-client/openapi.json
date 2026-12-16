@@ -579,157 +579,6 @@
         "title": "CancelOut",
         "type": "object"
       },
-      "ChatCompletionResponse": {
-        "properties": {
-          "choices": {
-            "items": {
-              "$ref": "#/components/schemas/Choice"
-            },
-            "title": "Choices",
-            "type": "array"
-          },
-          "citations": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Citation"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Citations"
-          },
-          "created": {
-            "title": "Created",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "object": {
-            "default": "chat.completion",
-            "title": "Object",
-            "type": "string"
-          },
-          "routed_via": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Routed Via"
-          },
-          "usage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Usage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "model",
-          "choices"
-        ],
-        "title": "ChatCompletionResponse",
-        "type": "object"
-      },
-      "ChatRequest": {
-        "additionalProperties": true,
-        "description": "Body of ``POST /v1/chat/completions``. Unknown OpenAI params pass through to providers.",
-        "properties": {
-          "max_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Tokens"
-          },
-          "messages": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "minItems": 1,
-            "title": "Messages",
-            "type": "array"
-          },
-          "model": {
-            "default": "auto",
-            "title": "Model",
-            "type": "string"
-          },
-          "stream": {
-            "default": false,
-            "title": "Stream",
-            "type": "boolean"
-          },
-          "temperature": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temperature"
-          },
-          "tool_choice": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tool Choice"
-          },
-          "tools": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tools"
-          }
-        },
-        "required": [
-          "messages"
-        ],
-        "title": "ChatRequest",
-        "type": "object"
-      },
       "ChatToolCall": {
         "properties": {
           "function": {
@@ -2087,6 +1936,183 @@
           "arguments"
         ],
         "title": "FunctionCall",
+        "type": "object"
+      },
+      "GatewayChatRequest": {
+        "additionalProperties": true,
+        "description": "Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``retrieval``.",
+        "properties": {
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "minItems": 1,
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "default": "auto",
+            "title": "Model",
+            "type": "string"
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Retrieval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Search this collection with the last user message and give the model the hits as numbered sources; needs the `retrieve` scope"
+          },
+          "stream": {
+            "default": false,
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "tool_choice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Choice"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "GatewayChatRequest",
+        "type": "object"
+      },
+      "GatewayChatResponse": {
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "citations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Citation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citations"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "default": "chat.completion",
+            "title": "Object",
+            "type": "string"
+          },
+          "routed_via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routed Via"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Source"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sources given to the model, when `retrieval` was set",
+            "title": "Sources"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "choices"
+        ],
+        "title": "GatewayChatResponse",
         "type": "object"
       },
       "GiftIn": {
@@ -4771,6 +4797,42 @@
         "title": "ResolveBody",
         "type": "object"
       },
+      "Retrieval": {
+        "description": "``retrieval`` on a chat request: ground the answer in one of the organization's collections.",
+        "properties": {
+          "collection": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Collection",
+            "type": "string"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact matches on document metadata",
+            "title": "Filter"
+          },
+          "k": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collection"
+        ],
+        "title": "Retrieval",
+        "type": "object"
+      },
       "RetrieveRequest": {
         "description": "Body of ``POST /v1/retrieve``: search one of the organization's vector collections.",
         "properties": {
@@ -5059,6 +5121,53 @@
           "results"
         ],
         "title": "SearchOut",
+        "type": "object"
+      },
+      "Source": {
+        "description": "A retrieved passage the model was given; its ``index`` is the number the model cites.",
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "index": {
+            "description": "The source's number, as the model was asked to cite it: [1]",
+            "title": "Index",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "chunk_id",
+          "document_id",
+          "title",
+          "source",
+          "score"
+        ],
+        "title": "Source",
         "type": "object"
       },
       "SourceIn": {
@@ -12130,7 +12239,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
+                "$ref": "#/components/schemas/GatewayChatRequest"
               }
             }
           },
@@ -12141,7 +12250,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChatCompletionResponse"
+                  "$ref": "#/components/schemas/GatewayChatResponse"
                 }
               },
               "text/event-stream": {
@@ -12150,7 +12259,7 @@
                 }
               }
             },
-            "description": "The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]`"
+            "description": "The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]` (with `retrieval`, the first one carries `sources`)"
           },
           "422": {
             "content": {

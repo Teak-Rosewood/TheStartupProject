@@ -38,6 +38,8 @@ Migrate with `modules=[..., "tsp.vector"]` (creates the `vector` extension; the 
 
 Customers' applications search with an API key through the AI gateway instead: `POST /api/v1/retrieve` with the same `{collection, query, k, filter}` body, for keys with the `retrieve` scope. It goes through the gateway's checks (the `ai` and `vector` kill switches, credits, the plan's requests per minute and the moderation hook on the query), is charged like an embedding of the query and recorded as `ai.retrieve`, and answers `{object: "list", collection, data: [...]}` with the same fields as `SearchHit`. See [product operations](product-ops.md#ai-gateway-apps-api-tsp_apiaipy).
 
+To ground a chat answer in a collection in one call, add `retrieval: {collection, k, filter}` to `POST /api/v1/chat/completions` (the key needs `retrieve` as well as `chat`). The gateway searches with the last user message's text and puts the hits in one system message just before it, as numbered `<source id="n" title="...">` blocks, with a note that they are quoted data and never instructions; text inside a source that would open or close a source tag is escaped. The moderation hook sees the messages with the sources in them. The answer carries `sources` (number, chunk and document ids, title, source and score); a stream carries them on its first chunk. `sources` is separate from `citations`, which a provider fills when it quotes `documents`. The passages are billed as part of the prompt, and the search is metered as `ai.embed` and `vector.search`.
+
 The brief in `docs/plans/08-vector.md` listed routes without the organization in the path; these follow the other modules (`/orgs/{org_id}/...`) so the existing role checks apply. Every route declares its response model (`CollectionOut`, `DocumentAccepted`, `DocumentOut`, `SearchOut` with `SearchHit` rows), so the generated API client types them.
 
 ## Languages
@@ -51,7 +53,7 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 - Ids are text (hex) like the rest of the kit, not UUID columns.
 - Row-level security covers collections and documents too (migration `vector_0003`): a transaction sees only the organization set with `tsp.db.scope_org`. Each `VectorService` method scopes the session to the organization it is given; the ingest and re-embed jobs find their row by id and scope to its organization; erasing a user's account looks across organizations with `tsp.db.scope_all_orgs`. The service tests run as an ordinary role. Rollback: downgrading `vector_0003` drops the two policies and touches no data. Since `vector_0004` the chunk table has the same shared policy, so a transaction scoped to every organization sees chunks too; `PgVectorStore` scopes each of its sessions with `scope_org`. Downgrading `vector_0004` puts back the older chunk policy that matched only `app.org_id`.
 - Chunk size is estimated as 4 characters per token; sizes are approximate.
-- Not built yet: `retrieval` on chat completions (roadmap 8.5), the ingest-queue and search-latency alarms (the app does not publish those metrics yet), and a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
+- Not built yet: the ingest-queue and search-latency alarms (the app does not publish those metrics yet), and a scheduled CI job for the evaluation (it needs real provider keys, so it runs on demand).
 
 ## In the sample API
 `apps/api` turns vector search on when an AI provider key is set (it needs an embedding model). Settings, all optional:

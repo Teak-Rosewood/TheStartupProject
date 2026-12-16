@@ -2254,61 +2254,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** ChatCompletionResponse */
-        ChatCompletionResponse: {
-            /** Choices */
-            choices: components["schemas"]["Choice"][];
-            /** Citations */
-            citations?: components["schemas"]["Citation"][] | null;
-            /** Created */
-            created?: number;
-            /** Id */
-            id?: string;
-            /** Model */
-            model: string;
-            /**
-             * Object
-             * @default chat.completion
-             */
-            object?: string;
-            /** Routed Via */
-            routed_via?: string | null;
-            usage?: components["schemas"]["Usage"] | null;
-        };
-        /**
-         * ChatRequest
-         * @description Body of ``POST /v1/chat/completions``. Unknown OpenAI params pass through to providers.
-         */
-        ChatRequest: {
-            /** Max Tokens */
-            max_tokens?: number | null;
-            /** Messages */
-            messages: {
-                [key: string]: unknown;
-            }[];
-            /**
-             * Model
-             * @default auto
-             */
-            model?: string;
-            /**
-             * Stream
-             * @default false
-             */
-            stream?: boolean;
-            /** Temperature */
-            temperature?: number | null;
-            /** Tool Choice */
-            tool_choice?: string | {
-                [key: string]: unknown;
-            } | null;
-            /** Tools */
-            tools?: {
-                [key: string]: unknown;
-            }[] | null;
-        } & {
-            [key: string]: unknown;
-        };
         /** ChatToolCall */
         ChatToolCall: {
             function: components["schemas"]["FunctionCall"];
@@ -2807,6 +2752,68 @@ export interface components {
             arguments: string;
             /** Name */
             name: string;
+        };
+        /**
+         * GatewayChatRequest
+         * @description Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``retrieval``.
+         */
+        GatewayChatRequest: {
+            /** Max Tokens */
+            max_tokens?: number | null;
+            /** Messages */
+            messages: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Model
+             * @default auto
+             */
+            model?: string;
+            /** @description Search this collection with the last user message and give the model the hits as numbered sources; needs the `retrieve` scope */
+            retrieval?: components["schemas"]["Retrieval"] | null;
+            /**
+             * Stream
+             * @default false
+             */
+            stream?: boolean;
+            /** Temperature */
+            temperature?: number | null;
+            /** Tool Choice */
+            tool_choice?: string | {
+                [key: string]: unknown;
+            } | null;
+            /** Tools */
+            tools?: {
+                [key: string]: unknown;
+            }[] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** GatewayChatResponse */
+        GatewayChatResponse: {
+            /** Choices */
+            choices: components["schemas"]["Choice"][];
+            /** Citations */
+            citations?: components["schemas"]["Citation"][] | null;
+            /** Created */
+            created?: number;
+            /** Id */
+            id?: string;
+            /** Model */
+            model: string;
+            /**
+             * Object
+             * @default chat.completion
+             */
+            object?: string;
+            /** Routed Via */
+            routed_via?: string | null;
+            /**
+             * Sources
+             * @description The sources given to the model, when `retrieval` was set
+             */
+            sources?: components["schemas"]["Source"][] | null;
+            usage?: components["schemas"]["Usage"] | null;
         };
         /** GiftIn */
         GiftIn: {
@@ -3815,6 +3822,26 @@ export interface components {
             resolution: string;
         };
         /**
+         * Retrieval
+         * @description ``retrieval`` on a chat request: ground the answer in one of the organization's collections.
+         */
+        Retrieval: {
+            /** Collection */
+            collection: string;
+            /**
+             * Filter
+             * @description Exact matches on document metadata
+             */
+            filter?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * K
+             * @default 5
+             */
+            k?: number;
+        };
+        /**
          * RetrieveRequest
          * @description Body of ``POST /v1/retrieve``: search one of the organization's vector collections.
          */
@@ -3937,6 +3964,27 @@ export interface components {
         SearchOut: {
             /** Results */
             results: components["schemas"]["SearchHit"][];
+        };
+        /**
+         * Source
+         * @description A retrieved passage the model was given; its ``index`` is the number the model cites.
+         */
+        Source: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Document Id */
+            document_id: string;
+            /**
+             * Index
+             * @description The source's number, as the model was asked to cite it: [1]
+             */
+            index: number;
+            /** Score */
+            score: number;
+            /** Source */
+            source: string | null;
+            /** Title */
+            title: string;
         };
         /** SourceIn */
         SourceIn: {
@@ -8479,17 +8527,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChatRequest"];
+                "application/json": components["schemas"]["GatewayChatRequest"];
             };
         };
         responses: {
-            /** @description The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]` */
+            /** @description The completion; with `stream: true`, server-sent `ChatCompletionChunk` events ending in `[DONE]` (with `retrieval`, the first one carries `sources`) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatCompletionResponse"];
+                    "application/json": components["schemas"]["GatewayChatResponse"];
                     "text/event-stream": string;
                 };
             };
