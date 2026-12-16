@@ -384,3 +384,21 @@ async def test_collections_and_documents_are_isolated_by_organization(db, embedd
         with pytest.raises(DBAPIError, match="row-level security"):
             await s.flush()
         await s.rollback()
+
+
+async def test_chunks_follow_the_shared_organization_policy(db, embedder):
+    from tsp.db import scope_all_orgs
+    from tsp.vector.pg import scope
+
+    svc, _ = await indexed(db, embedder)
+    async with db.session() as s:
+        await svc.create_collection(s, "org2", "kb")
+        doc2 = await svc.add_document(s, "org2", "kb", text_=DOC)
+    await svc.ingest(doc2.id)
+    chunk_orgs = text("SELECT DISTINCT org_id FROM vector_chunks ORDER BY org_id")
+    async with db.session() as s:
+        assert (await s.execute(chunk_orgs)).scalars().all() == []  # no scope
+        await scope_all_orgs(s)
+        assert (await s.execute(chunk_orgs)).scalars().all() == [ORG, "org2"]
+        await scope(s, ORG)  # the store's own scope narrows an all-organizations one
+        assert (await s.execute(chunk_orgs)).scalars().all() == [ORG]

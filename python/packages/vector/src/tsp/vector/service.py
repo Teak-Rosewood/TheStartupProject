@@ -233,7 +233,7 @@ class VectorService:
                 raise LimitExceeded(f"your plan allows {cap} documents")
 
     async def _chunk_total(self, session: AsyncSession, org_id: str) -> int:
-        await session.execute(text("SELECT set_config('app.org_id', :o, true)"), {"o": org_id})
+        await scope_org(session, org_id)
         return int(
             (
                 await session.execute(

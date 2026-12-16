@@ -5,7 +5,7 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.db import Database
+from tsp.db import Database, scope_org
 
 from .lang import detect_lang
 from .store import Hit, VectorItem
@@ -16,8 +16,9 @@ def vec(v: list[float]) -> str:
 
 
 async def scope(session: AsyncSession, org_id: str) -> None:
-    """Bind this transaction to one organization for row-level security."""
-    await session.execute(text("SELECT set_config('app.org_id', :o, true)"), {"o": org_id})
+    """Bind this transaction to one organization for row-level security (``tsp.db.scope_org``,
+    which also clears an all-organizations scope)."""
+    await scope_org(session, org_id)
 
 
 _INSERT = text(
