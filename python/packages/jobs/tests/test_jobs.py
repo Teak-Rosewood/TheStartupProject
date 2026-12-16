@@ -113,14 +113,56 @@ async def test_jobs_that_keep_failing_end_up_dead_not_retried_forever(db):
     reg, w, _ = make(db)
     async with db.session() as s:
         await enqueue(s, "always_fails", max_attempts=2)
-        await enqueue(s, "unknown_job", max_attempts=5)
     for _ in range(3):
         await w.run_once()
         async with db.session() as s:
             await s.execute(text("UPDATE jobs SET run_at = now() WHERE status = 'queued'"))
-    jobs = {j.name: j for j in await rows(db)}
-    assert jobs["always_fails"].status == "dead" and jobs["always_fails"].attempts == 2
-    assert jobs["unknown_job"].status == "dead" and "no handler" in jobs["unknown_job"].last_error
+    (job,) = await rows(db)
+    assert job.status == "dead" and job.attempts == 2
+
+
+async def test_a_worker_leaves_jobs_it_has_no_handler_for_queued(db):
+    reg, w, _ = make(db)
+    async with db.session() as s:
+        await enqueue(s, "someone_elses_job")
+    assert await w.run_once() == 0
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by, job.last_error) == ("queued", 0, None, None)
+
+
+async def test_workers_with_different_registries_share_a_database(db):
+    ran = []
+    api_reg, worker_reg = JobRegistry(), JobRegistry()
+
+    @api_reg.job("send_email")
+    async def send(ctx, payload):
+        ran.append(("api", ctx.name))
+
+    @worker_reg.job("fetch_sources")
+    async def fetch(ctx, payload):
+        ran.append(("worker", ctx.name))
+
+    api, worker = Worker(api_reg, db), Worker(worker_reg, db)
+    async with db.session() as s:
+        for _ in range(3):
+            await enqueue(s, "fetch_sources")
+            await enqueue(s, "send_email")
+    assert await api.run_once(limit=10) == 3
+    assert await worker.run_once(limit=10) == 3
+    assert sorted(set(ran)) == [("api", "send_email"), ("worker", "fetch_sources")]
+    assert {j.status for j in await rows(db)} == {"done"}
+
+
+async def test_a_claimed_job_with_no_handler_is_dead(db):
+    from tsp.jobs import claim_jobs
+
+    reg, w, _ = make(db)
+    async with db.session() as s:
+        await enqueue(s, "unknown_job", max_attempts=5)
+    (job,) = await claim_jobs(db, ["default"], w.id, w.lease, 1)  # no name filter
+    await w._run(job)
+    (row,) = await rows(db)
+    assert row.status == "dead" and "no handler" in row.last_error
 
 
 async def test_a_crashed_worker_lease_expires(db):

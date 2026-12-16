@@ -2,7 +2,7 @@ import pytest
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 from sqlalchemy import select
-from tsp.jobs import Job, JobRegistry, Worker, enqueue
+from tsp.jobs import Job, JobRegistry, Worker, claim_jobs, enqueue
 from tsp.telemetry import (
     TelemetryConfig,
     add_error_reporter,
@@ -88,6 +88,9 @@ async def test_unknown_job_is_reported_at_once(db, spans):
     add_error_reporter(lambda exc, ctx: seen.append(exc))
     async with db.session() as s:
         await enqueue(s, "missing")
-    await Worker(registry(), db).run_once()
+    w = Worker(registry(), db)
+    assert await w.run_once() == 0  # a worker leaves jobs it has no handler for queued
+    (job,) = await claim_jobs(db, ["default"], w.id, w.lease, 1)  # claimed without that filter
+    await w._run(job)
     (exc,) = seen
     assert isinstance(exc, LookupError)

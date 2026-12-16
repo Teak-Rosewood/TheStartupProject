@@ -29,20 +29,35 @@ def backoff(attempt: int) -> timedelta:
 
 
 async def claim_jobs(
-    db: Database, queues: Sequence[str], worker_id: str, lease: timedelta, limit: int
+    db: Database,
+    queues: Sequence[str],
+    worker_id: str,
+    lease: timedelta,
+    limit: int,
+    names: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Lease up to ``limit`` due jobs from ``queues`` (``FOR UPDATE SKIP LOCKED``). A job whose
-    lease ran out is claimed again. Callers must end each job with ``finish_job`` or ``fail_job``."""
+    lease ran out is claimed again. With ``names``, only jobs of those names are claimed and the
+    rest stay queued for another worker. Callers must end each job with ``finish_job`` or
+    ``fail_job``."""
+    only = "" if names is None else "AND name = ANY(:names) "
     async with db.session() as s:
         rows = await s.execute(
             text(
                 "UPDATE jobs SET status = 'running', locked_at = now(), locked_by = :w, attempts = attempts + 1 "
-                "WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) AND ((status = 'queued' AND run_at <= now()) "
+                f"WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) {only}"
+                "AND ((status = 'queued' AND run_at <= now()) "
                 "OR (status = 'running' AND locked_at < now() - make_interval(secs => :lease))) "
                 "ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT :n) "
                 "RETURNING id, name, queue, payload, attempts, max_attempts, trace_context"
             ),
-            {"w": worker_id, "lease": lease.total_seconds(), "n": limit, "queues": list(queues)},
+            {
+                "w": worker_id,
+                "lease": lease.total_seconds(),
+                "n": limit,
+                "queues": list(queues),
+                **({} if names is None else {"names": list(names)}),
+            },
         )
         return [dict(r._mapping) for r in rows]
 
@@ -134,6 +149,8 @@ async def fail_job(
 
 class Worker:
     """Claims due jobs with ``FOR UPDATE SKIP LOCKED``, so any number of workers can run side by side.
+    It claims only jobs its registry has handlers for, so workers with different registries can
+    share a database.
 
     Delivery is at-least-once: a job whose worker dies is picked up again after ``lease``. Write
     handlers so a repeat is harmless (use idempotency keys, as ``tsp.payments`` does).
@@ -232,7 +249,10 @@ class Worker:
                 await task
 
     async def _claim(self, limit: int) -> list[dict[str, Any]]:
-        return await claim_jobs(self.db, self.queues, self.id, self.lease, limit)
+        # Only jobs this worker can run, so workers with other registries can share the database.
+        return await claim_jobs(
+            self.db, self.queues, self.id, self.lease, limit, names=list(self.registry.handlers)
+        )
 
     async def _run(self, job: dict[str, Any]) -> None:
         handler = self.registry.handlers.get(job["name"])
