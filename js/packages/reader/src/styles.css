@@ -10,6 +10,7 @@
 .tsp-reader-figure { margin: 1rem 0; }
 .tsp-reader-figure img { max-width: 100%; height: auto; }
 .tsp-reader-figure figcaption { font-size: .85em; color: #666; }
+.tsp-reader-figure .tsp-reader-ai-label { font-style: italic; }
 .tsp-reader-preview { border-top: 1px solid #ddd; margin-top: 1rem; padding-top: 1rem; }
 .tsp-reader-corrections { border-top: 1px solid #ddd; margin-top: 2rem; font-size: .9em; }
 .tsp-reader-poll { border: 1px solid #ddd; border-radius: .5rem; padding: .75rem 1rem; margin: 1.5rem 0; }

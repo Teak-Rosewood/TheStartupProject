@@ -23,10 +23,10 @@ Posting stays manual. `social_copy(item, lang, url, catalog)` returns ready-to-p
 ## AI illustrations
 `generate_image(generator, store, prompt, style=, size=)` stores the image and a provenance record `images/<id>.json`: model, provider, a hash of the prompt (the prompt itself is not kept), style, size, time, and the provider's content credentials (C2PA) when it sends them. `OpenAIImageGenerator` speaks the common `/images/generations` shape; any object with `async generate(prompt, style, size)` works.
 
-**Disclosure is enforced:** `ai_figure(...)` is the markup that passes (image inside a `<figure>` with a translated "AI-generated illustration" caption), and `ai_image_labelled(html, required_ids)` is the publish check the CMS should run; images without the label block publishing. The image generator lives here, not in `tsp.ai`, to keep that package unchanged; move it there if you prefer.
+**Disclosure is enforced:** `ai_figure(...)` is the markup that passes (image inside a `<figure>` with a translated "AI-generated illustration" caption), and `ai_image_labelled(html, required_ids)` checks HTML you publish elsewhere. In the CMS, store a generated image as an `image` block with `ai_image` set to its id and `ai_label` set to the translated label (`catalog.t("ai_image.label", lang)`); the CMS's `ai_images_labelled` check blocks publishing when the label is missing. The image generator lives here, not in `tsp.ai`, to keep that package unchanged; move it there if you prefer.
 
 ## Not built
-Open and click tracking, editing of generated images, image generation providers beyond the OpenAI shape, posting to social networks, and the CMS publish step that calls `ai_image_labelled` (K4).
+Open and click tracking, editing of generated images, image generation providers beyond the OpenAI shape, and posting to social networks.
 
 ## In the sample worker
 

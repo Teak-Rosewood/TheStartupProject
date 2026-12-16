@@ -10,7 +10,7 @@ from tsp.db import Database
 ANN = Actor("ann", "editor")
 BODY = [
     {"type": "paragraph", "text": "Whisk the Foo eggs."},
-    {"type": "image", "src": "/pan.jpg", "caption": "A hot pan"},
+    {"type": "image", "src": "/pan.jpg", "caption": "A hot pan", "ai_image": "i1"},
     {"type": "list", "items": ["Flour", "Milk", 3]},
     {"type": "divider"},
 ]
@@ -40,7 +40,7 @@ async def test_draft_translation_translates_text_and_keeps_the_rest(svc, session
     assert v.title == "[en>hi] Pancakes" and v.summary == "[en>hi] Fluffy"
     assert v.body == [
         {"type": "paragraph", "text": "[en>hi] Whisk the Foo eggs."},
-        {"type": "image", "src": "/pan.jpg", "caption": "[en>hi] A hot pan"},
+        {"type": "image", "src": "/pan.jpg", "caption": "[en>hi] A hot pan", "ai_image": "i1"},
         {"type": "list", "items": ["[en>hi] Flour", "[en>hi] Milk", 3]},
         {"type": "divider"},
     ]
@@ -132,3 +132,10 @@ async def test_translate_route_is_absent_without_a_translator(db):
     iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "dosa"}).json()["id"]
     r = c.post(f"/api/cms/items/{iid}/variants/hi/translate")
     assert r.status_code == 404 and "not set up" in r.text
+
+
+async def test_image_alt_text_and_ai_labels_are_translated(svc):
+    pic = {"type": "image", "src": "/a.png", "alt": "A pan", "ai_image": "i1", "ai_label": "AI art"}
+    item = await draft(svc, body=[pic])
+    v, _ = await svc.draft_translation(ORG, item.id, "hi", fake)
+    assert v.body == [{**pic, "alt": "[en>hi] A pan", "ai_label": "[en>hi] AI art"}]

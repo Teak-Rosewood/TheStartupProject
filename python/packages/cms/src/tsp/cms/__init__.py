@@ -15,6 +15,7 @@ from .api import (
     reading_seconds,
 )
 from .checks import (
+    AiImagesLabelled,
     AllVariantsReady,
     CheckRegistry,
     CheckResult,
@@ -44,6 +45,7 @@ from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
 from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
+    "AiImagesLabelled",
     "AllVariantsReady",
     "CheckRegistry",
     "CheckResult",

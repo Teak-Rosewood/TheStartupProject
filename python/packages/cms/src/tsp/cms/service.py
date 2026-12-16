@@ -28,7 +28,7 @@ DEFAULT_DISCLOSURES = {
 
 # (text, target language, source language) -> (translation, glossary terms it failed to use)
 Translator = Callable[[str, str, str], Awaitable[tuple[str, list[str]]]]
-_TEXT_FIELDS = ("text", "caption")
+_TEXT_FIELDS = ("text", "caption", "alt", "ai_label")
 
 
 class CmsError(Exception):

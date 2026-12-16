@@ -85,6 +85,27 @@ async def test_ai_written_versions_need_a_disclosure_block(svc):
     assert (await svc.publish(ORG, item.id, BO)).state == "published"
 
 
+async def test_ai_images_need_a_label_to_publish(svc):
+    pic = {"type": "image", "src": "/a.png", "alt": "A chamber"}
+    body = [
+        *BODY,
+        {**pic, "ai_image": "img1"},
+        {**pic, "ai_image": True, "ai_label": "  "},
+        pic,  # an ordinary photo needs nothing
+    ]
+    item = await draft(svc, "ai-pictures", body=body)
+    await to_approved(svc, item)
+    with pytest.raises(PublishBlocked) as e:
+        await svc.publish(ORG, item.id, BO)
+    name, result = e.value.failed[0]
+    assert name == "ai_images_labelled" and result.details == {"unlabelled": ["img1", "block 3"]}
+    label = "AI-generated illustration"
+    body[2]["ai_label"] = body[3]["ai_label"] = label
+    await svc.save_version(ORG, item.id, "en", title="Pancakes", body=body, created_by="ann")
+    await to_approved(svc, item)
+    assert (await svc.publish(ORG, item.id, BO)).state == "published"
+
+
 async def test_disclosure_templates_are_per_org_and_language_with_fallbacks(svc):
     assert "AI" in (await svc.disclosure(ORG, "ai_assistance", "en"))["text"]  # built-in wording
     await svc.set_disclosure_template(ORG, "ai_assistance", "hi", "इस सामग्री में AI की मदद ली गई।")
