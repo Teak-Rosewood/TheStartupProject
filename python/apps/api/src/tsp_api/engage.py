@@ -22,6 +22,7 @@ from tsp.engage import (
     default_moderators,
     email_notices,
     inapp_notices,
+    push_notices,
     push_prompts,
 )
 from tsp.notify import notify_user
@@ -157,6 +158,7 @@ class EngageModeration:
         prompt_dirs: Sequence[str | Path] = (),
         prices: Mapping[str, Price] | None = None,
         email: Any = None,
+        push: Any = None,
     ):
         env = os.environ
         model = env.get("ENGAGE_MODERATION_MODEL", MODERATION_MODEL)
@@ -179,10 +181,15 @@ class EngageModeration:
         self.moderators = mods
         self.prompt_dirs = [Path(d) for d in prompt_dirs] or engage_prompt_dirs(env)
         # Each decision on a take reaches its author as an in-app notification (/me/notifications),
-        # and by email too with ENGAGE_EMAIL_NOTICES=1 and a notifier (``email``: Notifier.queue).
-        self.notices = inapp_notices(notify_user)
+        # by email too with ENGAGE_EMAIL_NOTICES=1 and a notifier (``email``: Notifier.queue), and
+        # by push when push is configured (``push``: tsp.notify.push_to_user) and the author has
+        # registered a device.
+        hooks = [inapp_notices(notify_user)]
         if email is not None and env.get("ENGAGE_EMAIL_NOTICES", "0") == "1":
-            self.notices = all_notices(self.notices, email_notices(email, user_email))
+            hooks.append(email_notices(email, user_email))
+        if push is not None:
+            hooks.append(push_notices(push))
+        self.notices = hooks[0] if len(hooks) == 1 else all_notices(*hooks)
         self.workflow = build_workflow(mods, cfg, on_decided=self.notices)
         self.runner = Runner(
             None, [self.workflow], llm=llm, flags=flags, prices={model: price, **(prices or {})}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Mapping
@@ -15,7 +16,7 @@ from tsp.cms import templates_dir as cms_templates_dir
 from tsp.compliance import DataRequest
 from tsp.engage import templates_dir as engage_templates_dir
 from tsp.jobs import JobRegistry
-from tsp.notify import Notifier, Outgoing, SesTransport, Templates
+from tsp.notify import FcmPush, Notifier, Outgoing, SesTransport, Templates
 from tsp.notify import register_jobs as register_notify_jobs
 from tsp.payments import BillingProfile, Invoice, Payment
 
@@ -53,6 +54,23 @@ def build_notifier(env: Mapping[str, str] | None = None) -> Notifier:
         secret=e.get("NOTIFY_SECRET") or "dev-only-notify-secret-change-me-0123456789",
         footer=e.get("EMAIL_FOOTER", ""),
     )
+
+
+def build_push(env: Mapping[str, str] | None = None) -> FcmPush | None:
+    """Push through Firebase Cloud Messaging when a service account is configured: its JSON in
+    ``FCM_SERVICE_ACCOUNT``, or a path to it in ``FCM_SERVICE_ACCOUNT_FILE``. None otherwise."""
+    e = os.environ if env is None else env
+    raw = e.get("FCM_SERVICE_ACCOUNT")
+    if not raw and e.get("FCM_SERVICE_ACCOUNT_FILE"):
+        with open(e["FCM_SERVICE_ACCOUNT_FILE"], encoding="utf-8") as f:
+            raw = f.read()
+    if not raw:
+        return None
+    account = json.loads(raw)
+    missing = [k for k in ("project_id", "client_email", "private_key") if not account.get(k)]
+    if missing:
+        raise ValueError(f"the FCM service account is missing {', '.join(missing)}")
+    return FcmPush(account)
 
 
 class Hooks:

@@ -280,3 +280,43 @@ def test_email_notices_follow_the_setting(monkeypatch):
     on = EngageModeration(EngageConfig(), None, None, None, None, email=queue)
     asyncio.run(on.notices(Session(), sub, "moderation"))
     assert mailed == [("asha@example.com", "engage_take", "Your take is published")]
+
+
+def test_push_notices_go_out_when_push_is_configured(monkeypatch):
+    from tsp.engage.notices import Submission as Sub
+
+    pushed = []
+
+    async def push(s, user_id, title, body, data):
+        pushed.append((user_id, title, data["kind"]))
+        return 1
+
+    async def inapp(*args, **kw):
+        return 1
+
+    import tsp_api.engage as eng
+
+    monkeypatch.setattr(eng, "notify_user", inapp)
+    monkeypatch.delenv("ENGAGE_EMAIL_NOTICES", raising=False)
+    sub = Sub(
+        org_id="o", item_id="x", user_id="u1", side="for", body="b", status="rejected",
+        reasons=["tone"], points_awarded=0, appeal_complaint_id=None,
+    )  # fmt: skip
+
+    class Session:
+        def begin_nested(self):
+            class Nested:
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *exc):
+                    return False
+
+            return Nested()
+
+    without = EngageModeration(EngageConfig(), None, None, None, None)
+    asyncio.run(without.notices(Session(), sub, "moderation"))
+    assert pushed == []
+    with_push = EngageModeration(EngageConfig(), None, None, None, None, push=push)
+    asyncio.run(with_push.notices(Session(), sub, "moderation"))
+    assert pushed == [("u1", "Your take wasn't published", "engage.take")]

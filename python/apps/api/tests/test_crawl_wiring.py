@@ -260,3 +260,22 @@ def test_the_render_scaler_sends_its_metrics(monkeypatch):
     main.build_app()
     (scaler,) = scalers
     assert len(clients) == 1 and scaler._cw == "cw"
+
+
+def test_push_is_closed_when_the_app_stops(monkeypatch):
+    import tsp_api.main as main
+
+    class FakePush:
+        closed = False
+
+        async def send(self, tokens, title, body, data=None):
+            raise AssertionError("nothing is pushed here")
+
+        async def aclose(self):
+            FakePush.closed = True
+
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    monkeypatch.setattr(main, "build_push", lambda: FakePush())
+    with TestClient(main.build_app()):
+        assert not FakePush.closed
+    assert FakePush.closed

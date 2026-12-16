@@ -61,7 +61,7 @@ from tsp.jobs import worker_lifespan
 from tsp.metering import Rates
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
-from tsp.notify import notify_user
+from tsp.notify import notify_user, push_to_user
 from tsp.notify import register_with_compliance as notify_register
 from tsp.payments import api as payments_api
 from tsp.paywall import Paywall
@@ -102,7 +102,7 @@ from .billing import build_payments, plans_path, sync_plans_on_start
 from .cms import Cms, cms_settings, cms_translator, principal_dependency, story_access
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
-from .notifications import Hooks, build_notifier, build_registry
+from .notifications import Hooks, build_notifier, build_push, build_registry
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -306,6 +306,19 @@ def build_vector(
     )
 
 
+def push_lifespan(push: Any) -> Any:
+    """Close the push client's connections when the app stops."""
+
+    @asynccontextmanager
+    async def run(_app: Any) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await push.aclose()
+
+    return run
+
+
 def vector_metrics_on() -> bool:
     """``VECTOR_METRICS=cloudwatch`` sends search latency and the ingest queue to CloudWatch."""
     return os.environ.get("VECTOR_METRICS") == "cloudwatch"
@@ -441,6 +454,9 @@ def build_app(
     :class:`tsp_api.engage.EngageModeration`."""
     settings = Settings.from_env()
     notifier = build_notifier()
+    # Push (FCM_SERVICE_ACCOUNT): take decisions and credit alerts also reach registered devices.
+    push = build_push()
+    send_push = push_to_user(push) if push is not None else None
     hooks = Hooks(notifier, notifier.base_url)
     compliance = build_compliance(settings, on_deletion_requested=hooks.deletion_requested)
     accounts = Accounts(
@@ -483,6 +499,7 @@ def build_app(
             prompt_dirs=engage_prompt_dirs,
             prices=engage_prices,
             email=notifier.queue,
+            push=send_push,
         )
         if llm is not None
         else None
@@ -536,6 +553,8 @@ def build_app(
         paywall_compliance(compliance)
         paywall_jobs(registry, paywall)
         background.insert(0, paywall_lifespan(paywall))
+    if push is not None:
+        background.append(push_lifespan(push))
     app = create_app(settings, background=background)
     app.state.engage_moderation = moderation
     app.state.compliance, app.state.accounts, app.state.payments, app.state.notifier = (
@@ -609,6 +628,7 @@ def build_app(
                 notify_user,
                 email=notifier.queue if os.environ.get("AI_CREDIT_EMAILS", "0") == "1" else None,
                 url=f"{notifier.base_url.rstrip('/')}/billing",
+                push=send_push,
             ),
         )
         app.state.ai_gateway = gateway

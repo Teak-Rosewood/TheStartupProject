@@ -753,17 +753,23 @@ def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):
         await d.dispose()
 
     asyncio.run(add())
-    sent = []
+    sent, pushed = [], []
 
     async def queue(s, to, template, context):
         sent.append((to, template, context))
 
+    async def push(s, sub, title, body, data):
+        pushed.append((sub, data["kind"]))
+        return 1
+
     ctx.gw.low_balance_at = 99
     ctx.gw.on_balance = admin_notices(
-        ctx.gw.accounts, notify_user, email=queue, url="https://app.test/billing"
+        ctx.gw.accounts, notify_user, email=queue, url="https://app.test/billing", push=push
     )
     assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
     assert sorted(to for to, _, _ in sent) == ["bbbb@example.com", "o@example.com"]
+    # push goes to every owner and admin with an open account; one with no devices gets nothing
+    assert sorted(pushed) == sorted((x, "ai.credits") for x in (OWNER, admin))
     _, template, context = sent[0]
     assert template == "ai_credits" and context["url"] == "https://app.test/billing"
     assert "running low" in context["title"] and "96 credits are left" in context["body"]
@@ -786,3 +792,16 @@ def test_the_credit_email_renders_with_its_link():
     )
     assert out.subject == "Your AI credits are running low"
     assert "https://app.test/billing" in out.html and "96 credits are left." in out.text
+
+
+def test_push_is_built_from_a_service_account(tmp_path):
+    from tsp_api.notifications import build_push
+
+    acct = {"project_id": "p1", "client_email": "x@p1.iam", "private_key": "k"}
+    assert build_push({}) is None
+    assert build_push({"FCM_SERVICE_ACCOUNT": json.dumps(acct)}).project_id == "p1"
+    f = tmp_path / "sa.json"
+    f.write_text(json.dumps(acct))
+    assert build_push({"FCM_SERVICE_ACCOUNT_FILE": str(f)}).project_id == "p1"
+    with pytest.raises(ValueError, match="private_key"):
+        build_push({"FCM_SERVICE_ACCOUNT": json.dumps({**acct, "private_key": ""})})

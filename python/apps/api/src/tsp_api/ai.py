@@ -222,14 +222,22 @@ def balance_crossed(before: int, after: int, threshold: int) -> BalanceState | N
 
 
 def admin_notices(
-    accounts: Accounts, notify: Any, *, email: Any = None, url: str | None = None
+    accounts: Accounts,
+    notify: Any,
+    *,
+    email: Any = None,
+    url: str | None = None,
+    push: Any = None,
 ) -> OnBalance:
     """An ``on_balance`` hook that sends each owner and admin of the organization an in-app
     notification (kind ``ai.credits``). ``notify`` has the signature of ``tsp.notify.notify_user``.
 
     With ``email`` (the shape of ``tsp.notify.Notifier.queue``) each of them also gets a
     transactional email from the ``ai_credits`` template, with ``url`` as the link to buy credits
-    or change plan when given. Closed and disabled accounts get no email."""
+    or change plan when given. Closed and disabled accounts get no email. With ``push`` (the
+    ``send`` that ``tsp.notify.push_to_user`` returns) each of them also gets a push notification
+    on the devices they registered, with data ``kind`` ``ai.credits`` (closed and disabled accounts
+    get none)."""
 
     async def hook(s: AsyncSession, org_id: str, balance: int, state: BalanceState) -> None:
         if state == "empty":
@@ -249,14 +257,18 @@ def admin_notices(
                 await email(
                     s, user.email, EMAIL_TEMPLATE, {"title": title, "body": body, "url": url}
                 )
+            if push is not None and _open(user):
+                await push(s, m.user_sub, title, body, {"kind": CREDITS_KIND})
 
     return hook
 
 
+def _open(user: Any) -> bool:
+    return user is not None and user.deleted_at is None and user.disabled_at is None
+
+
 def _reachable(user: Any) -> bool:
-    return bool(
-        user is not None and user.email and user.deleted_at is None and user.disabled_at is None
-    )
+    return _open(user) and bool(user.email)
 
 
 def templates_dir() -> Path:
