@@ -15,6 +15,7 @@ from tsp.audit import client_ip
 from tsp.cache import Cache
 
 from . import events as ev
+from . import feedback as fb
 from . import referrals
 from .leads import Captcha, Leads
 
@@ -39,6 +40,19 @@ class IdentifyIn(BaseModel):
 class AttributionIn(BaseModel):
     attribution: dict[str, Any] = {}
     referral_code: str | None = Field(default=None, max_length=16)
+
+
+class FeedbackIn(BaseModel):
+    kind: str = Field(default="other", description="bug, idea, praise or other")
+    message: str = Field(max_length=fb.MAX_MESSAGE + 200)
+    path: str | None = Field(
+        default=None, max_length=2000, description="page it was sent from; only the path is kept"
+    )
+
+
+class FeedbackOut(BaseModel):
+    id: int
+    status: str = Field(description="received")
 
 
 class LeadStatus(BaseModel):
@@ -80,6 +94,7 @@ def build_router(
     *,
     set_attribution: Callable[[AsyncSession, str, dict[str, Any]], Any] | None = None,
     on_referral: Callable[[AsyncSession, str, str], Any] | None = None,
+    on_feedback: fb.OnFeedback | None = None,
 ) -> APIRouter:
     r = APIRouter()
 
@@ -198,6 +213,28 @@ def build_router(
             body.referral_code and await referrals.record(s, body.referral_code, u.sub, on_referral)
         )
         return AttributionOut(attribution_saved=bool(clean), referral_credited=credited)
+
+    @r.post("/feedback", status_code=201)
+    async def send_feedback(
+        body: FeedbackIn,
+        u: Any = Depends(account),
+        c: Cache = Depends(cache),
+        s: AsyncSession = Depends(session),
+    ) -> FeedbackOut:
+        """A bug, an idea or a kind word from a signed-in person. Ten an hour per person."""
+        await limit(c, f"feedback:{u.sub}", 10, 3600)
+        try:
+            row = await fb.submit(
+                s,
+                user_sub=u.sub,
+                kind=body.kind,
+                message=body.message,
+                path=body.path,
+                on_feedback=on_feedback,
+            )
+        except fb.InvalidFeedback as e:
+            raise HTTPException(422, detail={"type": "invalid_feedback", "message": str(e)}) from e
+        return FeedbackOut(id=row.id, status="received")
 
     @r.get("/me/referral")
     async def my_referral(

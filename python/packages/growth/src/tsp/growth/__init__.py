@@ -1,19 +1,21 @@
-"""Waitlist, first-party events, attribution, referrals and business metrics."""
+"""Waitlist, first-party events, attribution, referrals, in-app feedback and business metrics."""
 
 from pathlib import Path
 
-from . import events, metrics, referrals
+from . import events, feedback, metrics, referrals
 from .leads import Captcha, Leads
-from .models import Event, Lead, Referral, ReferralCode
+from .models import Event, Feedback, Lead, Referral, ReferralCode
 
 __all__ = [
     "Captcha",
     "Event",
+    "Feedback",
     "Lead",
     "Leads",
     "Referral",
     "ReferralCode",
     "events",
+    "feedback",
     "metrics",
     "migrations_path",
     "referrals",

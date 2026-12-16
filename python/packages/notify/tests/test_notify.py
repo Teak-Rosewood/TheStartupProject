@@ -45,6 +45,12 @@ PEOPLE = {
     "deletion_scheduled": {"date": "11 November 2026"},
     "marketing_update": {"subject_line": "What's new", "content": "<p>Hello</p>"},
     "lead_confirm": {"confirm_url": "https://app.example.com/api/leads/confirm?token=abc"},
+    "feedback": {
+        "sender": "asha@example.com",
+        "kind": "bug",
+        "message": "The export button\ndoes nothing",
+        "path": "/orgs/1",
+    },
 }
 
 

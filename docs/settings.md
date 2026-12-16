@@ -158,6 +158,7 @@ See [growth](modules/growth.md), [crawl](modules/crawl.md) and [sources](modules
 | `CAPTCHA_PROVIDER` | `none` | Check waitlist sign-ups with `turnstile` or `hcaptcha`. |
 | `CAPTCHA_SECRET` | empty | The provider's secret key. |
 | `LEAD_CONSENT_TEXT` | a launch-updates sentence | Consent wording stored with each waitlist sign-up. |
+| `FEEDBACK_EMAIL` | none | Shared inbox that gets each in-app feedback message, with the sender's address. Without it, feedback is only stored and shown in the staff console. |
 | `CRAWL_USER_AGENT` | the crawler's own | User agent the crawler sends. |
 | `CRAWL_RENDER` | off | `fargate` renders `render: always` sources in the separate render worker. |
 | `CRAWL_RENDER_TOKEN` | none | Shared token between the API and the render worker. |

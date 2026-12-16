@@ -68,3 +68,22 @@ class Referral(Base):
         UniqueConstraint("referred_sub", name="uq_referrals_referred_sub"),
         Index("ix_referrals_code", "code"),
     )
+
+
+class Feedback(Base):
+    """A message sent from inside the product (``tsp.growth.feedback``). Personal data: exported
+    and erased with the account."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+    user_sub: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text)
+    path: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        Index("ix_feedback_created_at", "created_at"),
+        Index("ix_feedback_user_sub", "user_sub"),
+    )

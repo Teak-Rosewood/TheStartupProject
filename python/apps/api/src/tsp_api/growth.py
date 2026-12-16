@@ -10,7 +10,8 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import User
 from tsp.growth import Captcha, Leads
-from tsp.growth.models import Lead
+from tsp.growth.feedback import OnFeedback
+from tsp.growth.models import Feedback, Lead
 from tsp.notify import Notifier
 
 DEFAULT_CONSENT = (
@@ -42,6 +43,33 @@ def build_leads(notifier: Notifier, env: Mapping[str, str] | None = None) -> tup
         on_confirmed=on_confirmed,
     )
     return leads, Captcha(e.get("CAPTCHA_PROVIDER", "none"), e.get("CAPTCHA_SECRET", ""))
+
+
+def build_feedback_hook(
+    notifier: Notifier, env: Mapping[str, str] | None = None
+) -> OnFeedback | None:
+    """Mail each feedback message to FEEDBACK_EMAIL (a shared inbox), with the sender's address so
+    support can answer. Without it, feedback is only stored and shown in the staff console."""
+    e = os.environ if env is None else env
+    inbox = e.get("FEEDBACK_EMAIL", "").strip()
+    if not inbox:
+        return None
+
+    async def mail(session: AsyncSession, row: Feedback) -> None:
+        user = await session.get(User, row.user_sub)
+        await notifier.queue(
+            session,
+            inbox,
+            "feedback",
+            {
+                "sender": user.email if user else row.user_sub,
+                "kind": row.kind,
+                "message": row.message,
+                "path": row.path,
+            },
+        )
+
+    return mail
 
 
 async def optional_sub(request: Request) -> str | None:

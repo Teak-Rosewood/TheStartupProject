@@ -229,9 +229,13 @@ async def client(db):
         return state["sub"]
 
     saved = []
+    mailed = []
 
     async def set_attr(session, sub, attr):
         saved.append((sub, attr))
+
+    async def on_feedback(session, row):
+        mailed.append((row.user_sub, row.kind, row.message))
 
     import redis.asyncio as redis
 
@@ -241,12 +245,19 @@ async def client(db):
     app = create_app(Settings(database_url=URL, cache_url=CACHE))
     app.include_router(
         build_router(
-            leads, captcha, get_cache, account, optional_sub, db_session, set_attribution=set_attr
+            leads,
+            captcha,
+            get_cache,
+            account,
+            optional_sub,
+            db_session,
+            set_attribution=set_attr,
+            on_feedback=on_feedback,
         ),
         prefix="/api",
     )
     with TestClient(app) as c:
-        c.sent, c.state, c.saved = sent, state, saved
+        c.sent, c.state, c.saved, c.mailed = sent, state, saved, mailed
         yield c
 
 
@@ -317,6 +328,65 @@ def test_attribution_and_referral_endpoints(client):
     assert r.json() == {"attribution_saved": True, "referral_credited": False}
     assert client.saved == [("user-1", {"utm_source": "newsletter"})]
     assert client.get("/api/me/referral").json() == {"code": code, "referred": 0}
+
+
+def test_feedback_is_stored_mailed_validated_and_rate_limited(client):
+    r = client.post(
+        "/api/feedback",
+        json={"kind": "bug", "message": "  Export button does nothing  ", "path": "/orgs/1?t=x"},
+    )
+    assert r.status_code == 201 and r.json()["status"] == "received"
+    assert client.mailed == [("user-1", "bug", "Export button does nothing")]
+    bad = client.post("/api/feedback", json={"kind": "rant", "message": "hi"})
+    assert bad.status_code == 422 and bad.json()["error"]["type"] == "invalid_feedback"
+    assert client.post("/api/feedback", json={"message": "   "}).status_code == 422
+    codes = [client.post("/api/feedback", json={"message": "more"}).status_code for _ in range(10)]
+    # Ten an hour per person, counting the three above, refused ones included.
+    assert codes[:7] == [201] * 7 and codes[7:] == [429] * 3
+
+
+async def test_feedback_keeps_only_the_path_and_goes_with_the_account(db):
+    from tsp.growth import feedback
+
+    seen = []
+
+    async def hook(session, row):
+        seen.append(row.id)
+
+    async with db.session() as s:
+        a = await feedback.submit(
+            s,
+            user_sub="u1",
+            kind="idea",
+            message="Dark mode",
+            path="/app?q=secret#x",
+            on_feedback=hook,
+        )
+        await feedback.submit(
+            s, user_sub="u2", kind="praise", message="Love it", path="https://evil"
+        )
+        await feedback.submit(s, user_sub="u1", kind="bug", message="Crash", path=None)
+        with pytest.raises(feedback.InvalidFeedback, match="longer"):
+            await feedback.submit(s, user_sub="u1", kind="bug", message="x" * 2001)
+        await s.commit()
+    assert seen == [a.id] and a.path == "/app"
+    async with db.session() as s:
+        rows = await feedback.recent(s)
+        assert [r.message for r in rows] == ["Crash", "Love it", "Dark mode"]
+        assert rows[1].path is None  # a full URL is not a path on this site
+        assert [r.message for r in await feedback.recent(s, kind="idea")] == ["Dark mode"]
+
+    reg = SimpleNamespace(ex={}, er={})
+    reg.register_exporter = lambda n, f: reg.ex.__setitem__(n, f)
+    reg.register_eraser = lambda n, f: reg.er.__setitem__(n, f)
+    feedback.register_with_compliance(reg)
+    async with db.session() as s:
+        out = await reg.ex["feedback"](s, "u1")
+        assert [f["message"] for f in out["feedback"]] == ["Dark mode", "Crash"]
+        await reg.er["feedback"](s, "u1")
+        await s.commit()
+    async with db.session() as s:
+        assert [r.user_sub for r in await feedback.recent(s)] == ["u2"]
 
 
 # -- metrics ------------------------------------------------------------------------------------

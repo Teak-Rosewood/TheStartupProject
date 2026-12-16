@@ -58,6 +58,8 @@ from tsp.engage.admin import ENGAGE_VIEWS
 from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
+from tsp.growth.admin import GROWTH_VIEWS
+from tsp.growth.feedback import register_with_compliance as feedback_compliance
 from tsp.jobs import QueueMetrics, worker_lifespan
 from tsp.metering import Rates, RateTable
 from tsp.metering import build_router as metering_router
@@ -110,7 +112,7 @@ from .cms import (
     story_access,
 )
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
-from .growth import build_leads, optional_sub, set_first_touch
+from .growth import build_feedback_hook, build_leads, optional_sub, set_first_touch
 from .notifications import (
     Hooks,
     build_notifier,
@@ -635,6 +637,7 @@ def build_app(
 
     notify_register(compliance, email_of)
     register_complaints_with_compliance(compliance, email_of)
+    feedback_compliance(compliance)
     leads, captcha = build_leads(notifier)
     consent, active = make_guards(compliance, current_user, db_session)
     app.include_router(
@@ -659,6 +662,7 @@ def build_app(
             optional_sub,
             db_session,
             set_attribution=set_first_touch,
+            on_feedback=build_feedback_hook(notifier),
         ),
         prefix=settings.api_prefix,
     )
@@ -825,7 +829,7 @@ def build_app(
             compliance=compliance,
             payments=payments,
             flags=flags,
-            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS, *PIPELINE_VIEWS, *PAYWALL_VIEWS],
+            extra_views=[*CMS_VIEWS, *ENGAGE_VIEWS, *PIPELINE_VIEWS, *PAYWALL_VIEWS, *GROWTH_VIEWS],
         )
     return app
 

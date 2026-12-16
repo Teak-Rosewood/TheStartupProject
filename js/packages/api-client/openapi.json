@@ -2230,6 +2230,58 @@
         "title": "EventsStored",
         "type": "object"
       },
+      "FeedbackIn": {
+        "properties": {
+          "kind": {
+            "default": "other",
+            "description": "bug, idea, praise or other",
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2200,
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "page it was sent from; only the path is kept",
+            "title": "Path"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FeedbackOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "description": "received",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "FeedbackOut",
+        "type": "object"
+      },
       "FunctionCall": {
         "properties": {
           "arguments": {
@@ -9728,6 +9780,45 @@
           }
         },
         "summary": "Identify"
+      }
+    },
+    "/api/feedback": {
+      "post": {
+        "description": "A bug, an idea or a kind word from a signed-in person. Ten an hour per person.",
+        "operationId": "send_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Feedback"
       }
     },
     "/api/flags": {

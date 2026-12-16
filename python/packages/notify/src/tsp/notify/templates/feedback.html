@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block subject %}{{ brand }} feedback ({{ kind }}) from {{ sender }}{% endblock %}
+{% block body %}<p><b>{{ sender }}</b> sent this {{ kind }}{% if path %} from <code>{{ path }}</code>{% endif %}:</p><blockquote style="white-space:pre-wrap">{{ message }}</blockquote><p>Reply to them at {{ sender }}. The message is kept with their account and goes when they delete it.</p>{% endblock %}
