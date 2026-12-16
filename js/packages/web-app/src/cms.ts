@@ -5,6 +5,7 @@ export type ItemPage = Schemas["ItemPage"];
 export type ItemDetail = Schemas["ItemDetail"];
 export type ItemOut = Schemas["ItemOut"];
 export type Version = Schemas["VersionOut"];
+export type VersionDiff = Schemas["VersionDiff"];
 type ListParams = NonNullable<operations["list_items_api_cms_items_get"]["parameters"]["query"]>;
 export type ItemState = NonNullable<ListParams["state"]>[number];
 export type Block = Record<string, unknown> & { type?: string };
@@ -71,6 +72,15 @@ export class CmsApi {
     return call(
       this.client.GET("/api/cms/items/{item_id}/versions/{version_id}", {
         params: { header: this.header, path: { item_id: itemId, version_id: versionId } },
+      }),
+    );
+  }
+
+  /** What changed from one version of the story to another; unchanged blocks are left out. */
+  diff(itemId: string, fromVersion: string, toVersion: string): Promise<VersionDiff> {
+    return call(
+      this.client.GET("/api/cms/items/{item_id}/diff", {
+        params: { ...this.item(itemId), query: { from_version: fromVersion, to_version: toVersion } },
       }),
     );
   }

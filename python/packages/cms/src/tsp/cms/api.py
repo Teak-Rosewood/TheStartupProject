@@ -91,6 +91,30 @@ class ItemDetail(ItemOut):
     versions: list[VersionSummary]
 
 
+class TextChange(BaseModel):
+    old: str
+    new: str
+
+
+class BlockChange(BaseModel):
+    """A run of body blocks that differs: ``replace`` (old blocks became new ones), ``delete``
+    (old blocks are gone, ``new`` is empty) or ``insert`` (``old`` is empty)."""
+
+    op: Literal["replace", "delete", "insert"]
+    old: list[dict[str, Any]]
+    new: list[dict[str, Any]]
+
+
+class VersionDiff(BaseModel):
+    """What changed from one version of an item to another. Unchanged blocks are left out."""
+
+    from_version: VersionSummary
+    to_version: VersionSummary
+    title: TextChange | None
+    summary: TextChange | None
+    changes: list[BlockChange]
+
+
 class ItemSummary(ItemOut):
     """A row of the items list: the item plus its current version's title and when it was saved."""
 
@@ -239,6 +263,12 @@ def _item(i: Item) -> ItemOut:
     )  # fmt: skip
 
 
+def _summary(v: Version) -> VersionSummary:
+    return VersionSummary(
+        id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind
+    )
+
+
 def _version(v: Version) -> VersionOut:
     return VersionOut(
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind,
@@ -331,16 +361,7 @@ def build_router(
         vs = await svc.versions(p.org_id, item_id)
         return ItemDetail(
             **_item(item).model_dump(),
-            versions=[
-                VersionSummary(
-                    id=str(v.id),
-                    number=v.number,
-                    lang=v.lang,
-                    title=v.title,
-                    author_kind=v.author_kind,
-                )
-                for v in vs
-            ],
+            versions=[_summary(v) for v in vs],
         )
 
     @r.get("/items/{item_id}/versions/{version_id}")
@@ -352,6 +373,28 @@ def build_router(
     ) -> VersionOut:
         can_read(p)
         return _version(await call(service_factory(s).version(p.org_id, item_id, version_id)))
+
+    @r.get("/items/{item_id}/diff")
+    async def diff(
+        item_id: uuid.UUID,
+        from_version: uuid.UUID,
+        to_version: uuid.UUID,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionDiff:
+        """Compare two versions of the item, block by block."""
+        can_read(p)
+        svc = service_factory(s)
+        d = await call(svc.diff(p.org_id, from_version, to_version, item_id=item_id))
+        a = await call(svc.version(p.org_id, item_id, from_version))
+        b = await call(svc.version(p.org_id, item_id, to_version))
+        return VersionDiff(
+            from_version=_summary(a),
+            to_version=_summary(b),
+            title=TextChange(old=d.title[0], new=d.title[1]) if d.title else None,
+            summary=TextChange(old=d.summary[0], new=d.summary[1]) if d.summary else None,
+            changes=[BlockChange(op=op, old=old, new=new) for op, old, new in d.ops],
+        )
 
     @r.post("/items/{item_id}/versions", status_code=201)
     async def save(

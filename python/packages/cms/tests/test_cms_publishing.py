@@ -405,3 +405,46 @@ async def test_editor_api_schedules_and_unschedules(db, clock):
     back = c.post(f"/api/cms/items/{iid}/unschedule").json()
     assert back["state"] == "approved" and back["publish_at"] is None
     assert c.post(f"/api/cms/items/{iid}/unschedule").status_code == 409
+
+
+async def test_editor_api_compares_two_versions(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "crumble"}).json()["id"]
+    other = c.post("/api/cms/items", json={"type": "recipe", "slug": "tart"}).json()["id"]
+    first = {"lang": "en", "title": "Crumble", "summary": "Easy.", "body": BODY}
+    v1 = c.post(f"/api/cms/items/{iid}/versions", json=first).json()["id"]
+    body2 = [BODY[0], {"type": "paragraph", "text": "Bake for 40 minutes."}]
+    v2 = c.post(
+        f"/api/cms/items/{iid}/versions",
+        json={**first, "title": "Apple crumble", "body": body2},
+    ).json()["id"]
+    vo = c.post(f"/api/cms/items/{other}/versions", json=first).json()["id"]
+
+    d = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v1, "to_version": v2})
+    assert d.status_code == 200, d.text
+    got = d.json()
+    assert (got["from_version"]["number"], got["to_version"]["number"]) == (1, 2)
+    assert got["title"] == {"old": "Crumble", "new": "Apple crumble"}
+    assert got["summary"] is None
+    assert [ch["op"] for ch in got["changes"]] == ["replace"]
+    assert got["changes"][0]["new"] == [body2[1]]
+    same = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v2, "to_version": v2})
+    assert same.json()["changes"] == [] and same.json()["title"] is None
+    # a version of another item, or another organization, is not found
+    cross = c.get(f"/api/cms/items/{iid}/diff", params={"from_version": v1, "to_version": vo})
+    assert cross.status_code == 404
+    who["p"] = Principal(OTHER, "zed", frozenset({"editor"}))
+    params = {"from_version": v1, "to_version": v2}
+    assert c.get(f"/api/cms/items/{iid}/diff", params=params).status_code == 404

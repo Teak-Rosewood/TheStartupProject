@@ -264,6 +264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/{item_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff
+         * @description Compare two versions of the item, block by block.
+         */
+        get: operations["diff_api_cms_items__item_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}/notes": {
         parameters: {
             query?: never;
@@ -2111,6 +2131,26 @@ export interface components {
             /** State Code */
             state_code: string | null;
         };
+        /**
+         * BlockChange
+         * @description A run of body blocks that differs: ``replace`` (old blocks became new ones), ``delete``
+         *     (old blocks are gone, ``new`` is empty) or ``insert`` (``old`` is empty).
+         */
+        BlockChange: {
+            /** New */
+            new: {
+                [key: string]: unknown;
+            }[];
+            /** Old */
+            old: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "replace" | "delete" | "insert";
+        };
         /** CancelIn */
         CancelIn: {
             /**
@@ -3915,6 +3955,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** TextChange */
+        TextChange: {
+            /** New */
+            new: string;
+            /** Old */
+            old: string;
+        };
         /** UnlockOut */
         UnlockOut: {
             /**
@@ -4048,6 +4095,18 @@ export interface components {
             summary?: string;
             /** Title */
             title: string;
+        };
+        /**
+         * VersionDiff
+         * @description What changed from one version of an item to another. Unchanged blocks are left out.
+         */
+        VersionDiff: {
+            /** Changes */
+            changes: components["schemas"]["BlockChange"][];
+            from_version: components["schemas"]["VersionSummary"];
+            summary: components["schemas"]["TextChange"] | null;
+            title: components["schemas"]["TextChange"] | null;
+            to_version: components["schemas"]["VersionSummary"];
         };
         /**
          * VersionOut
@@ -4694,6 +4753,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diff_api_cms_items__item_id__diff_get: {
+        parameters: {
+            query: {
+                from_version: string;
+                to_version: string;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDiff"];
                 };
             };
             /** @description Validation Error */

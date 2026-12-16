@@ -42,6 +42,7 @@ class Diff:
     ops: list[tuple[str, list[Any], list[Any]]] = field(
         default_factory=list
     )  # (op, old blocks, new blocks)
+    summary: tuple[str, str] | None = None  # (old, new) when the summary changed
 
 
 def _canon(block: Any) -> str:
@@ -539,10 +540,19 @@ class CmsService:
 
     # -- comparing ---------------------------------------------------------------------------------
 
-    async def diff(self, org_id: str, a_id: uuid.UUID, b_id: uuid.UUID) -> Diff:
+    async def diff(
+        self,
+        org_id: str,
+        a_id: uuid.UUID,
+        b_id: uuid.UUID,
+        *,
+        item_id: uuid.UUID | None = None,
+    ) -> Diff:
+        """What changed from version ``a`` to ``b``: title, summary and body blocks. With
+        ``item_id`` both versions must be of that item."""
         await rescope_org(self.s, org_id)
         a, b = await self.s.get(Version, a_id), await self.s.get(Version, b_id)
-        if a is None or b is None:
+        if a is None or b is None or (item_id is not None and {a.item_id, b.item_id} != {item_id}):
             raise LookupError("no such version")
         for v in (a, b):
             await self.get(org_id, v.item_id)  # both must belong to the organization
@@ -553,7 +563,11 @@ class CmsService:
             ).get_opcodes()
             if tag != "equal"
         ]
-        return Diff((a.title, b.title) if a.title != b.title else None, ops)
+        return Diff(
+            (a.title, b.title) if a.title != b.title else None,
+            ops,
+            (a.summary, b.summary) if a.summary != b.summary else None,
+        )
 
     # -- corrections log ---------------------------------------------------------------------------
 

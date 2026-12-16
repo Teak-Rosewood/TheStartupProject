@@ -350,6 +350,15 @@ export function ReviewStory() {
         </div>
       )}
       <h2>Versions</h2>
+      {it.versions.length > 1 && (
+        <p>
+          <Link to={`/orgs/${orgId}/stories/${itemId}/compare`}>
+            {it.published_version_id && it.published_version_id !== it.current_version_id
+              ? "See what changed since the published version"
+              : "Compare versions"}
+          </Link>
+        </p>
+      )}
       <ol>
         {it.versions.map((x) => (
           <li key={x.id}>

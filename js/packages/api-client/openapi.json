@@ -513,6 +513,43 @@
         "title": "BillingProfile",
         "type": "object"
       },
+      "BlockChange": {
+        "description": "A run of body blocks that differs: ``replace`` (old blocks became new ones), ``delete``\n(old blocks are gone, ``new`` is empty) or ``insert`` (``old`` is empty).",
+        "properties": {
+          "new": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "New",
+            "type": "array"
+          },
+          "old": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Old",
+            "type": "array"
+          },
+          "op": {
+            "enum": [
+              "replace",
+              "delete",
+              "insert"
+            ],
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "old",
+          "new"
+        ],
+        "title": "BlockChange",
+        "type": "object"
+      },
       "CancelIn": {
         "properties": {
           "at_cycle_end": {
@@ -5256,6 +5293,24 @@
         "title": "TextBody",
         "type": "object"
       },
+      "TextChange": {
+        "properties": {
+          "new": {
+            "title": "New",
+            "type": "string"
+          },
+          "old": {
+            "title": "Old",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old",
+          "new"
+        ],
+        "title": "TextChange",
+        "type": "object"
+      },
       "UnlockOut": {
         "properties": {
           "credits": {
@@ -5519,6 +5574,53 @@
           "body"
         ],
         "title": "VersionBody",
+        "type": "object"
+      },
+      "VersionDiff": {
+        "description": "What changed from one version of an item to another. Unchanged blocks are left out.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BlockChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "from_version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          }
+        },
+        "required": [
+          "from_version",
+          "to_version",
+          "title",
+          "summary",
+          "changes"
+        ],
+        "title": "VersionDiff",
         "type": "object"
       },
       "VersionOut": {
@@ -6779,6 +6881,83 @@
           }
         },
         "summary": "Approve"
+      }
+    },
+    "/api/cms/items/{item_id}/diff": {
+      "get": {
+        "description": "Compare two versions of the item, block by block.",
+        "operationId": "diff_api_cms_items__item_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_version",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "From Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_version",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "To Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff"
       }
     },
     "/api/cms/items/{item_id}/notes": {
