@@ -26,6 +26,11 @@ class UploadRejected(ValueError):
     """The requested upload breaks the policy (type, size, name)."""
 
 
+class ScanUnavailable(RuntimeError):
+    """The content check could not run (scanner unreachable or failing). The file stays pending
+    with its object in place, so ``complete`` can be tried again."""
+
+
 class QuotaExceeded(UploadRejected):
     """The organization has used its storage allowance."""
 
@@ -183,7 +188,8 @@ class LocalObjectStore:
 class Uploads:
     store: ObjectStore
     policy: UploadPolicy = field(default_factory=UploadPolicy)
-    # Called once the object is confirmed to exist; return False to reject it (malware scan, content checks).
+    # Called once the object is confirmed to exist; return False to reject it (malware scan, content
+    # checks) or raise ScanUnavailable to leave it pending. ClamdScanner is a ready-made one.
     scan: Callable[[StoredFile], Awaitable[bool]] | None = None
 
     async def used_bytes(self, session: AsyncSession, org_id: str) -> int:

@@ -75,7 +75,7 @@ from tsp.server import (
     db_session,
     get_cache,
 )
-from tsp.storage import LocalObjectStore, S3ObjectStore, UploadPolicy, Uploads
+from tsp.storage import ClamdScanner, LocalObjectStore, S3ObjectStore, UploadPolicy, Uploads
 from tsp.storage import build_router as storage_router
 from tsp.storage import register_jobs as storage_jobs
 from tsp.vector import (
@@ -216,7 +216,12 @@ def build_uploads(settings: Settings) -> Uploads:
         if bucket
         else LocalObjectStore("/tmp/tsp-uploads")
     )
-    return Uploads(store, policy)
+    # UPLOAD_CLAMD=host:port scans every upload with ClamAV before it becomes available.
+    clamd = os.environ.get("UPLOAD_CLAMD", "").strip()
+    if not clamd:
+        return Uploads(store, policy)
+    host, port = clamd.rsplit(":", 1) if ":" in clamd else (clamd, "3310")
+    return Uploads(store, policy, scan=ClamdScanner(store, host, int(port)))
 
 
 def build_rates() -> Rates:

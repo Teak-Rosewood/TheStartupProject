@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import os
+import struct
 from types import SimpleNamespace
 
 import pytest
@@ -344,3 +345,101 @@ def test_the_sweep_job_is_registered_hourly(store):
     )
     register_jobs(registry, uploads(store))
     assert SWEEP in jobs and schedules == {"storage-sweep": ("every 1h", SWEEP)}
+
+
+EICAR = rb"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+
+
+class FakeClamd:
+    """Speaks enough of clamd's protocol (zINSTREAM, zPING) to test the scanner: it finds the
+    EICAR test string, and can be told to answer with an error."""
+
+    def __init__(self):
+        self.answer_error = False
+        self.chunks: list[int] = []
+        self.server = None
+
+    async def handle(self, reader, writer):
+        command = await reader.readuntil(b"\0")
+        if command == b"zPING\0":
+            writer.write(b"PONG\0")
+        else:
+            data = b""
+            while True:
+                (n,) = struct.unpack(">I", await reader.readexactly(4))
+                if n == 0:
+                    break
+                self.chunks.append(n)
+                data += await reader.readexactly(n)
+            if self.answer_error:
+                writer.write(b"INSTREAM size limit exceeded. ERROR\0")
+            elif EICAR in data:
+                writer.write(b"stream: Eicar-Test-Signature FOUND\0")
+            else:
+                writer.write(b"stream: OK\0")
+        await writer.drain()
+        writer.close()
+
+    async def __aenter__(self):
+        self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
+        self.port = self.server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *exc):
+        self.server.close()
+        await self.server.wait_closed()
+
+
+async def upload(up, s, store, body: bytes, name="a.pdf"):
+    r = await up.request_upload(s, "org1", "u1", name, "application/pdf", len(body))
+    store.put(r["upload"]["fields"]["key"], body)
+    return r["file_id"], r["upload"]["fields"]["key"]
+
+
+async def test_clamd_passes_clean_files_and_rejects_infected_ones(db, store):
+    from tsp.storage import ClamdScanner
+
+    async with FakeClamd() as clamd:
+        scanner = ClamdScanner(store, "127.0.0.1", clamd.port)
+        up = Uploads(store, UploadPolicy(max_bytes=500_000), scan=scanner)
+        async with db.session() as s:
+            clean, _ = await upload(up, s, store, b"%PDF " + b"x" * 200_000)
+            assert (await up.complete(s, "org1", clean)).status == "ready"
+            assert clamd.chunks == [65536, 65536, 65536, 200_005 - 3 * 65536]  # streamed in chunks
+            bad, key = await upload(up, s, store, b"%PDF " + EICAR)
+            with pytest.raises(UploadRejected, match="content check"):
+                await up.complete(s, "org1", bad)
+            assert (await s.get(StoredFile, bad)).status == "rejected"
+            assert await store.head(key) is None
+        assert await scanner.ping()
+
+
+async def test_clamd_trouble_leaves_the_upload_pending_for_a_retry(db, store):
+    from tsp.storage import ClamdScanner, ScanUnavailable
+
+    async with FakeClamd() as clamd:
+        port = clamd.port
+        up = Uploads(
+            store, UploadPolicy(max_bytes=1000), scan=ClamdScanner(store, "127.0.0.1", port)
+        )
+        async with db.session() as s:
+            fid, key = await upload(up, s, store, b"%PDF fine")
+            clamd.answer_error = True
+            with pytest.raises(ScanUnavailable, match="ERROR"):
+                await up.complete(s, "org1", fid)
+            assert (await s.get(StoredFile, fid)).status == "pending"
+            assert await store.head(key) is not None
+    down = ClamdScanner(store, "127.0.0.1", port, timeout=2)  # the daemon is gone now
+    assert not await down.ping()
+    up = Uploads(store, UploadPolicy(max_bytes=1000), scan=down)
+    async with router_client(db, up) as c:
+        r = await c.post(f"/orgs/org1/files/{fid}/complete")
+        assert r.status_code == 503 and r.json()["detail"]["type"] == "scan_unavailable"
+    async with FakeClamd() as clamd:  # back up: the same upload completes
+        up = Uploads(
+            store,
+            UploadPolicy(max_bytes=1000),
+            scan=ClamdScanner(store, "127.0.0.1", clamd.port),
+        )
+        async with db.session() as s:
+            assert (await up.complete(s, "org1", fid)).status == "ready"

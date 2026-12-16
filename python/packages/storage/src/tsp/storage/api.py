@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .service import QuotaExceeded, UploadRejected, Uploads
+from .service import QuotaExceeded, ScanUnavailable, UploadRejected, Uploads
 
 
 class UploadIn(BaseModel):
@@ -59,6 +59,14 @@ def build_router(
             # leave the file pending although its object is gone.
             await s.commit()
             raise HTTPException(422, detail={"type": "upload_rejected", "message": str(e)}) from e
+        except ScanUnavailable as e:
+            raise HTTPException(
+                503,
+                detail={
+                    "type": "scan_unavailable",
+                    "message": "the file could not be checked yet; try again shortly",
+                },
+            ) from e
         return {"file_id": f.id, "status": f.status, "size": f.size}
 
     @r.get("/orgs/{org_id}/files/{file_id}/download")
