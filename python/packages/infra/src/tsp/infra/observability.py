@@ -120,6 +120,8 @@ class Alarms(Construct):
             self._crawl_alarms(config)
         if config.vector.metrics:
             self._vector_alarms(config)
+        if config.jobs.metrics:
+            self._jobs_alarms(config)
 
         budgets.CfnBudget(
             self,
@@ -192,6 +194,42 @@ class Alarms(Construct):
             periods=3,
             topic=self.topic,
             description="The API could not start the render task (ecs:RunTask failing or no capacity)",
+        )
+
+    @staticmethod
+    def _jobs_metric(name: str, stat: str, label: str | None = None) -> cloudwatch.Metric:
+        return cloudwatch.Metric(
+            namespace="TSP/Jobs",
+            metric_name=name,
+            dimensions_map={"Queue": "default"},
+            statistic=stat,
+            period=cdk.Duration.minutes(5),
+            label=label,
+        )
+
+    def _jobs_alarms(self, config: EnvConfig) -> None:
+        """The default job queue, from the metrics the API sends (``JOBS_METRICS=cloudwatch``)."""
+        _alarm(
+            self,
+            "JobQueueAge",
+            self._jobs_metric("QueueAgeSeconds", "Maximum"),
+            threshold=config.jobs.queue_alarm_minutes * 60,
+            periods=2,
+            topic=self.topic,
+            description="Jobs on the default queue have waited too long: the worker is stopped or "
+            "cannot keep up. If this repeats while the API runs jobs inline, move the worker to its "
+            "own service (TSP_JOBS_INLINE=0). See docs/modules/jobs-notify.md",
+        )
+        _alarm(
+            self,
+            "JobsDead",
+            self._jobs_metric("JobsDead", "Maximum"),
+            threshold=0,
+            periods=1,
+            topic=self.topic,
+            description="Jobs on the default queue died after all retries in the last 24 hours "
+            "(mail, webhooks, invoices or exports did not run). Check the API logs and the jobs "
+            "table's last_error",
         )
 
     def _vector_alarms(self, config: EnvConfig) -> None:
@@ -305,6 +343,19 @@ class Alarms(Construct):
             )
 
         rows: list[cloudwatch.IWidget] = []
+        if config.jobs.metrics:
+            rows.append(
+                cloudwatch.GraphWidget(
+                    title="Default job queue",
+                    left=[self._jobs_metric("QueueAgeSeconds", "Maximum", "Oldest due job (s)")],
+                    right=[
+                        self._jobs_metric("JobsDue", "Maximum", "Due"),
+                        self._jobs_metric("JobsRunning", "Maximum", "Running"),
+                        self._jobs_metric("JobsDead", "Maximum", "Dead (24 h)"),
+                    ],
+                    width=12,
+                )
+            )
         if config.vector.metrics:
             rows.append(
                 cloudwatch.GraphWidget(

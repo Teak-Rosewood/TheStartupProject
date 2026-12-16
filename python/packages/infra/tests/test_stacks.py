@@ -279,3 +279,51 @@ def test_dashboard_adds_vector_rows_and_can_be_turned_off():
 
     off = Template.from_stack(AppStage(new_app(), "n", config=make_config(dashboard=False)).backend)
     off.resource_count_is("AWS::CloudWatch::Dashboard", 0)
+
+
+def test_job_queue_metrics_add_env_permission_alarms_and_a_dashboard_row(backend):
+    from tsp.infra import JobsConfig
+
+    names = {e["Name"] for e in _api_container(backend)["Environment"]}
+    assert "JOBS_METRICS" not in names  # off by default
+
+    on = Template.from_stack(
+        AppStage(
+            new_app(),
+            "j",
+            config=make_config(jobs=JobsConfig(metrics=True, queue_alarm_minutes=20)),
+        ).backend
+    )
+    env = {e["Name"]: e["Value"] for e in _api_container(on)["Environment"]}
+    assert env["JOBS_METRICS"] == "cloudwatch"
+    on.has_resource_properties(
+        "AWS::IAM::Policy",
+        {
+            "PolicyDocument": {
+                "Statement": Match.array_with(
+                    [
+                        Match.object_like(
+                            {
+                                "Action": "cloudwatch:PutMetricData",
+                                "Condition": {"StringEquals": {"cloudwatch:namespace": "TSP/Jobs"}},
+                            }
+                        )
+                    ]
+                )
+            }
+        },
+    )
+    on.has_resource_properties(
+        "AWS::CloudWatch::Alarm",
+        {
+            "Namespace": "TSP/Jobs",
+            "MetricName": "QueueAgeSeconds",
+            "Threshold": 1200,
+            "Dimensions": [{"Name": "Queue", "Value": "default"}],
+        },
+    )
+    on.has_resource_properties(
+        "AWS::CloudWatch::Alarm", {"Namespace": "TSP/Jobs", "MetricName": "JobsDead"}
+    )
+    titles = [w["properties"].get("title") for w in _dashboard_body(on)["body"]["widgets"]]
+    assert "Default job queue" in titles

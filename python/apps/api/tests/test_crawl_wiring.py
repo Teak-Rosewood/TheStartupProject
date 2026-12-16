@@ -240,6 +240,35 @@ def test_vector_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatc
     assert cw.calls and cw.calls[0]["Namespace"] == "TSP/Vector"
 
 
+def test_job_queue_metrics_go_to_cloudwatch_only_when_configured(client, monkeypatch):
+    import time
+
+    import tsp_api.main as main
+
+    class FakeCloudWatch:
+        def __init__(self):
+            self.calls = []
+
+        def put_metric_data(self, **kw):
+            self.calls.append(kw)
+
+    cw = FakeCloudWatch()
+    monkeypatch.setattr(main, "cloudwatch", lambda settings: cw)
+    with TestClient(main.build_app()):
+        time.sleep(0.3)
+    assert not [c for c in cw.calls if c["Namespace"] == "TSP/Jobs"]
+
+    monkeypatch.setenv("JOBS_METRICS", "cloudwatch")
+    with TestClient(main.build_app()):
+        deadline = time.monotonic() + 5
+        while not cw.calls and time.monotonic() < deadline:
+            time.sleep(0.05)
+    sent = [c for c in cw.calls if c["Namespace"] == "TSP/Jobs"]
+    assert sent
+    queues = {d["Dimensions"][0]["Value"] for d in sent[0]["MetricData"]}
+    assert "default" in queues
+
+
 def test_missing_cms_translations_are_drafted_only_when_configured(client, monkeypatch):
     import tsp_api.main as main
     from tsp_api.cms import auto_translate_settings

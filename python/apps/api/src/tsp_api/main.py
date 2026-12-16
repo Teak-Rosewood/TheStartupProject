@@ -58,7 +58,7 @@ from tsp.engage.admin import ENGAGE_VIEWS
 from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
-from tsp.jobs import worker_lifespan
+from tsp.jobs import QueueMetrics, worker_lifespan
 from tsp.metering import Rates, RateTable
 from tsp.metering import build_router as metering_router
 from tsp.notify import api as notify_api
@@ -366,6 +366,12 @@ def vector_metrics_on() -> bool:
     return os.environ.get("VECTOR_METRICS") == "cloudwatch"
 
 
+def jobs_metrics_on() -> bool:
+    """``JOBS_METRICS=cloudwatch`` sends each job queue's age, due, running and dead counts to
+    CloudWatch every minute (``tsp.jobs.metrics``)."""
+    return os.environ.get("JOBS_METRICS") == "cloudwatch"
+
+
 def cloudwatch(settings: Settings) -> Any:
     import boto3
 
@@ -589,6 +595,8 @@ def build_app(
     # TSP_JOBS_INLINE=0 when you run `tsp-jobs worker` separately.
     inline = os.environ.get("TSP_JOBS_INLINE", "1") == "1"
     background: list[Any] = [worker_lifespan(registry)] if inline else []
+    if jobs_metrics_on():  # read from the database, so it works whether or not jobs run here
+        background.append(QueueMetrics(cloudwatch(settings)).lifespan())
     if vector is not None:
         background.insert(0, vector_lifespan(vector))  # before the worker starts taking jobs
     if crawl is not None:

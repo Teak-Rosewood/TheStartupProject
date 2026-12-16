@@ -15,6 +15,7 @@ Each stage is a config change in `python/apps/infra/config/prod.py` plus a deplo
 - Database: connections, CPU, free memory, replication lag, storage.
 - Edge: CloudFront 4xx/5xx rates, origin latency.
 - Money: Budgets and Cost Explorer grouped by service.
+- Jobs: the default queue's age (`jobs.metrics`). An alarm that keeps firing while jobs run inside the API means the worker needs its own service (`TSP_JOBS_INLINE=0`).
 
 ## Load test before each stage
 Run `python -m tsp_api.loadtest` against a stack you own, never anyone else's, before launch and before each stage above. A fixed number of clients send requests back to back for a set time, each picking a route by its weight, and the report gives requests, errors, requests per second and p50, p95 and p99 latency for each route. With `--max-p95-ms` or `--max-error-rate` the exit code is 1 when a limit is broken, so it can run in CI against staging.

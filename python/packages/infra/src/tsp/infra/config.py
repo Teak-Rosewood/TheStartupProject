@@ -189,6 +189,16 @@ class VectorConfig(BaseModel):
         return v
 
 
+class JobsConfig(BaseModel):
+    """Job queue metrics (namespace TSP/Jobs) with alarms. Off by default: four custom metrics per
+    queue cost about $1.20 a month for the default queue alone."""
+
+    metrics: bool = False
+    # Alarm when the default queue's oldest due job has waited this long. If it keeps firing while
+    # the API runs jobs inline, move the worker to its own service (docs/modules/jobs-notify.md).
+    queue_alarm_minutes: int = Field(default=15, ge=1)
+
+
 class CrawlConfig(BaseModel):
     """Website ingestion (docs/modules/crawl.md). Fetching runs inside the API at no extra cost.
     ``render: fargate`` adds a browser worker for JavaScript pages: a Fargate Spot task that has no
@@ -264,6 +274,7 @@ class EnvConfig(BaseModel):
     uploads: UploadsConfig = UploadsConfig()
     vector: VectorConfig = VectorConfig()
     crawl: CrawlConfig = CrawlConfig()
+    jobs: JobsConfig = JobsConfig()
     ai: AiConfig = AiConfig()
     edge: EdgeConfig = EdgeConfig()
     telemetry: TelemetryConfig = TelemetryConfig()

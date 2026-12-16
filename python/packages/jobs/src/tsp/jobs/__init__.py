@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from .metrics import QueueMetrics, QueueStats, queue_stats
 from .models import CronJob, Job
 from .registry import JobContext, JobRegistry, enqueue
 from .schedule import next_run, parse_schedule
@@ -20,6 +21,8 @@ __all__ = [
     "Job",
     "JobContext",
     "JobRegistry",
+    "QueueMetrics",
+    "QueueStats",
     "Worker",
     "claim_jobs",
     "enqueue",
@@ -30,6 +33,7 @@ __all__ = [
     "migrations_path",
     "next_run",
     "parse_schedule",
+    "queue_stats",
     "worker_lifespan",
 ]
 

@@ -170,6 +170,8 @@ class BackendStack(cdk.Stack):
         secrets = dict(self.postgres.secrets)
         environment.update(self.ai.environment)
         environment.update(self.vector.environment)
+        if config.jobs.metrics:
+            environment["JOBS_METRICS"] = "cloudwatch"
         if self.crawl:
             environment.update(self.crawl.environment)
             secrets.update(self.crawl.secrets)
@@ -222,6 +224,14 @@ class BackendStack(cdk.Stack):
         if self.mail:
             self.mail.grant(self.api.task_definition.task_role)
         self.vector.grant(self.api.task_definition.task_role)
+        if config.jobs.metrics:
+            self.api.task_definition.task_role.add_to_principal_policy(
+                iam.PolicyStatement(
+                    actions=["cloudwatch:PutMetricData"],
+                    resources=["*"],  # no resource ARN; the condition limits the namespace
+                    conditions={"StringEquals": {"cloudwatch:namespace": "TSP/Jobs"}},
+                )
+            )
         if self.crawl:
             self.crawl.grant(self.api.task_definition.task_role)
         if self.uploads:

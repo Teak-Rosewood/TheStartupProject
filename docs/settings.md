@@ -29,6 +29,7 @@ Copy `.env.example` to `.env` for local work; real environment variables win ove
 | `EXPORT_BUCKET` | `/tmp/tsp-exports` in `dev` | S3 bucket for personal data exports ([compliance](modules/compliance.md)); outside `dev` exports are off without it. |
 | `TSP_LEGAL_MANIFEST` | `/app/legal/documents.json` | The rendered legal documents manifest (`make legal-render`). |
 | `TSP_JOBS_INLINE` | `1` | `0` when you run `tsp-jobs worker` separately instead of inside the API. |
+| `JOBS_METRICS` | off | `cloudwatch` sends each job queue's age, due, running and dead counts to CloudWatch (`TSP/Jobs`) every minute. |
 
 ## Sign-in and staff console
 

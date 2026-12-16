@@ -14,6 +14,7 @@ Containers log to CloudWatch Logs with **14-day retention** by default (log stor
 | Backup older than 26 hours, or no backup metric | backups silently stopped (the sidecar publishes `HoursSinceLastBackup`; missing data counts as a breach) |
 | CloudFront 5xx rate above 5% | users are seeing errors (this alarm and its topic are in us-east-1) |
 | Host memory above 90% | outgrown the instance |
+| Default job queue waiting over 15 minutes, or a job died (with `jobs.metrics`) | the job worker is stopped or cannot keep up; if it repeats, move it out of the API ([jobs](../modules/jobs-notify.md)) |
 
 ## Dashboard
 Each environment has one CloudWatch dashboard, `<prefix>-overview` (for example `tsp-prod-overview`), so after an alarm email there is one page to open:
@@ -22,7 +23,7 @@ Each environment has one CloudWatch dashboard, `<prefix>-overview` (for example 
 - **Host (%)**: CPU, memory and `/data` disk.
 - **API requests, 5xx and latency**: requests, server errors, and p50 and p95 latency in five-minute steps, read from the API's JSON request log with Logs Insights, so the API sends no extra metrics.
 - **Slowest and most failing routes**: a table of method and path by p95 latency, with request and error counts.
-- **Hours since the last backup** when backups are on, and vector search and the crawl render worker when their metrics are on.
+- **Hours since the last backup** when backups are on, and the default job queue, vector search and the crawl render worker when their metrics are on.
 
 The first three dashboards in an account are free. The two log widgets run a Logs Insights query each time someone opens or refreshes the dashboard, charged by the log data scanned (about half a US cent a GB); at stage-0 volumes that is a fraction of a cent a view. Set `dashboard=False` in the environment's config to leave it out. The CloudFront error rate stays on its own alarm in us-east-1.
 
