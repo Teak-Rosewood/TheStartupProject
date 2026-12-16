@@ -32,6 +32,24 @@
         "title": "AcceptIn",
         "type": "object"
       },
+      "AcceptedOut": {
+        "properties": {
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org_id",
+          "role"
+        ],
+        "title": "AcceptedOut",
+        "type": "object"
+      },
       "AccessOut": {
         "description": "Whether this reader may read the item now, and why.",
         "properties": {
@@ -151,6 +169,63 @@
           "shift"
         ],
         "title": "AnswerOut",
+        "type": "object"
+      },
+      "ApiKeyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "last_used_at",
+          "revoked_at"
+        ],
+        "title": "ApiKeyOut",
         "type": "object"
       },
       "AppealBody": {
@@ -829,6 +904,41 @@
         "title": "InviteIn",
         "type": "object"
       },
+      "InviteOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "token": {
+            "description": "Shown once: email it to the invitee or copy the link",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "expires_at",
+          "token"
+        ],
+        "title": "InviteOut",
+        "type": "object"
+      },
       "ItemBody": {
         "properties": {
           "primary_lang": {
@@ -1387,6 +1497,49 @@
         "title": "MeanShift",
         "type": "object"
       },
+      "MemberOut": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "role": {
+            "description": "owner, admin or member",
+            "title": "Role",
+            "type": "string"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "role",
+          "email",
+          "name"
+        ],
+        "title": "MemberOut",
+        "type": "object"
+      },
       "MySubmission": {
         "description": "One of the reader's own takes, with any publisher, and where moderation stands.",
         "properties": {
@@ -1452,6 +1605,38 @@
           "appeal"
         ],
         "title": "MySubmission",
+        "type": "object"
+      },
+      "NewApiKeyOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "description": "Shown once; only its hash is stored",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "key"
+        ],
+        "title": "NewApiKeyOut",
         "type": "object"
       },
       "NoteIn": {
@@ -2477,6 +2662,24 @@
           "role"
         ],
         "title": "RoleIn",
+        "type": "object"
+      },
+      "RoleOut": {
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "sub": {
+            "title": "Sub",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "role"
+        ],
+        "title": "RoleOut",
         "type": "object"
       },
       "ScheduleBody": {
@@ -5974,11 +6177,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Accept Api Invites Accept Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AcceptedOut"
                 }
               }
             },
@@ -6902,8 +7101,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/ApiKeyOut"
                   },
                   "title": "Response List Keys Api Orgs  Org Id  Api Keys Get",
                   "type": "array"
@@ -6953,9 +7151,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Key Api Orgs  Org Id  Api Keys Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NewApiKeyOut"
                 }
               }
             },
@@ -7870,9 +8066,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Invite Api Orgs  Org Id  Invites Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/InviteOut"
                 }
               }
             },
@@ -8056,8 +8250,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/MemberOut"
                   },
                   "title": "Response Members Api Orgs  Org Id  Members Get",
                   "type": "array"
@@ -8157,11 +8350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Change Role Api Orgs  Org Id  Members  Sub  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RoleOut"
                 }
               }
             },

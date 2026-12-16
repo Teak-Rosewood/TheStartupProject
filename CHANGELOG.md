@@ -17,6 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Typed responses for the reader's own engage routes: `GET /engage/me` (`MeOut`: poll history, streak, points, badges, onboarding, reads) and `GET /engage/me/submissions` (`MySubmission`: each take and where moderation stands), in the generated API client.
 - Typed responses for the paywall routes: `GET /paywall/status` and `POST /paywall/read` (`AccessOut`), `POST /paywall/gifts` (`GiftOut`) and `POST /paywall/unlock` (`UnlockOut`), in the generated API client.
 - Typed responses for the profile and organization routes: `GET /me` (`MeOut`), `PATCH /me` (`ProfileOut`), `POST /orgs` (`OrgMembership`) and `GET /orgs` (`OrgOut`), in the generated API client.
+- Typed responses for the team routes: members (`MemberOut`), role changes (`RoleOut`), invites (`InviteOut`, `AcceptedOut`) and API keys (`NewApiKeyOut`, `ApiKeyOut`), in the generated API client.
 
 ### Changed
 - Infra: `DB_USER` and `DB_PASSWORD` in the API task now come from the app role's secret; the owner's credentials move to `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`. Code of your own that reads a tenant table without `tsp.db.scope_org` or `scope_all_orgs` sees no rows once deployed.

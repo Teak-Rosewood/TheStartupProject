@@ -1921,6 +1921,13 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** AcceptedOut */
+        AcceptedOut: {
+            /** Org Id */
+            org_id: string;
+            /** Role */
+            role: string;
+        };
         /**
          * AccessOut
          * @description Whether this reader may read the item now, and why.
@@ -1968,6 +1975,21 @@ export interface components {
                 number,
                 number | null
             ] | null;
+        };
+        /** ApiKeyOut */
+        ApiKeyOut: {
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Scopes */
+            scopes: string[];
         };
         /** AppealBody */
         AppealBody: {
@@ -2234,6 +2256,25 @@ export interface components {
              */
             role?: string;
         };
+        /** InviteOut */
+        InviteOut: {
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /**
+             * Token
+             * @description Shown once: email it to the invitee or copy the link
+             */
+            token: string;
+        };
         /** ItemBody */
         ItemBody: {
             /**
@@ -2408,6 +2449,20 @@ export interface components {
             /** N */
             n: number;
         };
+        /** MemberOut */
+        MemberOut: {
+            /** Email */
+            email: string | null;
+            /** Name */
+            name: string | null;
+            /**
+             * Role
+             * @description owner, admin or member
+             */
+            role: string;
+            /** Sub */
+            sub: string;
+        };
         /**
          * MySubmission
          * @description One of the reader's own takes, with any publisher, and where moderation stands.
@@ -2440,6 +2495,20 @@ export interface components {
              * @description pending, accepted, rejected or appealed
              */
             status: string;
+        };
+        /** NewApiKeyOut */
+        NewApiKeyOut: {
+            /** Id */
+            id: string;
+            /**
+             * Key
+             * @description Shown once; only its hash is stored
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes: string[];
         };
         /** NoteIn */
         NoteIn: {
@@ -2798,6 +2867,13 @@ export interface components {
         RoleIn: {
             /** Role */
             role: string;
+        };
+        /** RoleOut */
+        RoleOut: {
+            /** Role */
+            role: string;
+            /** Sub */
+            sub: string;
         };
         /** ScheduleBody */
         ScheduleBody: {
@@ -4814,9 +4890,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["AcceptedOut"];
                 };
             };
             /** @description Validation Error */
@@ -5644,9 +5718,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ApiKeyOut"][];
                 };
             };
             /** @description Validation Error */
@@ -5681,9 +5753,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NewApiKeyOut"];
                 };
             };
             /** @description Validation Error */
@@ -6311,9 +6381,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["InviteOut"];
                 };
             };
             /** @description Validation Error */
@@ -6441,9 +6509,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["MemberOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6509,9 +6575,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["RoleOut"];
                 };
             };
             /** @description Validation Error */

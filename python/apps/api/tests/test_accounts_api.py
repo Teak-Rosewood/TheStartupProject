@@ -123,6 +123,46 @@ def test_team_flow_end_to_end(client):
     assert client.delete(f"/api/orgs/{org['id']}/members/{ANN}").status_code == 409  # last owner
 
 
+def test_team_routes_declare_their_shapes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}"
+    inv = client.post(f"{base}/invites", json={"email": "bea@example.com"}).json()
+    assert set(inv) == {"id", "email", "role", "expires_at", "token"}
+    key = client.post(f"{base}/api-keys", json={"name": "ci", "scopes": ["chat"]}).json()
+    assert set(key) == {"id", "name", "scopes", "key"}
+    (listed,) = client.get(f"{base}/api-keys").json()
+    assert set(listed) == {"id", "name", "prefix", "scopes", "last_used_at", "revoked_at"}
+    client.who.update(sub=BEA, email="bea@example.com")
+    assert client.post("/api/invites/accept", json={"token": inv["token"]}).json() == {
+        "org_id": org["id"],
+        "role": "member",
+    }
+    client.who.update(sub=ANN, email="ann@example.com")
+    members = {m["sub"]: m for m in client.get(f"{base}/members").json()}
+    assert members[BEA] == {
+        "sub": BEA,
+        "role": "member",
+        "email": "bea@example.com",
+        "name": "Someone",
+    }
+    assert client.patch(f"{base}/members/{BEA}", json={"role": "admin"}).json() == {
+        "sub": BEA,
+        "role": "admin",
+    }
+    paths = client.app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        schema = paths[path][method]["responses"][code]["content"]["application/json"]["schema"]
+        return (schema.get("items") or schema)["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/orgs/{org_id}/members", "get") == "MemberOut"
+    assert ref("/api/orgs/{org_id}/members/{sub}", "patch") == "RoleOut"
+    assert ref("/api/orgs/{org_id}/invites", "post", "201") == "InviteOut"
+    assert ref("/api/invites/accept", "post") == "AcceptedOut"
+    assert ref("/api/orgs/{org_id}/api-keys", "post", "201") == "NewApiKeyOut"
+    assert ref("/api/orgs/{org_id}/api-keys", "get") == "ApiKeyOut"
+
+
 def test_invite_for_someone_else_is_refused(client):
     org = client.post("/api/orgs", json={"name": "Acme"}).json()
     inv = client.post(f"/api/orgs/{org['id']}/invites", json={"email": "bea@example.com"}).json()
