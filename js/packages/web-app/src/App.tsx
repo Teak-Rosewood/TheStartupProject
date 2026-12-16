@@ -15,6 +15,7 @@ import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
 import { AcceptInvite, Members } from "./members";
+import { Crawl } from "./crawl";
 import { CheckoutReturn } from "./checkoutReturn";
 import { Notifications } from "./notifications";
 import { sendSignupAttribution } from "./attribution";
@@ -61,6 +62,7 @@ function Shell() {
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/orgs/:orgId/members" element={<Members />} />
+          <Route path="/orgs/:orgId/crawl" element={<Crawl />} />
           <Route path="/invite" element={<AcceptInvite />} />
           <Route path="/billing/success" element={<CheckoutReturn status="success" />} />
           <Route path="/billing/cancelled" element={<CheckoutReturn status="cancelled" />} />

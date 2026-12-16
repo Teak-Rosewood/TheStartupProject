@@ -73,6 +73,7 @@ export function Org() {
         <li><Link to={`/orgs/${orgId}/review`}>Review queue</Link></li>
         <li><Link to={`/orgs/${orgId}/billing`}>Billing and invoices</Link></li>
         <li><Link to={`/orgs/${orgId}/keys`}>API keys</Link></li>
+        <li><Link to={`/orgs/${orgId}/crawl`}>Website crawling</Link></li>
         {canSeeUsage(org.role) && <li><Link to={`/orgs/${orgId}/usage`}>AI usage</Link></li>}
         {canManageWebhooks(org.role) && <li><Link to={`/orgs/${orgId}/webhooks`}>Webhooks</Link></li>}
       </ul>

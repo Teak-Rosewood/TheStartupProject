@@ -28,6 +28,8 @@ Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's back
 
 **API** (`build_router`, under `/api/orgs/{org_id}/crawl`): `POST/GET /sources`, `GET /sources/{id}/pages?status=`, `POST /sources/{id}/recrawl`, `PATCH /sources/{id}` (`active` or `paused`), `DELETE /sources/{id}`. Members read, admins change. The kill switch is the flag `kill:crawl`. Seeds that resolve to internal addresses are refused with 422. The routes answer with `SourceOut`, `PageOut`, `Queued` and `Deleting`, typed in the generated API client.
 
+**Web app.** `/app/orgs/{id}/crawl` (`js/packages/web-app/src/crawl.tsx`) lists the sources and, under each, its pages a hundred at a time with a status filter. Owners and admins add a source, picking an existing `tsp.vector` collection or naming a new one (the page creates it first), and pause, resume, recrawl or delete sources. A 404 on the source list means the API wasn't built with crawling (it mounts these routes only when vector search is configured), and a 503 means `kill:crawl` is on; the page says which.
+
 **Compliance:** the sources a user added are exported with their page URLs and erased (through the purge job) when the user leaves.
 
 ## Rendering JavaScript pages
