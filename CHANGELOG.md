@@ -40,6 +40,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ### Changed
 - Infra: `DB_USER` and `DB_PASSWORD` in the API task now come from the app role's secret; the owner's credentials move to `DB_MIGRATE_USER` and `DB_MIGRATE_PASSWORD`. Code of your own that reads a tenant table without `tsp.db.scope_org` or `scope_all_orgs` sees no rows once deployed.
 - The billing and usage routes declare response models (`PlanOut`, `BillingOut`, `CheckoutOut`, `ConfirmOut`, `CancelOut`, `BillingProfile`, `ProfileSaved`, `InvoiceOut`, `InvoicePdf`, `WebhookOut`, `UsageSummary`), so the generated API client types them (#78). `GET /orgs/{org_id}/billing/profile` now answers `null` before a profile is saved, where it answered `{}`.
+- The complaints desk routes (`ComplaintReceipt`, `ComplaintOut`, `ComplaintDetail`, `ComplaintReport`) and the staff engage routes (`CreatedPoll`, `QueuedSubmission`, `SubmissionRef`) declare response models, and `report.csv` is documented as `text/csv`, so the generated API client types them (#79). The JSON they send is unchanged.
 
 ### Fixed
 - A reader could submit or edit takes without limit, and each one starts a moderation run that calls a model; the sample API also left reading pings unlimited (`allow_ping=None`). `build_submissions_router(..., allow_submit=)` now refuses a submit past the limit with 429 `rate_limited`, and the sample API limits takes to `ENGAGE_SUBMITS_PER_HOUR` (default 10) per reader and pings to `ENGAGE_PINGS_PER_MINUTE` (default 30) per reader and item, through its cache.

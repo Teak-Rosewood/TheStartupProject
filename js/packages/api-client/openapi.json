@@ -682,6 +682,407 @@
         "title": "CollectionIn",
         "type": "object"
       },
+      "ComplaintDetail": {
+        "properties": {
+          "ack_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Due At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "complainant_name": {
+            "title": "Complainant Name",
+            "type": "string"
+          },
+          "correction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Id"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ComplaintEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "resolve_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolve Due At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "category",
+          "status",
+          "level",
+          "assigned_to",
+          "item_id",
+          "received_at",
+          "acknowledged_at",
+          "ack_due_at",
+          "resolve_due_at",
+          "closed_at",
+          "correction_id",
+          "complainant_name",
+          "email",
+          "message",
+          "resolution",
+          "events"
+        ],
+        "title": "ComplaintDetail",
+        "type": "object"
+      },
+      "ComplaintEvent": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "kind",
+          "note"
+        ],
+        "title": "ComplaintEvent",
+        "type": "object"
+      },
+      "ComplaintOut": {
+        "properties": {
+          "ack_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Due At"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "correction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "resolve_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolve Due At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "category",
+          "status",
+          "level",
+          "assigned_to",
+          "item_id",
+          "received_at",
+          "acknowledged_at",
+          "ack_due_at",
+          "resolve_due_at",
+          "closed_at",
+          "correction_id"
+        ],
+        "title": "ComplaintOut",
+        "type": "object"
+      },
+      "ComplaintReceipt": {
+        "properties": {
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "title": "ComplaintReceipt",
+        "type": "object"
+      },
+      "ComplaintReport": {
+        "properties": {
+          "by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Category",
+            "type": "object"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "escalated": {
+            "title": "Escalated",
+            "type": "integer"
+          },
+          "median_days_to_resolve": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days To Resolve"
+          },
+          "median_hours_to_acknowledge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Hours To Acknowledge"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "by_category",
+          "by_status",
+          "escalated",
+          "median_hours_to_acknowledge",
+          "median_days_to_resolve"
+        ],
+        "title": "ComplaintReport",
+        "type": "object"
+      },
       "ConfirmIn": {
         "properties": {
           "order_id": {
@@ -850,6 +1251,61 @@
           "corrections"
         ],
         "title": "CorrectionsLog",
+        "type": "object"
+      },
+      "CreatedPoll": {
+        "properties": {
+          "axes": {
+            "additionalProperties": true,
+            "title": "Axes",
+            "type": "object"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "kind",
+          "axes",
+          "opens_at",
+          "closes_at"
+        ],
+        "title": "CreatedPoll",
         "type": "object"
       },
       "DataExportOut": {
@@ -3315,6 +3771,48 @@
         "title": "PublicTakes",
         "type": "object"
       },
+      "QueuedSubmission": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why moderation held it for review",
+            "items": {},
+            "title": "Reasons",
+            "type": "array"
+          },
+          "scores": {
+            "additionalProperties": true,
+            "description": "The moderation scores, by category",
+            "title": "Scores",
+            "type": "object"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "reasons",
+          "scores"
+        ],
+        "title": "QueuedSubmission",
+        "type": "object"
+      },
       "ReadIn": {
         "properties": {
           "ids": {
@@ -4403,8 +4901,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/ComplaintOut"
                   },
                   "title": "Response Listing Api Cms Complaints Get",
                   "type": "array"
@@ -4462,9 +4959,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Report Api Cms Complaints Report Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintReport"
                 }
               }
             },
@@ -4517,8 +5012,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -4573,9 +5070,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Read Api Cms Complaints  Complaint Id  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintDetail"
                 }
               }
             },
@@ -4648,9 +5143,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Acknowledge Api Cms Complaints  Complaint Id  Acknowledge Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4716,9 +5209,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Assign Api Cms Complaints  Complaint Id  Assign Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4784,9 +5275,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Escalate Api Cms Complaints  Complaint Id  Escalate Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4852,9 +5341,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Note Api Cms Complaints  Complaint Id  Notes Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4920,9 +5407,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Reject Api Cms Complaints  Complaint Id  Reject Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -4988,9 +5473,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Resolve Api Cms Complaints  Complaint Id  Resolve Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -5046,9 +5529,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Start Api Cms Complaints  Complaint Id  Start Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintOut"
                 }
               }
             },
@@ -6585,9 +7066,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Poll Api Engage Staff Polls Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CreatedPoll"
                 }
               }
             },
@@ -6634,8 +7113,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/QueuedSubmission"
                   },
                   "title": "Response Queue Api Engage Staff Review Queue Get",
                   "type": "array"
@@ -6704,9 +7182,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Decide Appeal Api Engage Staff Submissions  Submission Id  Appeal Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubmissionRef"
                 }
               }
             },
@@ -6772,9 +7248,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Review Api Engage Staff Submissions  Submission Id  Review Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubmissionRef"
                 }
               }
             },
@@ -9695,11 +10169,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Intake Api Public Cms Complaints Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ComplaintReceipt"
                 }
               }
             },

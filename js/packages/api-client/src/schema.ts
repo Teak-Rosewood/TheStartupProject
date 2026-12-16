@@ -2164,6 +2164,120 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ComplaintDetail */
+        ComplaintDetail: {
+            /** Ack Due At */
+            ack_due_at: string | null;
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Assigned To */
+            assigned_to: string | null;
+            /** Category */
+            category: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Complainant Name */
+            complainant_name: string;
+            /** Correction Id */
+            correction_id: string | null;
+            /** Email */
+            email: string;
+            /** Events */
+            events: components["schemas"]["ComplaintEvent"][];
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string | null;
+            /** Level */
+            level: number;
+            /** Message */
+            message: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Reference */
+            reference: string;
+            /** Resolution */
+            resolution: string | null;
+            /** Resolve Due At */
+            resolve_due_at: string | null;
+            /** Status */
+            status: string;
+        };
+        /** ComplaintEvent */
+        ComplaintEvent: {
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** Note */
+            note: string | null;
+        };
+        /** ComplaintOut */
+        ComplaintOut: {
+            /** Ack Due At */
+            ack_due_at: string | null;
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Assigned To */
+            assigned_to: string | null;
+            /** Category */
+            category: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Correction Id */
+            correction_id: string | null;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string | null;
+            /** Level */
+            level: number;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Reference */
+            reference: string;
+            /** Resolve Due At */
+            resolve_due_at: string | null;
+            /** Status */
+            status: string;
+        };
+        /** ComplaintReceipt */
+        ComplaintReceipt: {
+            /** Reference */
+            reference: string;
+        };
+        /** ComplaintReport */
+        ComplaintReport: {
+            /** By Category */
+            by_category: {
+                [key: string]: number;
+            };
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Escalated */
+            escalated: number;
+            /** Median Days To Resolve */
+            median_days_to_resolve: number | null;
+            /** Median Hours To Acknowledge */
+            median_hours_to_acknowledge: number | null;
+            /** Month */
+            month: string;
+            /** Total */
+            total: number;
+        };
         /** ConfirmIn */
         ConfirmIn: {
             /** Order Id */
@@ -2225,6 +2339,23 @@ export interface components {
         CorrectionsLog: {
             /** Corrections */
             corrections: components["schemas"]["PublicCorrection"][];
+        };
+        /** CreatedPoll */
+        CreatedPoll: {
+            /** Axes */
+            axes: {
+                [key: string]: unknown;
+            };
+            /** Closes At */
+            closes_at: string | null;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /** Kind */
+            kind: string;
+            /** Opens At */
+            opens_at: string | null;
         };
         /** DataExportOut */
         DataExportOut: {
@@ -3143,6 +3274,29 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** QueuedSubmission */
+        QueuedSubmission: {
+            /** Body */
+            body: string;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Reasons
+             * @description Why moderation held it for review
+             */
+            reasons: unknown[];
+            /**
+             * Scores
+             * @description The moderation scores, by category
+             */
+            scores: {
+                [key: string]: unknown;
+            };
+            /** Side */
+            side: string;
+        };
         /** ReadIn */
         ReadIn: {
             /** Ids */
@@ -3614,9 +3768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["ComplaintOut"][];
                 };
             };
             /** @description Validation Error */
@@ -3649,9 +3801,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintReport"];
                 };
             };
             /** @description Validation Error */
@@ -3684,7 +3834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/csv": string;
                 };
             };
             /** @description Validation Error */
@@ -3717,9 +3867,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintDetail"];
                 };
             };
             /** @description Validation Error */
@@ -3756,9 +3904,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3795,9 +3941,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3834,9 +3978,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3873,9 +4015,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3912,9 +4052,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3951,9 +4089,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -3986,9 +4122,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ComplaintOut"];
                 };
             };
             /** @description Validation Error */
@@ -4905,9 +5039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CreatedPoll"];
                 };
             };
             /** @description Validation Error */
@@ -4938,9 +5070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["QueuedSubmission"][];
                 };
             };
             /** @description Validation Error */
@@ -4977,9 +5107,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SubmissionRef"];
                 };
             };
             /** @description Validation Error */
@@ -5016,9 +5144,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SubmissionRef"];
                 };
             };
             /** @description Validation Error */
@@ -7272,9 +7398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["ComplaintReceipt"];
                 };
             };
             /** @description Validation Error */

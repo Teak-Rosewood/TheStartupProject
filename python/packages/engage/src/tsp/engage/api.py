@@ -116,6 +116,24 @@ class AppealRef(BaseModel):
     reference: str
 
 
+class CreatedPoll(BaseModel):
+    id: str
+    item_id: str
+    kind: str
+    axes: dict[str, Any]
+    opens_at: datetime | None
+    closes_at: datetime | None
+
+
+class QueuedSubmission(BaseModel):
+    id: str
+    item_id: str
+    side: str
+    body: str
+    reasons: list[Any] = Field(description="Why moderation held it for review")
+    scores: dict[str, Any] = Field(description="The moderation scores, by category")
+
+
 class PublicTake(BaseModel):
     id: str
     side: str
@@ -315,7 +333,7 @@ def build_staff_router(
     @r.post("/polls", status_code=201)
     async def create_poll(
         body: PollBody, p: Any = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> CreatedPoll:
         if "editor" not in p.roles:
             raise HTTPException(403, "needs the editor role")
         try:
@@ -329,14 +347,14 @@ def build_staff_router(
             )
         except PollError as ex:
             raise HTTPException(422, str(ex)) from ex
-        return {
-            "id": str(poll.id),
-            "item_id": poll.item_id,
-            "kind": poll.kind,
-            "axes": poll.axes,
-            "opens_at": poll.opens_at,
-            "closes_at": poll.closes_at,
-        }
+        return CreatedPoll(
+            id=str(poll.id),
+            item_id=poll.item_id,
+            kind=poll.kind,
+            axes=poll.axes,
+            opens_at=poll.opens_at,
+            closes_at=poll.closes_at,
+        )
 
     return r
 
@@ -450,17 +468,17 @@ def build_submissions_router(
         @r.get("/staff/review-queue")
         async def queue(
             p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-        ) -> list[dict[str, Any]]:
+        ) -> list[QueuedSubmission]:
             staff(p)
             return [
-                {
-                    "id": str(x.id),
-                    "item_id": x.item_id,
-                    "side": x.side,
-                    "body": x.body,
-                    "reasons": x.reasons,
-                    "scores": x.scores,
-                }
+                QueuedSubmission(
+                    id=str(x.id),
+                    item_id=x.item_id,
+                    side=x.side,
+                    body=x.body,
+                    reasons=x.reasons,
+                    scores=x.scores,
+                )
                 for x in await submissions_factory(s).review_queue(p.org_id)
             ]
 
@@ -470,13 +488,13 @@ def build_submissions_router(
             body: ReviewBody,
             p: Principal = Depends(principal),
             s: AsyncSession = Depends(session),
-        ) -> dict[str, Any]:
+        ) -> SubmissionRef:
             sub = await guard(
                 submissions_factory(s).review(
                     p.org_id, submission_id, staff(p), body.accept, body.note
                 )
             )
-            return {"id": str(sub.id), "status": sub.status}
+            return SubmissionRef(id=str(sub.id), status=sub.status)
 
         @r.post("/staff/submissions/{submission_id}/appeal")
         async def decide_appeal(
@@ -484,7 +502,7 @@ def build_submissions_router(
             body: AppealDecisionBody,
             p: Principal = Depends(principal),
             s: AsyncSession = Depends(session),
-        ) -> dict[str, Any]:
+        ) -> SubmissionRef:
             sub = await guard(
                 submissions_factory(s).resolve_appeal(
                     p.org_id,
@@ -494,6 +512,6 @@ def build_submissions_router(
                     resolution=body.resolution,
                 )
             )
-            return {"id": str(sub.id), "status": sub.status}
+            return SubmissionRef(id=str(sub.id), status=sub.status)
 
     return r

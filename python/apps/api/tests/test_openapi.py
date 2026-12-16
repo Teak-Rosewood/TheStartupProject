@@ -129,3 +129,13 @@ def test_billing_and_usage_responses_are_typed():
     assert profile["content"]["application/json"]["schema"]["anyOf"][0] == {
         "$ref": "#/components/schemas/BillingProfile"
     }
+
+
+def test_complaints_and_staff_engage_responses_are_typed():
+    prefixes = ("/api/cms/complaints", "/api/public/cms/complaints", "/api/engage/staff/")
+    assert untyped_responses(prefixes) == []
+    paths = openapi.build_schema()["paths"]
+    detail = paths["/api/cms/complaints/{complaint_id}"]["get"]["responses"]["200"]
+    assert detail["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ComplaintDetail"
+    }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -40,7 +41,52 @@ class ResolveBody(BaseModel):
     correction_id: uuid.UUID | None = None
 
 
-def _out(c: Complaint) -> dict[str, Any]:
+class ComplaintReceipt(BaseModel):
+    reference: str
+
+
+class ComplaintOut(BaseModel):
+    id: str
+    reference: str
+    category: str
+    status: str
+    level: int
+    assigned_to: str | None
+    item_id: str | None
+    received_at: datetime
+    acknowledged_at: datetime | None
+    ack_due_at: datetime | None
+    resolve_due_at: datetime | None
+    closed_at: datetime | None
+    correction_id: str | None
+
+
+class ComplaintEvent(BaseModel):
+    at: datetime
+    actor: str
+    kind: str
+    note: str | None
+
+
+class ComplaintDetail(ComplaintOut):
+    complainant_name: str
+    email: str
+    message: str
+    resolution: str | None
+    events: list[ComplaintEvent]
+
+
+class ComplaintReport(BaseModel):
+    month: str
+    total: int
+    by_category: dict[str, int]
+    by_status: dict[str, int]
+    escalated: int
+    median_hours_to_acknowledge: float | None
+    median_days_to_resolve: float | None
+
+
+def _fields(c: Complaint) -> dict[str, Any]:
     return {
         "id": str(c.id), "reference": c.reference, "category": c.category, "status": c.status,
         "level": c.level, "assigned_to": c.assigned_to, "item_id": str(c.item_id) if c.item_id else None,
@@ -48,6 +94,10 @@ def _out(c: Complaint) -> dict[str, Any]:
         "resolve_due_at": c.resolve_due_at, "closed_at": c.closed_at,
         "correction_id": str(c.correction_id) if c.correction_id else None,
     }  # fmt: skip
+
+
+def _out(c: Complaint) -> ComplaintOut:
+    return ComplaintOut(**_fields(c))
 
 
 def build_intake_router(
@@ -69,10 +119,10 @@ def build_intake_router(
         request: Request,
         s: AsyncSession = Depends(session),
         cache: Any = Depends(get_cache),
-    ) -> dict[str, str]:
+    ) -> ComplaintReceipt:
         ip = client_ip(request) or "unknown"
         if body.website:  # a bot filled the honeypot: pretend it worked
-            return {"reference": "C-0000-000000"}
+            return ComplaintReceipt(reference="C-0000-000000")
         if not await cache.allow(f"cms-complaint:{ip}", per_hour, 3600):
             raise HTTPException(429, "too many complaints from this address; try again later")
         if captcha is not None and not await captcha(body.captcha_token, ip):
@@ -84,7 +134,7 @@ def build_intake_router(
             )
         except CmsError as e:
             raise HTTPException(422, str(e)) from e
-        return {"reference": c.reference}
+        return ComplaintReceipt(reference=c.reference)
 
     return r
 
@@ -117,7 +167,7 @@ def build_complaints_router(
     async def listing(
         status: str | None = None, level: int | None = None,
         p: Principal = Depends(principal), s: AsyncSession = Depends(session),
-    ) -> list[dict[str, Any]]:  # fmt: skip
+    ) -> list[ComplaintOut]:  # fmt: skip
         need(p, *staff)
         return [
             _out(c) for c in await desk_factory(s).listing(p.org_id, status=status, level=level)
@@ -126,11 +176,15 @@ def build_complaints_router(
     @r.get("/report")
     async def report(
         month: str, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ComplaintReport:
         need(p, *staff)
-        return await call(desk_factory(s).report(p.org_id, month))  # type: ignore[no-any-return]
+        return ComplaintReport(**await call(desk_factory(s).report(p.org_id, month)))
 
-    @r.get("/report.csv")
+    @r.get(
+        "/report.csv",
+        response_class=Response,
+        responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+    )
     async def report_csv(
         month: str, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
     ) -> Response:
@@ -147,15 +201,16 @@ def build_complaints_router(
         complaint_id: uuid.UUID,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintDetail:
         need(p, *staff)
         desk = desk_factory(s)
         c = await call(desk.get(p.org_id, complaint_id))
-        return {
-            **_out(c), "complainant_name": c.complainant_name, "email": c.email, "message": c.body,
-            "resolution": c.resolution,
-            "events": [{"at": e.at, "actor": e.actor, "kind": e.kind, "note": e.note} for e in await desk.events(p.org_id, complaint_id)],
-        }  # fmt: skip
+        events = await desk.events(p.org_id, complaint_id)
+        return ComplaintDetail(
+            **_fields(c), complainant_name=c.complainant_name, email=c.email, message=c.body,
+            resolution=c.resolution,
+            events=[ComplaintEvent(at=e.at, actor=e.actor, kind=e.kind, note=e.note) for e in events],
+        )  # fmt: skip
 
     @r.post("/{complaint_id}/acknowledge")
     async def acknowledge(
@@ -163,7 +218,7 @@ def build_complaints_router(
         body: TextBody | None = None,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         c = await call(
             desk_factory(s).acknowledge(
                 p.org_id, complaint_id, need(p, *staff), body.text if body else ""
@@ -177,7 +232,7 @@ def build_complaints_router(
         body: AssignBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         return _out(
             await call(
                 desk_factory(s).assign(p.org_id, complaint_id, body.assignee, need(p, *staff))
@@ -189,7 +244,7 @@ def build_complaints_router(
         complaint_id: uuid.UUID,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         return _out(await call(desk_factory(s).start(p.org_id, complaint_id, need(p, *staff))))
 
     @r.post("/{complaint_id}/notes", status_code=201)
@@ -198,7 +253,7 @@ def build_complaints_router(
         body: TextBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         return _out(
             await call(desk_factory(s).note(p.org_id, complaint_id, need(p, *staff), body.text))
         )
@@ -209,7 +264,7 @@ def build_complaints_router(
         body: ResolveBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         correction = (
             (body.correction_kind or "", body.correction_note or "")
             if body.correction_kind or body.correction_note
@@ -234,7 +289,7 @@ def build_complaints_router(
         body: TextBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         return _out(
             await call(
                 desk_factory(s).reject(p.org_id, complaint_id, need(p, "reviewer"), body.text)
@@ -247,7 +302,7 @@ def build_complaints_router(
         body: TextBody,
         p: Principal = Depends(principal),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> ComplaintOut:
         return _out(
             await call(
                 desk_factory(s).escalate(p.org_id, complaint_id, need(p, "reviewer"), body.text)
