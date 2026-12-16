@@ -96,7 +96,7 @@ from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_job
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
 from .billing import build_payments, plans_path, sync_plans_on_start
-from .cms import Cms, cms_settings, principal_dependency, story_access
+from .cms import Cms, cms_settings, cms_translator, principal_dependency, story_access
 from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
 from .growth import build_leads, optional_sub, set_first_touch
 from .notifications import Hooks, build_notifier, build_registry
@@ -577,7 +577,13 @@ def build_app(
     # corrections log and send complaints through /api/public/cms when CMS_PUBLIC_ORG is set.
     cms_principal = principal_dependency(accounts, api.account, db_session)
     app.include_router(
-        cms_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
+        cms_router(
+            cms_principal,
+            db_session,
+            cms.service,
+            translate=cms_translator(llm) if llm is not None else None,
+        ),
+        prefix=settings.api_prefix,
     )
     app.include_router(
         build_complaints_router(cms_principal, db_session, cms.desk), prefix=settings.api_prefix

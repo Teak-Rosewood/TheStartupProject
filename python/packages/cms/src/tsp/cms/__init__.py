@@ -40,7 +40,7 @@ from .models import (
     Version,
     Window,
 )
-from .service import CmsError, CmsService, Diff, PublishBlocked
+from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
 from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
@@ -50,6 +50,7 @@ __all__ = [
     "CheckResultRow",
     "CmsError",
     "CmsService",
+    "Translator",
     "Complaint",
     "ComplaintEvent",
     "ComplaintsConfig",

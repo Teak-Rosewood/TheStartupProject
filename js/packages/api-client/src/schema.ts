@@ -473,6 +473,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/{item_id}/variants/{lang}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Variant Translate
+         * @description Draft ``lang`` by machine-translating the primary language's latest version. The draft
+         *     is marked as AI-written with a disclosure, and an editor still marks it ready.
+         */
+        post: operations["variant_translate_api_cms_items__item_id__variants__lang__translate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}/versions": {
         parameters: {
             query?: never;
@@ -4156,6 +4177,17 @@ export interface components {
             /** Old */
             old: string;
         };
+        /**
+         * TranslatedOut
+         * @description A machine-translated draft: the variant, its new version and any glossary terms missed.
+         */
+        TranslatedOut: {
+            /** Missing Terms */
+            missing_terms: string[];
+            variant: components["schemas"]["VariantOut"];
+            /** Version Id */
+            version_id: string;
+        };
         /** UnlockOut */
         UnlockOut: {
             /**
@@ -5415,6 +5447,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VariantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    variant_translate_api_cms_items__item_id__variants__lang__translate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslatedOut"];
                 };
             };
             /** @description Validation Error */

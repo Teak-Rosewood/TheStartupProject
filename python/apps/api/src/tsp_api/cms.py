@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import Depends, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Accounts
+from tsp.ai import translate as ai_translate
 from tsp.cms import (
     CmsService,
     ComplaintsConfig,
@@ -21,6 +22,7 @@ from tsp.cms import (
     ServedStory,
     StoryAccess,
     StoryCheck,
+    Translator,
     WindowRules,
     default_registry,
 )
@@ -223,3 +225,18 @@ def story_access(
         return check
 
     return dependency
+
+
+def cms_translator(
+    llm: Any, model: str | None = None, glossary: Mapping[str, str] | None = None
+) -> Translator:
+    """A ``translate`` callable for the CMS router, using ``tsp.ai.translate``. The model comes
+    from ``CMS_TRANSLATE_MODEL`` (default ``auto``); glossary terms are enforced and checked."""
+    chosen = model or os.environ.get("CMS_TRANSLATE_MODEL", "auto")
+    terms = dict(glossary or {})
+
+    async def run(text: str, target: str, source: str) -> tuple[str, list[str]]:
+        t = await ai_translate(llm, text, target, terms, chosen, source_lang=source)
+        return t.text, list(t.missing)
+
+    return run

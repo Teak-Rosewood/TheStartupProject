@@ -26,6 +26,11 @@ DEFAULT_DISCLOSURES = {
 }
 
 
+# (text, target language, source language) -> (translation, glossary terms it failed to use)
+Translator = Callable[[str, str, str], Awaitable[tuple[str, list[str]]]]
+_TEXT_FIELDS = ("text", "caption")
+
+
 class CmsError(Exception):
     """A request the item's current state does not allow."""
 
@@ -328,6 +333,76 @@ class CmsService:
                 )
         await self.s.flush()
         return var
+
+    async def draft_translation(
+        self,
+        org_id: str,
+        item_id: uuid.UUID,
+        lang: str,
+        translate: Translator,
+        *,
+        actor: Actor | None = None,
+    ) -> tuple[Version, list[str]]:
+        """Machine-translate the latest primary-language version into ``lang`` and save it as a
+        draft there, marked ``author_kind="ai"`` with an AI disclosure in that language. Returns
+        the new version and the glossary terms the translation missed. An editor still marks the
+        variant ready, so ``AllVariantsReady`` keeps a person in the loop."""
+        item = await self.get(org_id, item_id)
+        if lang == item.primary_lang:
+            raise CmsError(f"{lang!r} is the item's primary language")
+        source = (await self.variants(item.id)).get(item.primary_lang)
+        if source is None:
+            raise CmsError("the primary language has no version to translate")
+        src = await self.s.get(Version, source.version_id)
+        assert src is not None
+        missed: list[str] = []
+
+        async def tr(text: str) -> str:
+            if not text.strip():
+                return text
+            out, miss = await translate(text, lang, item.primary_lang)
+            missed.extend(m for m in miss if m not in missed)
+            return out
+
+        body: list[dict[str, Any]] = []
+        for block in src.body:
+            new = dict(block)
+            for key in _TEXT_FIELDS:
+                if isinstance(block.get(key), str):
+                    new[key] = await tr(block[key])
+            if isinstance(block.get("items"), list):
+                new["items"] = [await tr(x) if isinstance(x, str) else x for x in block["items"]]
+            body.append(new)
+        disclosures: list[dict[str, Any]] = []
+        for d in src.disclosures:
+            kind = str(d.get("type", ""))
+            if kind == "ai_assistance":
+                continue
+            try:
+                disclosures.append(await self.disclosure(org_id, kind, lang))
+            except CmsError:  # a type of your own: its text is translated with the rest
+                disclosures.append({**d, "text": await tr(str(d.get("text", "")))})
+        disclosures.append(await self.disclosure(org_id, "ai_assistance", lang))
+        note = f"Machine translation of version {src.number} ({item.primary_lang})"
+        if missed:
+            note += "; glossary terms not used: " + ", ".join(missed)
+        v = await self.save_version(
+            org_id,
+            item_id,
+            lang,
+            title=await tr(src.title),
+            body=body,
+            summary=await tr(src.summary),
+            disclosures=disclosures,
+            author_kind="ai",
+            created_by=actor.sub if actor else None,
+            change_note=note,
+        )
+        if actor is not None:
+            await self._audit(
+                item, "variant_translated", actor, lang=lang, version=str(v.id), source=str(src.id)
+            )
+        return v, missed
 
     async def set_disclosure_template(self, org_id: str, type: str, lang: str, text: str) -> None:
         await rescope_org(self.s, org_id)

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
 from .models import Item, Variant, Version, Window
-from .service import CmsError, CmsService, PublishBlocked
+from .service import CmsError, CmsService, PublishBlocked, Translator
 from .windows import WindowExists, Windows
 
 
@@ -119,6 +119,14 @@ class VariantOut(BaseModel):
     lang: str
     state: Literal["draft", "ready", "published"]
     version_id: str
+
+
+class TranslatedOut(BaseModel):
+    """A machine-translated draft: the variant, its new version and any glossary terms missed."""
+
+    variant: VariantOut
+    version_id: str
+    missing_terms: list[str]
 
 
 class ItemDetail(ItemOut):
@@ -332,9 +340,12 @@ def build_router(
     principal: Callable[..., Any],
     session: Callable[..., Any],
     service_factory: Callable[[AsyncSession], CmsService] = CmsService,
+    *,
+    translate: Translator | None = None,
 ) -> APIRouter:
     """Editor API under ``/cms``. ``editor`` may create, edit and submit; ``reviewer`` may approve,
-    request changes, schedule, publish and unpublish. Someone can hold both roles; the service still
+    request changes, schedule, publish and unpublish. With ``translate``, editors can also draft a
+    language by machine translation (``POST /cms/items/{id}/variants/{lang}/translate``). Someone can hold both roles; the service still
     refuses to let a version be approved by its own author."""
     r = APIRouter(prefix="/cms")
 
@@ -436,6 +447,25 @@ def build_router(
         return _variant(
             await call(service_factory(s).mark_variant_ready(p.org_id, item_id, lang, actor))
         )
+
+    @r.post("/items/{item_id}/variants/{lang}/translate")
+    async def variant_translate(
+        item_id: uuid.UUID,
+        lang: Annotated[str, Path(min_length=2, max_length=35)],
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> TranslatedOut:
+        """Draft ``lang`` by machine-translating the primary language's latest version. The draft
+        is marked as AI-written with a disclosure, and an editor still marks it ready."""
+        actor = need(p, "editor")
+        if translate is None:
+            raise HTTPException(404, "machine translation is not set up")
+        svc = service_factory(s)
+        v, missing = await call(
+            svc.draft_translation(p.org_id, item_id, lang, translate, actor=actor)
+        )
+        var = (await svc.variants(item_id))[lang]
+        return TranslatedOut(variant=_variant(var), version_id=str(v.id), missing_terms=missing)
 
     @r.get("/items/{item_id}/versions/{version_id}")
     async def read_version(

@@ -212,3 +212,27 @@ def test_paywall_admin_views_are_registered_for_staff_roles():
     assert all(not (v.can_create or v.can_edit or v.can_delete) for v in PAYWALL_VIEWS)
     assert all(allowed("support", i, "list") and allowed("support", i, "details") for i in ids)
     assert not any(allowed("support", i, "edit") or allowed("finance", i, "list") for i in ids)
+
+
+async def test_cms_translator_passes_languages_model_and_glossary(monkeypatch):
+    from types import SimpleNamespace
+
+    from tsp_api import cms as cms_mod
+
+    seen = {}
+
+    async def fake(llm, text, target, glossary, model, *, source_lang=None):
+        seen.update(llm=llm, target=target, glossary=glossary, model=model, source=source_lang)
+        return SimpleNamespace(text=f"<{text}>", missing=("sourdough",))
+
+    monkeypatch.setattr(cms_mod, "ai_translate", fake)
+    monkeypatch.setenv("CMS_TRANSLATE_MODEL", "small")
+    run = cms_mod.cms_translator("llm", glossary={"sourdough": "खट्टा आटा"})
+    assert await run("Bake it", "hi", "en") == ("<Bake it>", ["sourdough"])
+    assert seen == {
+        "llm": "llm",
+        "target": "hi",
+        "glossary": {"sourdough": "खट्टा आटा"},
+        "model": "small",
+        "source": "en",
+    }

@@ -5545,6 +5545,32 @@
         "title": "TextChange",
         "type": "object"
       },
+      "TranslatedOut": {
+        "description": "A machine-translated draft: the variant, its new version and any glossary terms missed.",
+        "properties": {
+          "missing_terms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Terms",
+            "type": "array"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantOut"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant",
+          "version_id",
+          "missing_terms"
+        ],
+        "title": "TranslatedOut",
+        "type": "object"
+      },
       "UnlockOut": {
         "properties": {
           "credits": {
@@ -8020,6 +8046,74 @@
           }
         },
         "summary": "Variant Ready"
+      }
+    },
+    "/api/cms/items/{item_id}/variants/{lang}/translate": {
+      "post": {
+        "description": "Draft ``lang`` by machine-translating the primary language's latest version. The draft\nis marked as AI-written with a disclosure, and an editor still marks it ready.",
+        "operationId": "variant_translate_api_cms_items__item_id__variants__lang__translate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "maxLength": 35,
+              "minLength": 2,
+              "title": "Lang",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Variant Translate"
       }
     },
     "/api/cms/items/{item_id}/versions": {
