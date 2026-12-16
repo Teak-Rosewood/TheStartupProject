@@ -406,6 +406,12 @@
       },
       "BillingOut": {
         "properties": {
+          "cancel_at_period_end": {
+            "default": false,
+            "description": "The subscription is set to end at valid_until and not renew",
+            "title": "Cancel At Period End",
+            "type": "boolean"
+          },
           "credits": {
             "description": "Prepaid credit balance",
             "title": "Credits",

@@ -22,6 +22,7 @@ const billingApi = (over: Partial<AccountApi> = {}): Partial<AccountApi> => ({
   plans: async () => [{ code: "pro", name: "Pro", amount: 49900, currency: "INR", interval: "month" } as never],
   billing: async () => ({ plan: null, features: {}, subscription_status: null, valid_until: null, credits: 0 }),
   invoices: async () => [],
+  billingProfile: async () => null,
   ...over,
 });
 

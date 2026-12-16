@@ -6,6 +6,7 @@ import { useSession } from "./session";
 import { canSeeUsage } from "./usage";
 import { canManageWebhooks } from "./webhooks";
 import { canSeeOnboarding, Onboarding } from "./onboarding";
+import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
 
 const money = (minor: number, cur: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(minor / 100);
@@ -80,7 +81,8 @@ export function Org() {
 
 export function BillingPage() {
   const { orgId = "" } = useParams();
-  const { api, cfg } = useSession();
+  const { api, cfg, me } = useSession();
+  const role = me.organizations.find((o) => o.id === orgId)?.role ?? "";
   const [plans] = useLoad<Plan[]>(() => api.plans(), []);
   const [billing, err, refresh] = useLoad<Billing>(() => api.billing(orgId), [orgId]);
   const [invoices] = useLoad<Invoice[]>(() => api.invoices(orgId), [orgId]);
@@ -133,6 +135,7 @@ export function BillingPage() {
           {billing.subscription_status && <> · {billing.subscription_status}</>}
         </p>
       )}
+      {canManageBilling(role) && <CancelPlan api={api} orgId={orgId} billing={billing} onDone={refresh} />}
       <h2>Plans</h2>
       <ul>
         {plans?.map((p) => (
@@ -155,6 +158,7 @@ export function BillingPage() {
           </li>
         ))}
       </ul>
+      {canManageBilling(role) && <BillingDetails api={api} orgId={orgId} />}
     </section>
   );
 }

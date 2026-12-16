@@ -18,6 +18,9 @@ export const hiddenKey = (orgId: string) => `tsp:onboarding-hidden:${orgId}`;
  * Reads what the organization already has through calls the app already makes. A check that fails
  * (a role without access, a module turned off) leaves its step out rather than showing it undone.
  */
+/** An organization with no subscription reports the plan "free", which does not count as choosing one. */
+export const isPaid = (plan: string | null | undefined) => !!plan && plan !== "free";
+
 export async function loadSteps(client: ApiClient, orgId: string): Promise<Step[]> {
   const org = { params: { path: { org_id: orgId } } };
   const base = `/orgs/${orgId}`;
@@ -39,7 +42,7 @@ export async function loadSteps(client: ApiClient, orgId: string): Promise<Step[
           )
         ).total > 0,
     ],
-    ["plan", "Choose a plan", `${base}/billing`, async () => !!(await unwrap(client.GET("/api/orgs/{org_id}/billing", org))).plan],
+    ["plan", "Choose a plan", `${base}/billing`, async () => isPaid((await unwrap(client.GET("/api/orgs/{org_id}/billing", org))).plan)],
     ["key", "Create an API key", `${base}/keys`, async () => (await unwrap(client.GET("/api/orgs/{org_id}/api-keys", org))).length > 0],
     [
       "webhook",

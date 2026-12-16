@@ -51,6 +51,9 @@ class BillingOut(BaseModel):
     features: dict[str, Any]
     subscription_status: str | None
     valid_until: datetime | None
+    cancel_at_period_end: bool = Field(
+        default=False, description="The subscription is set to end at valid_until and not renew"
+    )
     credits: int = Field(description="Prepaid credit balance")
 
 
@@ -162,6 +165,7 @@ def build_router(
             features=ent.features,
             subscription_status=ent.subscription_status,
             valid_until=ent.valid_until,
+            cancel_at_period_end=ent.cancel_at_period_end,
             credits=await p.credit_balance(s, org_id),
         )
 

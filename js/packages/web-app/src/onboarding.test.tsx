@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "./client";
-import { canSeeOnboarding, hiddenKey, loadSteps, Onboarding } from "./onboarding";
+import { canSeeOnboarding, hiddenKey, isPaid, loadSteps, Onboarding } from "./onboarding";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -50,6 +50,14 @@ describe("get started checklist", () => {
     expect(steps.find((s) => s.id === "plan")?.to).toBe("/orgs/o1/billing");
     expect(canSeeOnboarding("admin")).toBe(true);
     expect(canSeeOnboarding("member")).toBe(false);
+  });
+
+  it("does not count the free plan as choosing one", async () => {
+    const steps = await loadSteps(clientFor({ members: 2, stories: 1, plan: "free", keys: 1, webhooks: 1 }), "o1");
+    expect(steps.find((s) => s.id === "plan")?.done).toBe(false);
+    expect(isPaid("free")).toBe(false);
+    expect(isPaid(null)).toBe(false);
+    expect(isPaid("pro_monthly")).toBe(true);
   });
 
   it("links the open steps and can be hidden for this organization", async () => {

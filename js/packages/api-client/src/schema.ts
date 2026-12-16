@@ -2396,6 +2396,12 @@ export interface components {
         /** BillingOut */
         BillingOut: {
             /**
+             * Cancel At Period End
+             * @description The subscription is set to end at valid_until and not renew
+             * @default false
+             */
+            cancel_at_period_end?: boolean;
+            /**
              * Credits
              * @description Prepaid credit balance
              */
