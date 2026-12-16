@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { unwrap, type ApiClient } from "@tsp/api-client";
 
 export interface Step {
-  id: "story" | "plan" | "key" | "webhook";
+  id: "team" | "story" | "plan" | "key" | "webhook";
   label: string;
   to: string;
   done: boolean;
@@ -22,6 +22,12 @@ export async function loadSteps(client: ApiClient, orgId: string): Promise<Step[
   const org = { params: { path: { org_id: orgId } } };
   const base = `/orgs/${orgId}`;
   const checks: [Step["id"], string, string, () => Promise<boolean>][] = [
+    [
+      "team",
+      "Invite a teammate",
+      `${base}/members`,
+      async () => (await unwrap(client.GET("/api/orgs/{org_id}/members", org))).length > 1,
+    ],
     [
       "story",
       "Write your first story",

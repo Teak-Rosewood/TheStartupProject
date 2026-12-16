@@ -18,6 +18,10 @@ interface Session {
 }
 
 const Ctx = createContext<Session | null>(null);
+
+/** Where to come back to after sign-in, inside the app, with the query string kept. */
+export const returnPath = (loc: { pathname: string; search: string }) =>
+  (loc.pathname.replace(/^\/app/, "") || "/") + loc.search;
 export const useSession = () => {
   const s = useContext(Ctx);
   if (!s) throw new Error("useSession outside <SessionProvider>");
@@ -37,7 +41,8 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       if (u && !u.expired) setUser(u);
       else {
         setUser(null);
-        void auth.signinRedirect({ state: window.location.pathname.replace(/^\/app/, "") || "/" });
+        // Keep the query string: an invite link carries its token there.
+        void auth.signinRedirect({ state: returnPath(window.location) });
       }
     });
   }, [auth]);

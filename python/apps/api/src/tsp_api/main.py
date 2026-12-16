@@ -696,12 +696,13 @@ def build_app(
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
             vector=vector,
             low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
-            # In-app always; email too with AI_CREDIT_EMAILS=1 (links to APP_URL/billing).
+            # In-app always; email too with AI_CREDIT_EMAILS=1 (links to the organization's
+            # billing page in the web app).
             on_balance=admin_notices(
                 accounts,
                 notify_user,
                 email=notifier.queue if os.environ.get("AI_CREDIT_EMAILS", "0") == "1" else None,
-                url=f"{notifier.base_url.rstrip('/')}/billing",
+                url=f"{notifier.base_url.rstrip('/')}/app/orgs/{{org_id}}/billing",
                 push=send_push,
                 webhooks=webhooks,
             ),

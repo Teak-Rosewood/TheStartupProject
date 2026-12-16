@@ -793,14 +793,19 @@ def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):
 
     ctx.gw.low_balance_at = 99
     ctx.gw.on_balance = admin_notices(
-        ctx.gw.accounts, notify_user, email=queue, url="https://app.test/billing", push=push
+        ctx.gw.accounts,
+        notify_user,
+        email=queue,
+        url="https://app.test/app/orgs/{org_id}/billing",
+        push=push,
     )
     assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
     assert sorted(to for to, _, _ in sent) == ["bbbb@example.com", "o@example.com"]
     # push goes to every owner and admin with an open account; one with no devices gets nothing
     assert sorted(pushed) == sorted((x, "ai.credits") for x in (OWNER, admin))
     _, template, context = sent[0]
-    assert template == "ai_credits" and context["url"] == "https://app.test/billing"
+    assert template == "ai_credits"
+    assert context["url"] == f"https://app.test/app/orgs/{ctx.org}/billing"
     assert "running low" in context["title"] and "96 credits are left" in context["body"]
 
 

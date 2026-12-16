@@ -235,7 +235,7 @@ def admin_notices(
 
     With ``email`` (the shape of ``tsp.notify.Notifier.queue``) each of them also gets a
     transactional email from the ``ai_credits`` template, with ``url`` as the link to buy credits
-    or change plan when given. Closed and disabled accounts get no email. With ``push`` (the
+    or change plan when given (``{org_id}`` in it becomes the organization's id). Closed and disabled accounts get no email. With ``push`` (the
     ``send`` that ``tsp.notify.push_to_user`` returns) each of them also gets a push notification
     on the devices they registered, with data ``kind`` ``ai.credits`` (closed and disabled accounts
     get none). With ``webhooks`` (a ``tsp.notify.Webhooks``) the organization's endpoints get
@@ -257,7 +257,10 @@ def admin_notices(
             await notify(s, m.user_sub, CREDITS_KIND, title, body, None)
             if email is not None and _reachable(user):
                 await email(
-                    s, user.email, EMAIL_TEMPLATE, {"title": title, "body": body, "url": url}
+                    s,
+                    user.email,
+                    EMAIL_TEMPLATE,
+                    {"title": title, "body": body, "url": url and url.replace("{org_id}", org_id)},
                 )
             if push is not None and _open(user):
                 await push(s, m.user_sub, title, body, {"kind": CREDITS_KIND})

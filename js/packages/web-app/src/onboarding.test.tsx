@@ -8,6 +8,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 interface State {
+  members?: number;
   stories: number;
   plan: string | null;
   keys: number;
@@ -22,6 +23,8 @@ function clientFor(state: State) {
       expect(req.headers.get("x-org-id")).toBe("o1");
       return json({ items: [], total: state.stories });
     }
+    if (path.endsWith("/members"))
+      return state.members === undefined ? json({}, 404) : json(Array.from({ length: state.members }, (_, i) => ({ sub: `u${i}` })));
     if (path.endsWith("/billing")) return json({ plan: state.plan, credits: 0 });
     if (path.endsWith("/api-keys")) return json(Array.from({ length: state.keys }, (_, i) => ({ id: `k${i}` })));
     if (path.endsWith("/webhooks"))
@@ -37,8 +40,9 @@ beforeEach(() => localStorage.clear());
 
 describe("get started checklist", () => {
   it("ticks steps from what the organization has and leaves out checks it cannot read", async () => {
-    const steps = await loadSteps(clientFor({ stories: 2, plan: null, keys: 1, webhooks: "forbidden" }), "o1");
+    const steps = await loadSteps(clientFor({ members: 1, stories: 2, plan: null, keys: 1, webhooks: "forbidden" }), "o1");
     expect(steps.map((s) => [s.id, s.done])).toEqual([
+      ["team", false],
       ["story", true],
       ["plan", false],
       ["key", true],
@@ -63,13 +67,13 @@ describe("get started checklist", () => {
   });
 
   it("shows nothing once every step is done", async () => {
-    const client = clientFor({ stories: 1, plan: "pro", keys: 1, webhooks: 1 });
+    const client = clientFor({ members: 2, stories: 1, plan: "pro", keys: 1, webhooks: 1 });
     const { container } = render(
       <MemoryRouter>
         <Onboarding client={client} orgId="o1" />
       </MemoryRouter>,
     );
-    await waitFor(() => expect(client.fetcher).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(client.fetcher).toHaveBeenCalledTimes(5));
     await new Promise((r) => setTimeout(r, 20));
     expect(container.textContent).toBe("");
   });

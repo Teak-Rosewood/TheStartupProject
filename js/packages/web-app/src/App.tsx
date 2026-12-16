@@ -14,6 +14,7 @@ import { Usage } from "./usage";
 import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
+import { AcceptInvite, Members } from "./members";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -53,6 +54,8 @@ function Shell() {
           <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
+          <Route path="/orgs/:orgId/members" element={<Members />} />
+          <Route path="/invite" element={<AcceptInvite />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

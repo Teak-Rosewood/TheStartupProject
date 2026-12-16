@@ -97,7 +97,7 @@ class Hooks:
                 if inviter and (inviter.name or inviter.email)
                 else "A teammate",
                 "org": org.name,
-                "accept_url": f"{self.app_url}/invite?token={token}",
+                "accept_url": f"{self.app_url}/app/invite?token={token}",
                 "days": 7,
             },
         )
@@ -128,7 +128,7 @@ class Hooks:
                 "payment_failed",
                 {
                     "description": pay.plan_code or "your plan",
-                    "billing_url": f"{self.app_url}/billing",
+                    "billing_url": f"{self.app_url}/app/orgs/{pay.org_id}/billing",
                 },
             )
         if self.webhooks is not None:

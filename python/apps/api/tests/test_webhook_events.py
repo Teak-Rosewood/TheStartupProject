@@ -28,9 +28,11 @@ class FakeWebhooks:
 class FakeNotifier:
     def __init__(self):
         self.queued: list[tuple[str, str]] = []
+        self.contexts: list[dict] = []
 
     async def queue(self, s, to, template, ctx):
         self.queued.append((to, template))
+        self.contexts.append(ctx)
 
 
 PAY = SimpleNamespace(
@@ -82,11 +84,11 @@ def test_a_receipt_sends_invoice_paid_after_the_email():
 
 
 def test_a_failed_payment_sends_payment_failed():
-    sent = FakeWebhooks()
+    sent, notifier = FakeWebhooks(), FakeNotifier()
     failed = SimpleNamespace(**{**vars(PAY), "failure_reason": "card declined"})
-    asyncio.run(
-        Hooks(FakeNotifier(), "https://app.test", sent).payment_failed(FakeSession(), failed)
-    )
+    asyncio.run(Hooks(notifier, "https://app.test", sent).payment_failed(FakeSession(), failed))
+    # the email links to the organization's billing page in the web app
+    assert notifier.contexts[0]["billing_url"] == "https://app.test/app/orgs/org1/billing"
     assert sent.sent == [
         (
             "org1",

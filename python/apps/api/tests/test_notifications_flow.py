@@ -114,7 +114,7 @@ def test_invites_are_emailed_with_a_one_time_link(client):
     inv = client.post(f"/api/orgs/{org}/invites", json={"email": "bea@example.com"}).json()
     asyncio.run(_deliver_all(client.app_))
     mail = next(m for m in client.capture.sent if m.to == "bea@example.com")
-    assert f"https://app.example.com/invite?token={inv['token']}" in mail.message.text
+    assert f"https://app.example.com/app/invite?token={inv['token']}" in mail.message.text
     assert "invited you to Acme" in mail.message.subject
 
 
