@@ -97,16 +97,17 @@ def _typed(schema: dict) -> bool:
     if "anyOf" in schema:
         return all(_typed(s) for s in schema["anyOf"] if s.get("type") != "null")
     if schema.get("type") == "object":
-        return bool(schema.get("properties"))
+        extra = schema.get("additionalProperties")
+        # A model has properties; a map (``dict[str, bool]``) has typed values. ``dict[str, Any]``
+        # has neither, and says nothing about the answer.
+        return bool(schema.get("properties")) or (isinstance(extra, dict) and _typed(extra))
     return schema.get("type") in ("string", "integer", "number", "boolean")
 
 
-def untyped_responses(prefixes: tuple[str, ...]) -> list[str]:
-    """Routes under ``prefixes`` whose successful JSON response is an untyped object."""
+def untyped_responses() -> list[str]:
+    """Routes whose successful JSON answer is an untyped object."""
     out = []
     for path, ops in openapi.build_schema()["paths"].items():
-        if not path.startswith(prefixes):
-            continue
         for method, op in ops.items():
             for code, resp in op["responses"].items():
                 body = resp.get("content", {}).get("application/json", {}).get("schema")
@@ -115,51 +116,34 @@ def untyped_responses(prefixes: tuple[str, ...]) -> list[str]:
     return out
 
 
-def test_billing_and_usage_responses_are_typed():
-    prefixes = (
-        "/api/billing/",
-        "/api/orgs/{org_id}/billing",
-        "/api/orgs/{org_id}/invoices",
-        "/api/orgs/{org_id}/usage",
-        "/api/webhooks/",
-    )
-    assert untyped_responses(prefixes) == []
-    paths = openapi.build_schema()["paths"]
-    profile = paths["/api/orgs/{org_id}/billing/profile"]["get"]["responses"]["200"]
-    assert profile["content"]["application/json"]["schema"]["anyOf"][0] == {
-        "$ref": "#/components/schemas/BillingProfile"
-    }
+def test_every_json_response_is_typed():
+    """A new route must declare a response model (a return annotation is enough), so the generated
+    client types its answer. A route that answers ``dict[str, Any]`` fails here."""
+    assert untyped_responses() == []
 
 
-def test_complaints_and_staff_engage_responses_are_typed():
-    prefixes = ("/api/cms/complaints", "/api/public/cms/complaints", "/api/engage/staff/")
-    assert untyped_responses(prefixes) == []
-    paths = openapi.build_schema()["paths"]
-    detail = paths["/api/cms/complaints/{complaint_id}"]["get"]["responses"]["200"]
-    assert detail["content"]["application/json"]["schema"] == {
+def _ok(path: str, method: str) -> dict:
+    return openapi.build_schema()["paths"][path][method]["responses"]["200"]["content"]
+
+
+def test_responses_name_their_models():
+    profile = _ok("/api/orgs/{org_id}/billing/profile", "get")["application/json"]["schema"]
+    assert profile["anyOf"][0] == {"$ref": "#/components/schemas/BillingProfile"}
+    assert _ok("/api/cms/complaints/{complaint_id}", "get")["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ComplaintDetail"
     }
-
-
-def test_files_vector_and_crawl_responses_are_typed():
-    prefixes = (
-        "/api/orgs/{org_id}/files",
-        "/api/orgs/{org_id}/vector",
-        "/api/orgs/{org_id}/crawl",
-    )
-    assert untyped_responses(prefixes) == []
-    paths = openapi.build_schema()["paths"]
-    search = paths["/api/orgs/{org_id}/vector/search"]["post"]["responses"]["200"]
-    assert search["content"]["application/json"]["schema"] == {
+    assert _ok("/api/cms/complaints/report.csv", "get") == {
+        "text/csv": {"schema": {"type": "string"}}
+    }
+    assert _ok("/api/orgs/{org_id}/vector/search", "post")["application/json"]["schema"] == {
         "$ref": "#/components/schemas/SearchOut"
     }
-
-
-def test_ai_gateway_responses_are_typed():
-    assert untyped_responses(("/api/v1/",)) == []
-    paths = openapi.build_schema()["paths"]
-    chat = paths["/api/v1/chat/completions"]["post"]["responses"]["200"]["content"]
+    chat = _ok("/api/v1/chat/completions", "post")
     assert chat["application/json"]["schema"] == {
         "$ref": "#/components/schemas/ChatCompletionResponse"
     }
     assert "text/event-stream" in chat
+    ready = openapi.build_schema()["paths"]["/api/ready"]["get"]["responses"]
+    assert ready["503"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Readiness"
+    }

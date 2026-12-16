@@ -13,6 +13,7 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from tsp.auth import CognitoVerifier
 from tsp.cache import cache_from_url
@@ -27,6 +28,15 @@ from .settings import Settings
 log = logging.getLogger("tsp.server")
 
 _TRACE_HEADERS = ("traceparent", "tracestate")
+
+
+class Health(BaseModel):
+    status: str
+
+
+class Readiness(BaseModel):
+    status: str = Field(description="ok, or degraded when a dependency did not answer")
+    checks: dict[str, str] = Field(description="ok or fail for each configured dependency")
 
 
 def _error(status: int, kind: str, message: str, request_id: str | None = None) -> JSONResponse:
@@ -212,11 +222,18 @@ def create_app(
     router = APIRouter()
 
     @router.get("/health")
-    async def health() -> dict[str, str]:
+    async def health() -> Health:
         """Liveness: the process is up. Used by the container health check; touches no dependency."""
-        return {"status": "ok"}
+        return Health(status="ok")
 
-    @router.get("/ready")
+    @router.get(
+        "/ready",
+        response_model=None,
+        responses={
+            200: {"model": Readiness},
+            503: {"model": Readiness, "description": "A dependency did not answer"},
+        },
+    )
     async def ready(request: Request) -> JSONResponse:
         """Readiness: every configured dependency answers."""
         st = request.app.state
@@ -231,9 +248,8 @@ def create_app(
         )
         status = {k: ("ok" if r is True else "fail") for k, r in zip(checks, results, strict=True)}
         ok = all(v == "ok" for v in status.values())
-        return JSONResponse(
-            {"status": "ok" if ok else "degraded", "checks": status}, status_code=200 if ok else 503
-        )
+        body = Readiness(status="ok" if ok else "degraded", checks=status)
+        return JSONResponse(body.model_dump(), status_code=200 if ok else 503)
 
     app.include_router(router, prefix=settings.api_prefix)
     # Added last, so it runs first: everything after it sees the viewer's real address.

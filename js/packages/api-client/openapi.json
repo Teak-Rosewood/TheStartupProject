@@ -386,6 +386,24 @@
         "title": "AttributionIn",
         "type": "object"
       },
+      "AttributionOut": {
+        "properties": {
+          "attribution_saved": {
+            "title": "Attribution Saved",
+            "type": "boolean"
+          },
+          "referral_credited": {
+            "title": "Referral Credited",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attribution_saved",
+          "referral_credited"
+        ],
+        "title": "AttributionOut",
+        "type": "object"
+      },
       "BillingOut": {
         "properties": {
           "credits": {
@@ -1990,6 +2008,32 @@
         "title": "EventsIn",
         "type": "object"
       },
+      "EventsLinked": {
+        "properties": {
+          "linked": {
+            "title": "Linked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "EventsLinked",
+        "type": "object"
+      },
+      "EventsStored": {
+        "properties": {
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored"
+        ],
+        "title": "EventsStored",
+        "type": "object"
+      },
       "FunctionCall": {
         "properties": {
           "arguments": {
@@ -2073,6 +2117,32 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Hits": {
+        "properties": {
+          "hits": {
+            "title": "Hits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hits"
+        ],
+        "title": "Hits",
         "type": "object"
       },
       "IdentifyIn": {
@@ -2795,6 +2865,50 @@
         "title": "KvIn",
         "type": "object"
       },
+      "KvKey": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "KvKey",
+        "type": "object"
+      },
+      "KvOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "KvOut",
+        "type": "object"
+      },
+      "LeadStatus": {
+        "properties": {
+          "status": {
+            "description": "check_your_inbox after joining, confirmed after confirming",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LeadStatus",
+        "type": "object"
+      },
       "LegalConfigOut": {
         "properties": {
           "consent_required": {
@@ -3215,6 +3329,24 @@
           "text"
         ],
         "title": "NoteIn",
+        "type": "object"
+      },
+      "NoteOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "NoteOut",
         "type": "object"
       },
       "NoteRef": {
@@ -4490,6 +4622,29 @@
         "title": "ReadIn",
         "type": "object"
       },
+      "Readiness": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "ok or fail for each configured dependency",
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "description": "ok, or degraded when a dependency did not answer",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "Readiness",
+        "type": "object"
+      },
       "ReasonBody": {
         "properties": {
           "reason": {
@@ -4502,6 +4657,24 @@
           "reason"
         ],
         "title": "ReasonBody",
+        "type": "object"
+      },
+      "ReferralOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "referred": {
+            "title": "Referred",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "referred"
+        ],
+        "title": "ReferralOut",
         "type": "object"
       },
       "ResolveBody": {
@@ -8132,11 +8305,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Collect Api Events Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EventsStored"
                 }
               }
             },
@@ -8174,11 +8343,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Identify Api Events Identify Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/EventsLinked"
                 }
               }
             },
@@ -8229,11 +8394,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Health Api Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
@@ -8251,11 +8412,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "integer"
-                  },
-                  "title": "Response Hits Api Hits Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Hits"
                 }
               }
             },
@@ -8322,9 +8479,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Kv Api Kv  Key  Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/KvOut"
                 }
               }
             },
@@ -8371,11 +8526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Put Kv Api Kv  Key  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/KvKey"
                 }
               }
             },
@@ -8413,11 +8564,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Join Api Leads Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LeadStatus"
                 }
               }
             },
@@ -8494,11 +8641,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Confirm Api Leads Confirm Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LeadStatus"
                 }
               }
             },
@@ -8627,9 +8770,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Attribute Api Me Attribution Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AttributionOut"
                 }
               }
             },
@@ -9026,9 +9167,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response My Referral Api Me Referral Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ReferralOut"
                 }
               }
             },
@@ -9047,8 +9186,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/NoteOut"
                   },
                   "title": "Response List Notes Api Notes Get",
                   "type": "array"
@@ -9077,9 +9215,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Add Note Api Notes Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NoteOut"
                 }
               }
             },
@@ -10979,8 +11115,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -11045,8 +11183,10 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -11200,10 +11340,22 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "A dependency did not answer"
           }
         },
         "summary": "Ready"

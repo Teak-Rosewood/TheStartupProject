@@ -2051,6 +2051,13 @@ export interface components {
             /** Referral Code */
             referral_code?: string | null;
         };
+        /** AttributionOut */
+        AttributionOut: {
+            /** Attribution Saved */
+            attribution_saved: boolean;
+            /** Referral Credited */
+            referral_credited: boolean;
+        };
         /** BillingOut */
         BillingOut: {
             /**
@@ -2636,6 +2643,16 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** EventsLinked */
+        EventsLinked: {
+            /** Linked */
+            linked: number;
+        };
+        /** EventsStored */
+        EventsStored: {
+            /** Stored */
+            stored: number;
+        };
         /** FunctionCall */
         FunctionCall: {
             /** Arguments */
@@ -2677,6 +2694,16 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Health */
+        Health: {
+            /** Status */
+            status: string;
+        };
+        /** Hits */
+        Hits: {
+            /** Hits */
+            hits: number;
         };
         /** IdentifyIn */
         IdentifyIn: {
@@ -2932,6 +2959,26 @@ export interface components {
             /** Value */
             value: unknown;
         };
+        /** KvKey */
+        KvKey: {
+            /** Key */
+            key: string;
+        };
+        /** KvOut */
+        KvOut: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: unknown;
+        };
+        /** LeadStatus */
+        LeadStatus: {
+            /**
+             * Status
+             * @description check_your_inbox after joining, confirmed after confirming
+             */
+            status: string;
+        };
         /** LegalConfigOut */
         LegalConfigOut: {
             /**
@@ -3103,6 +3150,13 @@ export interface components {
         };
         /** NoteIn */
         NoteIn: {
+            /** Text */
+            text: string;
+        };
+        /** NoteOut */
+        NoteOut: {
+            /** Id */
+            id: number;
             /** Text */
             text: string;
         };
@@ -3572,10 +3626,32 @@ export interface components {
             /** Ids */
             ids?: number[] | null;
         };
+        /** Readiness */
+        Readiness: {
+            /**
+             * Checks
+             * @description ok or fail for each configured dependency
+             */
+            checks: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @description ok, or degraded when a dependency did not answer
+             */
+            status: string;
+        };
         /** ReasonBody */
         ReasonBody: {
             /** Reason */
             reason: string;
+        };
+        /** ReferralOut */
+        ReferralOut: {
+            /** Code */
+            code: string;
+            /** Referred */
+            referred: number;
         };
         /** ResolveBody */
         ResolveBody: {
@@ -5551,9 +5627,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["EventsStored"];
                 };
             };
             /** @description Validation Error */
@@ -5586,9 +5660,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["EventsLinked"];
                 };
             };
             /** @description Validation Error */
@@ -5639,9 +5711,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
@@ -5661,9 +5731,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: number;
-                    };
+                    "application/json": components["schemas"]["Hits"];
                 };
             };
         };
@@ -5718,9 +5786,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["KvOut"];
                 };
             };
             /** @description Validation Error */
@@ -5755,9 +5821,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["KvKey"];
                 };
             };
             /** @description Validation Error */
@@ -5790,9 +5854,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["LeadStatus"];
                 };
             };
             /** @description Validation Error */
@@ -5854,9 +5916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["LeadStatus"];
                 };
             };
             /** @description Validation Error */
@@ -5982,9 +6042,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AttributionOut"];
                 };
             };
             /** @description Validation Error */
@@ -6355,9 +6413,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ReferralOut"];
                 };
             };
         };
@@ -6377,9 +6433,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["NoteOut"][];
                 };
             };
         };
@@ -6403,9 +6457,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["NoteOut"];
                 };
             };
             /** @description Validation Error */
@@ -7758,7 +7810,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/rss+xml": string;
                 };
             };
         };
@@ -7811,7 +7863,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/rss+xml": string;
                 };
             };
             /** @description Validation Error */
@@ -7906,7 +7958,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+            /** @description A dependency did not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
                 };
             };
         };

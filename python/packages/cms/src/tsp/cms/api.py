@@ -521,6 +521,11 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
     )
 
 
+_RSS: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}}
+}
+
+
 def build_public_router(
     session: Callable[..., Any],
     org: str | Callable[[Request], str],
@@ -643,7 +648,11 @@ def build_public_router(
         cache(response)
         return CorrectionsLog.model_validate({"corrections": await fetch(request, s, None)})
 
-    @r.get("/corrections.rss")
+    @r.get(
+        "/corrections.rss",
+        response_class=Response,
+        responses=_RSS,
+    )
     async def feed_rss(request: Request, s: AsyncSession = Depends(session)) -> Response:
         xml = _rss(title, base_url, await fetch(request, s, None), base_url)
         return Response(
@@ -657,7 +666,11 @@ def build_public_router(
         cache(response)
         return CorrectionsLog.model_validate({"corrections": await fetch(request, s, slug)})
 
-    @r.get("/items/{slug}/corrections.rss")
+    @r.get(
+        "/items/{slug}/corrections.rss",
+        response_class=Response,
+        responses=_RSS,
+    )
     async def item_rss(slug: str, request: Request, s: AsyncSession = Depends(session)) -> Response:
         xml = _rss(
             f"{title}: {slug}",
