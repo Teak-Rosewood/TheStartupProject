@@ -39,6 +39,13 @@ export class WebhooksApi {
     return (await unwrap(this.client.POST("/api/orgs/{org_id}/webhooks/{endpoint_id}/rotate", { params: this.endpoint(id) }))).secret;
   }
 
+  /** Turn an endpoint off (no new events) or back on (its failure count starts again). */
+  setEnabled(id: string, enabled: boolean): Promise<Endpoint> {
+    return enabled
+      ? unwrap(this.client.POST("/api/orgs/{org_id}/webhooks/{endpoint_id}/enable", { params: this.endpoint(id) }))
+      : unwrap(this.client.POST("/api/orgs/{org_id}/webhooks/{endpoint_id}/disable", { params: this.endpoint(id) }));
+  }
+
   async test(id: string): Promise<string> {
     return (await unwrap(this.client.POST("/api/orgs/{org_id}/webhooks/{endpoint_id}/test", { params: this.endpoint(id) })))
       .delivery_id;

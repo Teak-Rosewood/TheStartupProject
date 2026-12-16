@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) =>
 
 const endpoint = (over: Record<string, unknown> = {}) => ({
   id: "ep1", url: "https://hooks.example.com/in", events: ["invoice.paid"], description: "Accounts",
-  created_at: "2026-12-16T09:00:00Z", secret_hint: "a1b2", ...over,
+  created_at: "2026-12-16T09:00:00Z", secret_hint: "a1b2", disabled_at: null, disabled_reason: null, ...over,
 });
 const delivery = (over: Record<string, unknown> = {}) => ({
   id: "d1", event_id: "d1", endpoint_id: "ep1", event: "invoice.paid", status: "failed", attempts: 8,
@@ -104,6 +104,27 @@ describe("webhooks", () => {
     expect((await screen.findByRole("status")).textContent).toContain("whsec_new");
     expect(body).toEqual({ url: "https://hooks.example.com/in", events: ["credits.low"], description: "" });
     expect(await screen.findByText("credits.low")).toBeTruthy();
+  });
+
+  it("shows a turned-off endpoint and turns it back on", async () => {
+    const state = {
+      endpoints: [endpoint({ disabled_at: "2026-12-16T10:00:00Z", disabled_reason: "5 deliveries in a row failed" })] as unknown[],
+      deliveries: [] as unknown[],
+    };
+    let called = "";
+    withSession(
+      api(state, (req) => {
+        called = `${req.method} ${new URL(req.url).pathname}`;
+        state.endpoints = [endpoint()];
+        return json(endpoint());
+      }),
+    );
+    show();
+    expect(await screen.findByText("5 deliveries in a row failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(await screen.findByRole("button", { name: "Turn off" })).toBeTruthy();
+    expect(screen.getByText("On")).toBeTruthy();
+    expect(called).toBe("POST /api/orgs/o1/webhooks/ep1/enable");
   });
 
   it("rotates a secret, sends a test and removes an endpoint after asking", async () => {

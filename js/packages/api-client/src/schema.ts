@@ -1857,6 +1857,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable
+         * @description Turn the endpoint off: no new events, and its waiting deliveries fail.
+         */
+        post: operations["disable_api_orgs__org_id__webhooks__endpoint_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/webhooks/{endpoint_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable
+         * @description Turn the endpoint back on and clear its failure count.
+         */
+        post: operations["enable_api_orgs__org_id__webhooks__endpoint_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/webhooks/{endpoint_id}/rotate": {
         parameters: {
             query?: never;
@@ -2902,6 +2942,13 @@ export interface components {
             created_at: string;
             /** Description */
             description: string;
+            /**
+             * Disabled At
+             * @description When it was turned off; null: on
+             */
+            disabled_at?: string | null;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
             /** Events */
             events: string[];
             /** Id */
@@ -2946,6 +2993,13 @@ export interface components {
             created_at: string;
             /** Description */
             description: string;
+            /**
+             * Disabled At
+             * @description When it was turned off; null: on
+             */
+            disabled_at?: string | null;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
             /** Events */
             events: string[];
             /** Id */
@@ -8646,6 +8700,70 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_api_orgs__org_id__webhooks__endpoint_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_api_orgs__org_id__webhooks__endpoint_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointOut"];
+                };
             };
             /** @description Validation Error */
             422: {

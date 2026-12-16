@@ -117,6 +117,7 @@ from .notifications import (
     build_registry,
     build_webhooks,
     document_webhooks,
+    webhook_disabled_notice,
 )
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
@@ -499,6 +500,7 @@ def build_app(
         invites_per_day=invites_per_day(),
     )
     accounts.register_with_compliance(compliance)
+    webhooks.on_disabled = webhook_disabled_notice(accounts, notify_user)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
     llm = build_llm()
     registry = build_registry(notifier, compliance=compliance, payments=payments)

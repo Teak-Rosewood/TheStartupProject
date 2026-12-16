@@ -266,6 +266,26 @@ async def webhook_guard(url: str) -> Any:
     return await safe_url(url, allowed_ports=(443,))
 
 
+WEBHOOK_OFF_KIND = "webhooks.disabled"
+
+
+def webhook_disabled_notice(accounts: Any, notify: Any) -> Any:
+    """A ``Webhooks.on_disabled`` hook: an in-app notice (kind ``webhooks.disabled``) to each owner
+    and admin of the organization. ``notify`` has the signature of ``tsp.notify.notify_user``."""
+
+    async def hook(s: AsyncSession, ep: Any) -> None:
+        title = "A webhook endpoint was turned off"
+        body = (
+            f"{ep.url} stopped getting events: {ep.disabled_reason}. Check the receiver, send it "
+            "a test from the Webhooks page and turn it back on there."
+        )
+        for m, _user in await accounts.members(s, ep.org_id):
+            if m.role in ("owner", "admin"):
+                await notify(s, m.user_sub, WEBHOOK_OFF_KIND, title, body, None)
+
+    return hook
+
+
 def build_webhooks() -> Webhooks:
     """Outbound webhooks for organizations (``tsp.notify.webhooks``), checked by ``safe_url``."""
     return Webhooks(webhook_guard, events=WEBHOOK_EVENTS)

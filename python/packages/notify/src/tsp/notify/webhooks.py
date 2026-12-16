@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets as _secrets
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -35,6 +36,8 @@ from tsp.db import adopt_org, all_orgs_scope, org_scope, rescope_org
 from tsp.jobs import JobContext, JobRegistry, enqueue
 
 from .models import WebhookDelivery, WebhookEndpoint
+
+log = logging.getLogger("tsp.notify.webhooks")
 
 DELIVER_JOB = "notify.webhook_deliver"
 PRUNE_JOB = "notify.webhook_prune"
@@ -122,6 +125,8 @@ class Webhooks:
     ``events``: the event names endpoints may subscribe to (``None`` accepts any well-formed name);
     ``webhook.test`` is always allowed. ``client``: the ``httpx.AsyncClient`` to send with (one with
     a ``timeout`` second timeout is made otherwise). ``max_endpoints``: per organization.
+    ``disable_after``: failed deliveries in a row (each after all its retries) that turn an
+    endpoint off; ``on_disabled(session, endpoint)`` is then called, in a savepoint.
     """
 
     def __init__(
@@ -135,8 +140,12 @@ class Webhooks:
         retry_after: Sequence[int] = RETRY_AFTER,
         user_agent: str = "tsp-webhooks/1",
         clock: Callable[[], datetime] | None = None,
+        disable_after: int = 5,
+        on_disabled: Callable[[AsyncSession, WebhookEndpoint], Awaitable[None]] | None = None,
     ):
         self.guard = guard
+        self.disable_after = disable_after
+        self.on_disabled = on_disabled
         self.events = None if events is None else frozenset(events) | {TEST_EVENT}
         self.client = client or httpx.AsyncClient(timeout=timeout, follow_redirects=False)
         self.max_endpoints = max_endpoints
@@ -258,6 +267,44 @@ class Webhooks:
                          target=("webhook", endpoint_id), request=request, org_id=org_id)  # fmt: skip
         return ep.secret
 
+    async def set_enabled(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        endpoint_id: str,
+        enabled: bool,
+        *,
+        actor: Actor | None = None,
+        request: Any = None,
+    ) -> WebhookEndpoint:
+        """Turn an endpoint on (clearing its failure count) or off. A turned-off endpoint gets no
+        new events, and its waiting deliveries fail; a ``webhook.test`` still goes to it."""
+        ep = await self._endpoint(session, org_id, endpoint_id)
+        if enabled:
+            ep.disabled_at, ep.disabled_reason, ep.failures = None, None, 0
+        elif ep.disabled_at is None:
+            ep.disabled_at, ep.disabled_reason = self.clock(), "turned off by an admin"
+        await session.flush()
+        if actor is not None:
+            action = "webhook.enabled" if enabled else "webhook.disabled"
+            await record(session, action, actor=actor, target=("webhook", endpoint_id),
+                         request=request, org_id=org_id)  # fmt: skip
+        return ep
+
+    async def _failed_in_a_row(self, session: AsyncSession, ep: WebhookEndpoint) -> None:
+        ep.failures += 1
+        if ep.disabled_at is not None or ep.failures < self.disable_after:
+            return
+        ep.disabled_at = self.clock()
+        ep.disabled_reason = f"{ep.failures} deliveries in a row failed"
+        log.warning("webhook endpoint %s turned off: %s", ep.id, ep.disabled_reason)
+        if self.on_disabled is not None:
+            try:
+                async with session.begin_nested():
+                    await self.on_disabled(session, ep)
+            except Exception:
+                log.exception("on_disabled failed for webhook endpoint %s", ep.id)
+
     # -- events --------------------------------------------------------------------------------
 
     async def _queue(
@@ -301,7 +348,7 @@ class Webhooks:
             return [
                 await self._queue(session, ep, event, data)
                 for ep in list(endpoints)
-                if event in ep.events or "*" in ep.events
+                if (event in ep.events or "*" in ep.events) and ep.disabled_at is None
             ]
 
     async def send_test(self, session: AsyncSession, org_id: str, endpoint_id: str) -> str:
@@ -393,6 +440,10 @@ class Webhooks:
         if ep is None:
             return None
         now = self.clock()
+        if ep.disabled_at is not None and d.event != TEST_EVENT:
+            d.status, d.next_attempt_at, d.last_error = "failed", None, "the endpoint is turned off"
+            await session.flush()
+            return d.status
         body = _body(d.payload)
         keys = [ep.secret]
         if ep.previous_secret and ep.previous_secret_until and ep.previous_secret_until > now:
@@ -414,8 +465,11 @@ class Webhooks:
             d.last_error = f"{type(e).__name__}: {e}"[:500]
         if d.last_error is None:
             d.status, d.delivered_at, d.next_attempt_at = "delivered", now, None
+            ep.failures = 0
         elif d.attempts > len(self.retry_after):
             d.status, d.next_attempt_at = "failed", None
+            if d.event != TEST_EVENT:
+                await self._failed_in_a_row(session, ep)
         else:
             d.next_attempt_at = now + timedelta(seconds=self.retry_after[d.attempts - 1])
             await enqueue(session, DELIVER_JOB, {"delivery_id": d.id}, run_at=d.next_attempt_at,

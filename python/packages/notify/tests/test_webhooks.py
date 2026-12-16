@@ -289,6 +289,10 @@ async def test_admin_routes_manage_endpoints_and_audit_the_changes(db):
     assert queued.status_code == 202
     rows = (await t.get("/orgs/org-a/webhook-deliveries")).json()
     assert rows[0]["id"] == queued.json()["delivery_id"] and rows[0]["status"] == "pending"
+    off = (await t.post(f"/orgs/org-a/webhooks/{created['id']}/disable")).json()
+    assert off["disabled_reason"] == "turned off by an admin"
+    on = (await t.post(f"/orgs/org-a/webhooks/{created['id']}/enable")).json()
+    assert on["disabled_at"] is None
     rotated = (await t.post(f"/orgs/org-a/webhooks/{created['id']}/rotate")).json()["secret"]
     assert rotated != created["secret"]
     assert (await t.delete(f"/orgs/org-b/webhooks/{created['id']}")).status_code == 404
@@ -298,7 +302,13 @@ async def test_admin_routes_manage_endpoints_and_audit_the_changes(db):
         actions = (
             await s.execute(text("SELECT action, actor_sub FROM audit_log ORDER BY id"))
         ).all()
-    assert [a for a, _ in actions] == ["webhook.added", "webhook.secret_rotated", "webhook.removed"]
+    assert [a for a, _ in actions] == [
+        "webhook.added",
+        "webhook.disabled",
+        "webhook.enabled",
+        "webhook.secret_rotated",
+        "webhook.removed",
+    ]
     assert {sub for _, sub in actions} == {"user-1"}
 
 
@@ -362,6 +372,63 @@ async def test_admins_resend_failed_deliveries_through_the_route(db):
     async with db.session() as s:
         actions = (await s.execute(text("SELECT action FROM audit_log"))).scalars().all()
     assert actions == ["webhook.resent"]
+
+
+async def test_an_endpoint_that_keeps_failing_is_turned_off_until_an_admin_turns_it_on(db):
+    rx = Receiver(500)
+    told = []
+
+    async def on_disabled(s, ep):
+        told.append((ep.id, ep.disabled_reason))
+
+    w = hooks(rx, retry_after=(), disable_after=2, on_disabled=on_disabled)
+    async with db.session() as s:
+        ep, _ = await w.add_endpoint(s, "org-a", "https://hooks.example.com/in", ["*"])
+        first, second, third = [
+            (await w.emit(s, "org-a", "invoice.paid", {"n": n}))[0] for n in range(3)
+        ]
+    async with db.session() as s:
+        assert await w.deliver(s, first) == "failed"
+        assert (await s.get(type(ep), ep.id)).disabled_at is None  # one failure is not enough
+    async with db.session() as s:
+        assert await w.deliver(s, second) == "failed"
+    assert told == [(ep.id, "2 deliveries in a row failed")]
+    async with db.session() as s:
+        assert await w.deliver(s, third) == "failed"  # waiting deliveries fail without a request
+        assert (await s.get(WebhookDelivery, third)).last_error == "the endpoint is turned off"
+        assert await w.emit(s, "org-a", "invoice.paid", {}) == []  # no new events
+        test = await w.send_test(s, "org-a", ep.id)  # a test still goes
+    assert len(rx.requests) == 2
+    rx.statuses = [204]
+    async with db.session() as s:
+        assert await w.deliver(s, test) == "delivered"
+        on = await w.set_enabled(s, "org-a", ep.id, True)
+        assert on.disabled_at is None and on.failures == 0
+        assert len(await w.emit(s, "org-a", "invoice.paid", {})) == 1
+        off = await w.set_enabled(s, "org-a", ep.id, False)
+        assert off.disabled_reason == "turned off by an admin"
+        with pytest.raises(NoSuchEndpoint):
+            await w.set_enabled(s, "org-b", ep.id, True)
+
+
+async def test_a_delivered_event_resets_the_failure_count_and_tests_never_count(db):
+    rx = Receiver(500)
+    w = hooks(rx, retry_after=(), disable_after=2)
+    async with db.session() as s:
+        ep, _ = await w.add_endpoint(s, "org-a", "https://hooks.example.com/in", ["*"])
+        ids = [(await w.emit(s, "org-a", "invoice.paid", {}))[0] for _ in range(2)]
+        tests = [await w.send_test(s, "org-a", ep.id) for _ in range(3)]
+    for t in tests:
+        async with db.session() as s:
+            assert await w.deliver(s, t) == "failed"
+    async with db.session() as s:
+        await w.deliver(s, ids[0])
+        assert (await s.get(type(ep), ep.id)).failures == 1
+    rx.statuses = [204]
+    async with db.session() as s:
+        assert await w.deliver(s, ids[1]) == "delivered"
+        got = await s.get(type(ep), ep.id)
+        assert got.failures == 0 and got.disabled_at is None
 
 
 async def test_prune_keeps_pending_and_recent_deliveries(db):

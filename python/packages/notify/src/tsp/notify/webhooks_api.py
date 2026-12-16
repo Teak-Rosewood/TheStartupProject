@@ -28,6 +28,8 @@ class EndpointOut(BaseModel):
     description: str
     created_at: datetime
     secret_hint: str = Field(description="The last four characters of the signing secret")
+    disabled_at: datetime | None = Field(None, description="When it was turned off; null: on")
+    disabled_reason: str | None = None
 
 
 class EndpointCreated(EndpointOut):
@@ -68,6 +70,8 @@ def _out(ep: WebhookEndpoint) -> dict[str, Any]:
         "description": ep.description,
         "created_at": ep.created_at,
         "secret_hint": ep.secret[-4:],
+        "disabled_at": ep.disabled_at,
+        "disabled_reason": ep.disabled_reason,
     }
 
 
@@ -164,6 +168,39 @@ def build_webhooks_router(
         except (WebhookError, NoSuchEndpoint) as e:
             raise _bad(e) from e
         return SecretOut(secret=secret)
+
+    async def _switch(
+        org_id: str, endpoint_id: str, enabled: bool, request: Request, m: Any, s: AsyncSession
+    ) -> EndpointOut:
+        try:
+            ep = await webhooks.set_enabled(
+                s, org_id, endpoint_id, enabled, actor=actor(m), request=request
+            )
+        except (WebhookError, NoSuchEndpoint) as e:
+            raise _bad(e) from e
+        return EndpointOut(**_out(ep))
+
+    @r.post("/orgs/{org_id}/webhooks/{endpoint_id}/enable")
+    async def enable(
+        org_id: str,
+        endpoint_id: str,
+        request: Request,
+        m: Any = Depends(admin),
+        s: AsyncSession = Depends(session),
+    ) -> EndpointOut:
+        """Turn the endpoint back on and clear its failure count."""
+        return await _switch(org_id, endpoint_id, True, request, m, s)
+
+    @r.post("/orgs/{org_id}/webhooks/{endpoint_id}/disable")
+    async def disable(
+        org_id: str,
+        endpoint_id: str,
+        request: Request,
+        m: Any = Depends(admin),
+        s: AsyncSession = Depends(session),
+    ) -> EndpointOut:
+        """Turn the endpoint off: no new events, and its waiting deliveries fail."""
+        return await _switch(org_id, endpoint_id, False, request, m, s)
 
     @r.post("/orgs/{org_id}/webhooks/{endpoint_id}/test", status_code=202)
     async def send_test(

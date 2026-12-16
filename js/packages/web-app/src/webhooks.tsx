@@ -37,7 +37,8 @@ export function Webhooks() {
       <h1>Webhooks</h1>
       <p>
         {org.name}'s own systems get signed JSON when the events they pick happen. Each request carries a{" "}
-        <code>Webhook-Signature</code> header to check with the endpoint's secret.{" "}
+        <code>Webhook-Signature</code> header to check with the endpoint's secret. An endpoint whose deliveries
+        keep failing is turned off; send it a test, then turn it back on.{" "}
         <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
       </p>
       {secret && (
@@ -56,6 +57,7 @@ export function Webhooks() {
               <th>URL</th>
               <th>Events</th>
               <th>Secret</th>
+              <th>State</th>
               <th />
             </tr>
           </thead>
@@ -127,10 +129,23 @@ function EndpointRow({
       <td>{ep.events.includes("*") ? "All events" : ep.events.join(", ")}</td>
       <td>…{ep.secret_hint}</td>
       <td>
+        {ep.disabled_at ? (
+          <>
+            Turned off {when(ep.disabled_at)}
+            {ep.disabled_reason && <div>{ep.disabled_reason}</div>}
+          </>
+        ) : (
+          "On"
+        )}
+      </td>
+      <td>
         <button onClick={run(async () => { await api.test(ep.id); setNote("Test event queued."); onChanged(); })}>
           Send test
         </button>{" "}
         <button onClick={run(async () => onSecret({ url: ep.url, secret: await api.rotate(ep.id) }))}>Rotate secret</button>{" "}
+        <button onClick={run(async () => { await api.setEnabled(ep.id, !!ep.disabled_at); onChanged(); })}>
+          {ep.disabled_at ? "Turn on" : "Turn off"}
+        </button>{" "}
         {asking ? (
           <>
             Remove this endpoint? <button onClick={run(async () => { await api.remove(ep.id); onChanged(); })}>Remove</button>{" "}

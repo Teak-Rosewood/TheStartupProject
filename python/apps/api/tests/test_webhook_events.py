@@ -177,3 +177,32 @@ def test_stories_send_published_and_unpublished_without_the_reason():
         ("org1", "story.unpublished", {"item_id": "7f1c", "slug": "budget-2027", "type": "news"}),
     ]
     asyncio.run(Cms(SimpleNamespace(editors=[]), None).on_change(None, item, "unpublished", {}))
+
+
+def test_owners_and_admins_hear_when_an_endpoint_is_turned_off():
+    from tsp_api.notifications import webhook_disabled_notice
+
+    class Members:
+        async def members(self, s, org_id):
+            assert org_id == "org1"
+            return [
+                (SimpleNamespace(role=r, user_sub=sub), None)
+                for r, sub in (("owner", "u1"), ("admin", "u2"), ("member", "u3"))
+            ]
+
+    sent = []
+
+    async def notify(s, sub, kind, title, body, url):
+        sent.append((sub, kind, body))
+
+    ep = SimpleNamespace(
+        org_id="org1",
+        url="https://hooks.example.com/in",
+        disabled_reason="5 deliveries in a row failed",
+    )
+    asyncio.run(webhook_disabled_notice(Members(), notify)(None, ep))
+    assert [(sub, kind) for sub, kind, _ in sent] == [
+        ("u1", "webhooks.disabled"),
+        ("u2", "webhooks.disabled"),
+    ]
+    assert "5 deliveries in a row failed" in sent[0][2]

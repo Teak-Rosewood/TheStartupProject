@@ -98,6 +98,9 @@ class WebhookEndpoint(Base):
     previous_secret: Mapped[str | None] = mapped_column(Text)
     previous_secret_until: Mapped[datetime | None] = mapped_column(_TS)
     created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+    failures: Mapped[int] = mapped_column(Integer, server_default="0", default=0)  # failed in a row
+    disabled_at: Mapped[datetime | None] = mapped_column(_TS)  # turned off: no new events
+    disabled_reason: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (Index("ix_webhook_endpoints_org_id", "org_id"),)
 
