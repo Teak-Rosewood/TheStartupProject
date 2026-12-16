@@ -34,6 +34,8 @@ Reads are personal data for signed-in users: they are exported and erased with t
 | `POST /gifts` | signed in | creates a gift link token |
 | `POST /unlock` | signed in | spends one credit; 402 when none are left |
 
+`status` and `read` answer with `AccessOut` (`allowed`, `reason`, `remaining`, `wall`, `require_account`; `remaining` is -1 when nothing is metered), `gifts` with `GiftOut` (`token`) and `unlock` with `UnlockOut` (`unlocked`, `newly_unlocked`, `credits`). The generated API client carries these shapes.
+
 Pass `?g=TOKEN` to `status` or `read` to redeem a gift. Do not cache pages that include paywalled content at the edge without varying on the cookie.
 
 ## Row-level security

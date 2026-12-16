@@ -1921,6 +1921,35 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * AccessOut
+         * @description Whether this reader may read the item now, and why.
+         */
+        AccessOut: {
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Reason
+             * @description entitled (subscriber), free_quota, gift, unlocked, crawler, open (no policy applies) or wall
+             * @enum {string}
+             */
+            reason: "entitled" | "free_quota" | "gift" | "unlocked" | "crawler" | "wall" | "open";
+            /**
+             * Remaining
+             * @description further new items this reader may open in the window; -1 when not metered
+             */
+            remaining: number;
+            /**
+             * Require Account
+             * @description the wall here asks for a free account
+             */
+            require_account: boolean;
+            /**
+             * Wall
+             * @enum {string}
+             */
+            wall: "hard" | "soft";
+        };
         /** AnswerBody */
         AnswerBody: {
             /** Phase */
@@ -2153,6 +2182,14 @@ export interface components {
              * @default article
              */
             type?: string;
+        };
+        /** GiftOut */
+        GiftOut: {
+            /**
+             * Token
+             * @description add as ?g=<token> to the item's link
+             */
+            token: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2898,6 +2935,21 @@ export interface components {
         TextBody: {
             /** Text */
             text: string;
+        };
+        /** UnlockOut */
+        UnlockOut: {
+            /**
+             * Credits
+             * @description the reader's credits left with this organization
+             */
+            credits: number;
+            /**
+             * Newly Unlocked
+             * @description false when the item was already unlocked
+             */
+            newly_unlocked: boolean;
+            /** Unlocked */
+            unlocked: boolean;
         };
         /** UploadIn */
         UploadIn: {
@@ -6693,9 +6745,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["GiftOut"];
                 };
             };
             /** @description Validation Error */
@@ -6728,9 +6778,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccessOut"];
                 };
             };
             /** @description Validation Error */
@@ -6763,9 +6811,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AccessOut"];
                 };
             };
             /** @description Validation Error */
@@ -6798,9 +6844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UnlockOut"];
                 };
             };
             /** @description Validation Error */

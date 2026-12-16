@@ -66,3 +66,50 @@ async def test_http_flow_sets_a_cookie_counts_reads_and_walls(db):
             "/api/paywall/unlock", json={"org_id": ORG, "item_id": "c", "type": "recipe"}
         )
         assert ok.json() == {"unlocked": True, "newly_unlocked": True, "credits": 0}
+
+
+async def test_reader_routes_declare_their_response_shapes(db):
+    pw = Paywall(SECRET, MemCache(), resolver=NoDns())
+
+    async def optional_user():
+        return None
+
+    async def account():
+        return SimpleNamespace(sub="u1")
+
+    app = create_app(Settings(database_url=URL))
+    app.state.db = db
+    app.include_router(
+        build_router(pw, account, optional_user, db_session, secure_cookie=False), prefix="/api"
+    )
+    paths = app.openapi()["paths"]
+
+    def ref(path, method, code="200"):
+        content = paths[path][method]["responses"][code]["content"]["application/json"]
+        return content["schema"]["$ref"].rsplit("/", 1)[-1]
+
+    assert ref("/api/paywall/status", "get") == "AccessOut"
+    assert ref("/api/paywall/read", "post") == "AccessOut"
+    assert ref("/api/paywall/gifts", "post", "201") == "GiftOut"
+    assert ref("/api/paywall/unlock", "post") == "UnlockOut"
+    schemas = app.openapi()["components"]["schemas"]
+    assert set(schemas["AccessOut"]["properties"]) == {
+        "allowed",
+        "reason",
+        "remaining",
+        "wall",
+        "require_account",
+    }
+    assert "open" in schemas["AccessOut"]["properties"]["reason"]["enum"]
+    hdr = {"user-agent": "Mozilla/5.0 Firefox/130", "accept-language": "en"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://t", headers=hdr
+    ) as c:
+        r = await c.get("/api/paywall/status", params={"org_id": ORG, "item": "x"})
+        assert r.json() == {
+            "allowed": True,
+            "reason": "open",
+            "remaining": -1,
+            "wall": "hard",
+            "require_account": False,
+        }

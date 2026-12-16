@@ -32,6 +32,56 @@
         "title": "AcceptIn",
         "type": "object"
       },
+      "AccessOut": {
+        "description": "Whether this reader may read the item now, and why.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "entitled (subscriber), free_quota, gift, unlocked, crawler, open (no policy applies) or wall",
+            "enum": [
+              "entitled",
+              "free_quota",
+              "gift",
+              "unlocked",
+              "crawler",
+              "wall",
+              "open"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "remaining": {
+            "description": "further new items this reader may open in the window; -1 when not metered",
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "require_account": {
+            "description": "the wall here asks for a free account",
+            "title": "Require Account",
+            "type": "boolean"
+          },
+          "wall": {
+            "enum": [
+              "hard",
+              "soft"
+            ],
+            "title": "Wall",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed",
+          "reason",
+          "remaining",
+          "wall",
+          "require_account"
+        ],
+        "title": "AccessOut",
+        "type": "object"
+      },
       "AnswerBody": {
         "properties": {
           "phase": {
@@ -655,6 +705,20 @@
           "item_id"
         ],
         "title": "GiftIn",
+        "type": "object"
+      },
+      "GiftOut": {
+        "properties": {
+          "token": {
+            "description": "add as ?g=<token> to the item's link",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "GiftOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2688,6 +2752,31 @@
           "text"
         ],
         "title": "TextBody",
+        "type": "object"
+      },
+      "UnlockOut": {
+        "properties": {
+          "credits": {
+            "description": "the reader's credits left with this organization",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "newly_unlocked": {
+            "description": "false when the item was already unlocked",
+            "title": "Newly Unlocked",
+            "type": "boolean"
+          },
+          "unlocked": {
+            "title": "Unlocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "unlocked",
+          "newly_unlocked",
+          "credits"
+        ],
+        "title": "UnlockOut",
         "type": "object"
       },
       "UploadIn": {
@@ -8330,11 +8419,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Gift Api Paywall Gifts Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/GiftOut"
                 }
               }
             },
@@ -8372,9 +8457,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Read Api Paywall Read Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccessOut"
                 }
               }
             },
@@ -8432,9 +8515,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Status Api Paywall Status Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/AccessOut"
                 }
               }
             },
@@ -8472,9 +8553,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Unlock Api Paywall Unlock Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UnlockOut"
                 }
               }
             },
