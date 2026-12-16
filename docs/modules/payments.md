@@ -53,5 +53,7 @@ app.include_router(payments_api.build_router(payments, accounts_api.account, acc
 ```
 `python/apps/api/src/tsp_api/billing.py` builds all of it from environment variables. Migrations: `tsp-db migrate --module tsp.payments`. `RAZORPAY_API_BASE` sends Razorpay calls to a stand-in instead (http only on localhost); the browser tests in [`js/packages/e2e`](../../js/packages/e2e/README.md) use it.
 
+Every route declares its response model, so the generated client in `js/packages/api-client` types the plans, billing overview, checkout, invoices and their PDF link (`{url}`, a short-lived signed link, or `null` when there is no PDF yet). The billing profile is `null` until one is saved.
+
 ## Staff console
 Finance and superadmin see payments, subscriptions, invoices, refunds and transfers; finance can request a refund (reason required) and download a financial year's invoice CSV; support sees payments and subscriptions only. Every action is audited ([accounts and admin](accounts-admin.md)).

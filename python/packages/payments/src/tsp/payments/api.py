@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -32,6 +33,74 @@ class ConfirmIn(BaseModel):
 
 class CancelIn(BaseModel):
     at_cycle_end: bool = True
+
+
+class PlanOut(BaseModel):
+    code: str
+    name: str
+    kind: str = Field(description="subscription, one_time or credit_pack")
+    amount: int = Field(description="Price in minor units (paise, cents), tax inclusive")
+    currency: str
+    interval: str | None = Field(description="month or year, for subscriptions")
+    credits: int | None
+    features: dict[str, Any]
+
+
+class BillingOut(BaseModel):
+    plan: str | None
+    features: dict[str, Any]
+    subscription_status: str | None
+    valid_until: datetime | None
+    credits: int = Field(description="Prepaid credit balance")
+
+
+class CheckoutOut(BaseModel):
+    provider: str
+    kind: str = Field(description="order or subscription")
+    checkout: dict[str, Any] = Field(
+        description="Hand to the provider's browser SDK (Razorpay) or redirect to its url (Stripe)"
+    )
+
+
+class ConfirmOut(BaseModel):
+    verified: bool
+
+
+class CancelOut(BaseModel):
+    status: str
+    cancel_at_period_end: bool
+
+
+class BillingProfile(BaseModel):
+    legal_name: str
+    email: str
+    address: str
+    gstin: str | None
+    country: str
+    state_code: str | None
+
+
+class ProfileSaved(BaseModel):
+    gstin: str | None
+    state_code: str | None
+
+
+class InvoiceOut(BaseModel):
+    id: str
+    number: str
+    kind: str = Field(description="invoice or credit_note")
+    issued_at: datetime
+    total: int = Field(description="Minor units")
+    currency: str
+
+
+class InvoicePdf(BaseModel):
+    url: str | None = Field(description="A short-lived link to the PDF, or null if none was made")
+
+
+class WebhookOut(BaseModel):
+    processed: int
+    duplicates: int
 
 
 class ProfileIn(BaseModel):
@@ -68,33 +137,33 @@ def build_router(
     member = org_member("member")
 
     @r.get("/billing/plans")
-    async def plans(s: AsyncSession = Depends(session)) -> list[dict[str, Any]]:
+    async def plans(s: AsyncSession = Depends(session)) -> list[PlanOut]:
         return [
-            {
-                "code": x.code,
-                "name": x.name,
-                "kind": x.kind,
-                "amount": x.amount,
-                "currency": x.currency,
-                "interval": x.interval,
-                "credits": x.credits,
-                "features": x.features,
-            }
+            PlanOut(
+                code=x.code,
+                name=x.name,
+                kind=x.kind,
+                amount=x.amount,
+                currency=x.currency,
+                interval=x.interval,
+                credits=x.credits,
+                features=x.features,
+            )
             for x in await p.plans(s)
         ]
 
     @r.get("/orgs/{org_id}/billing")
     async def overview(
         org_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> BillingOut:
         ent = await p.entitlements(s, org_id)
-        return {
-            "plan": ent.plan_code,
-            "features": ent.features,
-            "subscription_status": ent.subscription_status,
-            "valid_until": ent.valid_until,
-            "credits": await p.credit_balance(s, org_id),
-        }
+        return BillingOut(
+            plan=ent.plan_code,
+            features=ent.features,
+            subscription_status=ent.subscription_status,
+            valid_until=ent.valid_until,
+            credits=await p.credit_balance(s, org_id),
+        )
 
     @r.post("/orgs/{org_id}/billing/checkout", status_code=201)
     async def checkout(
@@ -104,7 +173,7 @@ def build_router(
         u: Any = Depends(account),
         _m: Any = Depends(admin),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> CheckoutOut:
         try:
             co = await p.start_checkout(
                 s,
@@ -117,10 +186,10 @@ def build_router(
             )
         except (PaymentsError, ProviderError) as e:
             raise _http(e) from e
-        return {"provider": co.provider, "kind": co.kind, "checkout": co.payload}
+        return CheckoutOut(provider=co.provider, kind=co.kind, checkout=co.payload)
 
     @r.post("/orgs/{org_id}/billing/confirm")
-    async def confirm(org_id: str, body: ConfirmIn, _m: Any = Depends(admin)) -> dict[str, bool]:
+    async def confirm(org_id: str, body: ConfirmIn, _m: Any = Depends(admin)) -> ConfirmOut:
         """UX only: tells the browser the callback was genuine. Access is granted by the webhook."""
         try:
             ok = p.provider(body.provider).verify_checkout(
@@ -131,7 +200,7 @@ def build_router(
             )
         except PaymentsError as e:
             raise _http(e) from e
-        return {"verified": ok}
+        return ConfirmOut(verified=ok)
 
     @r.post("/orgs/{org_id}/billing/cancel")
     async def cancel(
@@ -141,45 +210,44 @@ def build_router(
         u: Any = Depends(account),
         _m: Any = Depends(admin),
         s: AsyncSession = Depends(session),
-    ) -> dict[str, Any]:
+    ) -> CancelOut:
         try:
             sub = await p.cancel(s, org_id, u.sub, at_cycle_end=body.at_cycle_end, request=request)
         except (PaymentsError, ProviderError) as e:
             raise _http(e) from e
-        return {"status": sub.status, "cancel_at_period_end": sub.cancel_at_period_end}
+        return CancelOut(status=sub.status, cancel_at_period_end=sub.cancel_at_period_end)
 
     @r.get("/orgs/{org_id}/billing/profile")
     async def get_profile(
         org_id: str, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> BillingProfile | None:
+        """The organization's billing details, or null before any are saved."""
         prof = await p.get_profile(s, org_id)
-        return (
-            {}
-            if prof is None
-            else {
-                "legal_name": prof.legal_name,
-                "email": prof.email,
-                "address": prof.address,
-                "gstin": prof.gstin,
-                "country": prof.country,
-                "state_code": prof.state_code,
-            }
+        if prof is None:
+            return None
+        return BillingProfile(
+            legal_name=prof.legal_name,
+            email=prof.email,
+            address=prof.address,
+            gstin=prof.gstin,
+            country=prof.country,
+            state_code=prof.state_code,
         )
 
     @r.put("/orgs/{org_id}/billing/profile")
     async def put_profile(
         org_id: str, body: ProfileIn, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> ProfileSaved:
         try:
             prof = await p.set_profile(s, org_id, **body.model_dump())
         except ValueError as e:
             raise _http(e) from e
-        return {"gstin": prof.gstin, "state_code": prof.state_code}
+        return ProfileSaved(gstin=prof.gstin, state_code=prof.state_code)
 
     @r.get("/orgs/{org_id}/invoices")
     async def invoices(
         org_id: str, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
-    ) -> list[dict[str, Any]]:
+    ) -> list[InvoiceOut]:
         await rescope_org(s, org_id)
         rows = (
             await s.execute(
@@ -190,31 +258,32 @@ def build_router(
             )
         ).scalars()
         return [
-            {
-                "id": i.id,
-                "number": i.number,
-                "kind": i.kind,
-                "issued_at": i.issued_at,
-                "total": i.total,
-                "currency": i.currency,
-            }
+            InvoiceOut(
+                id=i.id,
+                number=i.number,
+                kind=i.kind,
+                issued_at=i.issued_at,
+                total=i.total,
+                currency=i.currency,
+            )
             for i in rows
         ]
 
     @r.get("/orgs/{org_id}/invoices/{invoice_id}/pdf")
     async def invoice_pdf(
         org_id: str, invoice_id: str, _m: Any = Depends(admin), s: AsyncSession = Depends(session)
-    ) -> dict[str, str | None]:
+    ) -> InvoicePdf:
+        """A short-lived link to the invoice's PDF (JSON, not the PDF itself)."""
         await rescope_org(s, org_id)
         inv = await s.get(Invoice, invoice_id)
         if inv is None or inv.org_id != org_id or p.invoicer is None:
             raise HTTPException(404, "not found")
-        return {"url": await p.invoicer.pdf_url(inv)}
+        return InvoicePdf(url=await p.invoicer.pdf_url(inv))
 
     @r.post("/webhooks/{provider}")
     async def webhook(
         provider: str, request: Request, s: AsyncSession = Depends(session)
-    ) -> dict[str, Any]:
+    ) -> WebhookOut:
         body = await request.body()
         try:
             result = await p.handle_webhook(s, provider, body, dict(request.headers))
@@ -229,7 +298,7 @@ def build_router(
         await (
             s.commit()
         )  # acknowledge only after the work is durable; an error above makes the gateway retry
-        return {"processed": result.processed, "duplicates": result.duplicates}
+        return WebhookOut(processed=result.processed, duplicates=result.duplicates)
 
     return r
 

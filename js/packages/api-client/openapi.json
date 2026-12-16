@@ -386,6 +386,115 @@
         "title": "AttributionIn",
         "type": "object"
       },
+      "BillingOut": {
+        "properties": {
+          "credits": {
+            "description": "Prepaid credit balance",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "features": {
+            "additionalProperties": true,
+            "title": "Features",
+            "type": "object"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "subscription_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Status"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "plan",
+          "features",
+          "subscription_status",
+          "valid_until",
+          "credits"
+        ],
+        "title": "BillingOut",
+        "type": "object"
+      },
+      "BillingProfile": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "legal_name": {
+            "title": "Legal Name",
+            "type": "string"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "legal_name",
+          "email",
+          "address",
+          "gstin",
+          "country",
+          "state_code"
+        ],
+        "title": "BillingProfile",
+        "type": "object"
+      },
       "CancelIn": {
         "properties": {
           "at_cycle_end": {
@@ -395,6 +504,24 @@
           }
         },
         "title": "CancelIn",
+        "type": "object"
+      },
+      "CancelOut": {
+        "properties": {
+          "cancel_at_period_end": {
+            "title": "Cancel At Period End",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "cancel_at_period_end"
+        ],
+        "title": "CancelOut",
         "type": "object"
       },
       "ChatRequest": {
@@ -503,6 +630,32 @@
         "title": "CheckoutIn",
         "type": "object"
       },
+      "CheckoutOut": {
+        "properties": {
+          "checkout": {
+            "additionalProperties": true,
+            "description": "Hand to the provider's browser SDK (Razorpay) or redirect to its url (Stripe)",
+            "title": "Checkout",
+            "type": "object"
+          },
+          "kind": {
+            "description": "order or subscription",
+            "title": "Kind",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "kind",
+          "checkout"
+        ],
+        "title": "CheckoutOut",
+        "type": "object"
+      },
       "CollectionIn": {
         "properties": {
           "embed_model": {
@@ -578,6 +731,19 @@
           "signature"
         ],
         "title": "ConfirmIn",
+        "type": "object"
+      },
+      "ConfirmOut": {
+        "properties": {
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "verified"
+        ],
+        "title": "ConfirmOut",
         "type": "object"
       },
       "ConsentStatusOut": {
@@ -716,6 +882,29 @@
           "url"
         ],
         "title": "DataExportOut",
+        "type": "object"
+      },
+      "DayUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "requests",
+          "credits"
+        ],
+        "title": "DayUsage",
         "type": "object"
       },
       "DeletionCancelledOut": {
@@ -1121,6 +1310,68 @@
           "token"
         ],
         "title": "InviteOut",
+        "type": "object"
+      },
+      "InvoiceOut": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "kind": {
+            "description": "invoice or credit_note",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "total": {
+            "description": "Minor units",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "issued_at",
+          "total",
+          "currency"
+        ],
+        "title": "InvoiceOut",
+        "type": "object"
+      },
+      "InvoicePdf": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A short-lived link to the PDF, or null if none was made",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "InvoicePdf",
         "type": "object"
       },
       "ItemBody": {
@@ -1842,6 +2093,29 @@
         "title": "MemberOut",
         "type": "object"
       },
+      "ModelUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "requests",
+          "credits"
+        ],
+        "title": "ModelUsage",
+        "type": "object"
+      },
       "MySubmission": {
         "description": "One of the reader's own takes, with any publisher, and where moderation stands.",
         "properties": {
@@ -2233,6 +2507,72 @@
         "title": "PingOut",
         "type": "object"
       },
+      "PlanOut": {
+        "properties": {
+          "amount": {
+            "description": "Price in minor units (paise, cents), tax inclusive",
+            "title": "Amount",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": true,
+            "title": "Features",
+            "type": "object"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "month or year, for subscriptions",
+            "title": "Interval"
+          },
+          "kind": {
+            "description": "subscription, one_time or credit_pack",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "kind",
+          "amount",
+          "currency",
+          "interval",
+          "credits",
+          "features"
+        ],
+        "title": "PlanOut",
+        "type": "object"
+      },
       "PollAggregate": {
         "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). Each part is null while fewer than ``min_k`` people are behind it.",
         "properties": {
@@ -2607,6 +2947,38 @@
           "name"
         ],
         "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProfileSaved": {
+        "properties": {
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "state_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State Code"
+          }
+        },
+        "required": [
+          "gstin",
+          "state_code"
+        ],
+        "title": "ProfileSaved",
         "type": "object"
       },
       "PublicCorrection": {
@@ -3452,6 +3824,55 @@
         "title": "UploadIn",
         "type": "object"
       },
+      "UsageSummary": {
+        "properties": {
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/DayUsage"
+            },
+            "title": "By Day",
+            "type": "array"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "title": "By Model",
+            "type": "array"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "by_model",
+          "by_day"
+        ],
+        "title": "UsageSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3674,6 +4095,24 @@
         "title": "VersionSummary",
         "type": "object"
       },
+      "WebhookOut": {
+        "properties": {
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "processed",
+          "duplicates"
+        ],
+        "title": "WebhookOut",
+        "type": "object"
+      },
       "tsp__accounts__api__MeOut": {
         "properties": {
           "email": {
@@ -3892,8 +4331,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PlanOut"
                   },
                   "title": "Response Plans Api Billing Plans Get",
                   "type": "array"
@@ -7599,9 +8037,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Overview Api Orgs  Org Id  Billing Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/BillingOut"
                 }
               }
             },
@@ -7650,9 +8086,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Cancel Api Orgs  Org Id  Billing Cancel Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CancelOut"
                 }
               }
             },
@@ -7701,9 +8135,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Checkout Api Orgs  Org Id  Billing Checkout Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/CheckoutOut"
                 }
               }
             },
@@ -7753,11 +8185,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Confirm Api Orgs  Org Id  Billing Confirm Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ConfirmOut"
                 }
               }
             },
@@ -7779,6 +8207,7 @@
     },
     "/api/orgs/{org_id}/billing/profile": {
       "get": {
+        "description": "The organization's billing details, or null before any are saved.",
         "operationId": "get_profile_api_orgs__org_id__billing_profile_get",
         "parameters": [
           {
@@ -7796,9 +8225,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Profile Api Orgs  Org Id  Billing Profile Get",
-                  "type": "object"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BillingProfile"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Profile Api Orgs  Org Id  Billing Profile Get"
                 }
               }
             },
@@ -7845,9 +8280,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Put Profile Api Orgs  Org Id  Billing Profile Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProfileSaved"
                 }
               }
             },
@@ -8515,8 +8948,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/InvoiceOut"
                   },
                   "title": "Response Invoices Api Orgs  Org Id  Invoices Get",
                   "type": "array"
@@ -8541,6 +8973,7 @@
     },
     "/api/orgs/{org_id}/invoices/{invoice_id}/pdf": {
       "get": {
+        "description": "A short-lived link to the invoice's PDF (JSON, not the PDF itself).",
         "operationId": "invoice_pdf_api_orgs__org_id__invoices__invoice_id__pdf_get",
         "parameters": [
           {
@@ -8567,18 +9000,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "title": "Response Invoice Pdf Api Orgs  Org Id  Invoices  Invoice Id  Pdf Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/InvoicePdf"
                 }
               }
             },
@@ -8769,9 +9191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Usage Api Orgs  Org Id  Usage Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/UsageSummary"
                 }
               }
             },
@@ -9668,9 +10088,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Webhook Api Webhooks  Provider  Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebhookOut"
                 }
               }
             },

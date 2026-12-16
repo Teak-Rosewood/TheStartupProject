@@ -1291,7 +1291,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Profile */
+        /**
+         * Get Profile
+         * @description The organization's billing details, or null before any are saved.
+         */
         get: operations["get_profile_api_orgs__org_id__billing_profile_get"];
         /** Put Profile */
         put: operations["put_profile_api_orgs__org_id__billing_profile_put"];
@@ -1498,7 +1501,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Invoice Pdf */
+        /**
+         * Invoice Pdf
+         * @description A short-lived link to the invoice's PDF (JSON, not the PDF itself).
+         */
         get: operations["invoice_pdf_api_orgs__org_id__invoices__invoice_id__pdf_get"];
         put?: never;
         post?: never;
@@ -2045,6 +2051,39 @@ export interface components {
             /** Referral Code */
             referral_code?: string | null;
         };
+        /** BillingOut */
+        BillingOut: {
+            /**
+             * Credits
+             * @description Prepaid credit balance
+             */
+            credits: number;
+            /** Features */
+            features: {
+                [key: string]: unknown;
+            };
+            /** Plan */
+            plan: string | null;
+            /** Subscription Status */
+            subscription_status: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+        };
+        /** BillingProfile */
+        BillingProfile: {
+            /** Address */
+            address: string;
+            /** Country */
+            country: string;
+            /** Email */
+            email: string;
+            /** Gstin */
+            gstin: string | null;
+            /** Legal Name */
+            legal_name: string;
+            /** State Code */
+            state_code: string | null;
+        };
         /** CancelIn */
         CancelIn: {
             /**
@@ -2052,6 +2091,13 @@ export interface components {
              * @default true
              */
             at_cycle_end?: boolean;
+        };
+        /** CancelOut */
+        CancelOut: {
+            /** Cancel At Period End */
+            cancel_at_period_end: boolean;
+            /** Status */
+            status: string;
         };
         /**
          * ChatRequest
@@ -2094,6 +2140,23 @@ export interface components {
             /** Provider */
             provider?: string | null;
         };
+        /** CheckoutOut */
+        CheckoutOut: {
+            /**
+             * Checkout
+             * @description Hand to the provider's browser SDK (Razorpay) or redirect to its url (Stripe)
+             */
+            checkout: {
+                [key: string]: unknown;
+            };
+            /**
+             * Kind
+             * @description order or subscription
+             */
+            kind: string;
+            /** Provider */
+            provider: string;
+        };
         /** CollectionIn */
         CollectionIn: {
             /** Embed Model */
@@ -2113,6 +2176,11 @@ export interface components {
             signature: string;
             /** Subscription Id */
             subscription_id?: string | null;
+        };
+        /** ConfirmOut */
+        ConfirmOut: {
+            /** Verified */
+            verified: boolean;
         };
         /** ConsentStatusOut */
         ConsentStatusOut: {
@@ -2172,6 +2240,15 @@ export interface components {
              * @description A download link once the export is ready, for an hour
              */
             url: string | null;
+        };
+        /** DayUsage */
+        DayUsage: {
+            /** Credits */
+            credits: number;
+            /** Day */
+            day: string;
+            /** Requests */
+            requests: number;
         };
         /** DeletionCancelledOut */
         DeletionCancelledOut: {
@@ -2344,6 +2421,38 @@ export interface components {
              * @description Shown once: email it to the invitee or copy the link
              */
             token: string;
+        };
+        /** InvoiceOut */
+        InvoiceOut: {
+            /** Currency */
+            currency: string;
+            /** Id */
+            id: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /**
+             * Kind
+             * @description invoice or credit_note
+             */
+            kind: string;
+            /** Number */
+            number: string;
+            /**
+             * Total
+             * @description Minor units
+             */
+            total: number;
+        };
+        /** InvoicePdf */
+        InvoicePdf: {
+            /**
+             * Url
+             * @description A short-lived link to the PDF, or null if none was made
+             */
+            url: string | null;
         };
         /** ItemBody */
         ItemBody: {
@@ -2579,6 +2688,15 @@ export interface components {
             /** Sub */
             sub: string;
         };
+        /** ModelUsage */
+        ModelUsage: {
+            /** Credits */
+            credits: number;
+            /** Model */
+            model: string;
+            /** Requests */
+            requests: number;
+        };
         /**
          * MySubmission
          * @description One of the reader's own takes, with any publisher, and where moderation stands.
@@ -2742,6 +2860,36 @@ export interface components {
             /** Streak Week Met */
             streak_week_met: boolean;
         };
+        /** PlanOut */
+        PlanOut: {
+            /**
+             * Amount
+             * @description Price in minor units (paise, cents), tax inclusive
+             */
+            amount: number;
+            /** Code */
+            code: string;
+            /** Credits */
+            credits: number | null;
+            /** Currency */
+            currency: string;
+            /** Features */
+            features: {
+                [key: string]: unknown;
+            };
+            /**
+             * Interval
+             * @description month or year, for subscriptions
+             */
+            interval: string | null;
+            /**
+             * Kind
+             * @description subscription, one_time or credit_pack
+             */
+            kind: string;
+            /** Name */
+            name: string;
+        };
         /**
          * PollAggregate
          * @description Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
@@ -2848,6 +2996,13 @@ export interface components {
             name: string | null;
             /** Sub */
             sub: string;
+        };
+        /** ProfileSaved */
+        ProfileSaved: {
+            /** Gstin */
+            gstin: string | null;
+            /** State Code */
+            state_code: string | null;
         };
         /**
          * PublicCorrection
@@ -3209,6 +3364,23 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** UsageSummary */
+        UsageSummary: {
+            /** By Day */
+            by_day: components["schemas"]["DayUsage"][];
+            /** By Model */
+            by_model: components["schemas"]["ModelUsage"][];
+            /** Credits */
+            credits: number;
+            /** Days */
+            days: number;
+            /** Requests */
+            requests: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -3310,6 +3482,13 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** WebhookOut */
+        WebhookOut: {
+            /** Duplicates */
+            duplicates: number;
+            /** Processed */
+            processed: number;
+        };
         /** MeOut */
         tsp__accounts__api__MeOut: {
             /**
@@ -3410,9 +3589,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["PlanOut"][];
                 };
             };
         };
@@ -5943,9 +6120,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BillingOut"];
                 };
             };
             /** @description Validation Error */
@@ -5980,9 +6155,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CancelOut"];
                 };
             };
             /** @description Validation Error */
@@ -6017,9 +6190,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CheckoutOut"];
                 };
             };
             /** @description Validation Error */
@@ -6054,9 +6225,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["ConfirmOut"];
                 };
             };
             /** @description Validation Error */
@@ -6087,9 +6256,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["BillingProfile"] | null;
                 };
             };
             /** @description Validation Error */
@@ -6124,9 +6291,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProfileSaved"];
                 };
             };
             /** @description Validation Error */
@@ -6571,9 +6736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["InvoiceOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6605,9 +6768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string | null;
-                    };
+                    "application/json": components["schemas"]["InvoicePdf"];
                 };
             };
             /** @description Validation Error */
@@ -6737,9 +6898,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["UsageSummary"];
                 };
             };
             /** @description Validation Error */
@@ -7422,9 +7581,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WebhookOut"];
                 };
             };
             /** @description Validation Error */

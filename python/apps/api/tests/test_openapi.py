@@ -87,3 +87,45 @@ def test_the_sample_app_serves_each_route_once():
     keys = [(c.path, m) for c in iter_route_contexts(app.routes) for m in (c.methods or ())]
     assert sorted({k for k in keys if keys.count(k) > 1}) == []
     assert keys.count(("/api/me", "GET")) == 1
+
+
+def _typed(schema: dict) -> bool:
+    if "$ref" in schema:
+        return True
+    if schema.get("type") == "array":
+        return _typed(schema.get("items", {}))
+    if "anyOf" in schema:
+        return all(_typed(s) for s in schema["anyOf"] if s.get("type") != "null")
+    if schema.get("type") == "object":
+        return bool(schema.get("properties"))
+    return schema.get("type") in ("string", "integer", "number", "boolean")
+
+
+def untyped_responses(prefixes: tuple[str, ...]) -> list[str]:
+    """Routes under ``prefixes`` whose successful JSON response is an untyped object."""
+    out = []
+    for path, ops in openapi.build_schema()["paths"].items():
+        if not path.startswith(prefixes):
+            continue
+        for method, op in ops.items():
+            for code, resp in op["responses"].items():
+                body = resp.get("content", {}).get("application/json", {}).get("schema")
+                if code.startswith("2") and body is not None and not _typed(body):
+                    out.append(f"{method.upper()} {path}")
+    return out
+
+
+def test_billing_and_usage_responses_are_typed():
+    prefixes = (
+        "/api/billing/",
+        "/api/orgs/{org_id}/billing",
+        "/api/orgs/{org_id}/invoices",
+        "/api/orgs/{org_id}/usage",
+        "/api/webhooks/",
+    )
+    assert untyped_responses(prefixes) == []
+    paths = openapi.build_schema()["paths"]
+    profile = paths["/api/orgs/{org_id}/billing/profile"]["get"]["responses"]["200"]
+    assert profile["content"]["application/json"]["schema"]["anyOf"][0] == {
+        "$ref": "#/components/schemas/BillingProfile"
+    }
