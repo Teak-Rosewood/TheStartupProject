@@ -70,6 +70,8 @@ The brief in `docs/plans/08-vector.md` listed routes without the organization in
 | `VECTOR_METRICS` | `cloudwatch` sends search latency and the indexing queue to CloudWatch (see Metrics and alarms) |
 | `VECTOR_HINGLISH_MODEL` | a chat model that writes Hinglish queries in Devanagari before searching (off when unset; see Languages) |
 
+**Web app.** `/app/orgs/{id}/search` (`js/packages/web-app/src/search.tsx`) lists the organization's collections and the newest 500 documents of the one picked, with each document's status and error. Members add pasted text and try a search, which shows each passage's title, match score and source. Owners and admins make collections and delete documents. A 404 on the collection list means the API was built without vector search, and a 503 on adding or searching means `kill:vector` is on; the page says which.
+
 When a document finishes indexing the sample API sends `document.indexed` (or `document.failed`) to the organization's webhooks through `on_status`; see [jobs-notify.md](jobs-notify.md#outbound-webhooks). A failing `on_status` is logged and never undoes the document's status.
 
 Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents and passages per plan. The flag `kill:vector` switches the routes off. In AWS set these through `EnvConfig.vector` (`VectorConfig`): `mode="s3vectors"` adds a retained vector bucket and gives the API task access to it only.
