@@ -211,6 +211,8 @@ WEBHOOK_EVENTS: tuple[str, ...] = (
     "document.failed",
     "credits.low",
     "credits.empty",
+    "story.published",
+    "story.unpublished",
 )
 
 

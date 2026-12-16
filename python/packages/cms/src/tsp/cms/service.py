@@ -61,6 +61,12 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+# ``on_change(session, item, event, info)``: ``event`` is ``published`` (``info``: ``version``, the
+# published version's number, and ``correction``, the kind when a published version was replaced,
+# else None) or ``unpublished`` (``info`` empty). Called in the change's transaction, in a savepoint.
+OnChange = Callable[[AsyncSession, Item, str, dict[str, Any]], Awaitable[None]]
+
+
 class CmsService:
     """Items, versions, language variants and the publish workflow for one session.
 
@@ -83,6 +89,7 @@ class CmsService:
         allow_self_approval: bool = False,
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
+        on_change: OnChange | None = None,
     ):
         self.s = session
         self.checks = checks or default_registry()
@@ -90,6 +97,7 @@ class CmsService:
         self.allow_self_approval = allow_self_approval
         self.lifecycle = lifecycle or LifecycleConfig()
         self.notify_review_due = notify_review_due
+        self.on_change = on_change
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -649,7 +657,22 @@ class CmsService:
             number=version.number,
             warnings=warnings,
         )
+        replaced = previous is not None and previous != version.id
+        await self._changed(
+            item, "published", {"version": version.number, "correction": kind if replaced else None}
+        )
         return item
+
+    async def _changed(self, item: Item, event: str, info: dict[str, Any]) -> None:
+        """Run ``on_change``; a failure is logged and never undoes the change."""
+        if self.on_change is None:
+            return
+        try:
+            async with self.s.begin_nested():
+                await self.on_change(self.s, item, event, info)
+        except Exception:
+            log.exception("on_change %s failed for item %s", event, item.id)
+        await rescope_org(self.s, item.org_id)
 
     async def unpublish(self, org_id: str, item_id: uuid.UUID, reason: str, actor: Actor) -> Item:
         item = await self.get(org_id, item_id)
@@ -663,6 +686,7 @@ class CmsService:
         item.state, item.published_version_id, item.publish_at = "unpublished", None, None
         item.review_due_at = None
         await self._audit(item, "unpublish", actor, reason=reason)
+        await self._changed(item, "unpublished", {})
         return item
 
     async def publish_due(self, system: Actor = SYSTEM) -> list[uuid.UUID]:

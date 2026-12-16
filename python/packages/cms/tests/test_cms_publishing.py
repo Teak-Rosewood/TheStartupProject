@@ -610,3 +610,50 @@ async def test_editor_api_lists_creates_and_deletes_windows(db):
             ]
     finally:
         await d.dispose()
+
+
+async def test_on_change_hears_publishes_corrections_and_unpublishes(session, db, clock):
+    seen = []
+
+    async def on_change(s, item, event, info):
+        seen.append((item.slug, event, info))
+
+    svc = CmsService(session, clock=clock, on_change=on_change)
+    item = await draft(svc)
+    await to_approved(svc, item)
+    await svc.publish(ORG, item.id, BO)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")
+    await to_approved(svc, item)
+    await svc.publish(ORG, item.id, BO, kind="correction", public_note="Fixed the flour amount.")
+    await svc.unpublish(ORG, item.id, "legal asked", BO)
+    assert seen == [
+        ("pancakes", "published", {"version": 1, "correction": None}),
+        ("pancakes", "published", {"version": 2, "correction": "correction"}),
+        ("pancakes", "unpublished", {}),
+    ]
+
+    # scheduled publishing calls it too, from the job
+    later = await draft(svc, "waffles")
+    await to_approved(svc, later)
+    await svc.schedule(ORG, later.id, clock.at, BO)
+    await session.commit()
+    reg = JobRegistry()
+    register_jobs(reg, clock=clock, on_change=on_change)
+    from tsp.jobs import enqueue
+
+    async with db.session() as s:
+        await enqueue(s, "cms.publish_due")
+    await Worker(reg, db, poll_interval=0.01).run_once()
+    assert seen[-1] == ("waffles", "published", {"version": 1, "correction": None})
+
+
+async def test_a_failing_on_change_never_blocks_publishing(svc, session, clock):
+    async def broken(s, item, event, info):
+        raise RuntimeError("webhook store down")
+
+    svc = CmsService(session, clock=clock, on_change=broken)
+    item = await draft(svc)
+    await to_approved(svc, item)
+    done = await svc.publish(ORG, item.id, BO)
+    assert done.state == "published"
+    assert (await svc.get_published(ORG, "pancakes")).title == "Pancakes"

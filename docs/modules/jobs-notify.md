@@ -48,7 +48,7 @@ Jobs this repo ships (`python/apps/api/src/tsp_api/notifications.py`): send emai
 - **Addresses:** every URL goes through a `guard` the app passes in, at registration and before each attempt, and the request connects to the address the guard checked, so a name cannot be re-pointed at a private address in between. The sample API uses `tsp.crawl.safe_url` with port 443 only, which refuses loopback, private, link-local and metadata addresses.
 - **Limits:** ten endpoints per organization (`max_endpoints`), and `events=` restricts the names endpoints may subscribe to. The sample API's list is `WEBHOOK_EVENTS` in `tsp_api/notifications.py`.
 
-The sample API sends these events (`WEBHOOK_EVENTS` in `tsp_api/notifications.py`). Each is queued in the transaction of the change, inside a savepoint, so a webhook problem never undoes the payment, the document or the AI call. Amounts are in the currency's smallest unit (paise, cents).
+The sample API sends these events (`WEBHOOK_EVENTS` in `tsp_api/notifications.py`). Each is queued in the transaction of the change, inside a savepoint, so a webhook problem never undoes the payment, the document, the AI call or the publish. Amounts are in the currency's smallest unit (paise, cents).
 
 | Event | When | `data` |
 |---|---|---|
@@ -58,6 +58,8 @@ The sample API sends these events (`WEBHOOK_EVENTS` in `tsp_api/notifications.py
 | `document.failed` | a vector document could not be indexed | `document_id`, `collection_id`, `title`, `error` |
 | `credits.low` | the AI credit balance falls below the alert mark | `balance` |
 | `credits.empty` | the AI credit balance reaches zero | `balance` |
+| `story.published` | a CMS item goes live, now or on schedule, or a published one is replaced | `item_id`, `slug`, `type`, `lang`, `version` (its number), `published_at`, `correction` (the kind when it replaced a published version, else null) |
+| `story.unpublished` | a CMS item is taken down | `item_id`, `slug`, `type` (the reason stays internal) |
 
 In the web app, owners and admins manage all of this on the Webhooks page of their organization (`/app/orgs/{id}/webhooks`): add, test, rotate and remove endpoints, and resend failed deliveries.
 

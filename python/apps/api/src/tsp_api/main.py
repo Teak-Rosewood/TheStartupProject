@@ -508,7 +508,7 @@ def build_app(
         )
         register_batch_jobs(registry, llm)
     flags = Flags()
-    cms = Cms(cms_settings(), notifier, push=send_push)
+    cms = Cms(cms_settings(), notifier, push=send_push, webhooks=webhooks)
     # CMS_AUTO_TRANSLATE=hi,fr drafts those languages for items that lack them (needs a model).
     auto_langs, auto_limit = auto_translate_settings()
     cms_jobs(
@@ -521,6 +521,7 @@ def build_app(
         checks=cms.checks,
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,
+        on_change=cms.on_change,
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)

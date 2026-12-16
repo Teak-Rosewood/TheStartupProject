@@ -103,10 +103,14 @@ class Cms:
     Review reminders and complaint notices are emailed to ``settings.editors``. With ``push`` (the
     ``send`` that ``tsp.notify.push_to_user`` returns) they are also pushed to the devices of the
     accounts with those addresses; a failed push is logged and never stops the email or the
-    complaint."""
+    complaint. With ``webhooks`` (``tsp.notify.Webhooks``) publishing and unpublishing send
+    ``story.published`` and ``story.unpublished`` to the organization's endpoints."""
 
-    def __init__(self, settings: CmsSettings, notifier: Notifier, push: Any = None):
+    def __init__(
+        self, settings: CmsSettings, notifier: Notifier, push: Any = None, webhooks: Any = None
+    ):
         self.settings, self.notifier, self.push = settings, notifier, push
+        self.webhooks = webhooks
         self.checks = default_registry()
         self.checks.register("*", WindowRules())
 
@@ -166,12 +170,30 @@ class Cms:
             {"kind": "cms.complaint", "reference": c.reference},
         )
 
+    async def on_change(
+        self, session: AsyncSession, item: Item, event: str, info: dict[str, Any]
+    ) -> None:
+        """``story.published`` or ``story.unpublished`` to the organization's webhooks. The
+        unpublish reason is internal and is not sent."""
+        if self.webhooks is None:
+            return
+        data: dict[str, Any] = {"item_id": str(item.id), "slug": item.slug, "type": item.type}
+        if event == "published":
+            data |= {
+                "lang": item.primary_lang,
+                "version": info.get("version"),
+                "published_at": item.published_at.isoformat() if item.published_at else None,
+                "correction": info.get("correction"),
+            }
+        await self.webhooks.emit(session, item.org_id, f"story.{event}", data)
+
     def service(self, session: AsyncSession) -> CmsService:
         return CmsService(
             session,
             checks=self.checks,
             lifecycle=self.settings.lifecycle,
             notify_review_due=self.notify_review_due,
+            on_change=self.on_change,
         )
 
     def desk(self, session: AsyncSession) -> ComplaintsDesk:

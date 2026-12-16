@@ -147,3 +147,33 @@ def test_credit_alerts_send_the_balance(state, event):
     hook = admin_notices(NoMembers(), None, webhooks=sent)
     asyncio.run(hook(None, "org1", 12 if state == "low" else 0, state))
     assert sent.sent == [("org1", event, {"balance": 12 if state == "low" else 0})]
+
+
+def test_stories_send_published_and_unpublished_without_the_reason():
+    from tsp_api.cms import Cms
+
+    sent = FakeWebhooks()
+    cms = Cms(SimpleNamespace(editors=[]), None, webhooks=sent)
+    item = SimpleNamespace(
+        id="7f1c", org_id="org1", slug="budget-2027", type="news", primary_lang="hi",
+        published_at=datetime(2026, 12, 16, 11, 0, tzinfo=UTC),
+    )  # fmt: skip
+    asyncio.run(cms.on_change(None, item, "published", {"version": 3, "correction": "update"}))
+    asyncio.run(cms.on_change(None, item, "unpublished", {}))
+    assert sent.sent == [
+        (
+            "org1",
+            "story.published",
+            {
+                "item_id": "7f1c",
+                "slug": "budget-2027",
+                "type": "news",
+                "lang": "hi",
+                "version": 3,
+                "published_at": "2026-12-16T11:00:00+00:00",
+                "correction": "update",
+            },
+        ),
+        ("org1", "story.unpublished", {"item_id": "7f1c", "slug": "budget-2027", "type": "news"}),
+    ]
+    asyncio.run(Cms(SimpleNamespace(editors=[]), None).on_change(None, item, "unpublished", {}))
