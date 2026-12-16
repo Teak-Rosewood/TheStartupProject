@@ -19,6 +19,7 @@ from tsp.storage.models import StoredFile
 from .chunker import chunk
 from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
+from .hinglish import RewriteQuery
 from .models import Collection, Document
 from .search import Reranker, hybrid_search
 from .store import VectorItem
@@ -91,6 +92,9 @@ class VectorService:
     reranker: Reranker | None = None
     metrics: Any = None  # with ``observe(seconds)``, e.g. ``SearchMetrics``: times each search
     on_status: OnStatus | None = None  # e.g. to send ``document.indexed`` to webhooks
+    rewrite_query: RewriteQuery | None = (
+        None  # e.g. ``hinglish_rewriter(llm)``: more full-text queries
+    )
 
     def bind(self, db: Database) -> None:
         """Attach the app's database (created at startup) to the service and to a store that needs it."""
@@ -418,6 +422,12 @@ class VectorService:
         started = time.perf_counter()
         col = await self.collection(session, org_id, collection)
         vectors, tokens = await self._embed([query], col.embed_model, "query")
+        rewrite = None
+        if self.rewrite_query is not None:
+            try:
+                rewrite = await self.rewrite_query(query)
+            except Exception:  # a rewrite only adds results: never fail the search for it
+                log.warning("query rewrite failed; searching the query as typed", exc_info=True)
         hits = await hybrid_search(
             self.store,
             org_id,
@@ -429,6 +439,7 @@ class VectorService:
             model=col.embed_model,
             candidates=self.config.candidates,
             rerank=self.reranker,
+            also=rewrite.texts if rewrite else (),
         )
         if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
             self.metrics.observe(time.perf_counter() - started)
@@ -442,6 +453,18 @@ class VectorService:
             request_id=request_id,
             purpose="query",
         )
+        if rewrite is not None and (rewrite.units_in or rewrite.units_out):
+            await record_usage(
+                session,
+                org_id=org_id,
+                kind="ai.chat",
+                model=rewrite.model,
+                units_in=rewrite.units_in,
+                units_out=rewrite.units_out,
+                api_key_id=api_key_id,
+                request_id=request_id,
+                purpose="query_rewrite",
+            )
         await record_usage(
             session,
             org_id=org_id,

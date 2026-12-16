@@ -90,6 +90,7 @@ from tsp.vector import (
     VectorConfig,
     VectorService,
     ai_embedder,
+    hinglish_rewriter,
 )
 from tsp.vector import build_router as vector_router
 from tsp.vector import register_jobs as vector_jobs
@@ -335,7 +336,16 @@ def build_vector(
         limits=limits,
         metrics=SearchMetrics(cloudwatch(settings)) if vector_metrics_on() else None,
         on_status=document_webhooks(webhooks) if webhooks is not None else None,
+        rewrite_query=hinglish_rewriter(llm, hinglish)
+        if (hinglish := vector_hinglish_model())
+        else None,
     )
+
+
+def vector_hinglish_model() -> str | None:
+    """``VECTOR_HINGLISH_MODEL``: the model that writes Hindi typed in Latin letters in Devanagari
+    before a search. Unset (the default) leaves queries as typed."""
+    return os.environ.get("VECTOR_HINGLISH_MODEL") or None
 
 
 def push_lifespan(push: Any) -> Any:

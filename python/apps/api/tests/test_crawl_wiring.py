@@ -306,3 +306,13 @@ def test_push_is_closed_when_the_app_stops(monkeypatch):
     with TestClient(main.build_app()):
         assert not FakePush.closed
     assert FakePush.closed
+
+
+def test_hinglish_rewrites_are_on_only_when_a_model_is_set(client, monkeypatch):
+    import tsp_api.main as main
+
+    assert client.app.state.vector.rewrite_query is None
+    monkeypatch.setenv("VECTOR_HINGLISH_MODEL", "small-model")
+    monkeypatch.setattr(main, "build_llm", lambda: FakeLLM())
+    with TestClient(main.build_app()) as c:
+        assert c.app.state.vector.rewrite_query is not None

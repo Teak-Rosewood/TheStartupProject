@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import Database, scope_org
 
-from .lang import detect_lang
+from .lang import detect_lang, hindi_query_text
 from .store import Hit, VectorItem
 
 
@@ -138,11 +138,14 @@ class PgVectorStore:
     ) -> list[Hit]:
         extra, params = self._where(filter, model)
         # Same configuration the index used for that language (see tsp_tsv in migration 0002).
+        hindi = (lang or detect_lang(text_)) == "hi"
         query = (
             "plainto_tsquery('simple', tsp_norm_devanagari(:t))"
-            if (lang or detect_lang(text_)) == "hi"
+            if hindi
             else "plainto_tsquery('english', :t)"
         )
+        if hindi:
+            text_ = hindi_query_text(text_)
         async with self.db.session() as s:
             await scope(s, org_id)
             rows = await s.execute(

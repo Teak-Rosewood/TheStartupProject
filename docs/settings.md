@@ -91,6 +91,7 @@ See [product operations](modules/product-ops.md) and [vector search](modules/vec
 | `VECTOR_DIMS` | `1024` | Embedding size. |
 | `VECTOR_EMBED_MODEL` | `text-embedding-3-small` | Embedding model. |
 | `VECTOR_MAX_CHUNKS_PER_ORG` | no cap | Chunk limit for plans without a `vector_chunks` feature. |
+| `VECTOR_HINGLISH_MODEL` | off | A chat model that writes Hindi typed in Latin letters (Hinglish) in Devanagari, so search also finds Hindi passages. Only queries with common Hindi words call it. |
 | `VECTOR_METRICS` | off | `cloudwatch` sends search latency and the ingest queue to CloudWatch. |
 
 ## AI gateway and models

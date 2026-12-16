@@ -7,8 +7,9 @@ from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
 from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
+from .hinglish import HINGLISH_WORDS, QueryRewrite, RewriteQuery, hinglish_rewriter, looks_hinglish
 from .jobs import register_jobs
-from .lang import detect_lang, normalize_devanagari
+from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_devanagari
 from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
@@ -53,6 +54,13 @@ __all__ = [
     "estimate_tokens",
     "extract",
     "detect_lang",
+    "HINDI_STOPWORDS",
+    "hindi_query_text",
+    "HINGLISH_WORDS",
+    "QueryRewrite",
+    "RewriteQuery",
+    "hinglish_rewriter",
+    "looks_hinglish",
     "hybrid_search",
     "normalize_devanagari",
     "migrations_path",
