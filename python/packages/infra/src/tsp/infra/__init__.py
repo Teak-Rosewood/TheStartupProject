@@ -9,6 +9,7 @@ from .config import (
     CrawlConfig,
     DatabaseConfig,
     DomainConfig,
+    DrConfig,
     EdgeConfig,
     EnvConfig,
     GithubConfig,
@@ -27,6 +28,7 @@ from .stacks import AppStage, new_app
 __all__ = [
     "CrawlConfig",
     "JobsConfig",
+    "DrConfig",
     "VectorConfig",
     "AiConfig",
     "UploadsConfig",

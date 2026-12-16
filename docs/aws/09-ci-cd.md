@@ -45,6 +45,7 @@ Repository **variables** (Settings → Secrets and variables → Actions → Var
 |---|---|
 | `AWS_ACCOUNT_ID` | the 12-digit account id |
 | `AWS_DEPLOY_ROLE_ARN`, `AWS_DIFF_ROLE_ARN`, `AWS_DRILL_ROLE_ARN` | printed by `cdk deploy prod/tsp-prod-oidc` |
+| `TSP_DR_REGION` | the second region, only when `dr.region` is set; turns on the yearly second-region restore drill |
 | `APP_DOMAIN` | your site, e.g. `app.example.com` (used by the smoke test) |
 | `FRONTEND_DIR` | optional: path of the built frontend to publish, e.g. `js/app/dist` |
 

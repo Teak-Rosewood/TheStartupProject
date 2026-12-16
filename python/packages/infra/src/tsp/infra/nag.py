@@ -44,6 +44,7 @@ _MANAGED = {
     "IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/AmazonSSMManagedInstanceCore]": "AWS-managed SSM core policy for Session Manager (no SSH).",
     "IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]": "CDK-managed Lambda log-writing role.",
     "IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole]": "AWS-managed role for the EBS snapshot lifecycle policy.",
+    "IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup]": "AWS-managed role for the daily DynamoDB backup that is copied to the second region.",
     "IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/ReadOnlyAccess]": "Read-only role for PR diffs and the restore drill; it cannot change anything.",
 }
 
@@ -64,6 +65,8 @@ def _wildcards(env: EnvConfig) -> dict[str, str]:
         f"IAM5[Resource::arn:aws:ecr:{r}:{a}:repository/{p}-*]": "Push images to this environment's repositories only.",
         f"IAM5[Resource::arn:aws:iam::{a}:role/{p}-*]": "PassRole limited to ECS tasks of this environment.",
         f"IAM5[Resource::arn:aws:s3:::{p}-frontend-{a}/*]": "Sync objects into the frontend bucket only.",
+        f"IAM5[Resource::arn:<AWS::Partition>:s3:::{p}-dr-backups-{a}/*]": "Replicate backup files into "
+        "this environment's own bucket in the second region.",
         f"IAM5[Resource::arn:<AWS::Partition>:ecs:{r}:{a}:task-definition/{p}-crawl-render:*]": "The API starts "
         "the render task by family, which RunTask resolves to the newest revision; limited to this task definition and cluster.",
     }

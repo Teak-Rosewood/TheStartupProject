@@ -9,6 +9,7 @@ A Postgres container runs on the same EC2 host, bound to `127.0.0.1`. Data is on
 - Backups run in a sidecar container of the same image (`docker/postgres`): it creates the pgBackRest stanza, takes a full backup on Sundays and a differential the other days, and publishes the age of the newest backup to CloudWatch. `docker/postgres/test_backup.sh` proves backup and point-in-time restore end to end against an S3 mock.
 - A second safety net: **EBS snapshots** of the data volume daily (Data Lifecycle Manager).
 - A monthly CI job restores the latest backup into a throwaway database and runs a sanity query. A backup that was never restored is not a backup.
+- **A copy in a second region** (off by default): set `dr.region` and the backup bucket replicates there and the data volume snapshots are copied there ([runbook](12-runbooks.md#lose-the-region)). You pay to move each GB between regions and to store it twice.
 
 ### Tuning
 The container starts with conservative memory settings for 2 GB (`shared_buffers` about 256 MB, `max_connections` 50). Use a connection pool in the app (`tsp.db` does) rather than raising connections.
