@@ -8,6 +8,7 @@ import { NewStory, StoryEditor } from "./editor";
 import { ReviewQueue, ReviewStory, Stories } from "./stories";
 import { CompareVersions } from "./compare";
 import { DueReviews } from "./lifecycle";
+import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -41,6 +42,9 @@ function Shell() {
           <Route path="/orgs/:orgId/stories/:itemId/compare" element={<CompareVersions />} />
           <Route path="/orgs/:orgId/review" element={<ReviewQueue />} />
           <Route path="/orgs/:orgId/review-due" element={<DueReviews />} />
+          <Route path="/orgs/:orgId/complaints" element={<ComplaintsDesk />} />
+          <Route path="/orgs/:orgId/complaints/report" element={<ComplaintsReport />} />
+          <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

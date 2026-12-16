@@ -28,7 +28,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listing */
+        /**
+         * Listing
+         * @description The organization's complaints, newest first. ``status=open`` keeps those not yet resolved
+         *     or rejected.
+         */
         get: operations["listing_api_cms_complaints_get"];
         put?: never;
         post?: never;
@@ -4249,7 +4253,7 @@ export interface operations {
     listing_api_cms_complaints_get: {
         parameters: {
             query?: {
-                status?: string | null;
+                status?: ("open" | "received" | "acknowledged" | "in_progress" | "escalated" | "resolved" | "rejected") | null;
                 level?: number | null;
             };
             header?: {

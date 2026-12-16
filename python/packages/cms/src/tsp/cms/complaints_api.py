@@ -3,9 +3,9 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, client_ip
@@ -39,6 +39,11 @@ class ResolveBody(BaseModel):
     correction_kind: str | None = None
     correction_note: str | None = None
     correction_id: uuid.UUID | None = None
+
+
+ComplaintStatus = Literal[
+    "open", "received", "acknowledged", "in_progress", "escalated", "resolved", "rejected"
+]
 
 
 class ComplaintReceipt(BaseModel):
@@ -165,9 +170,11 @@ def build_complaints_router(
 
     @r.get("")
     async def listing(
-        status: str | None = None, level: int | None = None,
+        status: ComplaintStatus | None = None, level: int | None = Query(default=None, ge=1, le=3),
         p: Principal = Depends(principal), s: AsyncSession = Depends(session),
     ) -> list[ComplaintOut]:  # fmt: skip
+        """The organization's complaints, newest first. ``status=open`` keeps those not yet resolved
+        or rejected."""
         need(p, *staff)
         return [
             _out(c) for c in await desk_factory(s).listing(p.org_id, status=status, level=level)

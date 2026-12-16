@@ -5919,6 +5919,7 @@
     },
     "/api/cms/complaints": {
       "get": {
+        "description": "The organization's complaints, newest first. ``status=open`` keeps those not yet resolved\nor rejected.",
         "operationId": "listing_api_cms_complaints_get",
         "parameters": [
           {
@@ -5928,6 +5929,15 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "open",
+                    "received",
+                    "acknowledged",
+                    "in_progress",
+                    "escalated",
+                    "resolved",
+                    "rejected"
+                  ],
                   "type": "string"
                 },
                 {
@@ -5944,6 +5954,8 @@
             "schema": {
               "anyOf": [
                 {
+                  "maximum": 3,
+                  "minimum": 1,
                   "type": "integer"
                 },
                 {
