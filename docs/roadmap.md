@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases 1–7 are reconstructed from the phase references across the docs and are assumed complete for planning; phase 7 is built (flags, uploads, metering, AI gateway, web app, and an Expo mobile starter that is source only and not yet built or run). Phase 8 onward is new. The reasoning behind phases 9–12 is in the [October 2026 project review](review-2026-10.md).
+Phases 1–7 are reconstructed from the phase references across the docs and are assumed complete for planning; phase 7 is built (flags, uploads, metering, AI gateway, web app, and an Expo mobile starter that is source only and not yet built or run). Phases 8, 8b and K1–K8 are built and tested; what is left of 9–12 is listed under [Phases 9–12](#phases-912) and in [status](status.md). The reasoning behind phases 9–12 is in the [October 2026 project review](review-2026-10.md).
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -12,13 +12,13 @@ Phases 1–7 are reconstructed from the phase references across the docs and are
 | 5 | Background jobs, email, push, SMS, in-app | done |
 | 6 | Landing page, SEO, waitlist, events, referrals, metrics | done |
 | 7 | Feature flags, uploads, AI usage metering and gateway, web and mobile starters | done (mobile is source only) |
-| **8** | **Vector search and RAG** | planned (below) |
-| **8b** | **Web ingestion: scraping into vector search, live web tools** | planned (below) |
-| K1–K8 | Content and data platform modules: source connectors, knowledge graph, AI workflows, editorial CMS, paywall, engagement, trend signals, languages and distribution | planned (after 8b; see below) |
-| 9 | Launch hardening: first live deploy, dev environment (the review's other blockers are fixed before phase 8) | planned |
-| 10 | Observability and quality: tracing, error tracking, LLM evals, e2e and load tests | planned |
-| 11 | Platform for customers: public API docs and SDK, outbound webhooks, search, status page | planned |
-| 12 | Enterprise readiness: SSO/SAML, RLS everywhere, SOC 2 / ISO evidence, DR | planned |
+| 8 | Vector search and RAG | done (below; tested with fakes and a local pgvector, not yet deployed) |
+| 8b | Web ingestion: scraping into vector search, live web tools | done (below; the render worker runs nightly in CI, not yet in AWS) |
+| K1–K8 | Content and data platform modules: source connectors, knowledge graph, AI workflows, editorial CMS, paywall, engagement, trend signals, languages and distribution | done (see below) |
+| 9 | Launch hardening: first live deploy, dev environment (the review's other blockers are fixed before phase 8) | in progress: blockers fixed, 180-day production logs, dev stage defined; first deploy needs an AWS account |
+| 10 | Observability and quality: tracing, error tracking, LLM evals, e2e and load tests | done in code; tracing and error tracking not yet sent to a real backend |
+| 11 | Platform for customers: public API docs and SDK, outbound webhooks, search, status page | mostly done: status page, web app translations and published JS packages left |
+| 12 | Enterprise readiness: SSO/SAML, RLS everywhere, SOC 2 / ISO evidence, DR | partly done: RLS and cross-region backups done; SSO, SOC 2 / ISO evidence and e-invoicing left |
 
 ## Phase 8: Vector search
 
@@ -134,7 +134,7 @@ Exit criteria for phase 8b: an organization adds its help-center URL, the site i
 
 ## Phases K1–K8: content and data platform
 
-Generic modules built after 8b, each with neutral example data and a page under `docs/modules/`. Paste-ready implementation briefs for K0, 8, 8b and K1–K8 are in [plans/](plans/README.md). Order: K1 and K2 together, then K3, then K4 and K7, then K5, K6 and K8.
+Generic modules, all built, each with neutral example data and a page under `docs/modules/`. Paste-ready implementation briefs for K0, 8, 8b and K1–K8 are in [plans/](plans/README.md). Order: K1 and K2 together, then K3, then K4 and K7, then K5, K6 and K8.
 
 | Phase | Module | Scope |
 |---|---|---|
@@ -149,9 +149,9 @@ Generic modules built after 8b, each with neutral example data and a page under 
 
 ## Phases 9–12
 
-Each line links to the finding it addresses in the [project review](review-2026-10.md).
+Each line links to the finding it addresses in the [project review](review-2026-10.md) where there is one, and ends with what is done and what is left.
 
-- **9 Launch hardening**: the first live deploy with verified costs and the dev environment are the phase-9 work. The other blockers are cheap and unblock everything else, so they are done first, before phase 8: deploy and security workflows on the right branch ([B1](review-2026-10.md#b1-deploy-and-security-workflows-never-run)); missing phase-7 docs ([B2](review-2026-10.md#b2-docs-the-code-points-to-do-not-exist)); stale README and gaps ([B3](review-2026-10.md#b3-status-pages-disagree-with-the-code)); first live deploy with verified costs; dev environment ([docs/aws/11](aws/11-multi-env.md)); 180-day log retention for production.
-- **10 Observability and quality**: OpenTelemetry tracing, error tracking, LLM cost and latency dashboards per organization, end-to-end browser tests, load tests, generated TypeScript API client.
-- **11 Platform for customers**: public API reference and SDK, outbound webhooks, full-text search (shared with phase 8), status page, in-app changelog, internationalisation.
-- **12 Enterprise readiness**: SAML/OIDC SSO per organization, Postgres RLS on every tenant table, SOC 2 / ISO 27001 evidence collection, cross-region backup copies and a tested disaster-recovery runbook, e-invoicing (IRN) above the GST threshold.
+- **9 Launch hardening**: the first live deploy with verified costs and the dev environment are the phase-9 work. The other blockers are cheap and unblock everything else, so they are done first, before phase 8: deploy and security workflows on the right branch ([B1](review-2026-10.md#b1-deploy-and-security-workflows-never-run)); missing phase-7 docs ([B2](review-2026-10.md#b2-docs-the-code-points-to-do-not-exist)); stale README and gaps ([B3](review-2026-10.md#b3-status-pages-disagree-with-the-code)); first live deploy with verified costs; dev environment ([docs/aws/11](aws/11-multi-env.md)); 180-day log retention for production. *Done*: B1–B3, 180-day production logs (`config/prod.py`), the dev stage in `cdk synth`. *Left*: the first deploy and deploying the dev stage ([status](status.md#not-done)).
+- **10 Observability and quality**: OpenTelemetry tracing, error tracking, LLM cost and latency dashboards per organization, end-to-end browser tests, load tests, generated TypeScript API client. *Done*: all of it (`tsp-telemetry`, the AI usage page, `js/packages/e2e`, `python -m tsp_api.loadtest`, `js/packages/api-client`, the pipeline eval harness). *Left*: sending traces and errors to a real backend.
+- **11 Platform for customers**: public API reference and SDK, outbound webhooks, full-text search (shared with phase 8), status page, in-app changelog, internationalisation. *Done*: the [API reference](api/reference.md), the TypeScript client, signed outbound webhooks, hybrid search, the in-app what's new list, content in several languages (`tsp.i18n`). *Left*: a public status page, translating the web app's own screens, and publishing the JS packages to npm.
+- **12 Enterprise readiness**: SAML/OIDC SSO per organization, Postgres RLS on every tenant table, SOC 2 / ISO 27001 evidence collection, cross-region backup copies and a tested disaster-recovery runbook, e-invoicing (IRN) above the GST threshold. *Done*: row-level security on every tenant table, cross-region backup copies with a runbook and a yearly drill. *Left*: SSO per organization, SOC 2 / ISO evidence and e-invoicing.
