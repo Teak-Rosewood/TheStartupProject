@@ -22,6 +22,7 @@ from .service import (
     NotFoundError,
     OwnershipError,
 )
+from .sso import DomainTakenError, Sso, SsoError, record_name
 
 _STATUS = {
     NotFoundError: 404,
@@ -29,6 +30,8 @@ _STATUS = {
     OwnershipError: 409,
     InviteError: 400,
     InviteLimitError: 429,
+    SsoError: 400,
+    DomainTakenError: 409,
 }
 
 
@@ -136,6 +139,61 @@ class ApiKeyOut(BaseModel):
     revoked_at: datetime | None
 
 
+class SsoConnectionIn(BaseModel):
+    protocol: str = Field(description="saml or oidc")
+    settings: dict[str, str] = Field(
+        description="SAML: metadata_url. OIDC: issuer and client_id. All addresses https://."
+    )
+    default_role: str = Field("member", description="member or admin: the role people join with")
+
+
+class SsoSwitchesIn(BaseModel):
+    enabled: bool | None = None
+    required: bool | None = Field(
+        None, description="People on the verified domains must sign in through this connection"
+    )
+
+
+class SsoConnectionOut(BaseModel):
+    provider: str = Field(description="The identity provider's name at sign-in")
+    protocol: str
+    settings: dict[str, str]
+    default_role: str
+    enabled: bool
+    required: bool
+
+
+class SsoDomainIn(BaseModel):
+    domain: str = Field(min_length=4, max_length=253)
+
+
+class SsoDomainOut(BaseModel):
+    domain: str
+    record_name: str = Field(description="Where to add the TXT record")
+    record_value: str = Field(description="The TXT record's value")
+    verified_at: datetime | None
+
+
+def _conn_out(c: Any) -> SsoConnectionOut:
+    return SsoConnectionOut(
+        provider=c.provider,
+        protocol=c.protocol,
+        settings=c.settings,
+        default_role=c.default_role,
+        enabled=c.enabled,
+        required=c.required,
+    )
+
+
+def _domain_out(d: Any) -> SsoDomainOut:
+    return SsoDomainOut(
+        domain=d.domain,
+        record_name=record_name(d.domain),
+        record_value=d.token,
+        verified_at=d.verified_at,
+    )
+
+
 @dataclass
 class AccountsApi:
     router: APIRouter
@@ -144,7 +202,15 @@ class AccountsApi:
     api_key: Callable[..., Any]  # dependency: ApiKeyInfo from a customer API key
 
 
-def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., Any]) -> AccountsApi:
+def build(
+    accounts: Accounts,
+    user: Callable[..., Any],
+    session: Callable[..., Any],
+    *,
+    sso: Sso | None = None,
+) -> AccountsApi:
+    """Routes for ``accounts``; pass ``sso`` to add the single sign-on settings routes."""
+
     async def account(claims: Any = Depends(user), s: AsyncSession = Depends(session)) -> User:
         raw = getattr(claims, "raw", {}) or {}
         u = await accounts.ensure_user(
@@ -373,4 +439,107 @@ def build(accounts: Accounts, user: Callable[..., Any], session: Callable[..., A
     ) -> None:
         await accounts.revoke_api_key(s, org_id, u.sub, key_id, request=request)
 
+    if sso is not None:
+        _sso_routes(r, sso, account, session, guard)
+
     return AccountsApi(r, account, org_member, api_key)
+
+
+def _sso_routes(
+    r: APIRouter,
+    sso: Sso,
+    account: Callable[..., Any],
+    session: Callable[..., Any],
+    guard: Callable[..., Any],
+) -> None:
+    @r.get("/orgs/{org_id}/sso", response_model=SsoConnectionOut | None)
+    @guard
+    async def get_sso(
+        org_id: str, u: User = Depends(account), s: AsyncSession = Depends(session)
+    ) -> SsoConnectionOut | None:
+        c = await sso.connection(s, org_id, u.sub)
+        return None if c is None else _conn_out(c)
+
+    @r.put("/orgs/{org_id}/sso", response_model=SsoConnectionOut)
+    @guard
+    async def put_sso(
+        org_id: str,
+        body: SsoConnectionIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> SsoConnectionOut:
+        c = await sso.save_connection(
+            s,
+            org_id,
+            u.sub,
+            protocol=body.protocol,
+            settings=body.settings,
+            default_role=body.default_role,
+            request=request,
+        )
+        return _conn_out(c)
+
+    @r.patch("/orgs/{org_id}/sso", response_model=SsoConnectionOut)
+    @guard
+    async def switch_sso(
+        org_id: str,
+        body: SsoSwitchesIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> SsoConnectionOut:
+        c = await sso.set_switches(
+            s, org_id, u.sub, enabled=body.enabled, required=body.required, request=request
+        )
+        return _conn_out(c)
+
+    @r.delete("/orgs/{org_id}/sso", status_code=204)
+    @guard
+    async def delete_sso(
+        org_id: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> None:
+        await sso.delete_connection(s, org_id, u.sub, request=request)
+
+    @r.get("/orgs/{org_id}/sso/domains", response_model=list[SsoDomainOut])
+    @guard
+    async def list_domains(
+        org_id: str, u: User = Depends(account), s: AsyncSession = Depends(session)
+    ) -> list[SsoDomainOut]:
+        return [_domain_out(d) for d in await sso.domains(s, org_id, u.sub)]
+
+    @r.post("/orgs/{org_id}/sso/domains", status_code=201, response_model=SsoDomainOut)
+    @guard
+    async def add_domain(
+        org_id: str,
+        body: SsoDomainIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> SsoDomainOut:
+        return _domain_out(await sso.add_domain(s, org_id, u.sub, body.domain, request=request))
+
+    @r.post("/orgs/{org_id}/sso/domains/{domain}/verify", response_model=SsoDomainOut)
+    @guard
+    async def verify_domain(
+        org_id: str,
+        domain: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> SsoDomainOut:
+        return _domain_out(await sso.verify_domain(s, org_id, u.sub, domain, request=request))
+
+    @r.delete("/orgs/{org_id}/sso/domains/{domain}", status_code=204)
+    @guard
+    async def remove_domain(
+        org_id: str,
+        domain: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> None:
+        await sso.remove_domain(s, org_id, u.sub, domain, request=request)

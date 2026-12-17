@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.2.0: 148 routes, 192 schemas.
+TheStartupProject sample API 0.2.0: 156 routes, 197 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (17)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (47)
+- [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (7)
 - [/api/ready](#apiready) (1)
@@ -1330,6 +1330,14 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [GET /api/orgs/{org_id}/members](#get-apiorgsorg_idmembers)
 - [PATCH /api/orgs/{org_id}/members/{sub}](#patch-apiorgsorg_idmemberssub)
 - [DELETE /api/orgs/{org_id}/members/{sub}](#delete-apiorgsorg_idmemberssub)
+- [GET /api/orgs/{org_id}/sso](#get-apiorgsorg_idsso)
+- [PUT /api/orgs/{org_id}/sso](#put-apiorgsorg_idsso)
+- [PATCH /api/orgs/{org_id}/sso](#patch-apiorgsorg_idsso)
+- [DELETE /api/orgs/{org_id}/sso](#delete-apiorgsorg_idsso)
+- [GET /api/orgs/{org_id}/sso/domains](#get-apiorgsorg_idssodomains)
+- [POST /api/orgs/{org_id}/sso/domains](#post-apiorgsorg_idssodomains)
+- [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
+- [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
@@ -1771,6 +1779,118 @@ Request body (required): `application/json`: [RoleIn](#rolein)
 | Status | Meaning | Body |
 |---|---|---|
 | 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/sso
+
+**Get Sso**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SsoConnectionOut](#ssoconnectionout) or null |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/orgs/{org_id}/sso
+
+**Put Sso**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [SsoConnectionIn](#ssoconnectionin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SsoConnectionOut](#ssoconnectionout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PATCH /api/orgs/{org_id}/sso
+
+**Switch Sso**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [SsoSwitchesIn](#ssoswitchesin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SsoConnectionOut](#ssoconnectionout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### DELETE /api/orgs/{org_id}/sso
+
+**Delete Sso**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/sso/domains
+
+**List Domains**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [SsoDomainOut](#ssodomainout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/sso/domains
+
+**Add Domain**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### DELETE /api/orgs/{org_id}/sso/domains/{domain}
+
+**Remove Domain**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `domain` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/sso/domains/{domain}/verify
+
+**Verify Domain**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `domain` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/usage
@@ -3748,6 +3868,47 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `status` | string | yes |  |
+
+### SsoConnectionIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `default_role` | string | no | member or admin: the role people join with; default `"member"` |
+| `protocol` | string | yes | saml or oidc |
+| `settings` | object of string | yes | SAML: metadata_url. OIDC: issuer and client_id. All addresses https://. |
+
+### SsoConnectionOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `default_role` | string | yes |  |
+| `enabled` | boolean | yes |  |
+| `protocol` | string | yes |  |
+| `provider` | string | yes | The identity provider's name at sign-in |
+| `required` | boolean | yes |  |
+| `settings` | object of string | yes |  |
+
+### SsoDomainIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `domain` | string | yes | at least 4 characters; at most 253 characters |
+
+### SsoDomainOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `domain` | string | yes |  |
+| `record_name` | string | yes | Where to add the TXT record |
+| `record_value` | string | yes | The TXT record's value |
+| `verified_at` | string (date-time) or null | yes |  |
+
+### SsoSwitchesIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `enabled` | boolean or null | no |  |
+| `required` | boolean or null | no | People on the verified domains must sign in through this connection |
 
 ### StaleDocument
 

@@ -11,7 +11,7 @@ from typing import Any
 
 import uvicorn
 from fastapi import Depends, FastAPI
-from tsp.accounts import Accounts, User
+from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
 from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import LLMClient
@@ -643,7 +643,7 @@ def build_app(
     app.include_router(
         build_router(compliance, current_user, db_session), prefix=settings.api_prefix
     )
-    api = accounts_api.build(accounts, current_user, db_session)
+    api = accounts_api.build(accounts, current_user, db_session, sso=Sso(accounts))
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
     app.include_router(
         notify_api.build_router(notifier, api.account, db_session), prefix=settings.api_prefix

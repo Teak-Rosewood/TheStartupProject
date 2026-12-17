@@ -7,7 +7,7 @@ from api_support import ALL_TABLES, app_db
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from tsp.accounts import Accounts, ApiKeyInfo
+from tsp.accounts import Accounts, ApiKeyInfo, Sso
 from tsp.accounts import api as accounts_api
 from tsp.auth import Claims
 from tsp.db import Database, upgrade
@@ -45,7 +45,7 @@ def client():
         )
     )
     accounts = Accounts()
-    api = accounts_api.build(accounts, current_user, db_session)
+    api = accounts_api.build(accounts, current_user, db_session, sso=Sso(accounts))
     app = create_app(Settings(database_url=APP_DB))
     app.include_router(api.router, prefix="/api")
 
@@ -240,3 +240,28 @@ def test_admins_list_and_revoke_pending_invites(client):
     client.post("/api/invites/accept", json={"token": second["token"]})
     assert client.get(f"{base}/invites").status_code == 200  # Bea joined as an admin
     assert client.get(f"{base}/invites").json() == []
+
+
+def test_owners_set_up_single_sign_on_and_errors_have_codes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}/sso"
+    assert client.get(base).json() is None
+    bad = client.put(base, json={"protocol": "saml", "settings": {"metadata_url": "http://x.test"}})
+    assert bad.status_code == 400 and bad.json()["error"]["type"] == "invalid_sso"
+    conn = client.put(
+        base, json={"protocol": "saml", "settings": {"metadata_url": "https://idp.acme.test/m.xml"}}
+    ).json()
+    assert conn["provider"].startswith("sso-") and not conn["enabled"]
+    d = client.post(f"{base}/domains", json={"domain": "Acme.test"})
+    assert d.status_code == 201
+    assert d.json()["record_name"] == "_tsp-sso.acme.test"
+    assert d.json()["record_value"].startswith("tsp-sso=") and d.json()["verified_at"] is None
+    assert client.post(f"{base}/domains", json={"domain": "gmail.com"}).status_code == 400
+    r = client.patch(base, json={"enabled": True, "required": True})
+    assert r.status_code == 400  # no verified domain yet
+    assert client.patch(base, json={"enabled": True}).json()["enabled"] is True
+    assert [x["domain"] for x in client.get(f"{base}/domains").json()] == ["acme.test"]
+    assert client.delete(f"{base}/domains/acme.test").status_code == 204
+    assert client.delete(base).status_code == 204
+    client.who.update(sub=BEA, email="bea@example.com")
+    assert client.get(base).status_code == 404  # outsiders do not learn that the org exists

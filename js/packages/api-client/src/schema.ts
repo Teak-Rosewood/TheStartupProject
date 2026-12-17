@@ -1720,6 +1720,78 @@ export interface paths {
         patch: operations["change_role_api_orgs__org_id__members__sub__patch"];
         trace?: never;
     };
+    "/api/orgs/{org_id}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sso */
+        get: operations["get_sso_api_orgs__org_id__sso_get"];
+        /** Put Sso */
+        put: operations["put_sso_api_orgs__org_id__sso_put"];
+        post?: never;
+        /** Delete Sso */
+        delete: operations["delete_sso_api_orgs__org_id__sso_delete"];
+        options?: never;
+        head?: never;
+        /** Switch Sso */
+        patch: operations["switch_sso_api_orgs__org_id__sso_patch"];
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/sso/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Domains */
+        get: operations["list_domains_api_orgs__org_id__sso_domains_get"];
+        put?: never;
+        /** Add Domain */
+        post: operations["add_domain_api_orgs__org_id__sso_domains_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/sso/domains/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Domain */
+        delete: operations["remove_domain_api_orgs__org_id__sso_domains__domain__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/sso/domains/{domain}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Domain */
+        post: operations["verify_domain_api_orgs__org_id__sso_domains__domain__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/usage": {
         parameters: {
             query?: never;
@@ -4582,6 +4654,79 @@ export interface components {
         SourcePatch: {
             /** Status */
             status: string;
+        };
+        /** SsoConnectionIn */
+        SsoConnectionIn: {
+            /**
+             * Default Role
+             * @description member or admin: the role people join with
+             * @default member
+             */
+            default_role?: string;
+            /**
+             * Protocol
+             * @description saml or oidc
+             */
+            protocol: string;
+            /**
+             * Settings
+             * @description SAML: metadata_url. OIDC: issuer and client_id. All addresses https://.
+             */
+            settings: {
+                [key: string]: string;
+            };
+        };
+        /** SsoConnectionOut */
+        SsoConnectionOut: {
+            /** Default Role */
+            default_role: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Protocol */
+            protocol: string;
+            /**
+             * Provider
+             * @description The identity provider's name at sign-in
+             */
+            provider: string;
+            /** Required */
+            required: boolean;
+            /** Settings */
+            settings: {
+                [key: string]: string;
+            };
+        };
+        /** SsoDomainIn */
+        SsoDomainIn: {
+            /** Domain */
+            domain: string;
+        };
+        /** SsoDomainOut */
+        SsoDomainOut: {
+            /** Domain */
+            domain: string;
+            /**
+             * Record Name
+             * @description Where to add the TXT record
+             */
+            record_name: string;
+            /**
+             * Record Value
+             * @description The TXT record's value
+             */
+            record_value: string;
+            /** Verified At */
+            verified_at: string | null;
+        };
+        /** SsoSwitchesIn */
+        SsoSwitchesIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /**
+             * Required
+             * @description People on the verified domains must sign in through this connection
+             */
+            required?: boolean | null;
         };
         /** StaleDocument */
         StaleDocument: {
@@ -8620,6 +8765,264 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sso_api_orgs__org_id__sso_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnectionOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_sso_api_orgs__org_id__sso_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoConnectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sso_api_orgs__org_id__sso_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_sso_api_orgs__org_id__sso_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoSwitchesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_domains_api_orgs__org_id__sso_domains_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoDomainOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_domain_api_orgs__org_id__sso_domains_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoDomainIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoDomainOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_domain_api_orgs__org_id__sso_domains__domain__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_domain_api_orgs__org_id__sso_domains__domain__verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoDomainOut"];
                 };
             };
             /** @description Validation Error */
