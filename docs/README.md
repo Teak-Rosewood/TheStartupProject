@@ -2,6 +2,7 @@
 
 - [Getting started](getting-started.md) — clone, install, use a module in your own app
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
+- [API reference](api/reference.md) — every route of the sample API with its parameters and answers, generated from its OpenAPI schema
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
   - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS, outbound webhooks

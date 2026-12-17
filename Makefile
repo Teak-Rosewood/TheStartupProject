@@ -41,10 +41,12 @@ legal-render: ## render docs/legal into python/apps/api/legal (uses docs/legal/c
 landing:     ## build and verify the landing site (needs `cd js && npm ci` once)
 	$(MAKE) legal-render && cd js && npm run build -w @tsp/landing && npm run verify -w @tsp/landing && npm test -w @tsp/landing
 
-api-client:  ## regenerate the TypeScript API client from the API's OpenAPI schema (needs `cd js && npm ci` once)
+api-client:  ## regenerate the TypeScript API client and docs/api/reference.md from the API's OpenAPI schema (needs `cd js && npm ci` once)
 	$(PY) python -m tsp_api.openapi --out ../js/packages/api-client/openapi.json
+	$(PY) python -m tsp_api.reference --out ../docs/api/reference.md
 	cd js && npm run generate -w @tsp/api-client
 
-api-client-check: ## fail if the committed API client no longer matches the API (what CI runs)
+api-client-check: ## fail if the committed API client or API reference no longer matches the API (what CI runs)
 	$(PY) python -m tsp_api.openapi --check --out ../js/packages/api-client/openapi.json
+	$(PY) python -m tsp_api.reference --check --out ../docs/api/reference.md
 	cd js && npm run check -w @tsp/api-client
