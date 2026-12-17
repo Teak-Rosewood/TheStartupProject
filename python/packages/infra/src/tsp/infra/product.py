@@ -12,6 +12,7 @@ import aws_cdk.aws_s3vectors as s3vectors
 import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
+from . import dr
 from .compute import Host
 from .config import EnvConfig
 
@@ -22,16 +23,26 @@ class Uploads(Construct):
     def __init__(self, scope: Construct, id: str, *, config: EnvConfig) -> None:
         super().__init__(scope, id)
         u = config.uploads
+        # Replication to the second region (dr.py) needs versioning. A deleted or replaced upload
+        # then stays here as an older version for a day, so deletion still means gone within a day;
+        # the copy keeps it for dr.retention_days, like the database backups.
+        copied = bool(config.dr.region)
         self.bucket = s3.Bucket(
             self,
             "Bucket",
             block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
             encryption=s3.BucketEncryption.S3_MANAGED,
             enforce_ssl=True,
+            versioned=copied or None,
             removal_policy=cdk.RemovalPolicy.RETAIN,
             lifecycle_rules=[
-                s3.LifecycleRule(abort_incomplete_multipart_upload_after=cdk.Duration.days(1))
+                s3.LifecycleRule(
+                    abort_incomplete_multipart_upload_after=cdk.Duration.days(1),
+                    noncurrent_version_expiration=cdk.Duration.days(1) if copied else None,
+                    expired_object_delete_marker=copied or None,
+                )
             ],
+            replication_rules=dr.replication(self, config, "uploads"),
             cors=[
                 s3.CorsRule(
                     allowed_origins=[f"https://{config.domain.app}"],

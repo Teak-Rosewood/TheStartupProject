@@ -103,6 +103,10 @@ class DrStack(cdk.Stack):
         self.copies = DrCopies(self, "Copies", config=config)
         cdk.CfnOutput(self, "DrBucket", value=self.copies.bucket.bucket_name)
         cdk.CfnOutput(self, "DrVault", value=self.copies.vault.backup_vault_name)
+        if self.copies.uploads:
+            cdk.CfnOutput(self, "DrUploadsBucket", value=self.copies.uploads.bucket_name)
+        if self.copies.invoices:
+            cdk.CfnOutput(self, "DrInvoicesBucket", value=self.copies.invoices.bucket_name)
 
 
 class BackendStack(cdk.Stack):

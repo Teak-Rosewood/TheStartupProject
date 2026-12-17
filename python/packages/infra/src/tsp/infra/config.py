@@ -200,14 +200,14 @@ class JobsConfig(BaseModel):
 
 
 class DrConfig(BaseModel):
-    """Copies of the backups in a second region, for the day the primary region is lost
-    (docs/aws/12-runbooks.md#lose-the-region). Off by default: you pay to move each copied GB
-    between regions and to store it twice."""
+    """Copies of the backups, customer uploads and invoices in a second region, for the day the
+    primary region is lost (docs/aws/12-runbooks.md#lose-the-region). Off by default: you pay to
+    move each copied GB between regions and to store it twice."""
 
     # A second region, e.g. ap-south-2 (Hyderabad), which keeps the data in India.
     region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
-    # Days a copy is kept in the second region: replaced or deleted Postgres backup files, the data
-    # volume snapshots and the DynamoDB backups.
+    # Days a copy is kept in the second region: replaced or deleted Postgres backup files, uploads
+    # and invoices, the data volume snapshots and the DynamoDB backups.
     retention_days: int = Field(default=35, ge=7)
 
 

@@ -9,6 +9,7 @@ import aws_cdk.aws_s3 as s3
 import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
+from . import dr
 from .config import EnvConfig
 
 
@@ -26,6 +27,8 @@ class Billing(Construct):
             versioned=True,
             removal_policy=cdk.RemovalPolicy.RETAIN,
             lifecycle_rules=[s3.LifecycleRule(noncurrent_version_expiration=cdk.Duration.days(90))],
+            # With dr.region set, every invoice is copied to the second region (dr.py).
+            replication_rules=dr.replication(self, config, "invoices"),
         )
         self.environment: dict[str, str] = {"INVOICE_BUCKET": self.invoices.bucket_name}
         self.secrets: dict[str, ecs.Secret] = {}

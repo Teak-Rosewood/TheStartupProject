@@ -411,6 +411,82 @@ def test_dr_copies_postgres_backups_snapshots_and_dynamodb_to_a_second_region():
     backend.resource_count_is("AWS::Backup::BackupSelection", 1)
 
 
+def test_dr_copies_uploads_and_invoices_only_when_they_exist():
+    from tsp.infra import DrConfig, PaymentsConfig, UploadsConfig
+
+    st = AppStage(new_app(), "d", config=make_config(dr=DrConfig(region="ap-south-2")))
+    assert st.dr is not None
+    Template.from_stack(st.dr).resource_count_is("AWS::S3::Bucket", 1)
+
+    cfg = make_config(
+        dr=DrConfig(region="ap-south-2", retention_days=30),
+        uploads=UploadsConfig(enabled=True),
+        payments=PaymentsConfig(razorpay=True),
+    )
+    st = AppStage(new_app(), "e", config=cfg)
+    assert st.dr is not None
+    dr = Template.from_stack(st.dr)
+    dr.resource_count_is("AWS::S3::Bucket", 3)
+    for copy in ("backups", "uploads", "invoices"):
+        dr.has_resource_properties(
+            "AWS::S3::Bucket",
+            {
+                "BucketName": f"{cfg.prefix}-dr-{copy}-{cfg.account}",
+                "VersioningConfiguration": {"Status": "Enabled"},
+                "LifecycleConfiguration": {
+                    "Rules": Match.array_with(
+                        [Match.object_like({"NoncurrentVersionExpiration": {"NoncurrentDays": 30}})]
+                    )
+                },
+            },
+        )
+
+    backend = Template.from_stack(st.backend)
+    replicated = [
+        b["Properties"]
+        for b in backend.find_resources("AWS::S3::Bucket").values()
+        if "ReplicationConfiguration" in b["Properties"]
+    ]
+    assert len(replicated) == 3  # pgBackRest, uploads and invoices
+    for props in replicated:
+        assert props["VersioningConfiguration"] == {"Status": "Enabled"}
+        rule = props["ReplicationConfiguration"]["Rules"][0]
+        assert rule["DeleteMarkerReplication"] == {"Status": "Enabled"}
+    # Deleted uploads still leave the primary within a day.
+    backend.has_resource_properties(
+        "AWS::S3::Bucket",
+        {
+            "CorsConfiguration": Match.any_value(),
+            "VersioningConfiguration": {"Status": "Enabled"},
+            "LifecycleConfiguration": {
+                "Rules": [
+                    Match.object_like(
+                        {
+                            "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+                            "ExpiredObjectDeleteMarker": True,
+                        }
+                    )
+                ]
+            },
+        },
+    )
+
+
+def test_uploads_are_not_versioned_without_dr():
+    from tsp.infra import UploadsConfig
+
+    st = AppStage(new_app(), "u", config=make_config(uploads=UploadsConfig(enabled=True)))
+    backend = Template.from_stack(st.backend)
+    uploads = [
+        b["Properties"]
+        for b in backend.find_resources("AWS::S3::Bucket").values()
+        if "CorsConfiguration" in b["Properties"]
+    ]
+    assert len(uploads) == 1
+    assert "VersioningConfiguration" not in uploads[0]
+    assert "ReplicationConfiguration" not in uploads[0]
+
+
 def test_dr_region_must_differ_from_the_primary():
     from tsp.infra import DrConfig
 

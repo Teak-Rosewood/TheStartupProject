@@ -19,7 +19,7 @@ How long each kind of data stays, and why. Engineering should implement these as
 | Email outbox (recipient, template, status) | 13 months | delivery proof; recipient is replaced by a hash when the user is deleted |
 | Analytics events (first-party) | 400 days | product analytics; no personal data in properties; linked to an account only after sign-in |
 | Waitlist signups | confirmed: until unsubscribe; unconfirmed: deleted after 30 days | consent (double opt-in) |
-| Uploaded files | life of the account; removed with the account | contract; stored per organization in a private bucket |
+| Uploaded files | life of the account; removed with the account | contract; stored per organization in a private bucket. With a second-region copy, a deleted file leaves that copy within the backup cycle above |
 | AI usage records (model, tokens, credits; no prompt text) | 13 months | billing disputes and support |
 | AI model catalog | replaced daily | operations; contains no personal data |
 | Search index (passages and vectors of documents users add) | life of the document or account; removed within the same request as the document | contract; the passages are copies of the user's content |
