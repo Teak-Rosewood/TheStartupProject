@@ -19,6 +19,7 @@ Inside the render worker image (nightly ``live`` workflow)::
 from __future__ import annotations
 
 import asyncio
+from urllib.parse import urlsplit
 
 from fixture_server import RENDER_PAGE, SCRIPT_TEXT, STATIC_TEXT, serve_fixtures
 from tsp.crawl import Page
@@ -67,8 +68,18 @@ async def render_proxied() -> EgressProxy:
     return proxy
 
 
+def refused_host(target: str) -> str | None:
+    """The host of a target the proxy refused. A browser asks for a plain http:// page in
+    absolute form (``http://127.0.0.1:8000/page``) and for anything else with CONNECT
+    (``127.0.0.1:443``); Chrome 153 switched the fixture page from the second to the first."""
+    if "://" in target:
+        return urlsplit(target).hostname
+    host = target.rpartition(":")[0]
+    return host.strip("[]") or None
+
+
 def check_proxied(proxy: EgressProxy) -> None:
-    assert any(t.startswith("127.0.0.1") for t in proxy.blocked), (
+    assert any(refused_host(t) == "127.0.0.1" for t in proxy.blocked), (
         f"the browser did not send its request to 127.0.0.1 through the proxy: {proxy.blocked}"
     )
 
