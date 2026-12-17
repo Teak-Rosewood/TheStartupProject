@@ -22,6 +22,15 @@ Routes (mounted under `/api`): `GET/PATCH /me`, `POST/GET /orgs`, `GET /orgs/{id
 
 Account deletion ([compliance](compliance.md)): `accounts.register_with_compliance(compliance)` exports the profile, organizations and keys the user created; erasing removes memberships, anonymizes the profile, deletes a sole-member organization, and **refuses** (a recorded failure) while the user is the only owner of an organization that still has members: transfer ownership first.
 
+### Single sign-on
+
+`tsp.accounts.Sso` lets an organization bring its own SAML or OIDC identity provider (Okta, Microsoft Entra ID, Google Workspace). It is being built in steps ([#154](https://github.com/Teak-Rosewood/TheStartupProject/issues/154)); the data model and service are in, the API routes, the Cognito identity provider and the web app screens are next.
+
+- **Connection**: one per organization, owner only (`save_connection`, `set_switches`, `delete_connection`). SAML keeps its metadata URL, OIDC its issuer and client ID, both `https://`; a client secret never goes in the table. It starts switched off.
+- **Domains**: an owner claims an email domain (`add_domain`) and adds a TXT record at `_tsp-sso.<domain>` with the value it returns, then calls `verify_domain`. Only verified domains count, a verified domain belongs to one organization, and public mail providers (gmail.com and the like) are refused.
+- **Signing in**: `route(email)` says which identity provider an address signs in with, and whether the organization requires it. After a sign-in through that provider, `join` adds the person with the connection's default role (member or admin). The provider can claim any address, so only addresses on the organization's own verified domains are let in.
+- **Requiring it**: needs the connection on and a verified domain; removing the last verified domain or switching the connection off drops the requirement, so nobody is locked out.
+
 ## `tsp.admin` — the staff console
 Server-rendered (SQLAdmin) at **`/api/admin`**, in the same service, so it adds no infrastructure and reuses the CloudFront `/api/*` behavior and the origin check.
 

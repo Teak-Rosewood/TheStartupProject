@@ -5409,6 +5409,7 @@ name = "tsp-accounts"
 version = "0.2.0"
 source = { editable = "packages/accounts" }
 dependencies = [
+    { name = "dnspython" },
     { name = "fastapi" },
     { name = "pydantic", extra = ["email"] },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -5419,6 +5420,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dnspython", specifier = ">=2.6" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "pydantic", extras = ["email"], specifier = ">=2" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
