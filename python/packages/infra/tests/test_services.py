@@ -516,7 +516,7 @@ def test_stripe_adds_its_secrets_and_return_urls():
     from tsp.infra import PaymentsConfig
 
     blob = json.dumps(backend(payments=PaymentsConfig(stripe=True)).to_json())
-    assert "STRIPE_SECRET_KEY" in blob and "https://app.example.com/billing/success" in blob
+    assert "STRIPE_SECRET_KEY" in blob and "https://app.example.com/app/billing/success" in blob
 
 
 def test_payments_mode_passes_security_checks():

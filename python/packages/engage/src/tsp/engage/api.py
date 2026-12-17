@@ -134,6 +134,18 @@ class QueuedSubmission(BaseModel):
     scores: dict[str, Any] = Field(description="The moderation scores, by category")
 
 
+class AppealedSubmission(BaseModel):
+    id: str
+    item_id: str
+    side: str
+    body: str
+    reasons: list[Any] = Field(description="Why the take was rejected")
+    complaint_id: str = Field(description="The complaints desk entry the appeal opened")
+    reference: str = Field(description="The reference the reader was given")
+    appeal: str = Field(description="The complaint's text, with the reader's message")
+    appealed_at: datetime
+
+
 class PublicTake(BaseModel):
     id: str
     side: str
@@ -480,6 +492,26 @@ def build_submissions_router(
                     scores=x.scores,
                 )
                 for x in await submissions_factory(s).review_queue(p.org_id)
+            ]
+
+        @r.get("/staff/appeals")
+        async def appeals(
+            p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+        ) -> list[AppealedSubmission]:
+            staff(p)
+            return [
+                AppealedSubmission(
+                    id=str(x.id),
+                    item_id=x.item_id,
+                    side=x.side,
+                    body=x.body,
+                    reasons=x.reasons,
+                    complaint_id=str(c.id),
+                    reference=c.reference,
+                    appeal=c.body,
+                    appealed_at=c.received_at,
+                )
+                for x, c in await submissions_factory(s).open_appeals(p.org_id)
             ]
 
         @r.post("/staff/submissions/{submission_id}/review")

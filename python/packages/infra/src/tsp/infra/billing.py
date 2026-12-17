@@ -59,8 +59,10 @@ class Billing(Construct):
                 STRIPE_SECRET_KEY=ecs.Secret.from_secrets_manager(sec, "secret_key"),
                 STRIPE_WEBHOOK_SECRET=ecs.Secret.from_secrets_manager(sec, "webhook_secret"),
             )
-            self.environment["STRIPE_SUCCESS_URL"] = f"https://{config.domain.app}/billing/success"
-            self.environment["STRIPE_CANCEL_URL"] = f"https://{config.domain.app}/billing/cancelled"
+            # The web app's return pages (it is served under /app).
+            app = f"https://{config.domain.app}/app"
+            self.environment["STRIPE_SUCCESS_URL"] = f"{app}/billing/success"
+            self.environment["STRIPE_CANCEL_URL"] = f"{app}/billing/cancelled"
 
     def grant(self, role: iam.IRole) -> None:
         role.add_to_principal_policy(

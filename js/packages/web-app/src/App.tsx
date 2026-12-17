@@ -10,7 +10,18 @@ import { CompareVersions } from "./compare";
 import { DueReviews } from "./lifecycle";
 import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 import { Windows } from "./windows";
+import { Usage } from "./usage";
 import { Webhooks } from "./webhooks";
+import { Feedback } from "./feedback";
+import { WhatsNew } from "./whatsNew";
+import { AcceptInvite, Members } from "./members";
+import { Crawl } from "./crawl";
+import { Files } from "./files";
+import { Search } from "./search";
+import { Takes } from "./takes";
+import { CheckoutReturn } from "./checkoutReturn";
+import { Notifications } from "./notifications";
+import { sendSignupAttribution } from "./attribution";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -24,12 +35,15 @@ function Callback({ auth }: { auth: UserManager }) {
 }
 
 function Shell() {
-  const { me, signOut } = useSession();
+  const { me, signOut, client } = useSession();
+  useEffect(() => {
+    void sendSignupAttribution(client, me.sub);
+  }, [client, me.sub]);
   return (
     <>
       <nav>
         <Link to="/">Organizations</Link> · <Link to="/settings">Settings</Link> · {me.email}{" "}
-        <button onClick={signOut}>Sign out</button>
+        <button onClick={signOut}>Sign out</button> <Notifications /> <WhatsNew /> <Feedback />
       </nav>
       <main>
         <Routes>
@@ -49,6 +63,15 @@ function Shell() {
           <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
           <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
+          <Route path="/orgs/:orgId/usage" element={<Usage />} />
+          <Route path="/orgs/:orgId/members" element={<Members />} />
+          <Route path="/orgs/:orgId/crawl" element={<Crawl />} />
+          <Route path="/orgs/:orgId/files" element={<Files />} />
+          <Route path="/orgs/:orgId/search" element={<Search />} />
+          <Route path="/orgs/:orgId/takes" element={<Takes />} />
+          <Route path="/invite" element={<AcceptInvite />} />
+          <Route path="/billing/success" element={<CheckoutReturn status="success" />} />
+          <Route path="/billing/cancelled" element={<CheckoutReturn status="cancelled" />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

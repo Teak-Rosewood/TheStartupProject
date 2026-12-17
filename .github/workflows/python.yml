@@ -14,22 +14,28 @@ jobs:
     defaults:
       run:
         working-directory: python
-    # Real services, mapped to the ports the tests default to (see docker-compose.yml).
+    # Real services. Host ports stay below Linux's ephemeral range (32768-60999), where a port can
+    # already be taken by an outgoing connection when the job starts; the tests read these URLs
+    # instead of their local defaults (docker-compose.yml's 55432, 56379, 58000).
+    env:
+      TSP_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:15432/test
+      TSP_TEST_CACHE_URL: redis://127.0.0.1:16379/0
+      TSP_TEST_DYNAMO_URL: http://127.0.0.1:18000
     services:
       postgres:
         image: pgvector/pgvector:pg16
         env: { POSTGRES_PASSWORD: test, POSTGRES_DB: test }
-        ports: ["55432:5432"]
+        ports: ["15432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
       valkey:
         image: valkey/valkey:8
-        ports: ["56379:6379"]
+        ports: ["16379:6379"]
         options: >-
           --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
       dynamodb:
         image: amazon/dynamodb-local
-        ports: ["58000:8000"]
+        ports: ["18000:8000"]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

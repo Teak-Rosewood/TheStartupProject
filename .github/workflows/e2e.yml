@@ -11,11 +11,14 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Below Linux's ephemeral port range, where the port can already be taken when the job starts.
+    env:
+      E2E_PG_URL: postgresql://postgres:test@127.0.0.1:15432
     services:
       postgres:
         image: pgvector/pgvector:pg16
         env: { POSTGRES_PASSWORD: test, POSTGRES_DB: test }
-        ports: ["55432:5432"]
+        ports: ["15432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:

@@ -1,9 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type { ApiKey, Billing, ConsentStatus, Invoice, Plan } from "./account";
-import { openRazorpay } from "./checkout";
+import { openRazorpay, startStripeCheckout } from "./checkout";
 import { useSession } from "./session";
+import { canSeeUsage } from "./usage";
 import { canManageWebhooks } from "./webhooks";
+import { canSeeOnboarding, Onboarding } from "./onboarding";
+import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
+import { referralLink } from "./attribution";
+import { canReviewTakes } from "./takes";
 
 const money = (minor: number, cur: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(minor / 100);
@@ -56,17 +61,24 @@ export function Orgs() {
 
 export function Org() {
   const { orgId = "" } = useParams();
-  const { me } = useSession();
+  const { me, client } = useSession();
   const org = me.organizations.find((o) => o.id === orgId);
   if (!org) return <p>Organization not found.</p>;
   return (
     <section>
       <h1>{org.name}</h1>
+      {canSeeOnboarding(org.role) && <Onboarding client={client} orgId={orgId} />}
       <ul>
+        <li><Link to={`/orgs/${orgId}/members`}>Members</Link></li>
         <li><Link to={`/orgs/${orgId}/stories`}>Stories</Link></li>
         <li><Link to={`/orgs/${orgId}/review`}>Review queue</Link></li>
+        {canReviewTakes(org.role) && <li><Link to={`/orgs/${orgId}/takes`}>Readers' takes</Link></li>}
         <li><Link to={`/orgs/${orgId}/billing`}>Billing and invoices</Link></li>
         <li><Link to={`/orgs/${orgId}/keys`}>API keys</Link></li>
+        <li><Link to={`/orgs/${orgId}/search`}>Search collections</Link></li>
+        <li><Link to={`/orgs/${orgId}/crawl`}>Website crawling</Link></li>
+        <li><Link to={`/orgs/${orgId}/files`}>Files</Link></li>
+        {canSeeUsage(org.role) && <li><Link to={`/orgs/${orgId}/usage`}>AI usage</Link></li>}
         {canManageWebhooks(org.role) && <li><Link to={`/orgs/${orgId}/webhooks`}>Webhooks</Link></li>}
       </ul>
     </section>
@@ -75,16 +87,24 @@ export function Org() {
 
 export function BillingPage() {
   const { orgId = "" } = useParams();
-  const { api, cfg } = useSession();
+  const { api, cfg, me } = useSession();
+  const role = me.organizations.find((o) => o.id === orgId)?.role ?? "";
   const [plans] = useLoad<Plan[]>(() => api.plans(), []);
   const [billing, err, refresh] = useLoad<Billing>(() => api.billing(orgId), [orgId]);
   const [invoices] = useLoad<Invoice[]>(() => api.invoices(orgId), [orgId]);
-  const [msg, setMsg] = useState<string | null>(null);
+  const notice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
+  const [msg, setMsg] = useState<string | null>(notice);
+  useEffect(() => {
+    // back from a hosted checkout: the webhook may land a moment later
+    if (notice) setTimeout(refresh, 4000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notice]);
 
   const buy = async (code: string) => {
     setMsg(null);
     try {
       const co = await api.checkout(orgId, code);
+      if (co.provider === "stripe") return startStripeCheckout(co, orgId);
       const r = await openRazorpay(co, cfg.razorpayScript);
       if (!r) return;
       const { verified } = await api.confirm(orgId, {
@@ -121,6 +141,7 @@ export function BillingPage() {
           {billing.subscription_status && <> · {billing.subscription_status}</>}
         </p>
       )}
+      {canManageBilling(role) && <CancelPlan api={api} orgId={orgId} billing={billing} onDone={refresh} />}
       <h2>Plans</h2>
       <ul>
         {plans?.map((p) => (
@@ -143,6 +164,7 @@ export function BillingPage() {
           </li>
         ))}
       </ul>
+      {canManageBilling(role) && <BillingDetails api={api} orgId={orgId} />}
     </section>
   );
 }
@@ -190,6 +212,7 @@ export function Settings() {
   const [consent, , refreshConsent] = useLoad<ConsentStatus>(() => api.consents(), []);
   const [prefs, , refreshPrefs] = useLoad(() => api.emailPrefs(), []);
   const [del, , refreshDel] = useLoad(() => api.deletionStatus(), []);
+  const [referral] = useLoad(() => api.referral(), []);
   const [exportUrl, setExportUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const run = (fn: () => Promise<unknown>) => async () => {
@@ -221,6 +244,22 @@ export function Settings() {
           onChange={run(async () => { await api.setMarketing(!prefs?.marketing); refreshPrefs(); })} />{" "}
         Product news and offers (account and billing emails are always sent)
       </label>
+
+      {referral && (
+        <>
+          <h2>Refer a friend</h2>
+          <p>
+            Share your link:{" "}
+            <input readOnly value={referralLink(window.location.origin, referral.code)} aria-label="Your referral link" size={40}
+              onFocus={(e) => e.target.select()} />
+          </p>
+          <p>
+            {referral.referred === 0
+              ? "Nobody has joined with it yet."
+              : `${referral.referred} ${referral.referred === 1 ? "person has" : "people have"} joined with it.`}
+          </p>
+        </>
+      )}
 
       <h2>Your data</h2>
       <button onClick={run(async () => setExportUrl((await api.requestExport()).url))}>Export my data</button>

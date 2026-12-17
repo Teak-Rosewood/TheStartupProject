@@ -284,7 +284,7 @@ export function StoryEditor() {
         </p>
       </form>
       <Variants item={it} onChange={item.reload} current={lang} busy={busy || dirty} />
-      <AddLanguage item={it} />
+      <AddLanguage item={it} onChange={item.reload} />
     </section>
   );
 }

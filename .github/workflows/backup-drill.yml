@@ -1,10 +1,18 @@
 name: backup-drill
 # Monthly: restore the newest production backup into a throwaway database and check it.
-# A backup that has never been restored is not a backup.
+# A backup that has never been restored is not a backup. Once a year, and on demand, the same
+# drill restores the copy in the second region instead (docs/aws/12-runbooks.md#lose-the-region).
 on:
   schedule:
     - cron: "17 3 5 * *"
+    - cron: "17 4 5 1 *" # the yearly second-region drill
   workflow_dispatch:
+    inputs:
+      copy:
+        description: Which copy to restore
+        type: choice
+        options: [primary, second-region]
+        default: primary
 
 permissions:
   id-token: write
@@ -14,7 +22,8 @@ permissions:
 jobs:
   drill:
     # Skipped until an AWS account is connected (docs/aws/09-ci-cd.md sets AWS_DRILL_ROLE_ARN).
-    if: vars.AWS_DRILL_ROLE_ARN != ''
+    # The yearly second-region run is skipped until TSP_DR_REGION names that region (EnvConfig.dr).
+    if: vars.AWS_DRILL_ROLE_ARN != '' && (github.event.schedule != '17 4 5 1 *' || vars.TSP_DR_REGION != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -23,15 +32,28 @@ jobs:
           role-to-assume: ${{ vars.AWS_DRILL_ROLE_ARN }}
           aws-region: ap-south-1
       - name: restore the latest backup and query it
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          COPY: ${{ inputs.copy }}
+          DR_REGION: ${{ vars.TSP_DR_REGION }}
         run: |
-          BUCKET=$(aws cloudformation describe-stacks --stack-name prod-tsp-prod-backend \
-            --query "Stacks[0].Outputs[?OutputKey=='BackupBucket'].OutputValue" --output text)
+          if [ "$SCHEDULE" = "17 4 5 1 *" ] || [ "$COPY" = "second-region" ]; then
+            test -n "$DR_REGION" || { echo "set the TSP_DR_REGION variable to the second region"; exit 1; }
+            REGION="$DR_REGION"
+            BUCKET=$(aws cloudformation describe-stacks --region "$DR_REGION" --stack-name prod-tsp-prod-dr \
+              --query "Stacks[0].Outputs[?OutputKey=='DrBucket'].OutputValue" --output text)
+          else
+            REGION=ap-south-1
+            BUCKET=$(aws cloudformation describe-stacks --stack-name prod-tsp-prod-backend \
+              --query "Stacks[0].Outputs[?OutputKey=='BackupBucket'].OutputValue" --output text)
+          fi
+          echo "restoring from $BUCKET in $REGION"
           docker build -q -t tsp-postgres:drill docker/postgres
           docker volume create drill-data >/dev/null
           ENVS=(-e PGBACKREST_STANZA=main -e PGBACKREST_PG1_PATH=/var/lib/postgresql/data
             -e PGBACKREST_PG1_SOCKET_PATH=/var/run/postgresql -e PGBACKREST_REPO1_TYPE=s3
             -e PGBACKREST_REPO1_PATH=/pgbackrest -e PGBACKREST_REPO1_S3_BUCKET="$BUCKET"
-            -e PGBACKREST_REPO1_S3_ENDPOINT=s3.ap-south-1.amazonaws.com -e PGBACKREST_REPO1_S3_REGION=ap-south-1
+            -e PGBACKREST_REPO1_S3_ENDPOINT="s3.$REGION.amazonaws.com" -e PGBACKREST_REPO1_S3_REGION="$REGION"
             -e PGBACKREST_REPO1_S3_KEY_TYPE=shared -e PGBACKREST_REPO1_S3_KEY="$AWS_ACCESS_KEY_ID"
             -e PGBACKREST_REPO1_S3_KEY_SECRET="$AWS_SECRET_ACCESS_KEY" -e PGBACKREST_REPO1_S3_TOKEN="$AWS_SESSION_TOKEN")
           docker run --rm --user root -v drill-data:/var/lib/postgresql/data tsp-postgres:drill chown postgres:postgres /var/lib/postgresql/data

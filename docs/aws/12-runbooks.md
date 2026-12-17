@@ -24,6 +24,40 @@ If `/data` did not attach (for example the old instance is stuck), detach it man
 4. Start Postgres, check, then start the API.
 Always restore into a *new* data directory first when unsure, and compare.
 
+## Lose the region
+This works only if `dr.region` was set before the outage, for example `EnvConfig(dr=DrConfig(region="ap-south-2"))` (Hyderabad keeps the data in India). That adds a `<prefix>-dr` stack in the second region, deployed before the backend, and copies three things there:
+
+- **Postgres**: the pgBackRest bucket replicates to `<prefix>-dr-backups-<account>`, every base backup and WAL file, usually within minutes (S3 gives no time guarantee without Replication Time Control). A file that is expired, overwritten or deleted in the primary stays in the copy for `dr.retention_days` (default 35).
+- **Data volume**: each daily snapshot is copied and kept `dr.retention_days`.
+- **DynamoDB**: a daily AWS Backup at 04:00 UTC, kept a week in the primary and copied to the `<prefix>-dr` vault for `dr.retention_days`. Up to a day of DynamoDB writes can be lost; point-in-time recovery stays in the primary only.
+
+Turning it on copies files written from then on, so the copy can be restored alone after the next Sunday full backup. Check it with the drill below.
+
+Not copied: Cognito user pools (AWS has no backup for them), customer uploads, invoices, exports and the vector bucket. People who sign in with Google or Apple get an account in the new pool when they next sign in; email and password users have to reset their password after you import them ([Cognito user import](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-using-import-tool.html)).
+
+Steps, once AWS confirms a regional outage that will last longer than you can be down (this takes hours):
+1. Copy the environment config, set `region` to the second region and `dr.region` to `None` (or to a third region), and deploy the OIDC, registry and backend stacks there. Push the images to the new registry first.
+2. Stop the API (desired count 0) and the Postgres service, then restore from the copy into the empty data directory:
+   ```bash
+   pgbackrest restore --repo1-s3-bucket=<prefix>-dr-backups-<account> \
+     --repo1-s3-region=ap-south-2 --repo1-s3-endpoint=s3.ap-south-2.amazonaws.com
+   ```
+   Add `--type=time --target="..."` to stop at a moment before the outage.
+3. Start Postgres. The restored database keeps the old role passwords, so set the owner and app role passwords to the new stack's secrets (as in *Rotate secrets*), then start the API.
+4. Restore the newest DynamoDB recovery point from the `<prefix>-dr` vault to a table named `<prefix>-app-restored` (`aws backup start-restore-job`), then copy its items into `<prefix>-app`:
+   ```python
+   import boto3
+   ddb = boto3.resource("dynamodb", region_name="ap-south-2")
+   src, dst = ddb.Table("tsp-prod-app-restored"), ddb.Table("tsp-prod-app")
+   with dst.batch_writer() as out:
+       for page in src.meta.client.get_paginator("scan").paginate(TableName=src.name):
+           for item in page["Items"]:
+               out.put_item(Item=boto3.dynamodb.types.TypeDeserializer().deserialize({"M": item}))
+   ```
+5. Point the edge stack at the new backend (redeploy it) and check sign-in, a page load and an AI call.
+
+**Rehearse it.** The *backup-drill* workflow restores the second region's copy every January 5 once the `TSP_DR_REGION` repository variable names that region, and on demand with *Run workflow* → copy `second-region`. A failed drill opens an issue.
+
 ## Postgres volume full
 Alarm at 80%. Increase the volume size in config and deploy (EBS grows online; run `resize2fs`/`xfs_growfs` through the documented SSM command), then find the cause (WAL not archiving fills the disk first).
 

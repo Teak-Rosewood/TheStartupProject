@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page, newEmail("buyer"));
   await createOrg(page, `Shop ${Date.now().toString(36)}`);
   await page.getByRole("link", { name: "Billing and invoices" }).click();
-  await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Billing", exact: true })).toBeVisible();
   await expect(summary(page)).toContainText("free · credits: 0");
 });
 

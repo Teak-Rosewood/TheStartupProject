@@ -372,6 +372,11 @@ async def test_a_rejected_take_can_be_appealed_into_the_complaints_desk(env, db,
         with pytest.raises(SubmissionError, match="can no longer be edited"):
             await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
         assert (await s.get(Complaint, sub.appeal_complaint_id)).reference == ref
+    async with db.session() as s:
+        subs = env.subs(s, clock)
+        [(open_sub, open_c)] = await subs.open_appeals(ORG)
+        assert (open_sub.id, open_c.reference) == (rej.id, ref) and "quoting my aunt" in open_c.body
+        assert await subs.open_appeals("other-org") == []
 
 
 async def test_upholding_an_appeal_accepts_the_take_and_closes_the_complaint(env, db, clock):
@@ -416,6 +421,7 @@ async def test_a_denied_appeal_keeps_the_rejection(env, db, clock):
         )
         assert (done.status, done.points_awarded) == ("rejected", 0)
         assert (await s.get(Complaint, done.appeal_complaint_id)).status == "resolved"
+        assert await env.subs(s, clock).open_appeals(ORG) == []
         with pytest.raises(SubmissionError, match="already appealed"):
             await env.subs(s, clock).appeal(
                 "u1", rej.id, name="Asha", email="asha@example.com", message="again"
@@ -536,13 +542,18 @@ async def test_http_flow(env, db, clock):
         assert denied.status_code == 422
         staff_p["p"] = Principal(ORG, "ann", frozenset({"editor"}))
         assert (await h.get("/api/engage/staff/review-queue")).status_code == 403
+        assert (await h.get("/api/engage/staff/appeals")).status_code == 403
         staff_p["p"] = Principal(ORG, "bo", frozenset({"reviewer"}))
         assert (await h.get("/api/engage/staff/review-queue")).json() == []
+        [open_appeal] = (await h.get("/api/engage/staff/appeals")).json()
+        assert open_appeal["id"] == sid and open_appeal["reference"] == ap.json()["reference"]
+        assert "I was quoting." in open_appeal["appeal"] and open_appeal["reasons"]
         res = await h.post(
             f"/api/engage/staff/submissions/{sid}/appeal",
             json={"upheld": True, "resolution": "Reinstated."},
         )
         assert res.json()["status"] == "accepted"
+        assert (await h.get("/api/engage/staff/appeals")).json() == []
         pub = (
             await h.get("/api/engage/public/items/pancakes/submissions", params={"org_id": ORG})
         ).json()

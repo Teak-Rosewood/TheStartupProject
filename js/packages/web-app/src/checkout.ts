@@ -38,3 +38,30 @@ export async function openRazorpay(co: Checkout, scriptUrl: string): Promise<Raz
     rzp.open();
   });
 }
+
+/** Which organization a hosted checkout was for, kept in this tab so the return page can go back to it. */
+export const CHECKOUT_ORG_KEY = "tsp:checkout-org";
+
+/** Sends the buyer to Stripe's hosted Checkout. The plan changes when the verified webhook arrives. */
+export function startStripeCheckout(co: Checkout, orgId: string, go: (url: string) => void = (u) => window.location.assign(u)) {
+  const url = (co.checkout as { url?: unknown }).url;
+  if (co.provider !== "stripe" || typeof url !== "string" || !url.startsWith("https://"))
+    throw new Error("the payment page address is missing");
+  try {
+    sessionStorage.setItem(CHECKOUT_ORG_KEY, orgId);
+  } catch {
+    // the return page then opens the organization list instead
+  }
+  go(url);
+}
+
+/** The organization a hosted checkout was started for, once; null when this tab didn't start one. */
+export function takeCheckoutOrg(): string | null {
+  try {
+    const org = sessionStorage.getItem(CHECKOUT_ORG_KEY);
+    sessionStorage.removeItem(CHECKOUT_ORG_KEY);
+    return org;
+  } catch {
+    return null;
+  }
+}

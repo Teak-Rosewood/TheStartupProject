@@ -32,6 +32,23 @@ Configure with environment variables (all `PUBLIC_*` are visible in the browser)
 ## Attribution and referrals
 Right after sign-up the app sends `POST /api/me/attribution` with the first-touch UTM parameters, referrer host and landing path (stored once on the user, never overwritten) and an optional referral code. `GET /me/referral` returns the user's code (8 characters, no look-alike letters) and how many people it brought. Self-referrals, unknown codes and repeat credits are ignored. What a referral earns is yours to decide (`on_referral` hook).
 
+The web app does this once per account in each browser: it reads what the landing site stored on the same origin (`tsp_ft`, with `ref` as the referral code, and the anonymous id `tsp_aid`), sends it to `/api/me/attribution` and links the anonymous events with `/api/events/identify`. The landing site only stores these after the visitor accepts analytics cookies, so a referral without that consent is not credited. With `build_router(signed_up_at=, signup_window=timedelta(days=7))` the route saves first touch and credits a referral only within that window of the account's creation, so an older account that later opens a friend's link isn't counted; the sample API passes the account's creation time. Settings in the web app shows each person's link (the site's home page with `?ref=` and their code) and how many people joined with it.
+
+## In-app feedback
+`POST /api/feedback` takes a bug, an idea, a kind word or anything else from a signed-in person (`kind`: `bug`, `idea`, `praise` or `other`; a message of up to 2,000 characters), ten an hour per person. `tsp.growth.feedback` stores it in `feedback` with the sender and the page it came from, keeping the path only: a query string or fragment can hold a token. It is personal data, so `register_with_compliance` puts it in the person's export and deletes it with their account. Pass `on_feedback` to the router to hear about each message; the sample API mails it to `FEEDBACK_EMAIL` (a shared inbox, template `feedback`) with the sender's address so support can answer. `tsp.growth.admin.GROWTH_VIEWS` (extra `admin`) is a read-only Feedback view in the staff console for the support and superadmin roles, mounted by the sample API. The web app has a Feedback button in its header.
+
+## What's new
+The web app's header has a What's new button that lists the newest entries (up to ten, newest first) from `/app/whats-new.json`, a file next to `config.json` in `js/packages/web-app/public`. Add an entry with each release that a customer would notice:
+
+```json
+{ "entries": [ { "date": "2026-12-16", "title": "Tell us what you think", "body": "Use the Feedback button at the top of any page." } ] }
+```
+
+`date` is `YYYY-MM-DD`; entries without a valid date, title and body are skipped, and a missing or malformed file hides the button. The button is marked until the browser has opened the newest entry (the date is kept in `localStorage` under `tsp:whats-new-seen`); nothing is sent to the server. Because the file is served with the app, a deploy can replace it without a rebuild, like `config.json`. Keep it short and customer-facing; `CHANGELOG.md` stays the full record.
+
+## Get started checklist
+An organization's page in the web app opens with a Get started list for owners and admins: invite a teammate, write a first story, choose a plan, create an API key, add a webhook. Each step is ticked from what the organization already has, read through the calls the app already makes, and links to its screen. A step the app cannot read (a module you removed, a role without access) is left off rather than shown as undone. The list disappears once every step is done; "Hide this" hides it for that organization in this browser (`localStorage` key `tsp:onboarding-hidden:<org id>`). Change the steps in `js/packages/web-app/src/onboarding.tsx` to match your product's first steps. To measure activation, count organizations that reach each step from the tables themselves, as in [metrics](../startup/03-metrics.md); the checklist sends nothing.
+
 ## Metrics page
 Finance and superadmin see MRR, ARR, ARPU, churn, revenue and refunds (30 days), users, sign-ups, waitlist, sign-ups per day and the top events, in the staff console under *Metrics*. Definitions: [metrics](../startup/03-metrics.md).
 

@@ -25,9 +25,15 @@ const version = {
 };
 
 type Handler = (req: Request) => Response | Promise<Response>;
+/** The review screen also loads the story's reader polls; these tests have none. */
+const readerPolls =
+  (handler: (req: Request) => Response | Promise<Response>) =>
+  (req: Request) =>
+    new URL(req.url).pathname === "/api/engage/polls" ? json([]) : handler(req);
+
 function withSession(handler: Handler, role = "owner") {
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    handler(input instanceof Request ? input : new Request(input, init)),
+    readerPolls(handler)(input instanceof Request ? input : new Request(input, init)),
   );
   vi.spyOn(session, "useSession").mockReturnValue({
     cfg: {} as never, api: {} as never, client: apiClient(() => "tok", fetcher as typeof fetch),

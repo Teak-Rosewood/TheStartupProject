@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
-from tsp.cms import CmsError, ComplaintsDesk
+from tsp.cms import CmsError, Complaint, ComplaintsDesk
 from tsp.pipeline import Runner, Workflow
 
 from .config import EngageConfig
@@ -228,6 +228,20 @@ class Submissions:
             raise SubmissionError(str(e)) from e
         sub.status, sub.appeal_complaint_id = "appealed", c.id
         return c
+
+    async def open_appeals(
+        self, org_id: str, limit: int = 100
+    ) -> list[tuple[Submission, Complaint]]:
+        """Appealed takes waiting for a decision, oldest appeal first, each with its complaint."""
+        await scope(self.s, org_id)
+        rows = await self.s.execute(
+            select(Submission, Complaint)
+            .join(Complaint, Complaint.id == Submission.appeal_complaint_id)
+            .where(Submission.org_id == org_id, Submission.status == "appealed")
+            .order_by(Complaint.received_at)
+            .limit(limit)
+        )
+        return [(sub, c) for sub, c in rows.tuples()]
 
     async def resolve_appeal(
         self, org_id: str, submission_id: uuid.UUID, actor: Actor, *, upheld: bool, resolution: str

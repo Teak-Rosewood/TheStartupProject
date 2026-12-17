@@ -14,6 +14,7 @@ import {
 } from "./cms";
 import { useSession } from "./session";
 import { PublishedActions } from "./lifecycle";
+import { ReaderPolls } from "./polls";
 import { Variants } from "./variants";
 
 export const PAGE_SIZE = 25;
@@ -355,6 +356,7 @@ export function ReviewStory() {
       )}
       {it.state === "published" && <PublishedActions item={it} onChange={item.reload} />}
       <Variants item={it} onChange={item.reload} />
+      <ReaderPolls orgId={orgId} itemId={itemId} />
       <h2>Versions</h2>
       {it.versions.length > 1 && (
         <p>

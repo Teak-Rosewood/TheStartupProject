@@ -327,3 +327,92 @@ def test_job_queue_metrics_add_env_permission_alarms_and_a_dashboard_row(backend
     )
     titles = [w["properties"].get("title") for w in _dashboard_body(on)["body"]["widgets"]]
     assert "Default job queue" in titles
+
+
+def test_backups_stay_in_one_region_unless_dr_is_set(stage, backend):
+    assert stage.dr is None
+    buckets = backend.find_resources("AWS::S3::Bucket")
+    assert not [b for b in buckets.values() if "ReplicationConfiguration" in b["Properties"]]
+    backend.resource_count_is("AWS::Backup::BackupPlan", 0)
+
+
+def test_dr_copies_postgres_backups_snapshots_and_dynamodb_to_a_second_region():
+    from tsp.infra import DrConfig
+
+    st = AppStage(
+        new_app(), "d", config=make_config(dr=DrConfig(region="ap-south-2", retention_days=30))
+    )
+    assert st.dr is not None
+    dr = Template.from_stack(st.dr)
+    dr.has_resource_properties(
+        "AWS::S3::Bucket",
+        {
+            "VersioningConfiguration": {"Status": "Enabled"},
+            "LifecycleConfiguration": {
+                "Rules": Match.array_with(
+                    [Match.object_like({"NoncurrentVersionExpiration": {"NoncurrentDays": 30}})]
+                )
+            },
+        },
+    )
+    dr.resource_count_is("AWS::Backup::BackupVault", 1)
+
+    backend = Template.from_stack(st.backend)
+    backend.has_resource_properties(
+        "AWS::S3::Bucket",
+        {
+            "ReplicationConfiguration": {
+                "Rules": [
+                    Match.object_like(
+                        {"DeleteMarkerReplication": {"Status": "Enabled"}, "Status": "Enabled"}
+                    )
+                ]
+            }
+        },
+    )
+    backend.has_resource_properties(
+        "AWS::DLM::LifecyclePolicy",
+        {
+            "PolicyDetails": {
+                "Schedules": [
+                    Match.object_like(
+                        {
+                            "CrossRegionCopyRules": [
+                                {
+                                    "TargetRegion": "ap-south-2",
+                                    "Encrypted": True,
+                                    "CopyTags": True,
+                                    "RetainRule": {"Interval": 30, "IntervalUnit": "DAYS"},
+                                }
+                            ]
+                        }
+                    )
+                ]
+            }
+        },
+    )
+    backend.has_resource_properties(
+        "AWS::Backup::BackupPlan",
+        {
+            "BackupPlan": {
+                "BackupPlanRule": [
+                    Match.object_like(
+                        {
+                            "Lifecycle": {"DeleteAfterDays": 7},
+                            "CopyActions": [
+                                Match.object_like({"Lifecycle": {"DeleteAfterDays": 30}})
+                            ],
+                        }
+                    )
+                ]
+            }
+        },
+    )
+    backend.resource_count_is("AWS::Backup::BackupSelection", 1)
+
+
+def test_dr_region_must_differ_from_the_primary():
+    from tsp.infra import DrConfig
+
+    with pytest.raises(ValueError, match="dr.region must differ"):
+        make_config(dr=DrConfig(region="ap-south-1"))

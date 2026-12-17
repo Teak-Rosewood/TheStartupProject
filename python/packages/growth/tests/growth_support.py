@@ -7,7 +7,7 @@ from tsp.db import Database, upgrade
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 CACHE = os.environ.get("TSP_TEST_CACHE_URL", "redis://127.0.0.1:56379/0")
-TABLES = "leads, events, referral_codes, referrals, alembic_version"
+TABLES = "leads, events, referral_codes, referrals, feedback, alembic_version"
 
 
 async def _drop(d):

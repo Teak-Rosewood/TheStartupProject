@@ -8,6 +8,8 @@ export type Checkout = Schemas["CheckoutOut"];
 export type Invoice = Schemas["InvoiceOut"];
 export type ApiKey = Schemas["ApiKeyOut"];
 export type ConsentStatus = Schemas["ConsentStatusOut"];
+export type BillingProfile = Schemas["BillingProfile"];
+export type BillingProfileIn = Schemas["tsp__payments__api__ProfileIn"];
 
 /**
  * The account, billing and settings calls the web app makes, over the generated client, so every
@@ -27,6 +29,11 @@ export function accountApi(client: ApiClient) {
       unwrap(client.POST("/api/orgs/{org_id}/billing/confirm", { ...org(orgId), body })),
     cancelSubscription: (orgId: string) =>
       unwrap(client.POST("/api/orgs/{org_id}/billing/cancel", { ...org(orgId), body: {} })),
+    /** The organization's billing details for GST invoices, or null before any are saved. Owners and admins. */
+    billingProfile: async (orgId: string): Promise<BillingProfile | null> =>
+      (await unwrap(client.GET("/api/orgs/{org_id}/billing/profile", org(orgId)))) ?? null,
+    saveBillingProfile: (orgId: string, body: BillingProfileIn) =>
+      unwrap(client.PUT("/api/orgs/{org_id}/billing/profile", { ...org(orgId), body })),
 
     invoices: (orgId: string) => unwrap(client.GET("/api/orgs/{org_id}/invoices", org(orgId))),
     /** A short-lived signed link to the invoice PDF, or null while the PDF is not ready yet. */
@@ -50,6 +57,8 @@ export function accountApi(client: ApiClient) {
     requestDelete: () => unwrap(client.POST("/api/me/delete")),
     deletionStatus: () => unwrap(client.GET("/api/me/delete")),
     cancelDelete: () => unwrap(client.POST("/api/me/delete/cancel")),
+
+    referral: () => unwrap(client.GET("/api/me/referral")),
 
     emailPrefs: () => unwrap(client.GET("/api/me/email-preferences")),
     setMarketing: (marketing: boolean) => unwrap(client.PUT("/api/me/email-preferences", { body: { marketing } })),

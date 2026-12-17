@@ -32,9 +32,15 @@ const versions: Record<string, unknown> = {
   v2: version("v2", "hi", "परिषद ने बजट पास किया", "यह 7 से 2 से पास हुआ।"),
 };
 
+/** The review screen also loads the story's reader polls; these tests have none. */
+const readerPolls =
+  (handler: (req: Request) => Response | Promise<Response>) =>
+  (req: Request) =>
+    new URL(req.url).pathname === "/api/engage/polls" ? json([]) : handler(req);
+
 function withSession(handler: (req: Request) => Response | Promise<Response>, role = "member") {
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    handler(input instanceof Request ? input : new Request(input, init)),
+    readerPolls(handler)(input instanceof Request ? input : new Request(input, init)),
   );
   vi.spyOn(session, "useSession").mockReturnValue({
     cfg: {} as never, api: {} as never, client: apiClient(() => "tok", fetcher as typeof fetch),
@@ -119,5 +125,71 @@ describe("language variants", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start translation" }));
     await screen.findByText("This ta version starts from the en text. Translate it, then save.");
     await waitFor(() => expect(screen.getByText(/editing the/)).toBeTruthy());
+  });
+
+  it("drafts a new language by machine translation and lists the glossary terms it lost", async () => {
+    const posts: string[] = [];
+    let reads = 0;
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST" && path.endsWith("/translate")) {
+        posts.push(path);
+        return json({ variant: { lang: "ta", state: "draft", version_id: "v3" }, version_id: "v3", missing_terms: ["Lok Sabha"] });
+      }
+      const v = path.match(/\/versions\/(v\d)$/);
+      if (v) return json(versions[v[1]]);
+      reads += 1;
+      return json(item());
+    });
+    open("/orgs/o1/stories/i1");
+    const box = await screen.findByLabelText(/Add a language/);
+    const ai = screen.getByRole("button", { name: "Draft with AI translation" }) as HTMLButtonElement;
+    expect(ai.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "en" } });
+    expect(ai.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: " ta " } });
+    const before = reads;
+    fireEvent.click(ai);
+    await screen.findByText(/Drafted ta by machine translation, marked as AI-written\..*glossary terms: Lok Sabha\./);
+    expect(posts).toEqual(["/api/cms/items/i1/variants/ta/translate"]);
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    expect((box as HTMLInputElement).value).toBe("");
+  });
+
+  it("says plainly when machine translation isn't set up", async () => {
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST" && path.endsWith("/translate"))
+        return json({ error: { type: "http_error", message: "machine translation is not set up" } }, 404);
+      const v = path.match(/\/versions\/(v\d)$/);
+      return json(v ? versions[v[1]] : item());
+    });
+    open("/orgs/o1/stories/i1");
+    fireEvent.change(await screen.findByLabelText(/Add a language/), { target: { value: "ta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft with AI translation" }));
+    expect(await screen.findByText("Machine translation isn't set up on this server.")).toBeTruthy();
+  });
+
+  it("translates a draft language again after asking", async () => {
+    const posts: string[] = [];
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST" && path.endsWith("/translate")) {
+        posts.push(path);
+        return json({ variant: { lang: "hi", state: "draft", version_id: "v3" }, version_id: "v3", missing_terms: [] });
+      }
+      const v = path.match(/\/versions\/(v\d)$/);
+      return json(v ? versions[v[1]] : item());
+    }, "owner");
+    open("/orgs/o1/stories/i1/review");
+    await screen.findByText("en (primary)");
+    expect(screen.queryByRole("button", { name: "Translate en again with AI" })).toBeNull();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Translate hi again with AI" }));
+    expect(posts).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Translate hi again with AI" }));
+    await screen.findByText("Drafted hi by machine translation, marked as AI-written. Someone still checks it and marks it ready.");
+    expect(posts).toEqual(["/api/cms/items/i1/variants/hi/translate"]);
+    expect(confirm.mock.calls[0][0]).toMatch(/Earlier hi versions are kept/);
   });
 });

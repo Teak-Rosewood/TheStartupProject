@@ -748,7 +748,7 @@ def test_owners_and_admins_get_the_credit_notice(ctx):
         d = Database(DB)
         async with d.session() as s:
             rows = await s.execute(
-                text("select user_sub, kind, title, body from notifications order by user_sub")
+                text("select user_sub, kind, title, body, url from notifications order by user_sub")
             )
             out = [tuple(r) for r in rows]
         await d.dispose()
@@ -758,6 +758,7 @@ def test_owners_and_admins_get_the_credit_notice(ctx):
     assert [r[0] for r in got] == sorted([OWNER, admin])
     assert all(r[1] == "ai.credits" and "running low" in r[2] for r in got)
     assert "96 credits are left" in got[0][3]
+    assert got[0][4] == f"/app/orgs/{ctx.org}/billing"  # leads to the page that fixes it
 
 
 def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):
@@ -793,14 +794,19 @@ def test_credit_emails_reach_owners_and_admins_with_an_open_account(ctx):
 
     ctx.gw.low_balance_at = 99
     ctx.gw.on_balance = admin_notices(
-        ctx.gw.accounts, notify_user, email=queue, url="https://app.test/billing", push=push
+        ctx.gw.accounts,
+        notify_user,
+        email=queue,
+        url="https://app.test/app/orgs/{org_id}/billing",
+        push=push,
     )
     assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
     assert sorted(to for to, _, _ in sent) == ["bbbb@example.com", "o@example.com"]
     # push goes to every owner and admin with an open account; one with no devices gets nothing
     assert sorted(pushed) == sorted((x, "ai.credits") for x in (OWNER, admin))
     _, template, context = sent[0]
-    assert template == "ai_credits" and context["url"] == "https://app.test/billing"
+    assert template == "ai_credits"
+    assert context["url"] == f"https://app.test/app/orgs/{ctx.org}/billing"
     assert "running low" in context["title"] and "96 credits are left" in context["body"]
 
 

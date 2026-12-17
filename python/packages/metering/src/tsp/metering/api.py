@@ -12,6 +12,17 @@ from .service import summary
 
 class ModelUsage(BaseModel):
     model: str
+    requests: int  # successful calls
+    credits: int
+    tokens_in: int = 0
+    tokens_out: int = 0
+    errors: int = 0  # calls that failed
+    p50_ms: int | None = None  # latency of successful calls; None when none recorded one
+    p95_ms: int | None = None
+
+
+class KindUsage(BaseModel):
+    kind: str  # ai.chat, ai.embed, ai.retrieve ...
     requests: int
     credits: int
 
@@ -20,6 +31,7 @@ class DayUsage(BaseModel):
     day: str  # YYYY-MM-DD
     requests: int
     credits: int
+    errors: int = 0
 
 
 class UsageSummary(BaseModel):
@@ -28,7 +40,10 @@ class UsageSummary(BaseModel):
     tokens_in: int
     tokens_out: int
     credits: int
+    errors: int = 0  # failed calls, not counted in requests
+    blocked: int = 0  # calls the content rules refused before they reached a model
     by_model: list[ModelUsage]
+    by_kind: list[KindUsage] = []
     by_day: list[DayUsage]
 
 

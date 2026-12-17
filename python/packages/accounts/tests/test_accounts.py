@@ -305,3 +305,26 @@ async def test_memberships_invites_and_keys_are_isolated_by_organization(db):
         with pytest.raises(DBAPIError, match="row-level security"):
             await s.flush()
         await s.rollback()
+
+
+async def test_pending_invites_leave_out_accepted_revoked_and_expired(db, acc):
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B)
+        org = await acc.create_org(s, A, "Acme")
+        accepted, tok = await acc.invite(s, org.id, A, "b@example.com")
+        revoked, _ = await acc.invite(s, org.id, A, "c@example.com")
+        await acc.revoke_invite(s, org.id, A, revoked.id)
+        waiting, _ = await acc.invite(s, org.id, A, "d@example.com", "admin")
+    async with db.session() as s:
+        await acc.accept_invite(s, tok, B, "b@example.com")
+    async with db.session() as s:
+        stale, _ = await Accounts(invite_ttl=timedelta(seconds=-1)).invite(
+            s, org.id, A, "e@example.com"
+        )
+    async with db.session() as s:
+        assert [(i.id, i.role) for i in await acc.pending_invites(s, org.id, A)] == [
+            (waiting.id, "admin")
+        ]
+        with pytest.raises(ForbiddenError):
+            await acc.pending_invites(s, org.id, B)  # a plain member

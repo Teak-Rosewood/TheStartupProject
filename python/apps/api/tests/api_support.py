@@ -12,7 +12,7 @@ def app_db(owner_url: str) -> str:
 
 
 ALL_TABLES = (
-    "leads, events, referral_codes, referrals, webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, "
+    "leads, events, referral_codes, referrals, feedback, webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, "
     "notifications, jobs, cron_jobs, credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, "
     "transfers, refunds, payments, subscriptions, payment_customers, plans, billing_profiles, api_keys, invites, "
     "memberships, orgs, users, consents, data_requests, audit_log, alembic_version, notes, flags, files, usage_records, ai_catalog, ai_batches, "

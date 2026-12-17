@@ -199,6 +199,18 @@ class JobsConfig(BaseModel):
     queue_alarm_minutes: int = Field(default=15, ge=1)
 
 
+class DrConfig(BaseModel):
+    """Copies of the backups in a second region, for the day the primary region is lost
+    (docs/aws/12-runbooks.md#lose-the-region). Off by default: you pay to move each copied GB
+    between regions and to store it twice."""
+
+    # A second region, e.g. ap-south-2 (Hyderabad), which keeps the data in India.
+    region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
+    # Days a copy is kept in the second region: replaced or deleted Postgres backup files, the data
+    # volume snapshots and the DynamoDB backups.
+    retention_days: int = Field(default=35, ge=7)
+
+
 class CrawlConfig(BaseModel):
     """Website ingestion (docs/modules/crawl.md). Fetching runs inside the API at no extra cost.
     ``render: fargate`` adds a browser worker for JavaScript pages: a Fargate Spot task that has no
@@ -275,6 +287,7 @@ class EnvConfig(BaseModel):
     vector: VectorConfig = VectorConfig()
     crawl: CrawlConfig = CrawlConfig()
     jobs: JobsConfig = JobsConfig()
+    dr: DrConfig = DrConfig()
     ai: AiConfig = AiConfig()
     edge: EdgeConfig = EdgeConfig()
     telemetry: TelemetryConfig = TelemetryConfig()
@@ -310,6 +323,14 @@ class EnvConfig(BaseModel):
         if "@" not in v:
             raise ValueError("alarm_email must be an email address")
         return v
+
+    @model_validator(mode="after")
+    def _dr_elsewhere(self) -> EnvConfig:
+        if self.dr.region == self.region:
+            raise ValueError(
+                "dr.region must differ from region: a copy in the same region is no copy"
+            )
+        return self
 
     @model_validator(mode="after")
     def _fits_host(self) -> EnvConfig:

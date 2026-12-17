@@ -10,7 +10,7 @@ Use one table per service with generic keys (`pk`, `sk`) and design access patte
 - Add a global secondary index only for a query you actually run.
 
 ## Safety
-- **Point-in-time recovery** is on (35 days).
+- **Point-in-time recovery** is on (35 days). It stays in this region; with `dr.region` set, a daily AWS Backup is copied to the second region ([runbook](12-runbooks.md#lose-the-region)).
 - Deletion protection is on and the table is retained if the stack is deleted.
 - Access is by IAM role on the ECS task, scoped to this table. No access keys.
 

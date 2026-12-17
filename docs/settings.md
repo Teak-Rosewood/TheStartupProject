@@ -55,7 +55,7 @@ See [jobs and notifications](modules/jobs-notify.md).
 | `SES_EVENTS_QUEUE_URL` | none | SQS queue of SES bounces and complaints, which feed the suppression list. |
 | `BRAND_NAME` | `Your product` (API), `SITE_NAME` (worker) | Product name in email templates. |
 | `EMAIL_FOOTER` | empty | Text under every email, such as a postal address. |
-| `APP_URL` | `ADMIN_EXTERNAL_URL`, else `http://localhost:8000` | Base of links in email (billing, unsubscribe). |
+| `APP_URL` | `ADMIN_EXTERNAL_URL`, else `http://localhost:8000` | The site's address, base of links in email: invites go to `/app/invite`, billing to `/app/orgs/<org>/billing`, unsubscribe to `/api/email/unsubscribe`. |
 | `NOTIFY_SECRET` | a development value | Signs unsubscribe and preference links. Set a long random value in production. |
 | `FCM_SERVICE_ACCOUNT`, `FCM_SERVICE_ACCOUNT_FILE` | none | Firebase service account JSON (or its path); turns on push. |
 
@@ -68,7 +68,7 @@ See [payments](modules/payments.md) and [payments on AWS](aws/14-payments.md).
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | none | Razorpay; on when all three are set. |
 | `RAZORPAY_API_BASE` | Razorpay's API | A stand-in API for browser tests (https, or http on localhost). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Stripe; on when both are set. |
-| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | `/billing/success`, `/billing/cancelled` | Where Stripe Checkout returns the buyer. |
+| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | `APP_URL/app/billing/success`, `APP_URL/app/billing/cancelled` | Where Stripe Checkout returns the buyer: the web app's return pages, which open the organization's billing page. Full URLs. |
 | `DEFAULT_PAYMENT_PROVIDER` | the first configured | `razorpay` or `stripe`, when both are configured. |
 | `TSP_PLANS_FILE` | `plans.toml` | The plans and their features. |
 | `SUBSCRIBER_PLANS` | any paid plan | Comma separated plan codes that make a reader a subscriber. |
@@ -158,6 +158,7 @@ See [growth](modules/growth.md), [crawl](modules/crawl.md) and [sources](modules
 | `CAPTCHA_PROVIDER` | `none` | Check waitlist sign-ups with `turnstile` or `hcaptcha`. |
 | `CAPTCHA_SECRET` | empty | The provider's secret key. |
 | `LEAD_CONSENT_TEXT` | a launch-updates sentence | Consent wording stored with each waitlist sign-up. |
+| `FEEDBACK_EMAIL` | none | Shared inbox that gets each in-app feedback message, with the sender's address. Without it, feedback is only stored and shown in the staff console. |
 | `CRAWL_USER_AGENT` | the crawler's own | User agent the crawler sends. |
 | `CRAWL_RENDER` | off | `fargate` renders `render: always` sources in the separate render worker. |
 | `CRAWL_RENDER_TOKEN` | none | Shared token between the API and the render worker. |

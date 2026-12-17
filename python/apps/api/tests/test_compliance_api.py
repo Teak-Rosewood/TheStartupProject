@@ -181,3 +181,39 @@ def test_compliance_routes_declare_their_shapes(ctx):
     (doc, *_) = ctx.get("/api/legal/documents").json()["documents"]
     assert set(doc) == {"id", "title", "version", "url", "requires_consent"}
     assert ctx.get("/api/me/delete").json() == {"pending": False, "scheduled_for": None}
+
+
+async def test_feedback_mails_the_shared_inbox_only_when_one_is_set():
+    from types import SimpleNamespace
+
+    from tsp_api.growth import build_feedback_hook
+
+    queued = []
+
+    async def queue(session, to, template, ctx):
+        queued.append((to, template, ctx))
+
+    class Session:
+        async def get(self, model, sub):
+            return SimpleNamespace(email="asha@example.com") if sub == "u1" else None
+
+    notifier = SimpleNamespace(queue=queue)
+    assert build_feedback_hook(notifier, {}) is None  # stored and in the staff console only
+    hook = build_feedback_hook(notifier, {"FEEDBACK_EMAIL": " support@example.com "})
+    assert hook is not None
+    row = SimpleNamespace(user_sub="u1", kind="idea", message="Dark mode", path="/app")
+    await hook(Session(), row)
+    gone = SimpleNamespace(user_sub="u9", kind="bug", message="x", path=None)
+    await hook(Session(), gone)
+    assert queued == [
+        (
+            "support@example.com",
+            "feedback",
+            {"sender": "asha@example.com", "kind": "idea", "message": "Dark mode", "path": "/app"},
+        ),
+        (
+            "support@example.com",
+            "feedback",
+            {"sender": "u9", "kind": "bug", "message": "x", "path": None},
+        ),
+    ]

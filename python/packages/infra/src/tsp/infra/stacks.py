@@ -17,6 +17,7 @@ from .cache import Cache
 from .compute import AppService, Host
 from .config import EnvConfig
 from .database import Postgres
+from .dr import DrCopies
 from .edge import Site
 from .exports import Exports
 from .github_oidc import GithubOidc
@@ -92,6 +93,16 @@ class AuthCertStack(cdk.Stack):
             domain_name=config.domain.auth,
             validation=acm.CertificateValidation.from_dns(),
         )
+
+
+class DrStack(cdk.Stack):
+    """The second region's copies of the backups (docs/aws/12-runbooks.md#lose-the-region)."""
+
+    def __init__(self, scope: Construct, id: str, *, config: EnvConfig, **kw) -> None:
+        super().__init__(scope, id, **kw)
+        self.copies = DrCopies(self, "Copies", config=config)
+        cdk.CfnOutput(self, "DrBucket", value=self.copies.bucket.bucket_name)
+        cdk.CfnOutput(self, "DrVault", value=self.copies.vault.backup_vault_name)
 
 
 class BackendStack(cdk.Stack):
@@ -320,6 +331,15 @@ class AppStage(cdk.Stage):
                 cross_region_references=True,
             )
             auth_cert = self.auth_cert.certificate
+        self.dr: DrStack | None = None
+        if config.dr.region:
+            self.dr = DrStack(
+                self,
+                f"{config.prefix}-dr",
+                config=config,
+                env=cdk.Environment(account=config.account, region=config.dr.region),
+                termination_protection=True,
+            )
         self.backend = BackendStack(
             self,
             f"{config.prefix}-backend",
@@ -340,6 +360,9 @@ class AppStage(cdk.Stage):
             termination_protection=True,
         )
         self.edge.add_stack_dependency(self.backend)
+        if self.dr:
+            # The backend copies into the second region's bucket and vault by name.
+            self.backend.add_stack_dependency(self.dr)
 
         asg = cast(cdk.CfnElement, self.backend.host.asg.node.default_child)
         bucket_ids = [

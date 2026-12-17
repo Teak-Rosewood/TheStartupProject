@@ -766,6 +766,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/engage/staff/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appeals */
+        get: operations["appeals_api_engage_staff_appeals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/engage/staff/polls": {
         parameters: {
             query?: never;
@@ -879,6 +896,26 @@ export interface paths {
         put?: never;
         /** Identify */
         post: operations["identify_api_events_identify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Feedback
+         * @description A bug, an idea or a kind word from a signed-in person. Ten an hour per person.
+         */
+        post: operations["send_feedback_api_feedback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1514,7 +1551,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Files */
+        get: operations["list_files_api_orgs__org_id__files_get"];
         put?: never;
         /** Request Upload */
         post: operations["request_upload_api_orgs__org_id__files_post"];
@@ -1582,7 +1620,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Pending Invites */
+        get: operations["pending_invites_api_orgs__org_id__invites_get"];
         put?: never;
         /** Invite */
         post: operations["invite_api_orgs__org_id__invites_post"];
@@ -2349,6 +2388,42 @@ export interface components {
             /** Reference */
             reference: string;
         };
+        /** AppealedSubmission */
+        AppealedSubmission: {
+            /**
+             * Appeal
+             * @description The complaint's text, with the reader's message
+             */
+            appeal: string;
+            /**
+             * Appealed At
+             * Format: date-time
+             */
+            appealed_at: string;
+            /** Body */
+            body: string;
+            /**
+             * Complaint Id
+             * @description The complaints desk entry the appeal opened
+             */
+            complaint_id: string;
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Reasons
+             * @description Why the take was rejected
+             */
+            reasons: unknown[];
+            /**
+             * Reference
+             * @description The reference the reader was given
+             */
+            reference: string;
+            /** Side */
+            side: string;
+        };
         /** AssignBody */
         AssignBody: {
             /** Assignee */
@@ -2375,6 +2450,12 @@ export interface components {
         };
         /** BillingOut */
         BillingOut: {
+            /**
+             * Cancel At Period End
+             * @description The subscription is set to end at valid_until and not renew
+             * @default false
+             */
+            cancel_at_period_end?: boolean;
             /**
              * Credits
              * @description Prepaid credit balance
@@ -2743,6 +2824,11 @@ export interface components {
             credits: number;
             /** Day */
             day: string;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Requests */
             requests: number;
         };
@@ -3058,6 +3144,70 @@ export interface components {
         EventsStored: {
             /** Stored */
             stored: number;
+        };
+        /** FeedbackIn */
+        FeedbackIn: {
+            /**
+             * Kind
+             * @description bug, idea, praise or other
+             * @default other
+             */
+            kind?: string;
+            /** Message */
+            message: string;
+            /**
+             * Path
+             * @description page it was sent from; only the path is kept
+             */
+            path?: string | null;
+        };
+        /** FeedbackOut */
+        FeedbackOut: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @description received
+             */
+            status: string;
+        };
+        /** FileList */
+        FileList: {
+            /** Allowed Types */
+            allowed_types: string[];
+            /**
+             * Files
+             * @description Ready files, newest first
+             */
+            files: components["schemas"]["FileOut"][];
+            /**
+             * Max Bytes
+             * @description The largest file accepted
+             */
+            max_bytes: number;
+            /** Quota Bytes */
+            quota_bytes: number;
+            /**
+             * Used Bytes
+             * @description Bytes counted against the quota, pending uploads included
+             */
+            used_bytes: number;
+        };
+        /** FileOut */
+        FileOut: {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: string;
+            /** Size */
+            size: number;
         };
         /** FunctionCall */
         FunctionCall: {
@@ -3424,6 +3574,15 @@ export interface components {
              */
             scopes?: string[];
         };
+        /** KindUsage */
+        KindUsage: {
+            /** Credits */
+            credits: number;
+            /** Kind */
+            kind: string;
+            /** Requests */
+            requests: number;
+        };
         /** KvIn */
         KvIn: {
             /** Value */
@@ -3566,10 +3725,29 @@ export interface components {
         ModelUsage: {
             /** Credits */
             credits: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Model */
             model: string;
+            /** P50 Ms */
+            p50_ms?: number | null;
+            /** P95 Ms */
+            p95_ms?: number | null;
             /** Requests */
             requests: number;
+            /**
+             * Tokens In
+             * @default 0
+             */
+            tokens_in?: number;
+            /**
+             * Tokens Out
+             * @default 0
+             */
+            tokens_out?: number;
         };
         /**
          * MySubmission
@@ -3739,6 +3917,28 @@ export interface components {
             status: string;
             /** Url */
             url: string;
+        };
+        /**
+         * PendingInviteOut
+         * @description An invite that has not been accepted, revoked or expired. The token is never listed.
+         */
+        PendingInviteOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
         };
         /** PingBody */
         PingBody: {
@@ -4561,14 +4761,29 @@ export interface components {
         };
         /** UsageSummary */
         UsageSummary: {
+            /**
+             * Blocked
+             * @default 0
+             */
+            blocked?: number;
             /** By Day */
             by_day: components["schemas"]["DayUsage"][];
+            /**
+             * By Kind
+             * @default []
+             */
+            by_kind?: components["schemas"]["KindUsage"][];
             /** By Model */
             by_model: components["schemas"]["ModelUsage"][];
             /** Credits */
             credits: number;
             /** Days */
             days: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors?: number;
             /** Requests */
             requests: number;
             /** Tokens In */
@@ -6345,6 +6560,37 @@ export interface operations {
             };
         };
     };
+    appeals_api_engage_staff_appeals_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppealedSubmission"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_poll_api_engage_staff_polls_post: {
         parameters: {
             query?: never;
@@ -6573,6 +6819,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsLinked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_feedback_api_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
                 };
             };
             /** @description Validation Error */
@@ -7936,6 +8215,39 @@ export interface operations {
             };
         };
     };
+    list_files_api_orgs__org_id__files_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     request_upload_api_orgs__org_id__files_post: {
         parameters: {
             query?: never;
@@ -8052,6 +8364,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadLink"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_invites_api_orgs__org_id__invites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInviteOut"][];
                 };
             };
             /** @description Validation Error */

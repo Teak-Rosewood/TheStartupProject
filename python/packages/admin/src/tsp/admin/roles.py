@@ -43,6 +43,7 @@ GRANTS: dict[str, set[tuple[str, str]]] = {
             "paywall-read",
             "paywall-unlock",
             "paywall-credit",
+            "growth-feedback",
             "graph-entity",
             "graph-document",
             "graph-claim",

@@ -74,6 +74,7 @@ class Entitlements:
     features: dict[str, Any]
     subscription_status: str | None = None
     valid_until: datetime | None = None
+    cancel_at_period_end: bool = False
 
 
 @dataclass
@@ -373,6 +374,7 @@ class Payments:
                 dict(plan.features) if plan else {},
                 sub.status,
                 sub.current_period_end,
+                bool(sub.cancel_at_period_end),
             )
 
     # -- credits -----------------------------------------------------------------------------

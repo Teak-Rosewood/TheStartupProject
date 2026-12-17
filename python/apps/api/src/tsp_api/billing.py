@@ -22,6 +22,12 @@ from tsp.payments import (
 )
 
 
+def stripe_return_base(env: Mapping[str, str]) -> str:
+    """The web app's base URL (``APP_URL`` + ``/app``), where Stripe Checkout sends the buyer back."""
+    site = env.get("APP_URL") or env.get("ADMIN_EXTERNAL_URL") or "http://localhost:8000"
+    return f"{site.rstrip('/')}/app"
+
+
 def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Payments | None:
     """None when no gateway is configured, so an app without payments still starts."""
     e = os.environ if env is None else env
@@ -38,11 +44,13 @@ def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Paymen
             base_url=_razorpay_base(e.get("RAZORPAY_API_BASE")),
         )
     if e.get("STRIPE_SECRET_KEY") and e.get("STRIPE_WEBHOOK_SECRET"):
+        # Stripe needs full URLs; the defaults are the web app's return pages under APP_URL.
+        app = stripe_return_base(e)
         providers["stripe"] = StripeProvider(
             e["STRIPE_SECRET_KEY"],
             e["STRIPE_WEBHOOK_SECRET"],
-            success_url=e.get("STRIPE_SUCCESS_URL", "/billing/success"),
-            cancel_url=e.get("STRIPE_CANCEL_URL", "/billing/cancelled"),
+            success_url=e.get("STRIPE_SUCCESS_URL") or f"{app}/billing/success",
+            cancel_url=e.get("STRIPE_CANCEL_URL") or f"{app}/billing/cancelled",
         )
     if not providers:
         return None

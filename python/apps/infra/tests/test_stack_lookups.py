@@ -10,7 +10,7 @@ import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Template
 from config.prod import prod
-from tsp.infra import AppStage, new_app
+from tsp.infra import AppStage, DrConfig, new_app
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCES = [
@@ -50,7 +50,9 @@ def lookups() -> list[tuple[str, str, str | None, set[str]]]:
 
 @pytest.fixture(scope="module")
 def prod_stacks() -> dict[str, cdk.Stack]:
-    stage = AppStage(new_app(), "prod", config=prod())
+    # With the second region on, so the drill's lookup of the <prefix>-dr stack is checked too.
+    config = prod().model_copy(update={"dr": DrConfig(region="ap-south-2")})
+    stage = AppStage(new_app(), "prod", config=config)
     return {c.stack_name: c for c in stage.node.children if isinstance(c, cdk.Stack)}
 
 
@@ -68,7 +70,7 @@ def test_stack_names_are_the_deployed_cloudformation_names(prod_stacks):
     for src, name, region, keys in lookups():
         assert name in prod_stacks, f"{src}: no stack is deployed as {name!r}"
         stack = prod_stacks[name]
-        if region is not None:
+        if region is not None and "$" not in region:  # a variable names the second region
             assert region == stack.region, f"{src}: {name} lives in {stack.region}, not {region}"
         outputs = set(Template.from_stack(stack).find_outputs("*"))
         assert keys <= outputs, f"{src}: {name} has no output {sorted(keys - outputs)}"

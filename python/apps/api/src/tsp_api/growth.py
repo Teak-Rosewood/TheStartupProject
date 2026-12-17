@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import User
 from tsp.growth import Captcha, Leads
-from tsp.growth.models import Lead
+from tsp.growth.feedback import OnFeedback
+from tsp.growth.models import Feedback, Lead
 from tsp.notify import Notifier
 
 DEFAULT_CONSENT = (
@@ -44,6 +46,33 @@ def build_leads(notifier: Notifier, env: Mapping[str, str] | None = None) -> tup
     return leads, Captcha(e.get("CAPTCHA_PROVIDER", "none"), e.get("CAPTCHA_SECRET", ""))
 
 
+def build_feedback_hook(
+    notifier: Notifier, env: Mapping[str, str] | None = None
+) -> OnFeedback | None:
+    """Mail each feedback message to FEEDBACK_EMAIL (a shared inbox), with the sender's address so
+    support can answer. Without it, feedback is only stored and shown in the staff console."""
+    e = os.environ if env is None else env
+    inbox = e.get("FEEDBACK_EMAIL", "").strip()
+    if not inbox:
+        return None
+
+    async def mail(session: AsyncSession, row: Feedback) -> None:
+        user = await session.get(User, row.user_sub)
+        await notifier.queue(
+            session,
+            inbox,
+            "feedback",
+            {
+                "sender": user.email if user else row.user_sub,
+                "kind": row.kind,
+                "message": row.message,
+                "path": row.path,
+            },
+        )
+
+    return mail
+
+
 async def optional_sub(request: Request) -> str | None:
     """The signed-in user's id if a valid token came with the request, else None (public endpoints)."""
     verifier = getattr(request.app.state, "verifier", None)
@@ -54,6 +83,12 @@ async def optional_sub(request: Request) -> str | None:
         return str((await verifier.verify(auth[7:])).sub)
     except Exception:
         return None
+
+
+async def signed_up_at(session: AsyncSession, sub: str) -> datetime | None:
+    """When the local account was created, on its first signed-in request."""
+    user = await session.get(User, sub)
+    return user.created_at if user is not None else None
 
 
 async def set_first_touch(session: AsyncSession, sub: str, attribution: dict[str, Any]) -> None:

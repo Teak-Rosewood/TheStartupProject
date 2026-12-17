@@ -22,3 +22,12 @@ def test_unacknowledged_resource_fails_synth():
     enable_checks(app)
     with pytest.raises(Exception, match="AwsSolutions"):
         app.synth()
+
+
+def test_aws_solutions_checks_pass_with_dr():
+    from tsp.infra import DrConfig
+
+    app = new_app()
+    AppStage(app, "t", config=make_config(dr=DrConfig(region="ap-south-2")))
+    enable_checks(app)
+    app.synth()

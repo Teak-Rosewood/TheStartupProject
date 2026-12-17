@@ -186,6 +186,12 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
             10,
             "active",
         )
+        assert e.cancel_at_period_end is False
+        await pay.cancel(s, ORG, "owner", at_cycle_end=True)
+    async with db.session() as s:
+        e = await pay.entitlements(s, ORG)
+        # still entitled until the paid period ends, and the overview can say it won't renew
+        assert (e.plan_code, e.cancel_at_period_end) == ("pro_monthly", True)
     past = int((datetime.now(UTC) - timedelta(days=1)).timestamp())
     await deliver(pay, db, sub_event("subscription.pending", "pending", past), "e2")
     async with db.session() as s:

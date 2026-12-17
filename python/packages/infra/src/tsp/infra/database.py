@@ -20,6 +20,7 @@ import aws_cdk.aws_s3 as s3
 import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
+from . import dr as dr_copies
 from .compute import AppService, Host
 from .config import BACKUP_SIDECAR_MIB, EnvConfig
 
@@ -48,6 +49,7 @@ class Postgres(Construct):
     ) -> None:
         super().__init__(scope, id)
         db = config.database
+
         self.services: list[AppService] = []
         self.backup_bucket: s3.Bucket | None = None
         self.managed_secret: secretsmanager.ISecret
@@ -120,6 +122,20 @@ class Postgres(Construct):
                     abort_incomplete_multipart_upload_after=cdk.Duration.days(7),
                 )
             ],
+            # Every file pgBackRest writes is copied to the second region; deletes are copied as
+            # delete markers, so the copy keeps the file there for dr.retention_days (dr.py).
+            replication_rules=(
+                [
+                    s3.ReplicationRule(
+                        destination=dr_copies.bucket(self, config),
+                        priority=1,
+                        filter=s3.Filter(prefix=""),
+                        delete_marker_replication=True,
+                    )
+                ]
+                if config.dr.region
+                else None
+            ),
         )
         # pgBackRest authenticates with the instance role (repo1-s3-key-type=auto).
         host.role.add_to_policy(
@@ -244,6 +260,20 @@ class Postgres(Construct):
                             count=db.snapshot_retention
                         ),
                         copy_tags=True,
+                        cross_region_copy_rules=(
+                            [
+                                dlm.CfnLifecyclePolicy.CrossRegionCopyRuleProperty(
+                                    target_region=config.dr.region,
+                                    encrypted=True,
+                                    copy_tags=True,
+                                    retain_rule=dlm.CfnLifecyclePolicy.CrossRegionCopyRetainRuleProperty(
+                                        interval=config.dr.retention_days, interval_unit="DAYS"
+                                    ),
+                                )
+                            ]
+                            if config.dr.region
+                            else None
+                        ),
                     )
                 ],
             ),

@@ -347,6 +347,65 @@
         "title": "AppealRef",
         "type": "object"
       },
+      "AppealedSubmission": {
+        "properties": {
+          "appeal": {
+            "description": "The complaint's text, with the reader's message",
+            "title": "Appeal",
+            "type": "string"
+          },
+          "appealed_at": {
+            "format": "date-time",
+            "title": "Appealed At",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "complaint_id": {
+            "description": "The complaints desk entry the appeal opened",
+            "title": "Complaint Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "Why the take was rejected",
+            "items": {},
+            "title": "Reasons",
+            "type": "array"
+          },
+          "reference": {
+            "description": "The reference the reader was given",
+            "title": "Reference",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "side",
+          "body",
+          "reasons",
+          "complaint_id",
+          "reference",
+          "appeal",
+          "appealed_at"
+        ],
+        "title": "AppealedSubmission",
+        "type": "object"
+      },
       "AssignBody": {
         "properties": {
           "assignee": {
@@ -406,6 +465,12 @@
       },
       "BillingOut": {
         "properties": {
+          "cancel_at_period_end": {
+            "default": false,
+            "description": "The subscription is set to end at valid_until and not renew",
+            "title": "Cancel At Period End",
+            "type": "boolean"
+          },
           "credits": {
             "description": "Prepaid credit balance",
             "title": "Credits",
@@ -1460,6 +1525,11 @@
             "title": "Day",
             "type": "string"
           },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
           "requests": {
             "title": "Requests",
             "type": "integer"
@@ -2223,6 +2293,134 @@
           "stored"
         ],
         "title": "EventsStored",
+        "type": "object"
+      },
+      "FeedbackIn": {
+        "properties": {
+          "kind": {
+            "default": "other",
+            "description": "bug, idea, praise or other",
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2200,
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "page it was sent from; only the path is kept",
+            "title": "Path"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FeedbackOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "description": "received",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "FeedbackOut",
+        "type": "object"
+      },
+      "FileList": {
+        "properties": {
+          "allowed_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Types",
+            "type": "array"
+          },
+          "files": {
+            "description": "Ready files, newest first",
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "max_bytes": {
+            "description": "The largest file accepted",
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "quota_bytes": {
+            "title": "Quota Bytes",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "description": "Bytes counted against the quota, pending uploads included",
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "used_bytes",
+          "quota_bytes",
+          "max_bytes",
+          "allowed_types"
+        ],
+        "title": "FileList",
+        "type": "object"
+      },
+      "FileOut": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "content_type",
+          "size",
+          "created_at"
+        ],
+        "title": "FileOut",
         "type": "object"
       },
       "FunctionCall": {
@@ -3229,6 +3427,29 @@
         "title": "KeyIn",
         "type": "object"
       },
+      "KindUsage": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "requests",
+          "credits"
+        ],
+        "title": "KindUsage",
+        "type": "object"
+      },
       "KvIn": {
         "properties": {
           "value": {
@@ -3576,12 +3797,49 @@
             "title": "Credits",
             "type": "integer"
           },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
           "model": {
             "title": "Model",
             "type": "string"
           },
+          "p50_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
           "requests": {
             "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "default": 0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "default": 0,
+            "title": "Tokens Out",
             "type": "integer"
           }
         },
@@ -4027,6 +4285,42 @@
           "document_id"
         ],
         "title": "PageOut",
+        "type": "object"
+      },
+      "PendingInviteOut": {
+        "description": "An invite that has not been accepted, revoked or expired. The token is never listed.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "role",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "PendingInviteOut",
         "type": "object"
       },
       "PingBody": {
@@ -6017,11 +6311,24 @@
       },
       "UsageSummary": {
         "properties": {
+          "blocked": {
+            "default": 0,
+            "title": "Blocked",
+            "type": "integer"
+          },
           "by_day": {
             "items": {
               "$ref": "#/components/schemas/DayUsage"
             },
             "title": "By Day",
+            "type": "array"
+          },
+          "by_kind": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/KindUsage"
+            },
+            "title": "By Kind",
             "type": "array"
           },
           "by_model": {
@@ -6037,6 +6344,11 @@
           },
           "days": {
             "title": "Days",
+            "type": "integer"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
             "type": "integer"
           },
           "requests": {
@@ -9283,6 +9595,56 @@
         "summary": "Ping"
       }
     },
+    "/api/engage/staff/appeals": {
+      "get": {
+        "operationId": "appeals_api_engage_staff_appeals_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppealedSubmission"
+                  },
+                  "title": "Response Appeals Api Engage Staff Appeals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Appeals"
+      }
+    },
     "/api/engage/staff/polls": {
       "post": {
         "operationId": "create_poll_api_engage_staff_polls_post",
@@ -9645,6 +10007,45 @@
           }
         },
         "summary": "Identify"
+      }
+    },
+    "/api/feedback": {
+      "post": {
+        "description": "A bug, an idea or a kind word from a signed-in person. Ten an hour per person.",
+        "operationId": "send_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Feedback"
       }
     },
     "/api/flags": {
@@ -11321,6 +11722,55 @@
       }
     },
     "/api/orgs/{org_id}/files": {
+      "get": {
+        "operationId": "list_files_api_orgs__org_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Files"
+      },
       "post": {
         "operationId": "request_upload_api_orgs__org_id__files_post",
         "parameters": [
@@ -11507,6 +11957,47 @@
       }
     },
     "/api/orgs/{org_id}/invites": {
+      "get": {
+        "operationId": "pending_invites_api_orgs__org_id__invites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PendingInviteOut"
+                  },
+                  "title": "Response Pending Invites Api Orgs  Org Id  Invites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pending Invites"
+      },
       "post": {
         "operationId": "invite_api_orgs__org_id__invites_post",
         "parameters": [
