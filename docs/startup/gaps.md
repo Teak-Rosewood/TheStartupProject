@@ -29,7 +29,7 @@ Last updated 2026-12-17. "Planned" items are scheduled in the order listed in th
 - Production keeps CloudWatch logs 180 days, which Indian CERT-In directions expect for security-relevant logs **(verify)**; the dev stage keeps 14 (`python/apps/infra/config/`).
 - The web app and landing site have never been served from a real CloudFront distribution.
 - No single sign-on per organization (SAML or OIDC), no SOC 2 / ISO 27001 evidence collection, no penetration-test guidance beyond the checklist.
-- No public status page. The web app's own screens are in English only (story content can be in several languages).
+- The web app's own screens are in English only (story content can be in several languages). A status page is yours to set up on a hosted service; set `STATUS_URL` and the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime)).
 
 ## Not covered at all (decide deliberately)
 Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, e-invoicing (IRN) generation for GST turnover above the mandatory threshold **(verify)**, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.

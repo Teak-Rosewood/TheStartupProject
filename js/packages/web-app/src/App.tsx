@@ -22,6 +22,7 @@ import { Takes } from "./takes";
 import { CheckoutReturn } from "./checkoutReturn";
 import { Notifications } from "./notifications";
 import { sendSignupAttribution } from "./attribution";
+import { StatusLink } from "./status";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -35,7 +36,7 @@ function Callback({ auth }: { auth: UserManager }) {
 }
 
 function Shell() {
-  const { me, signOut, client } = useSession();
+  const { cfg, me, signOut, client } = useSession();
   useEffect(() => {
     void sendSignupAttribution(client, me.sub);
   }, [client, me.sub]);
@@ -44,6 +45,12 @@ function Shell() {
       <nav>
         <Link to="/">Organizations</Link> · <Link to="/settings">Settings</Link> · {me.email}{" "}
         <button onClick={signOut}>Sign out</button> <Notifications /> <WhatsNew /> <Feedback />
+        {cfg.statusUrl && (
+          <>
+            {" "}
+            · <StatusLink url={cfg.statusUrl} />
+          </>
+        )}
       </nav>
       <main>
         <Routes>

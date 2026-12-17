@@ -5,6 +5,7 @@ import { accountApi, type AccountApi, type Me } from "./account";
 import { apiClient, ClientError } from "./client";
 import { bearerToken, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
+import { StatusLink } from "./status";
 
 interface Session {
   cfg: AppConfig;
@@ -60,7 +61,18 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  if (error) return <p role="alert">Could not load your account: {error}</p>;
+  if (error)
+    return (
+      <p role="alert">
+        Could not load your account: {error}
+        {cfg.statusUrl && (
+          <>
+            {" "}
+            If this keeps happening, check our <StatusLink url={cfg.statusUrl}>status page</StatusLink>.
+          </>
+        )}
+      </p>
+    );
   if (!user || !me) return <p>Loading…</p>;
   const signOut = async () => {
     await auth.removeUser();

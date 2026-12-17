@@ -48,6 +48,7 @@ Repository **variables** (Settings → Secrets and variables → Actions → Var
 | `TSP_DR_REGION` | the second region, only when `dr.region` is set; turns on the yearly second-region restore drill |
 | `APP_DOMAIN` | your site, e.g. `app.example.com` (used by the smoke test) |
 | `FRONTEND_DIR` | optional: path of the built frontend to publish, e.g. `js/app/dist` |
+| `STATUS_URL` | optional: your hosted status page, e.g. `https://status.example.com`; adds a Status link to the landing site's footer and the web app's header ([support and ops](../startup/06-support-and-ops.md#status-page-and-uptime)) |
 
 Repository **secret**: `TSP_ORIGIN_VERIFY` (create with `openssl rand -hex 24`). It is the shared secret CloudFront sends and the API requires. Rotating it is a new secret value plus a deploy.
 
