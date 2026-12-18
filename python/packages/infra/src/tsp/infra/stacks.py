@@ -182,6 +182,8 @@ class BackendStack(cdk.Stack):
         }
         if self.cache.url:
             environment["CACHE_URL"] = self.cache.url
+        if config.auth.sso:
+            environment["TSP_SSO_FEDERATION"] = "1"
         secrets = dict(self.postgres.secrets)
         environment.update(self.ai.environment)
         environment.update(self.vector.environment)
@@ -263,6 +265,22 @@ class BackendStack(cdk.Stack):
                 resources=[self.auth.pool.user_pool_arn],
             )
         )
+        if config.auth.sso:
+            # Organizations' single sign-on: their identity providers, offered on this pool's
+            # app clients only while switched on (tsp.accounts.federation).
+            self.api.task_definition.task_role.add_to_principal_policy(
+                iam.PolicyStatement(
+                    actions=[
+                        "cognito-idp:CreateIdentityProvider",
+                        "cognito-idp:DescribeIdentityProvider",
+                        "cognito-idp:UpdateIdentityProvider",
+                        "cognito-idp:DeleteIdentityProvider",
+                        "cognito-idp:DescribeUserPoolClient",
+                        "cognito-idp:UpdateUserPoolClient",
+                    ],
+                    resources=[self.auth.pool.user_pool_arn],
+                )
+            )
 
         self.alarms = Alarms(
             self,

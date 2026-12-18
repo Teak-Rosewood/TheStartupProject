@@ -84,6 +84,9 @@ class AuthConfig(BaseModel):
     apple: bool = False
     # Verified SES sender, e.g. no-reply@example.com. None uses Cognito's built-in sender (50/day).
     ses_from: str | None = None
+    # Organizations bring their own SAML or OIDC sign-in (docs/modules/accounts-admin.md): the API
+    # gets TSP_SSO_FEDERATION=1 and may manage identity providers and app clients in this pool.
+    sso: bool = False
 
 
 class AdminConfig(BaseModel):
