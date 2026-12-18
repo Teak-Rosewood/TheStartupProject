@@ -12,6 +12,8 @@ import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 import { Windows } from "./windows";
 import { Usage } from "./usage";
 import { SingleSignOn } from "./sso";
+import { CompanySignIn } from "./companySignIn";
+import { apiClient } from "./client";
 import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
@@ -94,6 +96,7 @@ export function App({ cfg, auth }: { cfg: AppConfig; auth: UserManager }) {
     <BrowserRouter basename="/app">
       <Routes>
         <Route path="/callback" element={<Callback auth={auth} />} />
+        <Route path="/company-sign-in" element={<CompanySignIn auth={auth} client={apiClient(() => undefined)} />} />
         <Route
           path="*"
           element={

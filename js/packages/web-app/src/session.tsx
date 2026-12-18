@@ -6,6 +6,8 @@ import { apiClient, ClientError } from "./client";
 import { bearerToken, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 import { StatusLink } from "./status";
+import { signInThrough } from "./companySignIn";
+import { ssoRoute } from "./ssoApi";
 
 interface Session {
   cfg: AppConfig;
@@ -34,6 +36,7 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ssoRequired, setSsoRequired] = useState(false);
   const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
   const api = useMemo(() => accountApi(client), [client]);
 
@@ -53,6 +56,8 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       setMe(await api.me());
     } catch (e) {
       if (e instanceof ClientError && e.status === 401) await auth.removeUser();
+      // The address is on a domain whose organization requires its own sign-in.
+      if (e instanceof ClientError && e.type === "sso_required") return setSsoRequired(true);
       setError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -61,6 +66,20 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  if (ssoRequired) {
+    const viaCompany = async () => {
+      const email = typeof user?.profile.email === "string" ? user.profile.email : "";
+      const route = email ? await ssoRoute(client, email).catch(() => null) : null;
+      await auth.removeUser();
+      await signInThrough(auth, route?.provider ?? null, returnPath(window.location));
+    };
+    return (
+      <p role="alert">
+        Your company asks you to sign in through its own sign-in.{" "}
+        <button onClick={() => void viaCompany()}>Sign in with your company</button>
+      </p>
+    );
+  }
   if (error)
     return (
       <p role="alert">

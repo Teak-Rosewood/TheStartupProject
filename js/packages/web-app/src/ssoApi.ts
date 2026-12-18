@@ -52,3 +52,10 @@ export class SsoApi {
     return unwrap(this.client.DELETE("/api/orgs/{org_id}/sso/domains/{domain}", { params: this.domain(domain) }));
   }
 }
+
+export type SsoRoute = Schemas["SsoRouteOut"];
+
+/** Where an address signs in (`/api/public/sso/route`). Needs no sign-in; the API rate limits it. */
+export function ssoRoute(client: ApiClient, email: string): Promise<SsoRoute> {
+  return unwrap(client.GET("/api/public/sso/route", { params: { query: { email } } }));
+}

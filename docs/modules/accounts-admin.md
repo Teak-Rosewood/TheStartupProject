@@ -24,9 +24,11 @@ Account deletion ([compliance](compliance.md)): `accounts.register_with_complian
 
 ### Single sign-on
 
-`tsp.accounts.Sso` lets an organization bring its own SAML or OIDC identity provider (Okta, Microsoft Entra ID, Google Workspace). It is being built in steps ([#154](https://github.com/Teak-Rosewood/TheStartupProject/issues/154)); the data model, service, owner API, sign-in checks, user pool sync and the web app's settings page are in; email-first sign-in in the web app is next.
+`tsp.accounts.Sso` lets an organization bring its own SAML or OIDC identity provider (Okta, Microsoft Entra ID, Google Workspace). It is being built in steps ([#154](https://github.com/Teak-Rosewood/TheStartupProject/issues/154)); the data model, service, owner API, sign-in checks, user pool sync, the web app's settings page and email-first sign-in are in; setup guides for each provider are next.
 
 In the web app, owners and admins see a Single sign-on link next to Webhooks. Owners pick SAML (metadata URL) or OIDC (issuer, client ID and secret), choose whether people join as members or admins, add email domains with the TXT record to publish, verify them, switch sign-in on, and require it once a domain is verified and they have signed in through the provider once. Admins see the setup but can't change it.
+
+People whose company has its own sign-in can start at `/app/company-sign-in`: they type their work address, `GET /api/public/sso/route` names the provider, and the hosted login opens it directly with `identity_provider`. An address with no company sign-in gets the usual sign-in. Link to this page from your landing page's sign-in button. If someone signs in another way on a domain that requires company sign-in, the API answers `sso_required` and the web app offers a button that signs them in again through their company.
 
 - **Connection**: one per organization, owner only (`save_connection`, `set_switches`, `delete_connection`). SAML keeps its metadata URL, OIDC its issuer and client ID, both `https://`; a client secret never goes in the table. It starts switched off.
 - **Domains**: an owner claims an email domain (`add_domain`) and adds a TXT record at `_tsp-sso.<domain>` with the value it returns, then calls `verify_domain`. Only verified domains count, a verified domain belongs to one organization, and public mail providers (gmail.com and the like) are refused.
