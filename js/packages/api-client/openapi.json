@@ -5965,6 +5965,19 @@
       },
       "SsoConnectionIn": {
         "properties": {
+          "client_secret": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OIDC client secret. Sent to the user pool, never stored or returned.",
+            "title": "Client Secret"
+          },
           "default_role": {
             "default": "member",
             "description": "member or admin: the role people join with",

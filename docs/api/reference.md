@@ -3890,6 +3890,7 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `client_secret` | string or null | no | OIDC client secret. Sent to the user pool, never stored or returned.; at most 1024 characters |
 | `default_role` | string | no | member or admin: the role people join with; default `"member"` |
 | `protocol` | string | yes | saml or oidc |
 | `settings` | object of string | yes | SAML: metadata_url. OIDC: issuer and client_id. All addresses https://. |

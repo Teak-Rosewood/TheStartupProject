@@ -4679,6 +4679,11 @@ export interface components {
         /** SsoConnectionIn */
         SsoConnectionIn: {
             /**
+             * Client Secret
+             * @description OIDC client secret. Sent to the user pool, never stored or returned.
+             */
+            client_secret?: string | null;
+            /**
              * Default Role
              * @description member or admin: the role people join with
              * @default member

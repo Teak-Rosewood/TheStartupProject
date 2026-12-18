@@ -330,3 +330,21 @@ def test_sign_in_follows_the_organizations_single_sign_on(client):
     for _ in range(4):
         last = client.get("/api/public/sso/route", params={"email": "zoe@acme.test"})
     assert last.status_code == 429 and last.json()["error"]["type"] == "rate_limited"
+
+
+def test_pool_federation_is_off_unless_asked_for():
+    from types import SimpleNamespace
+
+    from tsp_api.main import sso_federation
+
+    s = SimpleNamespace(cognito_user_pool_id="pool", auth_client_ids=["web"], aws_region="x")
+    assert sso_federation(s, {}) is None
+    assert (
+        sso_federation(
+            SimpleNamespace(**{**vars(s), "cognito_user_pool_id": None}),
+            {"TSP_SSO_FEDERATION": "1"},
+        )
+        is None
+    )
+    fed = sso_federation(s, {"TSP_SSO_FEDERATION": "1"})
+    assert fed is not None and (fed.pool, fed.client_ids) == ("pool", ["web"])

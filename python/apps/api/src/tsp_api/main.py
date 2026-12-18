@@ -13,6 +13,7 @@ import uvicorn
 from fastapi import Depends, FastAPI
 from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
+from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import LLMClient
 from tsp.cache import NullCache
@@ -145,6 +146,17 @@ MIGRATE_MODULES = (
     "tsp.pipeline",
     "tsp.engage",
 )
+
+
+def sso_federation(settings: Any, env: Mapping[str, str] | None = None) -> CognitoFederation | None:
+    """Single sign-on connections go into the user pool only when ``TSP_SSO_FEDERATION=1`` and
+    the pool is known; the task role then needs the identity provider permissions."""
+    e = os.environ if env is None else env
+    if e.get("TSP_SSO_FEDERATION") != "1" or not settings.cognito_user_pool_id:
+        return None
+    return CognitoFederation(
+        settings.cognito_user_pool_id, settings.auth_client_ids, settings.aws_region
+    )
 
 
 def _has_env(folder: Path) -> bool:
@@ -649,7 +661,11 @@ def build_app(
         return cache is None or await cache.allow(f"sso-route:{client}", 30, 60)
 
     api = accounts_api.build(
-        accounts, current_user, db_session, sso=Sso(accounts), sso_route_allow=sso_route_allow
+        accounts,
+        current_user,
+        db_session,
+        sso=Sso(accounts, federation=sso_federation(settings)),
+        sso_route_allow=sso_route_allow,
     )
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
     app.include_router(api.public, prefix=settings.api_prefix)

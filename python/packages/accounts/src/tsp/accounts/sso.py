@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import all_orgs_scope, rescope_all_orgs, rescope_org, scope_org
 
+from .federation import Federation
 from .models import Membership, Org, SsoConnection, SsoDomain
 from .service import Accounts, AccountsError, ForbiddenError, NotFoundError
 
@@ -181,9 +182,18 @@ class Sso:
     """Connections, domains, sign-in routing and joining. Org-facing methods need an owner, except
     reading the connection, which an admin may do."""
 
-    def __init__(self, accounts: Accounts, *, txt_lookup: TxtLookup = dns_txt) -> None:
+    def __init__(
+        self,
+        accounts: Accounts,
+        *,
+        txt_lookup: TxtLookup = dns_txt,
+        federation: Federation | None = None,
+    ) -> None:
+        """``federation`` keeps the identity provider in the user pool in step with the stored
+        connection; without it only the database changes (tests, or a pool set up by hand)."""
         self.accounts = accounts
         self.txt_lookup = txt_lookup
+        self.federation = federation
 
     # -- connection -------------------------------------------------------------------------
 
@@ -208,9 +218,11 @@ class Sso:
         protocol: str,
         settings: dict[str, Any],
         default_role: str = "member",
+        secret: str | None = None,
         request: Any = None,
     ) -> SsoConnection:
-        """Create or change the organization's connection. A new one starts switched off."""
+        """Create or change the organization's connection. A new one starts switched off.
+        ``secret`` (an OIDC client secret) goes to the user pool only, never into the table."""
         await rescope_org(session, org_id)
         await self.accounts.require_membership(session, org_id, actor_sub, "owner")
         if default_role not in ("member", "admin"):
@@ -233,6 +245,8 @@ class Sso:
             conn.protocol, conn.settings, conn.default_role = protocol, cleaned, default_role
             conn.updated_at = _now()
         await session.flush()
+        if self.federation is not None:
+            await self.federation.put(conn.provider, protocol, cleaned, secret)
         await record(
             session,
             "org.sso_saved",
@@ -265,9 +279,9 @@ class Sso:
         conn = await self._connection(session, org_id)
         if conn is None:
             raise NotFoundError("sso connection")
+        was_enabled, was_required = conn.enabled, conn.required
         if enabled is not None:
             conn.enabled = enabled
-        was_required = conn.required
         if required is not None:
             conn.required = required
         if not conn.enabled:
@@ -288,6 +302,8 @@ class Sso:
             )
         conn.updated_at = _now()
         await session.flush()
+        if self.federation is not None and conn.enabled != was_enabled:
+            await self.federation.offer(conn.provider, conn.enabled)
         await record(
             session,
             "org.sso_switched",
@@ -307,8 +323,11 @@ class Sso:
         conn = await self._connection(session, org_id)
         if conn is None:
             raise NotFoundError("sso connection")
+        provider = conn.provider
         await session.delete(conn)
         await session.flush()
+        if self.federation is not None:
+            await self.federation.delete(provider)
         await record(
             session,
             "org.sso_deleted",

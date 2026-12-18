@@ -146,6 +146,12 @@ class SsoConnectionIn(BaseModel):
         description="SAML: metadata_url. OIDC: issuer and client_id. All addresses https://."
     )
     default_role: str = Field("member", description="member or admin: the role people join with")
+    client_secret: str | None = Field(
+        None,
+        max_length=1024,
+        repr=False,
+        description="OIDC client secret. Sent to the user pool, never stored or returned.",
+    )
 
 
 class SsoSwitchesIn(BaseModel):
@@ -516,6 +522,7 @@ def _sso_routes(
             protocol=body.protocol,
             settings=body.settings,
             default_role=body.default_role,
+            secret=body.client_secret,
             request=request,
         )
         return _conn_out(c)
