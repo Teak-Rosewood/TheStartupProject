@@ -70,6 +70,21 @@ describe("single sign-on", () => {
     expect(screen.getByText(/Only owners and admins of Acme/)).toBeTruthy();
   });
 
+  it("lets an owner give SAML metadata as a file", async () => {
+    const s = server({ conn: null, domains: [] });
+    withSession(s.handler);
+    show();
+    fireEvent.change(await screen.findByLabelText("Metadata from"), { target: { value: "file" } });
+    const xml = '<EntityDescriptor entityID="https://idp.acme.test"/>';
+    fireEvent.change(screen.getByLabelText("Metadata file"), {
+      target: { files: [new File([xml], "metadata.xml", { type: "text/xml" })] },
+    });
+    await waitFor(() => expect((screen.getByLabelText("Metadata XML") as HTMLTextAreaElement).value).toBe(xml));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+    await waitFor(() => expect(s.sent[0]?.method).toBe("PUT"));
+    expect(s.sent[0].body).toMatchObject({ protocol: "saml", settings: { metadata_xml: xml } });
+  });
+
   it("lets an owner set up OIDC, add a domain and see why verifying failed", async () => {
     const s = server({ conn: null, domains: [] });
     withSession(s.handler);

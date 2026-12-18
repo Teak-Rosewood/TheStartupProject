@@ -112,6 +112,8 @@ function ProviderDetails({ hostedLoginUrl, issuer }: { hostedLoginUrl?: string; 
 function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection | null; onSaved: () => void }) {
   const [protocol, setProtocol] = useState(conn?.protocol ?? "saml");
   const [metadataUrl, setMetadataUrl] = useState(conn?.settings.metadata_url ?? "");
+  const [metadataXml, setMetadataXml] = useState(conn?.settings.metadata_xml ?? "");
+  const [metadataFrom, setMetadataFrom] = useState(conn?.settings.metadata_xml ? "file" : "url");
   const [issuer, setIssuer] = useState(conn?.settings.issuer ?? "");
   const [clientId, setClientId] = useState(conn?.settings.client_id ?? "");
   const [secret, setSecret] = useState("");
@@ -123,7 +125,11 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
     setErr(null);
     setSaved(false);
     const settings: Record<string, string> =
-      protocol === "saml" ? { metadata_url: metadataUrl.trim() } : { issuer: issuer.trim(), client_id: clientId.trim() };
+      protocol === "oidc"
+        ? { issuer: issuer.trim(), client_id: clientId.trim() }
+        : metadataFrom === "file"
+          ? { metadata_xml: metadataXml.trim() }
+          : { metadata_url: metadataUrl.trim() };
     try {
       await api.save({ protocol, settings, default_role: role, client_secret: secret || null });
       setSecret("");
@@ -143,10 +149,39 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
         </select>
       </label>
       {protocol === "saml" ? (
-        <label>
-          Metadata URL{" "}
-          <input type="url" value={metadataUrl} onChange={(e) => setMetadataUrl(e.target.value)} placeholder="https://" required />
-        </label>
+        <>
+          <label>
+            Metadata from{" "}
+            <select value={metadataFrom} onChange={(e) => setMetadataFrom(e.target.value)}>
+              <option value="url">A URL</option>
+              <option value="file">A file</option>
+            </select>
+          </label>
+          {metadataFrom === "url" ? (
+            <label>
+              Metadata URL{" "}
+              <input type="url" value={metadataUrl} onChange={(e) => setMetadataUrl(e.target.value)} placeholder="https://" required />
+            </label>
+          ) : (
+            <>
+              <label>
+                Metadata file{" "}
+                <input
+                  type="file"
+                  accept=".xml,application/xml,text/xml"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void f.text().then(setMetadataXml);
+                  }}
+                />
+              </label>
+              <label>
+                Metadata XML{" "}
+                <textarea value={metadataXml} onChange={(e) => setMetadataXml(e.target.value)} rows={4} required />
+              </label>
+            </>
+          )}
+        </>
       ) : (
         <>
           <label>

@@ -134,3 +134,9 @@ async def test_switched_on_connections_are_offered_again_after_a_reset(db):
     assert cognito.clients["web"]["SupportedIdentityProviders"][-1] == conn.provider
     async with db.session() as s:
         assert await Sso(Accounts()).resync(s) == []  # no pool: nothing to do
+
+
+def test_saml_metadata_file_goes_to_the_pool_as_a_file():
+    xml = '<EntityDescriptor entityID="x"/>'
+    req = provider_request("sso-o1", "saml", {"metadata_xml": xml}, None)
+    assert req["ProviderDetails"] == {"MetadataFile": xml, "IDPSignout": "false"}

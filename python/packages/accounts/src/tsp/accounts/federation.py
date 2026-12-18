@@ -58,7 +58,14 @@ def provider_request(
         return {
             "ProviderName": provider,
             "ProviderType": "SAML",
-            "ProviderDetails": {"MetadataURL": settings["metadata_url"], "IDPSignout": "false"},
+            "ProviderDetails": {
+                **(
+                    {"MetadataFile": settings["metadata_xml"]}
+                    if settings.get("metadata_xml")
+                    else {"MetadataURL": settings["metadata_url"]}
+                ),
+                "IDPSignout": "false",
+            },
             "AttributeMapping": {"email": SAML_EMAIL},
         }
     details = {

@@ -284,3 +284,13 @@ async def test_owners_on_the_domain_use_the_connection_before_requiring_it(db, s
         assert (
             await sso.set_switches(s, org.id, OWNER, required=True, actor_email="o@else.test")
         ).required
+
+
+def test_saml_metadata_as_a_file():
+    xml = '<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="x"/>'
+    assert clean_settings("saml", {"metadata_xml": f"  {xml}\n"}) == {"metadata_xml": xml}
+    with pytest.raises(SsoError, match="not both"):
+        clean_settings("saml", {"metadata_xml": xml, "metadata_url": "https://idp.acme.test/m.xml"})
+    for bad in ("not xml", "<html></html>", "<EntityDescriptor " + "a" * 131_072 + "/>"):
+        with pytest.raises(SsoError, match="metadata XML"):
+            clean_settings("saml", {"metadata_xml": bad})

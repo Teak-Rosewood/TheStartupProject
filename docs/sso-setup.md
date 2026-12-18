@@ -39,20 +39,21 @@ Okta also works over OIDC: create an **OIDC - OpenID Connect** web application, 
 
 Entra also works over OIDC: register an app under **App registrations** with the OIDC redirect URI as a **Web** redirect URI, create a client secret under **Certificates & secrets**, and use `https://login.microsoftonline.com/<tenant id>/v2.0` as the issuer.
 
-### Google Workspace (OIDC)
+### Google Workspace (SAML)
 
-Google Workspace offers its SAML metadata as a file to download, not a URL, and the connection takes a metadata URL for now. Use OIDC instead:
+1. In the Google Admin console, go to **Apps → Web and mobile apps → Add app → Add custom SAML app**.
+2. Name the app, then on the Google identity provider details step choose **Download metadata** and keep the file.
+3. Set **ACS URL** to the ACS URL and **Entity ID** to the entity ID. Set **Name ID format** to `EMAIL` and **Name ID** to **Basic Information > Primary email**.
+4. Under **Attribute mapping**, map **Primary email** to the SAML email attribute above.
+5. Turn the app on for the organizational units or groups who should sign in, under **User access**.
 
-1. In the Google Cloud console for your Workspace, set up the **OAuth consent screen** with the user type **Internal**, so only accounts in your Workspace can sign in.
-2. Under **APIs & Services → Credentials**, create an **OAuth client ID** of type **Web application**.
-3. Add the OIDC redirect URI under **Authorized redirect URIs**.
-4. Copy the client ID and client secret. The issuer is `https://accounts.google.com`.
+Google Workspace also works over OIDC: set up the **OAuth consent screen** in the Google Cloud console with the user type **Internal**, so only accounts in your Workspace can sign in, create an **OAuth client ID** of type **Web application** with the OIDC redirect URI, and use `https://accounts.google.com` as the issuer.
 
 ## 3. Save the connection
 
 Back on the **Single sign-on** page:
 
-- **SAML**: pick SAML and paste the metadata URL.
+- **SAML**: pick SAML, then either paste the metadata URL or choose **A file** and upload the metadata file (Google Workspace gives only a file).
 - **OIDC**: pick OIDC and paste the issuer, client ID and client secret. The secret goes to the sign-in service and is not shown again.
 
 Choose whether people join as members or admins, and press **Set up**.

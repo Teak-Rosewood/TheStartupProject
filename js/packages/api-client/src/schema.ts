@@ -4696,7 +4696,7 @@ export interface components {
             protocol: string;
             /**
              * Settings
-             * @description SAML: metadata_url. OIDC: issuer and client_id. All addresses https://.
+             * @description SAML: metadata_url, or metadata_xml (the metadata file's XML). OIDC: issuer and client_id. All addresses https://.
              */
             settings: {
                 [key: string]: string;

@@ -114,10 +114,21 @@ def _https(value: Any, what: str) -> str:
     return url
 
 
+# The user pool takes a metadata file of up to this many characters.
+METADATA_MAX = 131_072
+
+
 def clean_settings(protocol: str, settings: dict[str, Any]) -> dict[str, Any]:
     """The settings a connection keeps, checked. Secrets never go here: an OIDC client secret is
     stored in Secrets Manager by the step that creates the Cognito identity provider."""
     if protocol == "saml":
+        xml = str(settings.get("metadata_xml") or "").strip()
+        if xml and settings.get("metadata_url"):
+            raise SsoError("give the SAML metadata as a URL or as a file, not both")
+        if xml:
+            if len(xml) > METADATA_MAX or not xml.startswith("<") or "EntityDescriptor" not in xml:
+                raise SsoError("the SAML metadata file must be the provider's metadata XML")
+            return {"metadata_xml": xml}
         return {"metadata_url": _https(settings.get("metadata_url"), "the SAML metadata URL")}
     if protocol == "oidc":
         client_id = str(settings.get("client_id") or "").strip()

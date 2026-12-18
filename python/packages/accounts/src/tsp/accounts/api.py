@@ -143,7 +143,7 @@ class ApiKeyOut(BaseModel):
 class SsoConnectionIn(BaseModel):
     protocol: str = Field(description="saml or oidc")
     settings: dict[str, str] = Field(
-        description="SAML: metadata_url. OIDC: issuer and client_id. All addresses https://."
+        description="SAML: metadata_url, or metadata_xml (the metadata file's XML). OIDC: issuer and client_id. All addresses https://."
     )
     default_role: str = Field("member", description="member or admin: the role people join with")
     client_secret: str | None = Field(
