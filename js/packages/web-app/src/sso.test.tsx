@@ -123,3 +123,19 @@ describe("single sign-on", () => {
     expect(screen.queryByRole("form", { name: "New domain" })).toBeNull();
   });
 });
+
+describe("details for the identity provider", () => {
+  it("builds the addresses from the hosted login and the user pool", async () => {
+    const { providerDetails } = await import("./sso");
+    expect(
+      providerDetails(
+        "https://login.example.com/",
+        "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_abc",
+      ),
+    ).toEqual({
+      samlAcsUrl: "https://login.example.com/saml2/idpresponse",
+      samlEntityId: "urn:amazon:cognito:sp:ap-south-1_abc",
+      oidcRedirectUri: "https://login.example.com/oauth2/idpresponse",
+    });
+  });
+});

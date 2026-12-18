@@ -13,7 +13,7 @@ export const canSeeSso = (role: string) => role === "owner" || role === "admin";
  */
 export function SingleSignOn() {
   const { orgId = "" } = useParams();
-  const { client, me } = useSession();
+  const { client, me, cfg } = useSession();
   const org = me.organizations.find((o) => o.id === orgId);
   const api = useMemo(() => new SsoApi(client, orgId), [client, orgId]);
   const conn = useAsync(() => api.get(), [api]);
@@ -37,6 +37,7 @@ export function SingleSignOn() {
       {conn.data !== undefined && (
         <>
           <h2>Identity provider</h2>
+          {owner && <ProviderDetails hostedLoginUrl={cfg?.hostedLoginUrl} issuer={cfg?.issuer} />}
           {owner ? (
             <ConnectionForm api={api} conn={conn.data} onSaved={reload} />
           ) : (
@@ -72,6 +73,39 @@ export function SingleSignOn() {
       )}
       {owner && <NewDomain api={api} onAdded={reload} />}
     </section>
+  );
+}
+
+/**
+ * What an owner pastes into their identity provider's app: where it sends people back (Cognito's
+ * hosted login) and, for SAML, the audience it signs for (the user pool).
+ */
+export function providerDetails(hostedLoginUrl: string, issuer: string) {
+  const base = hostedLoginUrl.replace(/\/+$/, "");
+  return {
+    samlAcsUrl: `${base}/saml2/idpresponse`,
+    samlEntityId: `urn:amazon:cognito:sp:${issuer.replace(/\/+$/, "").split("/").pop()}`,
+    oidcRedirectUri: `${base}/oauth2/idpresponse`,
+  };
+}
+
+function ProviderDetails({ hostedLoginUrl, issuer }: { hostedLoginUrl?: string; issuer?: string }) {
+  if (!hostedLoginUrl || !issuer) return null;
+  const d = providerDetails(hostedLoginUrl, issuer);
+  return (
+    <details>
+      <summary>Details for your identity provider</summary>
+      <dl>
+        <dt>SAML single sign-on URL (ACS)</dt>
+        <dd><code>{d.samlAcsUrl}</code></dd>
+        <dt>SAML audience (entity ID)</dt>
+        <dd><code>{d.samlEntityId}</code></dd>
+        <dt>SAML email attribute</dt>
+        <dd><code>http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress</code></dd>
+        <dt>OIDC redirect URI</dt>
+        <dd><code>{d.oidcRedirectUri}</code></dd>
+      </dl>
+    </details>
   );
 }
 
