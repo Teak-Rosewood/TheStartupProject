@@ -91,7 +91,10 @@ async def test_depth_include_exclude_and_host_limits(db, make_service, site):
     assert sorted(await pages(db, sid2)) == ["/recipes"]
 
 
-async def test_plan_is_idempotent(db, make_service, site):
+async def test_plan_is_idempotent(db, make_service, site, monkeypatch):
+    # Fetch keys carry the minute, so pin it: two plans either side of a minute boundary are
+    # meant to queue two fetches, which would make this test fail now and then.
+    monkeypatch.setattr("tsp.crawl.service._slot", lambda now, seconds: 0)
     svc, registry = await setup(db, make_service, site)
     sid = await add(db, svc)
     await svc.plan(sid)
