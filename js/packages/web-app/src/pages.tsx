@@ -4,6 +4,7 @@ import type { ApiKey, Billing, ConsentStatus, Invoice, Plan } from "./account";
 import { openRazorpay, startStripeCheckout } from "./checkout";
 import { useSession } from "./session";
 import { canSeeUsage } from "./usage";
+import { canSeeSso } from "./sso";
 import { canManageWebhooks } from "./webhooks";
 import { canSeeOnboarding, Onboarding } from "./onboarding";
 import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
@@ -80,6 +81,7 @@ export function Org() {
         <li><Link to={`/orgs/${orgId}/files`}>Files</Link></li>
         {canSeeUsage(org.role) && <li><Link to={`/orgs/${orgId}/usage`}>AI usage</Link></li>}
         {canManageWebhooks(org.role) && <li><Link to={`/orgs/${orgId}/webhooks`}>Webhooks</Link></li>}
+        {canSeeSso(org.role) && <li><Link to={`/orgs/${orgId}/sso`}>Single sign-on</Link></li>}
       </ul>
     </section>
   );

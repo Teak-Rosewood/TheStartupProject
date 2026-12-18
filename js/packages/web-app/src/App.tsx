@@ -11,6 +11,7 @@ import { DueReviews } from "./lifecycle";
 import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 import { Windows } from "./windows";
 import { Usage } from "./usage";
+import { SingleSignOn } from "./sso";
 import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
@@ -70,6 +71,7 @@ function Shell() {
           <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
           <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
+          <Route path="/orgs/:orgId/sso" element={<SingleSignOn />} />
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/orgs/:orgId/members" element={<Members />} />
           <Route path="/orgs/:orgId/crawl" element={<Crawl />} />
