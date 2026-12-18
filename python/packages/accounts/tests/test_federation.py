@@ -115,3 +115,22 @@ async def test_a_pool_refusal_leaves_the_connection_unsaved(db):
             await sso.save_connection(s, org.id, OWNER, protocol="saml", settings=SAML)
     async with db.session() as s:
         assert await sso.connection(s, org.id, OWNER) is None
+
+
+async def test_switched_on_connections_are_offered_again_after_a_reset(db):
+    cognito = FakeCognito()
+    dns = Dns()
+    sso = Sso(
+        Accounts(), txt_lookup=dns, federation=CognitoFederation("p", ["web"], session=cognito)
+    )
+    async with db.session() as s:
+        org = await org_with_admin(s, sso)
+        conn = await sso.save_connection(s, org.id, OWNER, protocol="saml", settings=SAML)
+        await verified(s, sso, dns, org.id)
+        await sso.set_switches(s, org.id, OWNER, enabled=True)
+    cognito.clients["web"]["SupportedIdentityProviders"] = ["COGNITO", "Google"]  # a deploy
+    async with db.session() as s:
+        assert await sso.resync(s) == [conn.provider]
+    assert cognito.clients["web"]["SupportedIdentityProviders"][-1] == conn.provider
+    async with db.session() as s:
+        assert await Sso(Accounts()).resync(s) == []  # no pool: nothing to do

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
@@ -463,6 +464,30 @@ def crawl_lifespan(service: CrawlService) -> Any:
     return run
 
 
+log = logging.getLogger(__name__)
+
+
+def sso_lifespan(sso: Sso) -> Any:
+    """On start, offer organizations' switched-on single sign-on again (a deploy may have reset
+    the app clients). A failure is logged and does not stop the API starting."""
+
+    @asynccontextmanager
+    async def run(app: Any) -> AsyncIterator[None]:
+        db = getattr(app.state, "db", None)
+        if db is not None and sso.federation is not None:
+            try:
+                async with db.session() as s:
+                    log.info(
+                        "single sign-on offered again for %d organizations",
+                        len(await sso.resync(s)),
+                    )
+            except Exception:
+                log.exception("could not offer single sign-on providers again")
+        yield
+
+    return run
+
+
 def paywall_lifespan(pw: Paywall) -> Any:
     """Use the app's cache for the shared-network detection once the app has created it."""
 
@@ -633,6 +658,8 @@ def build_app(
         background.append(push_lifespan(push))
     webhooks.register_jobs(registry)
     background.append(push_lifespan(webhooks))
+    sso = Sso(accounts, federation=sso_federation(settings))
+    background.append(sso_lifespan(sso))
     app = create_app(settings, background=background)
     app.state.engage_moderation = moderation
     app.state.webhooks = webhooks
@@ -664,7 +691,7 @@ def build_app(
         accounts,
         current_user,
         db_session,
-        sso=Sso(accounts, federation=sso_federation(settings)),
+        sso=sso,
         sso_route_allow=sso_route_allow,
     )
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])

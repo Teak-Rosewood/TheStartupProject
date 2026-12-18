@@ -564,3 +564,18 @@ class Sso:
             if routed is not None and routed[1]:
                 raise SsoRequiredError(routed[0])
         return None
+
+    async def resync(self, session: AsyncSession) -> list[str]:
+        """Offer every switched-on connection on the app clients again, and return their
+        providers. A deploy that changes an app client resets its providers to the configured
+        ones; the API runs this on start so organizations' sign-ins come back by themselves."""
+        if self.federation is None:
+            return []
+        async with all_orgs_scope(session):
+            rows = await session.execute(
+                select(SsoConnection.provider).where(SsoConnection.enabled.is_(True))
+            )
+            providers = sorted(rows.scalars())
+        for p in providers:
+            await self.federation.offer(p, True)
+        return providers
