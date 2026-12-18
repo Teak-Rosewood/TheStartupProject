@@ -40,6 +40,7 @@ See [accounts and staff console](modules/accounts-admin.md) and [auth on AWS](aw
 | `AUTH_ISSUER` | none | Token issuer for user sign-in (the Cognito user pool URL). |
 | `AUTH_CLIENT_IDS` | none | Comma separated app client ids whose tokens are accepted. |
 | `COGNITO_USER_POOL_ID` | none | The user pool, so that deleting an account also removes its sign-in. |
+| `TSP_SSO_FEDERATION` | off | `1` keeps organizations' single sign-on connections in the user pool (needs `COGNITO_USER_POOL_ID`, `AUTH_CLIENT_IDS` and the identity provider permissions). |
 | `ADMIN_ISSUER`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_DOMAIN`, `ADMIN_EXTERNAL_URL` | none | The staff console's sign-in. The console is off unless all five are set. |
 | `ADMIN_ALLOWED_CIDRS` | anywhere | Comma separated networks allowed to open the staff console. |
 | `INVITES_PER_DAY` | `50` | Invites one organization may create in 24 hours; `0` for no cap. |
