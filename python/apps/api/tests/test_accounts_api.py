@@ -7,7 +7,7 @@ from api_support import ALL_TABLES, app_db
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from tsp.accounts import Accounts, ApiKeyInfo
+from tsp.accounts import Accounts, ApiKeyInfo, Sso
 from tsp.accounts import api as accounts_api
 from tsp.auth import Claims
 from tsp.db import Database, upgrade
@@ -45,23 +45,47 @@ def client():
         )
     )
     accounts = Accounts()
-    api = accounts_api.build(accounts, current_user, db_session)
+    txt: dict[str, list[str]] = {}
+
+    async def lookup(name: str) -> list[str]:
+        return txt.get(name, [])
+
+    lookups: list[str] = []
+
+    async def allow(client: str) -> bool:
+        lookups.append(client)
+        return len(lookups) <= 5
+
+    api = accounts_api.build(
+        accounts,
+        current_user,
+        db_session,
+        sso=Sso(accounts, txt_lookup=lookup),
+        sso_route_allow=allow,
+    )
     app = create_app(Settings(database_url=APP_DB))
     app.include_router(api.router, prefix="/api")
+    app.include_router(api.public, prefix="/api")
 
     @app.get("/api/keyed")
     async def keyed(info: ApiKeyInfo = Depends(api.api_key)):
         return {"org": info.org_id, "scopes": info.scopes}
 
-    who = {"sub": ANN, "email": "ann@example.com"}
+    who = {"sub": ANN, "email": "ann@example.com", "identities": None}
     app.dependency_overrides[current_user] = lambda: Claims(
         sub=who["sub"],
         token_use="id",
         email=who["email"],
-        raw={"email": who["email"], "email_verified": True, "name": "Someone"},
+        raw={
+            "email": who["email"],
+            "email_verified": True,
+            "name": "Someone",
+            **({"identities": who["identities"]} if who["identities"] else {}),
+        },
     )
     with TestClient(app) as c:
         c.who = who
+        c.txt = txt
         c.accounts = accounts
         yield c
     asyncio.run(_drop())
@@ -240,3 +264,87 @@ def test_admins_list_and_revoke_pending_invites(client):
     client.post("/api/invites/accept", json={"token": second["token"]})
     assert client.get(f"{base}/invites").status_code == 200  # Bea joined as an admin
     assert client.get(f"{base}/invites").json() == []
+
+
+def test_owners_set_up_single_sign_on_and_errors_have_codes(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}/sso"
+    assert client.get(base).json() is None
+    bad = client.put(base, json={"protocol": "saml", "settings": {"metadata_url": "http://x.test"}})
+    assert bad.status_code == 400 and bad.json()["error"]["type"] == "invalid_sso"
+    conn = client.put(
+        base, json={"protocol": "saml", "settings": {"metadata_url": "https://idp.acme.test/m.xml"}}
+    ).json()
+    assert conn["provider"].startswith("sso-") and not conn["enabled"]
+    d = client.post(f"{base}/domains", json={"domain": "Acme.test"})
+    assert d.status_code == 201
+    assert d.json()["record_name"] == "_tsp-sso.acme.test"
+    assert d.json()["record_value"].startswith("tsp-sso=") and d.json()["verified_at"] is None
+    assert client.post(f"{base}/domains", json={"domain": "gmail.com"}).status_code == 400
+    r = client.patch(base, json={"enabled": True, "required": True})
+    assert r.status_code == 400  # no verified domain yet
+    assert client.patch(base, json={"enabled": True}).json()["enabled"] is True
+    assert [x["domain"] for x in client.get(f"{base}/domains").json()] == ["acme.test"]
+    assert client.delete(f"{base}/domains/acme.test").status_code == 204
+    assert client.delete(base).status_code == 204
+    client.who.update(sub=BEA, email="bea@example.com")
+    assert client.get(base).status_code == 404  # outsiders do not learn that the org exists
+
+
+def test_sign_in_follows_the_organizations_single_sign_on(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}/sso"
+    conn = client.put(
+        base,
+        json={"protocol": "oidc", "settings": {"issuer": "https://id.acme.test", "client_id": "c"}},
+    ).json()
+    d = client.post(f"{base}/domains", json={"domain": "acme.test"}).json()
+    client.txt[d["record_name"]] = [d["record_value"]]
+    assert client.post(f"{base}/domains/acme.test/verify").status_code == 200
+    client.patch(base, json={"enabled": True})
+    # Signing in through the organization's provider joins it with the default role.
+    client.who.update(
+        sub="sub-zoe", email="zoe@acme.test", identities=[{"providerName": conn["provider"]}]
+    )
+    me = client.get("/api/me").json()
+    assert [(o["id"], o["role"]) for o in me["organizations"]] == [(org["id"], "member")]
+    # The provider cannot bring in addresses outside the organization's domains.
+    client.who.update(sub="sub-eve", email="eve@rival.test")
+    assert client.get("/api/me").status_code == 403
+    # Once required, other sign-ins on the domain are refused with a code the app can act on.
+    client.who.update(sub=ANN, email="ann@example.com", identities=None)
+    assert client.patch(base, json={"enabled": True, "required": True}).json()["required"]
+    client.who.update(sub="sub-bob", email="bob@acme.test")
+    r = client.get("/api/me")
+    assert r.status_code == 403 and r.json()["error"]["type"] == "sso_required"
+    client.who.update(sub=ANN, email="ann@example.com")
+    assert client.get("/api/me").status_code == 200
+    # The public lookup needs no sign-in and names only the provider.
+    client.app.dependency_overrides.pop(current_user)
+    r = client.get("/api/public/sso/route", params={"email": "zoe@Acme.test"})
+    assert r.json() == {"provider": conn["provider"], "required": True}
+    assert client.get("/api/public/sso/route", params={"email": "zoe@else.test"}).json() == {
+        "provider": None,
+        "required": False,
+    }
+    for _ in range(4):
+        last = client.get("/api/public/sso/route", params={"email": "zoe@acme.test"})
+    assert last.status_code == 429 and last.json()["error"]["type"] == "rate_limited"
+
+
+def test_pool_federation_is_off_unless_asked_for():
+    from types import SimpleNamespace
+
+    from tsp_api.main import sso_federation
+
+    s = SimpleNamespace(cognito_user_pool_id="pool", auth_client_ids=["web"], aws_region="x")
+    assert sso_federation(s, {}) is None
+    assert (
+        sso_federation(
+            SimpleNamespace(**{**vars(s), "cognito_user_pool_id": None}),
+            {"TSP_SSO_FEDERATION": "1"},
+        )
+        is None
+    )
+    fed = sso_federation(s, {"TSP_SSO_FEDERATION": "1"})
+    assert fed is not None and (fed.pool, fed.client_ids) == ("pool", ["web"])

@@ -7,7 +7,10 @@ from tsp.db import Database, upgrade
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 APP_ROLE = "tsp_accounts_app"
-TABLES = "api_keys, invites, memberships, orgs, users, audit_log, alembic_version"
+TABLES = (
+    "sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, audit_log,"
+    " alembic_version"
+)
 
 
 async def _drop(d: Database) -> None:

@@ -10,7 +10,9 @@
 - Reply to security reports (`security@`) within 3 business days ([SECURITY.md](../../SECURITY.md)).
 
 ## Status page and uptime
-- Use a hosted status page (Better Stack, Instatus, UptimeRobot free tiers) on a separate domain or provider from your production, so it stays up when you do not. Monitor `https://<domain>/api/health` and the login page.
+- Use a hosted status page (Better Stack, Instatus, UptimeRobot free tiers) on a separate domain or provider from your production, so it stays up when you do not.
+- Point its monitors at `https://<domain>/api/ready`, which answers 503 when a dependency it uses (the database, the cache, DynamoDB) does not answer, as well as `https://<domain>/api/health` (the process is up) and the login page. Check every minute or two from more than one region.
+- Set the page's address as the `STATUS_URL` repository variable ([CI/CD](../aws/09-ci-cd.md#github-configuration)). The deploy then adds a Status link to the landing site's footer (`PUBLIC_STATUS_URL`) and to the web app's header and its "could not load your account" message (`statusUrl` in `/app/config.json`). Only an `https` address is linked.
 - When something breaks: acknowledge within 15 minutes, update every 30–60 minutes, close with a short explanation.
 
 ## On-call for a small team

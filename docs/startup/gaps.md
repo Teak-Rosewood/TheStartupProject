@@ -1,6 +1,6 @@
 # What this kit covers, and what is missing
 
-Status as of the last update to this file. "Planned" items are scheduled in the order listed in the [roadmap](../roadmap.md). A full review of what is missing is in the [October 2026 project review](../review-2026-10.md).
+Last updated 2026-12-17. "Planned" items are scheduled in the order listed in the [roadmap](../roadmap.md). A full review of what is missing is in the [October 2026 project review](../review-2026-10.md).
 
 | Area | Status | Where |
 |---|---|---|
@@ -17,14 +17,19 @@ Status as of the last update to this file. "Planned" items are scheduled in the 
 | Landing page, SEO, waitlist, events, attribution, referrals, metrics | built and verified; needs your copy, a real OG image and Lighthouse in CI | `js/packages/landing`, `tsp.growth`, [docs](../modules/growth.md) |
 | Feature flags, kill switches, file uploads, AI gateway with usage metering | built and tested; needs live check, and a running ClamAV daemon (`ClamdScanner`) if you accept untrusted files | `tsp.flags`, `tsp.storage`, `tsp.metering`, [docs](../modules/product-ops.md) |
 | Web app (sign-in, orgs, billing, settings, API keys) and mobile starter | web app built, tested and bundled; mobile is source only and was not built or run here | `js/packages/web-app`, `js/packages/mobile` |
-| Embeddings, vector search, RAG | planned, phase 8 | [roadmap](../roadmap.md#phase-8-vector-search), [docs/aws/17](../aws/17-vector-search.md) |
-| Web crawling into vector search, live web tools | planned, phase 8b | [roadmap](../roadmap.md#phase-8b-web-ingestion), [docs/aws/18](../aws/18-web-ingestion.md) |
+| Embeddings, vector search, RAG, retrieval and grounded chat in the AI gateway | built and tested against a local pgvector; not yet deployed | `tsp.vector`, [docs](../modules/vector.md), [docs/aws/17](../aws/17-vector-search.md) |
+| Web crawling into vector search, browser render worker, live web tools | built; the render worker renders a page every night in CI but has not run in AWS | `tsp.crawl`, [docs](../modules/crawl.md), [docs/aws/18](../aws/18-web-ingestion.md) |
+| Content platform: source connectors, knowledge graph, AI workflows with evals, editorial CMS with complaints desk, paywall, reader polls and moderated takes, trend signals, languages and distribution | built and tested with fakes and saved pages | [sources](../modules/sources.md), [graph](../modules/graph.md), [pipeline](../modules/pipeline.md), [cms](../modules/cms.md), [paywall](../modules/paywall.md), [engage](../modules/engage.md), [trends](../modules/trends.md), [i18n](../modules/i18n.md), [distribute](../modules/distribute.md) |
+| Tracing, error tracking, browser and load tests, dashboards and alarms | built; tracing and error reports not yet sent to a real backend | `tsp.telemetry`, [docs/aws/08](../aws/08-observability.md) |
+| Outbound webhooks, API reference, TypeScript client | built; the JS packages are not published to npm | [jobs and notifications](../modules/jobs-notify.md), [API reference](../api/reference.md) |
+| Row-level security on every tenant table, cross-region backup copies | built; the disaster-recovery drill has not run against a real account | [status](../status.md), [runbooks](../aws/12-runbooks.md) |
 
 ## Known gaps in the repo today
-- The first live deployment has not happened; runbooks and costs are unverified against a real account.
-- CloudWatch logs are kept 14 days. Indian CERT-In directions expect security-relevant logs for a rolling 180 days **(verify)**; raise it before production (made configurable in phase 2).
+- The first live deployment has not happened; runbooks and costs are unverified against a real account. [Status](../status.md) keeps the current list of what is built, what has met only fakes, and what is known to be broken.
+- Production keeps CloudWatch logs 180 days, which Indian CERT-In directions expect for security-relevant logs **(verify)**; the dev stage keeps 14 (`python/apps/infra/config/`).
 - The web app and landing site have never been served from a real CloudFront distribution.
-- No SOC 2 / ISO 27001 material, no penetration-test guidance beyond the checklist, no multi-region design.
+- No single sign-on per organization (SAML or OIDC), no SOC 2 / ISO 27001 evidence collection, no penetration-test guidance beyond the checklist.
+- The web app's own screens are in English only (story content can be in several languages). A status page is yours to set up on a hosted service; set `STATUS_URL` and the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime)).
 
 ## Not covered at all (decide deliberately)
-Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, e-invoicing (IRN) generation for GST turnover above the mandatory threshold **(verify)**, a data warehouse or BI tool, internationalisation, and accessibility audits beyond the landing template defaults.
+Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, e-invoicing (IRN) generation for GST turnover above the mandatory threshold **(verify)**, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.

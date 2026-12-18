@@ -3,9 +3,9 @@ name: api-client
 # This fails when a change to the API (or to the generator) is not followed by `make api-client`.
 on:
   push:
-    paths: ["python/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
+    paths: ["python/**", "docs/api/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
   pull_request:
-    paths: ["python/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
+    paths: ["python/**", "docs/api/**", "js/packages/api-client/**", "js/package-lock.json", "Makefile", ".github/workflows/api-client.yml"]
 
 jobs:
   up-to-date:

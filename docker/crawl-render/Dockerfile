@@ -18,6 +18,11 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 # Chromium and its system libraries. The worker holds no database access and no AWS permissions.
-RUN playwright install --with-deps chromium && chmod -R a+rX /opt/browsers
+# Playwright's bundled Node needs libatomic1 to run at all (from Playwright 1.66), and the slim
+# image leaves it out, so install it before `playwright install` can add the rest.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && playwright install --with-deps chromium && chmod -R a+rX /opt/browsers
 USER app
 CMD ["python", "-m", "tsp.crawl.render_worker"]

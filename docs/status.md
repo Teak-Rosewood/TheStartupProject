@@ -1,12 +1,12 @@
 # Status
 
-The one place that says what is built, what has never met the real world, and what is known to be broken. Update it in the same pull request as the change. Last updated 2026-12-16.
+The one place that says what is built, what has never met the real world, and what is known to be broken. Update it in the same pull request as the change. Last updated 2026-12-17.
 
 ## Built
 
 Every module in the [README table](../README.md) has code, migrations (where it stores data), tests and a page under `docs/modules/`. The kit briefs in [docs/plans/](plans/README.md) (K0, 8, 8b, K1–K8) are all implemented.
 
-Every API route declares its answer, so the generated TypeScript client (`js/packages/api-client`) types every path, parameter, request body and JSON response; `apps/api/tests/test_openapi.py` fails when a new route answers with an untyped object. Every web app screen calls the API through it: the CMS screens through `src/cms.ts`, and the account, billing and settings screens through `src/account.ts`.
+Every API route declares its answer, so the generated TypeScript client (`js/packages/api-client`) types every path, parameter, request body and JSON response; `apps/api/tests/test_openapi.py` fails when a new route answers with an untyped object. The same schema is rendered as a readable [API reference](api/reference.md) (`make api-client` writes both, and the `api-client` workflow fails when either is stale). Every web app screen calls the API through it: the CMS screens through `src/cms.ts`, and the account, billing and settings screens through `src/account.ts`.
 
 The sample API (`python/apps/api`) mounts accounts, admin, compliance, payments, jobs, notify, growth, flags, storage, metering, the AI gateway, vector search, crawl, CMS, pipeline, engage and paywall. The sample worker (`python/apps/worker`, [README](../python/apps/worker/README.md)) schedules `tsp.sources`, `tsp.trends`, `tsp.graph`, `tsp.i18n` and `tsp.distribute` as jobs: fetched source items feed trends and the knowledge graph, new trend scores become graph series, and the organization's published CMS items become sitemaps, share cards, a weekly newsletter and a translation report. No sample app mounts their HTTP routes.
 

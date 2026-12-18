@@ -83,3 +83,31 @@ def test_fixture_server_serves_the_render_page():
     assert r.status_code == 200
     assert STATIC_TEXT in r.text
     assert "tsp-live-render-ok" in r.text and SCRIPT_TEXT not in r.text.split("<script>")[0]
+
+
+@pytest.mark.parametrize(
+    ("target", "host"),
+    [
+        ("http://127.0.0.1:43049/render.html", "127.0.0.1"),
+        ("127.0.0.1:443", "127.0.0.1"),
+        ("[::1]:443", "::1"),
+        ("http://[::1]:8080/x", "::1"),
+        ("example.com:443", "example.com"),
+        ("nonsense", None),
+    ],
+)
+def test_refused_host_reads_both_proxy_request_forms(target, host):
+    from render_check import refused_host
+
+    assert refused_host(target) == host
+
+
+def test_check_proxied_accepts_an_absolute_form_refusal():
+    from types import SimpleNamespace
+
+    from render_check import check_proxied
+
+    check_proxied(SimpleNamespace(blocked=["http://127.0.0.1:43049/render.html"]))
+    check_proxied(SimpleNamespace(blocked=["127.0.0.1:43049"]))
+    with pytest.raises(AssertionError):
+        check_proxied(SimpleNamespace(blocked=["http://example.com/"]))

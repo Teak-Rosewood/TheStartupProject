@@ -25,15 +25,17 @@ If `/data` did not attach (for example the old instance is stuck), detach it man
 Always restore into a *new* data directory first when unsure, and compare.
 
 ## Lose the region
-This works only if `dr.region` was set before the outage, for example `EnvConfig(dr=DrConfig(region="ap-south-2"))` (Hyderabad keeps the data in India). That adds a `<prefix>-dr` stack in the second region, deployed before the backend, and copies three things there:
+This works only if `dr.region` was set before the outage, for example `EnvConfig(dr=DrConfig(region="ap-south-2"))` (Hyderabad keeps the data in India). That adds a `<prefix>-dr` stack in the second region, deployed before the backend, and copies these there:
 
 - **Postgres**: the pgBackRest bucket replicates to `<prefix>-dr-backups-<account>`, every base backup and WAL file, usually within minutes (S3 gives no time guarantee without Replication Time Control). A file that is expired, overwritten or deleted in the primary stays in the copy for `dr.retention_days` (default 35).
 - **Data volume**: each daily snapshot is copied and kept `dr.retention_days`.
 - **DynamoDB**: a daily AWS Backup at 04:00 UTC, kept a week in the primary and copied to the `<prefix>-dr` vault for `dr.retention_days`. Up to a day of DynamoDB writes can be lost; point-in-time recovery stays in the primary only.
+- **Customer uploads** (when `uploads.enabled`): the uploads bucket replicates to `<prefix>-dr-uploads-<account>`. Replication needs versioning, so the uploads bucket becomes versioned; a deleted or replaced upload stays there one more day and in the copy for `dr.retention_days`, which keeps the [retention schedule](../legal/data-retention.md) true. S3 lets you suspend versioning later but not turn it off.
+- **Invoices** (when Razorpay or Stripe is on): the invoices bucket replicates to `<prefix>-dr-invoices-<account>`.
 
-Turning it on copies files written from then on, so the copy can be restored alone after the next Sunday full backup. Check it with the drill below.
+Turning it on copies files written from then on, so the Postgres copy can be restored alone after the next Sunday full backup. Uploads and invoices written before that stay in the primary only: copy them once with an S3 Batch Replication job per bucket (S3 console → the bucket → **Management** → **Replication rules** → **Create Batch Operations job**, see [replicating existing objects](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-batch-replication-batch.html)). Check it with the drill below.
 
-Not copied: Cognito user pools (AWS has no backup for them), customer uploads, invoices, exports and the vector bucket. People who sign in with Google or Apple get an account in the new pool when they next sign in; email and password users have to reset their password after you import them ([Cognito user import](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-using-import-tool.html)).
+Not copied: Cognito user pools (AWS has no backup for them), exports and the vector bucket. People who sign in with Google or Apple get an account in the new pool when they next sign in; email and password users have to reset their password after you import them ([Cognito user import](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-using-import-tool.html)).
 
 Steps, once AWS confirms a regional outage that will last longer than you can be down (this takes hours):
 1. Copy the environment config, set `region` to the second region and `dr.region` to `None` (or to a third region), and deploy the OIDC, registry and backend stacks there. Push the images to the new registry first.
@@ -54,7 +56,12 @@ Steps, once AWS confirms a regional outage that will last longer than you can be
            for item in page["Items"]:
                out.put_item(Item=boto3.dynamodb.types.TypeDeserializer().deserialize({"M": item}))
    ```
-5. Point the edge stack at the new backend (redeploy it) and check sign-in, a page load and an AI call.
+5. Copy uploads and invoices into the new stack's buckets (their names are in the backend stack's resources):
+   ```bash
+   aws s3 sync s3://<prefix>-dr-uploads-<account> s3://<new uploads bucket> --region ap-south-2
+   aws s3 sync s3://<prefix>-dr-invoices-<account> s3://<new invoices bucket> --region ap-south-2
+   ```
+6. Point the edge stack at the new backend (redeploy it) and check sign-in, a page load, an upload, an invoice download and an AI call.
 
 **Rehearse it.** The *backup-drill* workflow restores the second region's copy every January 5 once the `TSP_DR_REGION` repository variable names that region, and on demand with *Run workflow* → copy `second-region`. A failed drill opens an issue.
 

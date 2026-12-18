@@ -65,7 +65,7 @@ const legalLinks = [
           <li><button class="btn secondary" type="button" data-cookie-settings style="padding:.3rem .7rem">Cookie settings</button></li>
         </ul>
         <p>© {new Date().getFullYear()} {site.company}. {site.address}</p>
-        <p>Questions: <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a></p>
+        <p>Questions: <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>{site.statusUrl && <> · <a href={site.statusUrl}>Status</a></>}</p>
       </div>
     </footer>
     <CookieBanner />

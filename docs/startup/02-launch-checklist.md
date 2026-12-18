@@ -22,7 +22,7 @@ Tick each item or write down why not. Items link to where this kit helps.
 - [ ] Backup restore drill passed at least once on production data
 - [ ] Alarms deliver to a mailbox someone reads; budget alerts set ([observability](../aws/08-observability.md))
 - [ ] Basic load test of the main API path at 5× expected launch traffic with `python -m tsp_api.loadtest` ([how](../aws/10-scaling-playbook.md#load-test-before-each-stage)), signed in with a test account's token
-- [ ] Friendly error pages and a status page ([support and ops](06-support-and-ops.md))
+- [ ] Friendly error pages and a status page, with `STATUS_URL` set so the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime))
 
 ## Product
 - [ ] Email deliverability set up: SPF, DKIM, DMARC; test a message to Gmail, Outlook and a corporate inbox

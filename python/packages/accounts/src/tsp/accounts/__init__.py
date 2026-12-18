@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from .models import ApiKey, Invite, Membership, Org, User
+from .models import ApiKey, Invite, Membership, Org, SsoConnection, SsoDomain, User
 from .service import (
     Accounts,
     AccountsError,
@@ -13,10 +13,12 @@ from .service import (
     OwnershipError,
     has_role,
 )
+from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of
 
 __all__ = [
     "Accounts",
     "AccountsError",
+    "DomainTakenError",
     "ApiKey",
     "ApiKeyInfo",
     "ForbiddenError",
@@ -26,6 +28,12 @@ __all__ = [
     "NotFoundError",
     "Org",
     "OwnershipError",
+    "Sso",
+    "SsoConnection",
+    "SsoDomain",
+    "SsoError",
+    "SsoRequiredError",
+    "provider_of",
     "User",
     "has_role",
     "migrations_path",

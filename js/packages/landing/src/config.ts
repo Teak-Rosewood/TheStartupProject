@@ -14,6 +14,9 @@ export const site = {
   securityEmail: env.PUBLIC_SECURITY_EMAIL ?? "security@example.com",
   // The sign-in page of your web app. Empty hides the "Sign in" link until the app exists.
   appUrl: env.PUBLIC_APP_URL ?? "",
+  // Your hosted status page (Better Stack, Instatus, UptimeRobot), on another provider than the site.
+  // Empty hides the footer's "Status" link.
+  statusUrl: env.PUBLIC_STATUS_URL ?? "",
   // Cloudflare Turnstile or hCaptcha site key (public). Empty disables the widget.
   captchaSiteKey: env.PUBLIC_CAPTCHA_SITE_KEY ?? "",
   captchaProvider: env.PUBLIC_CAPTCHA_PROVIDER ?? "turnstile",

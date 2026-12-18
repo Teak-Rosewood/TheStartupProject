@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
@@ -11,8 +12,9 @@ from typing import Any
 
 import uvicorn
 from fastapi import Depends, FastAPI
-from tsp.accounts import Accounts, User
+from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
+from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import LLMClient
 from tsp.cache import NullCache
@@ -145,6 +147,17 @@ MIGRATE_MODULES = (
     "tsp.pipeline",
     "tsp.engage",
 )
+
+
+def sso_federation(settings: Any, env: Mapping[str, str] | None = None) -> CognitoFederation | None:
+    """Single sign-on connections go into the user pool only when ``TSP_SSO_FEDERATION=1`` and
+    the pool is known; the task role then needs the identity provider permissions."""
+    e = os.environ if env is None else env
+    if e.get("TSP_SSO_FEDERATION") != "1" or not settings.cognito_user_pool_id:
+        return None
+    return CognitoFederation(
+        settings.cognito_user_pool_id, settings.auth_client_ids, settings.aws_region
+    )
 
 
 def _has_env(folder: Path) -> bool:
@@ -451,6 +464,30 @@ def crawl_lifespan(service: CrawlService) -> Any:
     return run
 
 
+log = logging.getLogger(__name__)
+
+
+def sso_lifespan(sso: Sso) -> Any:
+    """On start, offer organizations' switched-on single sign-on again (a deploy may have reset
+    the app clients). A failure is logged and does not stop the API starting."""
+
+    @asynccontextmanager
+    async def run(app: Any) -> AsyncIterator[None]:
+        db = getattr(app.state, "db", None)
+        if db is not None and sso.federation is not None:
+            try:
+                async with db.session() as s:
+                    log.info(
+                        "single sign-on offered again for %d organizations",
+                        len(await sso.resync(s)),
+                    )
+            except Exception:
+                log.exception("could not offer single sign-on providers again")
+        yield
+
+    return run
+
+
 def paywall_lifespan(pw: Paywall) -> Any:
     """Use the app's cache for the shared-network detection once the app has created it."""
 
@@ -621,6 +658,8 @@ def build_app(
         background.append(push_lifespan(push))
     webhooks.register_jobs(registry)
     background.append(push_lifespan(webhooks))
+    sso = Sso(accounts, federation=sso_federation(settings))
+    background.append(sso_lifespan(sso))
     app = create_app(settings, background=background)
     app.state.engage_moderation = moderation
     app.state.webhooks = webhooks
@@ -643,8 +682,20 @@ def build_app(
     app.include_router(
         build_router(compliance, current_user, db_session), prefix=settings.api_prefix
     )
-    api = accounts_api.build(accounts, current_user, db_session)
+
+    async def sso_route_allow(client: str) -> bool:
+        cache = getattr(app.state, "cache", None)
+        return cache is None or await cache.allow(f"sso-route:{client}", 30, 60)
+
+    api = accounts_api.build(
+        accounts,
+        current_user,
+        db_session,
+        sso=sso,
+        sso_route_allow=sso_route_allow,
+    )
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
+    app.include_router(api.public, prefix=settings.api_prefix)
     app.include_router(
         notify_api.build_router(notifier, api.account, db_session), prefix=settings.api_prefix
     )

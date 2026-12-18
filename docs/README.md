@@ -1,12 +1,15 @@
 # Docs
 
 - [Getting started](getting-started.md) — clone, install, use a module in your own app
+- [Status](status.md) — what is built, what has only met fakes, and what is known to be broken
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
+- [API reference](api/reference.md) — every route of the sample API with its parameters and answers, generated from its OpenAPI schema
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
   - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS, outbound webhooks
   - [Payments](modules/payments.md) — Razorpay, Stripe, GST invoices, credits
   - [Accounts and staff console](modules/accounts-admin.md) — users, teams, API keys, admin login
+  - [Setting up single sign-on](sso-setup.md) — Okta, Microsoft Entra ID and Google Workspace for a customer organization
   - [Audit and compliance](modules/compliance.md) — consent, export, deletion, audit log
   - [Product operations](modules/product-ops.md) — flags, uploads, usage metering, AI gateway
   - [Distribution (`tsp.distribute`)](modules/distribute.md) — newsletters, share cards, SEO, AI image labels
@@ -15,11 +18,17 @@
   - [Vector search (`tsp.vector`)](modules/vector.md) — pgvector, hybrid search, ingestion, RAG building blocks
   - [Paywall (`tsp.paywall`)](modules/paywall.md) — metered and hard paywalls
   - [AI (`tsp.ai`)](modules/ai.md) — multi-provider LLM client, router, verified model catalog, OpenAI-compatible server
+  - [Sources (`tsp.sources`)](modules/sources.md) — source registry and connectors with fallback
+  - [Knowledge graph (`tsp.graph`)](modules/graph.md) — entities, claims with provenance, links, time series
+  - [AI workflows (`tsp.pipeline`)](modules/pipeline.md) — durable multi-step runs, budgets, versioned prompts, evals
+  - [Editorial CMS (`tsp.cms`)](modules/cms.md) — versions, languages, publish checks, corrections, complaints desk
+  - [Trend signals (`tsp.trends`)](modules/trends.md) — interest signals, scoring, daily candidates
+  - [Web crawling (`tsp.crawl`)](modules/crawl.md) — crawl sites into vector search, browser render worker
 - [Startup guide](startup/README.md) — company setup, launch checklist, metrics, security baseline, pricing and GST, support, marketing
 - [Legal templates](legal/README.md) — Terms, Privacy, Cookie, AUP, Refund, DPA, sub-processors, retention, incident response
 - [AWS backend stack](aws/README.md) — all-AWS production architecture, cost, scaling playbook, CI/CD, runbooks
 - [Hosting](hosting/README.md) — pointer to the AWS stack
-- [Roadmap](roadmap.md) — phases 1–7, phase 8 vector search, and what comes after
+- [Roadmap](roadmap.md) — every phase with what is done and what is left
 - [Project review, October 2026](review-2026-10.md) — what is missing and how to add it
 - [Vector search on AWS](aws/17-vector-search.md) — options, costs by size, and the default
 - [Web ingestion](aws/18-web-ingestion.md) — scraping tools compared, crawl into vector search, guardrails, cost

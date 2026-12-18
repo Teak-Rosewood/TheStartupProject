@@ -11,6 +11,9 @@ import { DueReviews } from "./lifecycle";
 import { ComplaintPage, ComplaintsDesk, ComplaintsReport } from "./complaints";
 import { Windows } from "./windows";
 import { Usage } from "./usage";
+import { SingleSignOn } from "./sso";
+import { CompanySignIn } from "./companySignIn";
+import { apiClient } from "./client";
 import { Webhooks } from "./webhooks";
 import { Feedback } from "./feedback";
 import { WhatsNew } from "./whatsNew";
@@ -22,6 +25,7 @@ import { Takes } from "./takes";
 import { CheckoutReturn } from "./checkoutReturn";
 import { Notifications } from "./notifications";
 import { sendSignupAttribution } from "./attribution";
+import { StatusLink } from "./status";
 
 function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
@@ -35,7 +39,7 @@ function Callback({ auth }: { auth: UserManager }) {
 }
 
 function Shell() {
-  const { me, signOut, client } = useSession();
+  const { cfg, me, signOut, client } = useSession();
   useEffect(() => {
     void sendSignupAttribution(client, me.sub);
   }, [client, me.sub]);
@@ -44,6 +48,12 @@ function Shell() {
       <nav>
         <Link to="/">Organizations</Link> · <Link to="/settings">Settings</Link> · {me.email}{" "}
         <button onClick={signOut}>Sign out</button> <Notifications /> <WhatsNew /> <Feedback />
+        {cfg.statusUrl && (
+          <>
+            {" "}
+            · <StatusLink url={cfg.statusUrl} />
+          </>
+        )}
       </nav>
       <main>
         <Routes>
@@ -63,6 +73,7 @@ function Shell() {
           <Route path="/orgs/:orgId/complaints/:complaintId" element={<ComplaintPage />} />
           <Route path="/orgs/:orgId/windows" element={<Windows />} />
           <Route path="/orgs/:orgId/webhooks" element={<Webhooks />} />
+          <Route path="/orgs/:orgId/sso" element={<SingleSignOn />} />
           <Route path="/orgs/:orgId/usage" element={<Usage />} />
           <Route path="/orgs/:orgId/members" element={<Members />} />
           <Route path="/orgs/:orgId/crawl" element={<Crawl />} />
@@ -85,6 +96,7 @@ export function App({ cfg, auth }: { cfg: AppConfig; auth: UserManager }) {
     <BrowserRouter basename="/app">
       <Routes>
         <Route path="/callback" element={<Callback auth={auth} />} />
+        <Route path="/company-sign-in" element={<CompanySignIn auth={auth} client={apiClient(() => undefined)} />} />
         <Route
           path="*"
           element={

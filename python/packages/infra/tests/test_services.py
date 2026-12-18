@@ -357,6 +357,23 @@ def test_api_role_can_manage_only_this_pools_users_and_only_export_objects():
     assert "cognito-idp:*" not in blob and "exports/*" in blob
 
 
+def test_single_sign_on_permissions_only_when_switched_on():
+    off = json.dumps(backend().to_json())
+    assert "CreateIdentityProvider" not in off and "TSP_SSO_FEDERATION" not in off
+    on = backend(auth=AuthConfig(sso=True))
+    blob = json.dumps(on.find_resources("AWS::IAM::Policy"))
+    for action in (
+        "CreateIdentityProvider",
+        "DescribeIdentityProvider",
+        "UpdateIdentityProvider",
+        "DeleteIdentityProvider",
+        "DescribeUserPoolClient",
+        "UpdateUserPoolClient",
+    ):
+        assert f"cognito-idp:{action}" in blob
+    assert "cognito-idp:*" not in blob and "TSP_SSO_FEDERATION" in json.dumps(on.to_json())
+
+
 def test_api_receives_compliance_settings():
     blob = json.dumps(backend().to_json())
     assert "EXPORT_BUCKET" in blob and "COGNITO_USER_POOL_ID" in blob

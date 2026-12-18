@@ -124,18 +124,7 @@ class Postgres(Construct):
             ],
             # Every file pgBackRest writes is copied to the second region; deletes are copied as
             # delete markers, so the copy keeps the file there for dr.retention_days (dr.py).
-            replication_rules=(
-                [
-                    s3.ReplicationRule(
-                        destination=dr_copies.bucket(self, config),
-                        priority=1,
-                        filter=s3.Filter(prefix=""),
-                        delete_marker_replication=True,
-                    )
-                ]
-                if config.dr.region
-                else None
-            ),
+            replication_rules=dr_copies.replication(self, config, "backups"),
         )
         # pgBackRest authenticates with the instance role (repo1-s3-key-type=auto).
         host.role.add_to_policy(

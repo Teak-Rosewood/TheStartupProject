@@ -23,7 +23,7 @@ CLIENT = "staff-client"
 DOMAIN = "https://tsp-staff.auth.ap-south-1.amazoncognito.com"
 TABLES = (
     "credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, transfers, refunds, payments, subscriptions, "
-    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, api_keys, invites, memberships, orgs, users, consents, data_requests, audit_log, alembic_version"
+    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, audit_log, alembic_version"
 )
 MODULES = [
     "tsp.audit",
