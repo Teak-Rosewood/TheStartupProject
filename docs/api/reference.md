@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.2.0: 156 routes, 197 schemas.
+TheStartupProject sample API 0.2.0: 157 routes, 198 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -39,7 +39,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (7)
+- [/api/public](#apipublic) (8)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -2208,6 +2208,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/items/{slug}/corrections.rss](#get-apipubliccmsitemsslugcorrectionsrss)
 - [GET /api/public/cms/stories](#get-apipubliccmsstories)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
+- [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
 
@@ -2289,6 +2290,22 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicStory](#publicstory) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/sso/route
+
+**Sso Route**
+
+Where an address signs in, for an email-first sign-in page. Says only the provider name
+and whether it is required, never which organization.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `email` | query | string | yes | at least 3 characters; at most 320 characters |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SsoRouteOut](#ssorouteout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ## /api/ready
@@ -3902,6 +3919,13 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | `record_name` | string | yes | Where to add the TXT record |
 | `record_value` | string | yes | The TXT record's value |
 | `verified_at` | string (date-time) or null | yes |  |
+
+### SsoRouteOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `provider` | string or null | yes |  |
+| `required` | boolean | yes |  |
 
 ### SsoSwitchesIn
 

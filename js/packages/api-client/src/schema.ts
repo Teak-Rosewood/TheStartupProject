@@ -2232,6 +2232,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/sso/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sso Route
+         * @description Where an address signs in, for an email-first sign-in page. Says only the provider name
+         *     and whether it is required, never which organization.
+         */
+        get: operations["sso_route_api_public_sso_route_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ready": {
         parameters: {
             query?: never;
@@ -4717,6 +4738,13 @@ export interface components {
             record_value: string;
             /** Verified At */
             verified_at: string | null;
+        };
+        /** SsoRouteOut */
+        SsoRouteOut: {
+            /** Provider */
+            provider: string | null;
+            /** Required */
+            required: boolean;
         };
         /** SsoSwitchesIn */
         SsoSwitchesIn: {
@@ -9914,6 +9942,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicStory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sso_route_api_public_sso_route_get: {
+        parameters: {
+            query: {
+                email: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoRouteOut"];
                 };
             };
             /** @description Validation Error */

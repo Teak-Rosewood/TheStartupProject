@@ -12,6 +12,7 @@ any email address, so ``join`` admits only addresses on the organization's own v
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from collections.abc import Awaitable, Callable
@@ -22,7 +23,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
-from tsp.db import rescope_all_orgs, rescope_org, scope_org
+from tsp.db import all_orgs_scope, rescope_all_orgs, rescope_org, scope_org
 
 from .models import Membership, Org, SsoConnection, SsoDomain
 from .service import Accounts, AccountsError, ForbiddenError, NotFoundError
@@ -63,6 +64,16 @@ class SsoError(AccountsError):
 
 class DomainTakenError(SsoError):
     code = "domain_taken"
+
+
+class SsoRequiredError(ForbiddenError):
+    """The address is on a domain whose organization requires its own sign-in."""
+
+    code = "sso_required"
+
+    def __init__(self, provider: str) -> None:
+        super().__init__("this organization requires signing in through its identity provider")
+        self.provider = provider
 
 
 def _now() -> datetime:
@@ -116,6 +127,35 @@ def clean_settings(protocol: str, settings: dict[str, Any]) -> dict[str, Any]:
             "client_id": client_id,
         }
     raise SsoError("protocol must be saml or oidc")
+
+
+PROVIDER_PREFIX = "sso-"
+
+
+def provider_of(raw: dict[str, Any] | None, username: str | None = None) -> str | None:
+    """The single sign-on provider a token was issued through, or None for any other sign-in.
+
+    ID tokens carry Cognito's ``identities`` claim (a list, or a JSON string of one); access
+    tokens only carry the username, which Cognito sets to ``<provider>_<id>`` for federated
+    users. Only provider names this module made (``sso-...``) count."""
+    raw = raw or {}
+    ids: Any = raw.get("identities")
+    if isinstance(ids, str):
+        try:
+            ids = json.loads(ids)
+        except ValueError:
+            ids = None
+    if isinstance(ids, dict):
+        ids = [ids]
+    if isinstance(ids, list):
+        for i in ids:
+            name = i.get("providerName") if isinstance(i, dict) else None
+            if isinstance(name, str) and name.startswith(PROVIDER_PREFIX):
+                return name
+    name = username or raw.get("cognito:username") or raw.get("username")
+    if isinstance(name, str) and name.startswith(PROVIDER_PREFIX) and "_" in name:
+        return name.split("_", 1)[0]
+    return None
 
 
 def record_name(domain: str) -> str:
@@ -180,7 +220,7 @@ class Sso:
         if conn is None:
             conn = SsoConnection(
                 org_id=org_id,
-                provider=f"sso-{org_id[:24]}",
+                provider=f"{PROVIDER_PREFIX}{org_id[:24]}",
                 protocol=protocol,
                 settings=cleaned,
                 default_role=default_role,
@@ -212,10 +252,14 @@ class Sso:
         *,
         enabled: bool | None = None,
         required: bool | None = None,
+        actor_email: str | None = None,
+        actor_provider: str | None = None,
         request: Any = None,
     ) -> SsoConnection:
         """Turn the connection on or off, and require it for the organization's domains. Requiring
-        needs it on and at least one verified domain, or nobody could sign in through it."""
+        needs it on and at least one verified domain, or nobody could sign in through it. An owner
+        whose own address (``actor_email``) is on one of those domains must be signed in through
+        the connection (``actor_provider``) to require it, so a broken setup cannot lock them out."""
         await rescope_org(session, org_id)
         await self.accounts.require_membership(session, org_id, actor_sub, "owner")
         conn = await self._connection(session, org_id)
@@ -223,12 +267,25 @@ class Sso:
             raise NotFoundError("sso connection")
         if enabled is not None:
             conn.enabled = enabled
+        was_required = conn.required
         if required is not None:
             conn.required = required
         if not conn.enabled:
             conn.required = False
-        if conn.required and not await self._verified(session, org_id):
+        domains = await self._verified(session, org_id) if conn.required else []
+        if conn.required and not domains:
             raise SsoError("verify a domain before requiring single sign-on")
+        mine = email_domain(actor_email or "")
+        if (
+            conn.required
+            and not was_required
+            and mine in {d.domain for d in domains}
+            and actor_provider != conn.provider
+        ):
+            raise SsoError(
+                "sign in through your identity provider once before requiring it, "
+                "so a mistake in its setup cannot lock you out"
+            )
         conn.updated_at = _now()
         await session.flush()
         await record(
@@ -464,3 +521,27 @@ class Sso:
             role=conn.default_role,
         )
         return m
+
+    async def sign_in(
+        self,
+        session: AsyncSession,
+        sub: str,
+        email: str | None,
+        provider: str | None,
+        *,
+        request: Any = None,
+    ) -> Membership | None:
+        """Check a signed-in person against single sign-on, for every authenticated request.
+
+        Signed in through an organization's provider (``provider``, see :func:`provider_of`):
+        join that organization, or raise ForbiddenError when the address is not on one of its
+        verified domains. Signed in any other way with an address on a domain whose organization
+        requires its own sign-in: raise SsoRequiredError. Otherwise nothing happens. The caller's
+        organization scope is kept."""
+        async with all_orgs_scope(session):
+            if provider is not None:
+                return await self.join(session, sub, email, provider, request=request)
+            routed = await self.route(session, email or "")
+            if routed is not None and routed[1]:
+                raise SsoRequiredError(routed[0])
+        return None

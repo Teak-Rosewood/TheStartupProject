@@ -24,13 +24,14 @@ Account deletion ([compliance](compliance.md)): `accounts.register_with_complian
 
 ### Single sign-on
 
-`tsp.accounts.Sso` lets an organization bring its own SAML or OIDC identity provider (Okta, Microsoft Entra ID, Google Workspace). It is being built in steps ([#154](https://github.com/Teak-Rosewood/TheStartupProject/issues/154)); the data model, service and owner API are in; sign-in routing, the Cognito identity provider and the web app screens are next.
+`tsp.accounts.Sso` lets an organization bring its own SAML or OIDC identity provider (Okta, Microsoft Entra ID, Google Workspace). It is being built in steps ([#154](https://github.com/Teak-Rosewood/TheStartupProject/issues/154)); the data model, service, owner API and sign-in checks are in; the Cognito identity provider and the web app screens are next.
 
 - **Connection**: one per organization, owner only (`save_connection`, `set_switches`, `delete_connection`). SAML keeps its metadata URL, OIDC its issuer and client ID, both `https://`; a client secret never goes in the table. It starts switched off.
 - **Domains**: an owner claims an email domain (`add_domain`) and adds a TXT record at `_tsp-sso.<domain>` with the value it returns, then calls `verify_domain`. Only verified domains count, a verified domain belongs to one organization, and public mail providers (gmail.com and the like) are refused.
 - **Signing in**: `route(email)` says which identity provider an address signs in with, and whether the organization requires it. After a sign-in through that provider, `join` adds the person with the connection's default role (member or admin). The provider can claim any address, so only addresses on the organization's own verified domains are let in.
 - **API**: `GET`/`PUT`/`PATCH`/`DELETE /api/orgs/{org_id}/sso` for the connection and its switches, `GET`/`POST /api/orgs/{org_id}/sso/domains`, `POST .../domains/{domain}/verify` and `DELETE .../domains/{domain}`. Errors are `invalid_sso` (400) and `domain_taken` (409).
-- **Requiring it**: needs the connection on and a verified domain; removing the last verified domain or switching the connection off drops the requirement, so nobody is locked out.
+- **Sign-in**: `GET /api/public/sso/route?email=` (no sign-in, limited to 30 lookups a minute per address) tells an email-first sign-in page which provider to send someone to and whether it is required; it never names the organization. Every signed-in request is then checked: a token issued through an organization's provider (Cognito's `identities` claim, or the `sso-…_` username on access tokens) joins that organization, and any other sign-in with an address on a domain that requires single sign-on gets 403 `sso_required`.
+- **Requiring it**: needs the connection on and a verified domain, and an owner whose own address is on that domain must be signed in through the provider when they switch it on, so a broken setup cannot lock them out; removing the last verified domain or switching the connection off drops the requirement, so nobody is locked out.
 
 ## `tsp.admin` — the staff console
 Server-rendered (SQLAdmin) at **`/api/admin`**, in the same service, so it adds no infrastructure and reuses the CloudFront `/api/*` behavior and the origin check.

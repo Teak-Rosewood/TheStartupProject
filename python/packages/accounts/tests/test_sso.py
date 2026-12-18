@@ -7,6 +7,8 @@ from tsp.accounts import (
     NotFoundError,
     Sso,
     SsoError,
+    SsoRequiredError,
+    provider_of,
 )
 from tsp.accounts.models import SsoConnection, SsoDomain
 from tsp.accounts.sso import clean_settings, email_domain, normalize_domain, record_name
@@ -212,3 +214,73 @@ async def test_deleting_the_connection_keeps_the_domains(db, sso, dns):
         assert len(await sso.domains(s, org.id, OWNER)) == 1
         with pytest.raises(NotFoundError):
             await sso.delete_connection(s, org.id, OWNER)
+
+
+def test_the_provider_comes_from_the_token():
+    ids = [{"providerName": "Google"}, {"providerName": "sso-abc123"}]
+    assert provider_of({"identities": ids}) == "sso-abc123"
+    assert provider_of({"identities": '[{"providerName": "sso-abc123"}]'}) == "sso-abc123"
+    assert provider_of({}, "sso-abc123_9f8e") == "sso-abc123"  # access tokens: the username
+    assert provider_of({"cognito:username": "sso-abc123_9f8e"}) == "sso-abc123"
+    for raw, user in (
+        ({"identities": [{"providerName": "Google"}]}, None),
+        ({"identities": "not json"}, None),
+        ({}, "Google_12345"),
+        ({}, "sso-without-an-id"),
+        ({}, None),
+        (None, "3f2c-uuid"),
+    ):
+        assert provider_of(raw, user) is None
+
+
+async def test_each_sign_in_is_checked_against_the_organization(db, sso, dns):
+    async with db.session() as s:
+        org = await org_with_admin(s, sso)
+        conn = await sso.save_connection(s, org.id, OWNER, protocol="saml", settings=SAML)
+        await verified(s, sso, dns, org.id)
+        await sso.set_switches(s, org.id, OWNER, enabled=True)
+        for sub, email in ((NEW, "new@acme.test"), (OTHER, "other@acme.test")):
+            await sso.accounts.ensure_user(s, sub, email=email, email_verified=True)
+        await scope_org(s, "")
+        # Not required yet: other sign-ins on the domain go on as before.
+        assert await sso.sign_in(s, NEW, "new@acme.test", None) is None
+        m = await sso.sign_in(s, NEW, "new@acme.test", conn.provider)
+        assert m is not None and m.org_id == org.id
+        with pytest.raises(ForbiddenError):
+            await sso.sign_in(s, OTHER, "other@rival.test", conn.provider)
+        await sso.set_switches(s, org.id, OWNER, enabled=True, required=True)
+        await scope_org(s, "")
+        with pytest.raises(SsoRequiredError) as e:
+            await sso.sign_in(s, OTHER, "Other@Acme.test", None)
+        assert e.value.provider == conn.provider and e.value.code == "sso_required"
+        assert await sso.sign_in(s, OTHER, "other@elsewhere.test", None) is None
+        # The caller's organization scope is put back afterwards.
+        scope = (await s.execute(text("SELECT current_setting('app.org_id', true)"))).scalar()
+        assert scope in ("", None)
+
+
+async def test_owners_on_the_domain_use_the_connection_before_requiring_it(db, sso, dns):
+    async with db.session() as s:
+        org = await org_with_admin(s, sso)
+        conn = await sso.save_connection(s, org.id, OWNER, protocol="saml", settings=SAML)
+        await verified(s, sso, dns, org.id)
+        await sso.set_switches(s, org.id, OWNER, enabled=True)
+        with pytest.raises(SsoError, match="lock you out"):
+            await sso.set_switches(s, org.id, OWNER, required=True, actor_email="owner@acme.test")
+        c = await sso.set_switches(
+            s,
+            org.id,
+            OWNER,
+            required=True,
+            actor_email="owner@acme.test",
+            actor_provider=conn.provider,
+        )
+        assert c.required
+        # Already required: other changes do not need the provider again.
+        c = await sso.set_switches(s, org.id, OWNER, enabled=True, actor_email="owner@acme.test")
+        assert c.required
+        # An owner whose address is elsewhere is not locked out by requiring it.
+        await sso.set_switches(s, org.id, OWNER, required=False)
+        assert (
+            await sso.set_switches(s, org.id, OWNER, required=True, actor_email="o@else.test")
+        ).required

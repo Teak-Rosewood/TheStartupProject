@@ -643,8 +643,16 @@ def build_app(
     app.include_router(
         build_router(compliance, current_user, db_session), prefix=settings.api_prefix
     )
-    api = accounts_api.build(accounts, current_user, db_session, sso=Sso(accounts))
+
+    async def sso_route_allow(client: str) -> bool:
+        cache = getattr(app.state, "cache", None)
+        return cache is None or await cache.allow(f"sso-route:{client}", 30, 60)
+
+    api = accounts_api.build(
+        accounts, current_user, db_session, sso=Sso(accounts), sso_route_allow=sso_route_allow
+    )
     app.include_router(api.router, prefix=settings.api_prefix, dependencies=[Depends(active)])
+    app.include_router(api.public, prefix=settings.api_prefix)
     app.include_router(
         notify_api.build_router(notifier, api.account, db_session), prefix=settings.api_prefix
     )

@@ -6087,6 +6087,31 @@
         "title": "SsoDomainOut",
         "type": "object"
       },
+      "SsoRouteOut": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "required"
+        ],
+        "title": "SsoRouteOut",
+        "type": "object"
+      },
       "SsoSwitchesIn": {
         "properties": {
           "enabled": {
@@ -14175,6 +14200,48 @@
           }
         },
         "summary": "Story"
+      }
+    },
+    "/api/public/sso/route": {
+      "get": {
+        "description": "Where an address signs in, for an email-first sign-in page. Says only the provider name\nand whether it is required, never which organization.",
+        "operationId": "sso_route_api_public_sso_route_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "email",
+            "required": true,
+            "schema": {
+              "maxLength": 320,
+              "minLength": 3,
+              "title": "Email",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SsoRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sso Route"
       }
     },
     "/api/ready": {

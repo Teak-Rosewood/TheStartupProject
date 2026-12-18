@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,7 @@ from .service import (
     NotFoundError,
     OwnershipError,
 )
-from .sso import DomainTakenError, Sso, SsoError, record_name
+from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of, record_name
 
 _STATUS = {
     NotFoundError: 404,
@@ -32,6 +32,7 @@ _STATUS = {
     InviteLimitError: 429,
     SsoError: 400,
     DomainTakenError: 409,
+    SsoRequiredError: 403,
 }
 
 
@@ -163,6 +164,11 @@ class SsoConnectionOut(BaseModel):
     required: bool
 
 
+class SsoRouteOut(BaseModel):
+    provider: str | None
+    required: bool
+
+
 class SsoDomainIn(BaseModel):
     domain: str = Field(min_length=4, max_length=253)
 
@@ -200,6 +206,7 @@ class AccountsApi:
     account: Callable[..., Any]  # dependency: the signed-in local User
     org_member: Callable[[str], Callable[..., Any]]  # dependency factory: org_member("admin")
     api_key: Callable[..., Any]  # dependency: ApiKeyInfo from a customer API key
+    public: APIRouter = field(default_factory=APIRouter)  # routes that need no sign-in
 
 
 def build(
@@ -208,8 +215,12 @@ def build(
     session: Callable[..., Any],
     *,
     sso: Sso | None = None,
+    sso_route_allow: Callable[[str], Awaitable[bool]] | None = None,
 ) -> AccountsApi:
-    """Routes for ``accounts``; pass ``sso`` to add the single sign-on settings routes."""
+    """Routes for ``accounts``. Pass ``sso`` to add single sign-on: the settings routes, the public
+    ``GET /public/sso/route`` lookup (limited per client address by ``sso_route_allow`` when
+    given), and a check on every signed-in request (join through an organization's provider;
+    refuse other sign-ins where the organization requires its own)."""
 
     async def account(claims: Any = Depends(user), s: AsyncSession = Depends(session)) -> User:
         raw = getattr(claims, "raw", {}) or {}
@@ -224,6 +235,13 @@ def build(
             raise HTTPException(
                 403, detail={"type": "account_disabled", "message": "this account is disabled"}
             )
+        if sso is not None:
+            try:
+                await sso.sign_in(
+                    s, u.sub, u.email, provider_of(raw, getattr(claims, "username", None))
+                )
+            except AccountsError as e:
+                raise to_http(e) from e
         return u
 
     def org_member(minimum: str = "member") -> Callable[..., Any]:
@@ -250,6 +268,7 @@ def build(
         return info
 
     r = APIRouter()
+    public = APIRouter()
 
     def guard(fn: Callable[..., Any]) -> Callable[..., Any]:
         async def wrapped(*a: Any, **kw: Any) -> Any:
@@ -440,18 +459,39 @@ def build(
         await accounts.revoke_api_key(s, org_id, u.sub, key_id, request=request)
 
     if sso is not None:
-        _sso_routes(r, sso, account, session, guard)
+        _sso_routes(r, public, sso, user, account, session, guard, sso_route_allow)
 
-    return AccountsApi(r, account, org_member, api_key)
+    return AccountsApi(r, account, org_member, api_key, public)
 
 
 def _sso_routes(
     r: APIRouter,
+    public: APIRouter,
     sso: Sso,
+    user: Callable[..., Any],
     account: Callable[..., Any],
     session: Callable[..., Any],
     guard: Callable[..., Any],
+    allow: Callable[[str], Awaitable[bool]] | None = None,
 ) -> None:
+    @public.get("/public/sso/route", response_model=SsoRouteOut)
+    async def sso_route(
+        request: Request,
+        email: str = Query(min_length=3, max_length=320),
+        s: AsyncSession = Depends(session),
+    ) -> SsoRouteOut:
+        """Where an address signs in, for an email-first sign-in page. Says only the provider name
+        and whether it is required, never which organization."""
+        client = request.client.host if request.client else "unknown"
+        if allow is not None and not await allow(client):
+            raise HTTPException(
+                429, detail={"type": "rate_limited", "message": "too many lookups, try again soon"}
+            )
+        routed = await sso.route(s, email)
+        if routed is None:
+            return SsoRouteOut(provider=None, required=False)
+        return SsoRouteOut(provider=routed[0], required=routed[1])
+
     @r.get("/orgs/{org_id}/sso", response_model=SsoConnectionOut | None)
     @guard
     async def get_sso(
@@ -487,10 +527,20 @@ def _sso_routes(
         body: SsoSwitchesIn,
         request: Request,
         u: User = Depends(account),
+        claims: Any = Depends(user),
         s: AsyncSession = Depends(session),
     ) -> SsoConnectionOut:
         c = await sso.set_switches(
-            s, org_id, u.sub, enabled=body.enabled, required=body.required, request=request
+            s,
+            org_id,
+            u.sub,
+            enabled=body.enabled,
+            required=body.required,
+            actor_email=u.email,
+            actor_provider=provider_of(
+                getattr(claims, "raw", None), getattr(claims, "username", None)
+            ),
+            request=request,
         )
         return _conn_out(c)
 

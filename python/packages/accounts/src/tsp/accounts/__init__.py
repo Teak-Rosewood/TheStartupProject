@@ -13,7 +13,7 @@ from .service import (
     OwnershipError,
     has_role,
 )
-from .sso import DomainTakenError, Sso, SsoError
+from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of
 
 __all__ = [
     "Accounts",
@@ -32,6 +32,8 @@ __all__ = [
     "SsoConnection",
     "SsoDomain",
     "SsoError",
+    "SsoRequiredError",
+    "provider_of",
     "User",
     "has_role",
     "migrations_path",
