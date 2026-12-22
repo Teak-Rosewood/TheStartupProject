@@ -6,13 +6,16 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.crawl import HttpFetcher
-from tsp.db import Database, normalize_url, upgrade
+from tsp.db import Database, normalize_url, upgrade, url_as
 
 ADMIN_URL = os.environ.get(
     "TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test"
 )
 DB_NAME = "tsp_trends_test"  # private database: other suites drop shared tables
 URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + DB_NAME
+# An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
+# grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
+APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
 
 
 async def _ensure_database() -> bool:
@@ -44,8 +47,11 @@ async def db(tmp_path):
     (app / "versions").mkdir(parents=True)
     (app / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (app / "script.py.mako").write_text("")
-    await asyncio.to_thread(upgrade, URL, app, modules=["tsp.audit", "tsp.sources", "tsp.trends"])
-    yield d
+    modules = ["tsp.audit", "tsp.sources", "tsp.trends"]
+    await asyncio.to_thread(upgrade, URL, app, modules=modules, app_url=APP_URL)
+    app_db = Database(APP_URL)
+    yield app_db
+    await app_db.dispose()
     await d.dispose()
 
 

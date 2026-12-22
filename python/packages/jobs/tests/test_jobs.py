@@ -196,21 +196,22 @@ async def test_many_workers_never_run_a_job_twice(db):
     assert sorted(seen) == list(range(40))  # every job exactly once
 
 
-async def test_a_handler_that_fails_rolls_back_its_own_writes(db):
+async def test_a_handler_that_fails_rolls_back_its_own_writes(db, owner):
     reg = JobRegistry()
 
     @reg.job("half")
     async def half(ctx, payload):
-        await ctx.session.execute(text("CREATE TABLE IF NOT EXISTS job_side_effect (n int)"))
         await ctx.session.execute(text("INSERT INTO job_side_effect VALUES (1)"))
         raise RuntimeError("fail after writing")
 
-    async with db.session() as s:
+    async with owner.session() as s:  # the app role may not create tables
         await s.execute(text("CREATE TABLE IF NOT EXISTS job_side_effect (n int)"))
+    async with db.session() as s:
         await enqueue(s, "half", max_attempts=1)
     await Worker(reg, db).run_once()
     async with db.session() as s:
         assert (await s.execute(text("select count(*) from job_side_effect"))).scalar_one() == 0
+    async with owner.session() as s:
         await s.execute(text("DROP TABLE job_side_effect"))
 
 
@@ -410,9 +411,7 @@ async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
     import subprocess
     import sys
 
-    # The jobs suite's database (not `from conftest import URL`: in a full run that can be
-    # another package's conftest).
-    url = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+    url = db.engine.url.render_as_string(hide_password=False)  # the app role, as deployed
     (tmp_path / "slow_jobs.py").write_text(
         "import asyncio\n"
         "from tsp.jobs import JobRegistry\n"

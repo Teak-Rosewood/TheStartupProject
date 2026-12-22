@@ -122,13 +122,20 @@ async def test_one_failing_collector_does_not_stop_the_others(db):
         c.register_evidence("../etc", broken)
 
 
-async def test_evidence_cannot_be_changed(db):
+async def test_evidence_cannot_be_changed(db, owner):
     async with db.session() as s:
         await Compliance(None).collect_evidence(s, now=NOW)
-    for sql in ("UPDATE evidence SET sha256 = 'x'", "DELETE FROM evidence", "TRUNCATE evidence"):
-        with pytest.raises(DBAPIError, match="append-only"):
-            async with db.session() as s:
-                await s.execute(text(sql))
+    changes = ("UPDATE evidence SET sha256 = 'x'", "DELETE FROM evidence")
+    # The trigger stops the app and the owner alike; the app may not truncate at all.
+    for who, statements, why in (
+        (db, changes, "append-only"),
+        (db, ("TRUNCATE evidence",), "permission denied"),
+        (owner, (*changes, "TRUNCATE evidence"), "append-only"),
+    ):
+        for sql in statements:
+            with pytest.raises(DBAPIError, match=why):
+                async with who.session() as s:
+                    await s.execute(text(sql))
 
 
 async def test_export_is_a_zip_an_auditor_can_check(db):

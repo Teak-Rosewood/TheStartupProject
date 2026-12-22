@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 from tsp.audit import AuditLog
+from tsp.db import scope_org
 from tsp.sources import (
     ApiPage,
     Connector,
@@ -241,6 +242,7 @@ async def test_paid_cap_stops_run_and_meters_usage(db, store, cache, http):
     from tsp.metering import UsageRecord
 
     async with db.session() as s:
+        await scope_org(s, "platform")  # usage records are per organization
         usage = (await s.execute(select(UsageRecord))).scalars().all()
         assert [(u.kind, u.org_id, u.units_in) for u in usage] == [
             ("sources.paid_call", "platform", 2)
