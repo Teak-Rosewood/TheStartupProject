@@ -109,9 +109,13 @@ class Mail(Construct):
             cdk.CfnOutput(self, f"DkimValue{i}", value=value)
 
     def grant(self, role: iam.IRole) -> None:
+        """Send mail and read the bounce and complaint events."""
+        self.grant_send(role)
+        self.queue.grant_consume_messages(role)
+
+    def grant_send(self, role: iam.IRole) -> None:
         role.add_to_principal_policy(
             iam.PolicyStatement(
                 actions=["ses:SendEmail"], resources=[self._identity_arn, *self._set_arns]
             )
         )
-        self.queue.grant_consume_messages(role)

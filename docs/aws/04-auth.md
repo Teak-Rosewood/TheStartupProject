@@ -8,11 +8,11 @@ Use the **Essentials** tier. It includes managed login (hosted UI), passkeys, on
 ## What `tsp.infra` creates
 - One user pool, sign-in by email, self sign-up on, email verification required, strong password policy.
 - Identity providers: **Google** and **Sign in with Apple** (enabled with `auth.google` / `auth.apple` once their Secrets Manager secrets exist).
-- Passwordless: email one-time code and WebAuthn passkeys enabled as first-factor choices alongside password.
+- Passwordless: WebAuthn passkeys as a first-factor choice alongside password, and email one-time codes once `auth.ses_from` is set.
 - Two app clients, both using the authorization-code flow with PKCE and no client secret: `web` (single-page app) and `mobile` (React Native, custom scheme redirect).
 - Hosted login on a Cognito domain by default. Set `auth.custom_domain: True` to use `auth.<your-domain>`; that creates a us-east-1 certificate you validate by DNS (see [edge and domain](03-edge-and-domain.md)) and the deploy waits for it.
 - Single sign-on per organization (SAML or OIDC, `auth.sso: True`): the API adds each organization's identity provider to the pool and offers it on the app clients while it is switched on, with permission for exactly those calls on this pool. See [Single sign-on](../modules/accounts-admin.md#single-sign-on). A deploy that changes an app client resets its list of providers to the configured ones; the API offers every switched-on connection again when it starts, so the new tasks put them back.
-- Email through Cognito's built-in sender (50 messages a day) until you set `auth.ses_from` to a verified SES address.
+- Email through Cognito's built-in sender (50 messages a day) until you set `auth.ses_from` to a verified SES address. Cognito sends sign-in codes only through SES, so without it the pool offers password and passkey alone. Take your SES account out of the sandbox before you set it, or Cognito can email only addresses you have verified (see [email](15-email.md)).
 - `AUTH_ISSUER` and `AUTH_CLIENT_IDS` are passed to the API container as environment variables.
 
 ## Staff pool (admin console)

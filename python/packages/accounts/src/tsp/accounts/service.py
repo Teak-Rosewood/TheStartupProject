@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import all_orgs_scope, org_scope, rescope_all_orgs, rescope_org, scope_org
 
-from .models import ApiKey, Invite, Membership, Org, User
+from .models import ApiKey, Invite, Membership, Org, SsoConnection, User
 
 ROLES = ("member", "admin", "owner")  # increasing privilege
 _KEY = re.compile(r"^tsp_([0-9a-f]{8})_([A-Za-z0-9_-]{20,})$")
@@ -81,6 +81,10 @@ class _Compliance(Protocol):
 
     def register_eraser(
         self, name: str, fn: Callable[[AsyncSession, str], Awaitable[None]]
+    ) -> None: ...
+
+    def register_evidence(
+        self, name: str, fn: Callable[[AsyncSession, Any], Awaitable[Any]]
     ) -> None: ...
 
 
@@ -566,6 +570,65 @@ class Accounts:
     def register_with_compliance(self, compliance: _Compliance) -> None:
         compliance.register_exporter("accounts", self._export)
         compliance.register_eraser("accounts", self._erase)
+        compliance.register_evidence("org-members", self._evidence_members)
+        compliance.register_evidence("api-keys", self._evidence_api_keys)
+        compliance.register_evidence("sso-connections", self._evidence_sso)
+
+    # Snapshots for an access review. Ids only: evidence is kept after a person is erased.
+
+    async def _evidence_members(self, session: AsyncSession, period: Any) -> dict[str, Any]:
+        q = (
+            select(Membership, User.disabled_at)
+            .join(Org, Org.id == Membership.org_id)
+            .join(User, User.sub == Membership.user_sub)
+            .where(Org.deleted_at.is_(None), User.deleted_at.is_(None))
+            .order_by(Membership.org_id, Membership.user_sub)
+        )
+        return {
+            "members": [
+                {
+                    "org": m.org_id,
+                    "user": m.user_sub,
+                    "role": m.role,
+                    "since": m.created_at,
+                    "disabled": disabled is not None,
+                }
+                for m, disabled in (await session.execute(q)).all()
+            ]
+        }
+
+    async def _evidence_api_keys(self, session: AsyncSession, period: Any) -> dict[str, Any]:
+        q = select(ApiKey).order_by(ApiKey.org_id, ApiKey.id)
+        return {
+            "keys": [
+                {
+                    "id": k.id,
+                    "org": k.org_id,
+                    "scopes": list(k.scopes or []),
+                    "created_by": k.created_by,
+                    "created_at": k.created_at,
+                    "expires_at": k.expires_at,
+                    "last_used_at": k.last_used_at,
+                    "revoked_at": k.revoked_at,
+                }
+                for k in (await session.execute(q)).scalars()
+            ]
+        }
+
+    async def _evidence_sso(self, session: AsyncSession, period: Any) -> dict[str, Any]:
+        q = select(SsoConnection).order_by(SsoConnection.org_id)
+        return {
+            "connections": [
+                {
+                    "org": c.org_id,
+                    "protocol": c.protocol,
+                    "enabled": c.enabled,
+                    "required": c.required,
+                    "default_role": c.default_role,
+                }
+                for c in (await session.execute(q)).scalars()
+            ]
+        }
 
     async def _export(self, session: AsyncSession, sub: str) -> dict[str, Any]:
         await rescope_all_orgs(session)

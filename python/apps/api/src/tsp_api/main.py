@@ -28,12 +28,14 @@ from tsp.cms import build_router as cms_router
 from tsp.cms import register_jobs as cms_jobs
 from tsp.cms.admin import CMS_VIEWS
 from tsp.compliance import (
+    ACTIVITY,
     CognitoIdentity,
     Compliance,
     LocalExportStore,
     Manifest,
     S3ExportStore,
     build_router,
+    github_runs,
     make_guards,
 )
 from tsp.crawl import (
@@ -194,12 +196,13 @@ def migrations_location(env: Mapping[str, str] | None = None) -> Path:
 
 
 def migrate_modules(env: Mapping[str, str] | None = None) -> list[str]:
-    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`."""
+    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`; then any
+    ``TSP_MIGRATE_EXTRA_MODULES`` not already listed (the deployed worker's tables)."""
     env = os.environ if env is None else env
     named = env.get("TSP_MIGRATE_MODULES")
-    if named is None:
-        return list(MIGRATE_MODULES)
-    return [m.strip() for m in named.split(",") if m.strip()]
+    modules = list(MIGRATE_MODULES) if named is None else named.split(",")
+    modules += env.get("TSP_MIGRATE_EXTRA_MODULES", "").split(",")
+    return list(dict.fromkeys(m.strip() for m in modules if m.strip()))
 
 
 def migrate_on_start(settings: Settings) -> None:
@@ -240,7 +243,24 @@ def build_compliance(settings: Settings, **hooks: Any) -> Compliance:
     c = Compliance(manifest, store=store, identity=identity, **hooks)
     c.register_exporter("notes", export_notes)
     c.register_eraser("notes", erase_notes)
+    register_ci_evidence(c)
     return c
+
+
+def register_ci_evidence(compliance: Compliance, env: Mapping[str, str] | None = None) -> None:
+    """With ``EVIDENCE_GITHUB_REPO=owner/name``, each month's runs of the security and
+    backup-drill workflows become audit evidence. A private repository also needs
+    ``EVIDENCE_GITHUB_TOKEN``, a token that may only read Actions."""
+    e = os.environ if env is None else env
+    repo = e.get("EVIDENCE_GITHUB_REPO")
+    if not repo:
+        return
+    token = e.get("EVIDENCE_GITHUB_TOKEN") or None
+    for name, workflow in (
+        ("security-scans", "security.yml"),
+        ("backup-drills", "backup-drill.yml"),
+    ):
+        compliance.register_evidence(name, github_runs(repo, workflow, token=token), kind=ACTIVITY)
 
 
 def build_uploads(settings: Settings) -> Uploads:

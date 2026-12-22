@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
+import { english, type I18n } from "./i18n/translate";
 
 export type Source = Schemas["SourceOut"];
 export type CrawlPage = Schemas["PageOut"];
@@ -11,21 +13,7 @@ export type Render = "never" | "auto" | "always";
 /** Owners and admins add, pause, recrawl and delete sources; every member can look. The API checks this again. */
 export const canManageCrawl = (role: string) => role === "owner" || role === "admin";
 
-export const PAGE_STATUSES: Record<string, string> = {
-  queued: "Waiting",
-  ok: "Indexed",
-  not_modified: "Unchanged",
-  skipped_robots: "Blocked by robots.txt",
-  error: "Failed",
-  gone: "Removed from the site",
-};
-
-const SOURCE_STATUSES: Record<string, string> = {
-  active: "Active",
-  paused: "Paused",
-  error: "Stopped by an error",
-  deleting: "Being deleted",
-};
+export const PAGE_STATUSES = ["queued", "ok", "not_modified", "skipped_robots", "error", "gone"] as const;
 
 /** One glob pattern per line or comma; blanks dropped. */
 export const patterns = (text: string) =>
@@ -38,10 +26,10 @@ export const patterns = (text: string) =>
  * What to tell someone when the crawl routes can't be used: the sample API mounts them only when
  * vector search is configured (404), and the `kill:crawl` flag turns them off (503).
  */
-export function unavailable(e: unknown): string | null {
+export function unavailable(e: unknown, { t }: I18n = english): string | null {
   if (!(e instanceof ApiError)) return null;
-  if (e.status === 404 && e.type !== "not_found") return "Website crawling isn't set up on this server.";
-  if (e.status === 503) return "Website crawling is switched off for now. Your sources are kept.";
+  if (e.status === 404 && e.type !== "not_found") return t("crawl.notSetUp");
+  if (e.status === 503) return t("crawl.switchedOff");
   return null;
 }
 
@@ -74,12 +62,14 @@ export function crawlApi(client: ApiClient, orgId: string) {
 
 type Api = ReturnType<typeof crawlApi>;
 
-const when = (at: string | null | undefined) => (at ? new Date(at).toLocaleString() : "never");
+const when = (at: string | null | undefined, { t, dateTime }: I18n) => (at ? dateTime(at) : t("crawl.neverRun"));
 
 /** An organization's crawled websites: the sources, their pages, and (for admins) adding and changing them. */
 export function Crawl() {
   const { orgId = "" } = useParams();
   const { me, client } = useSession();
+  const i18n = useI18n();
+  const { t, label } = i18n;
   const org = me.organizations.find((o) => o.id === orgId);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -95,14 +85,14 @@ export function Crawl() {
         setSources(s);
         setOff(null);
       },
-      (e) => (unavailable(e) ? setOff(unavailable(e)) : setErr((e as Error).message)),
+      (e) => (unavailable(e, i18n) ? setOff(unavailable(e, i18n)) : setErr((e as Error).message)),
     );
     api.collections().then(setCollections, () => setCollections([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, orgId]);
+  }, [client, orgId, i18n]);
   useEffect(load, [load]);
 
-  if (!org) return <p>Organization not found.</p>;
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
   const manage = canManageCrawl(org.role);
   const names = new Map(collections.map((c) => [c.id, c.name]));
 
@@ -119,51 +109,48 @@ export function Crawl() {
   };
 
   const remove = (s: Source) => {
-    if (!window.confirm(`Delete ${s.seed_url}? Its pages are taken out of search, and this can't be undone.`)) return;
+    if (!window.confirm(t("crawl.deleteConfirm", { url: s.seed_url }))) return;
     if (open === s.id) setOpen(null);
-    void act(() => api.remove(s.id), `Deleting ${s.seed_url}. Its pages leave search over the next few minutes.`);
+    void act(() => api.remove(s.id), t("crawl.deleting", { url: s.seed_url }));
   };
 
   return (
     <section>
-      <h1>Website crawling</h1>
+      <h1>{t("crawl.title")}</h1>
       <p>
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
-      <p>
-        Pages from these websites are kept up to date in {org.name}'s search collections. The crawler stays on each
-        site's own host and follows its robots.txt.
-      </p>
+      <p>{t("crawl.intro", { org: org.name })}</p>
       {off && <p role="note">{off}</p>}
       {err && <p role="alert">{err}</p>}
       {notice && <p role="status">{notice}</p>}
-      {!off && sources?.length === 0 && <p>No websites yet.</p>}
+      {!off && sources?.length === 0 && <p>{t("crawl.none")}</p>}
       <ul>
         {sources?.map((s) => (
           <li key={s.id}>
-            <strong>{s.seed_url}</strong> · {SOURCE_STATUSES[s.status] ?? s.status} · into{" "}
-            {names.get(s.collection_id) ?? "a collection"} · last crawled {when(s.last_run_at)} · every {s.refresh_hours}{" "}
-            hours{" "}
+            <strong>{s.seed_url}</strong> · {label("sourceStatus", s.status)} ·{" "}
+            {t("crawl.into", { collection: names.get(s.collection_id) ?? t("crawl.aCollection") })} ·{" "}
+            {t("crawl.lastCrawled", { when: when(s.last_run_at, i18n) })} · {t("crawl.every", { hours: s.refresh_hours })}{" "}
             {s.status !== "deleting" && (
               <button onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id}>
-                {open === s.id ? "Hide pages" : "Pages"}
+                {open === s.id ? t("crawl.hidePages") : t("crawl.pages")}
               </button>
             )}
             {manage && s.status !== "deleting" && (
               <>
                 {" "}
                 {s.status === "paused" ? (
-                  <button onClick={() => act(() => api.setStatus(s.id, "active"))}>Resume</button>
+                  <button onClick={() => act(() => api.setStatus(s.id, "active"))}>{t("crawl.resume")}</button>
                 ) : (
-                  <button onClick={() => act(() => api.setStatus(s.id, "paused"))}>Pause</button>
+                  <button onClick={() => act(() => api.setStatus(s.id, "paused"))}>{t("crawl.pause")}</button>
                 )}{" "}
                 <button
-                  onClick={() => act(() => api.recrawl(s.id), `Crawling ${s.seed_url} again. Pages update as they're fetched.`)}
+                  onClick={() => act(() => api.recrawl(s.id), t("crawl.again", { url: s.seed_url }))}
                   disabled={s.status === "paused"}
                 >
-                  Crawl now
+                  {t("crawl.now")}
                 </button>{" "}
-                <button onClick={() => remove(s)}>Delete</button>
+                <button onClick={() => remove(s)}>{t("common.delete")}</button>
               </>
             )}
             {open === s.id && <Pages api={api} source={s} />}
@@ -177,6 +164,8 @@ export function Crawl() {
 
 /** A source's pages, filtered by status, a hundred at a time. */
 function Pages({ api, source }: { api: Api; source: Source }) {
+  const i18n = useI18n();
+  const { t, label } = i18n;
   const [status, setStatus] = useState("");
   const [rows, setRows] = useState<CrawlPage[] | null>(null);
   const [more, setMore] = useState(false);
@@ -203,29 +192,29 @@ function Pages({ api, source }: { api: Api; source: Source }) {
   return (
     <div>
       <label>
-        Show{" "}
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={`Pages of ${source.seed_url}`}>
-          <option value="">All pages</option>
-          {Object.entries(PAGE_STATUSES).map(([v, label]) => (
+        {t("crawl.show")}{" "}
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t("crawl.pagesOf", { url: source.seed_url })}>
+          <option value="">{t("crawl.allPages")}</option>
+          {PAGE_STATUSES.map((v) => (
             <option key={v} value={v}>
-              {label}
+              {label("pageStatus", v)}
             </option>
           ))}
         </select>
       </label>
       {err && <p role="alert">{err}</p>}
-      {rows?.length === 0 && <p>No pages {status ? "with this status" : "yet"}.</p>}
+      {rows?.length === 0 && <p>{status ? t("crawl.noPagesStatus") : t("crawl.noPages")}</p>}
       <ul>
         {rows?.map((p) => (
           <li key={p.id}>
             {p.final_url && p.final_url !== p.url ? `${p.url} → ${p.final_url}` : p.url} ·{" "}
-            {PAGE_STATUSES[p.status] ?? p.status}
-            {p.http_status ? ` (HTTP ${p.http_status})` : ""}
-            {p.error ? ` · ${p.error}` : ""} · fetched {when(p.fetched_at)}
+            {label("pageStatus", p.status)}
+            {p.http_status ? ` ${t("crawl.http", { code: p.http_status })}` : ""}
+            {p.error ? ` · ${p.error}` : ""} · {t("crawl.fetched", { when: when(p.fetched_at, i18n) })}
           </li>
         ))}
       </ul>
-      {more && <button onClick={() => fetchFrom(rows?.length ?? 0)}>Show more pages</button>}
+      {more && <button onClick={() => fetchFrom(rows?.length ?? 0)}>{t("crawl.more")}</button>}
     </div>
   );
 }
@@ -246,6 +235,7 @@ function AddSource({ api, collections, onAdded }: { api: Api; collections: Colle
   const [refresh, setRefresh] = useState(168);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { t } = useI18n();
 
   const choice = picked || (collections[0]?.name ?? NEW);
 
@@ -254,7 +244,7 @@ function AddSource({ api, collections, onAdded }: { api: Api; collections: Colle
     setErr(null);
     const collection = choice === NEW ? newName.trim() : choice;
     if (!collection) {
-      setErr("Name the new collection.");
+      setErr(t("crawl.nameCollection"));
       return;
     }
     setBusy(true);
@@ -287,76 +277,76 @@ function AddSource({ api, collections, onAdded }: { api: Api; collections: Colle
 
   return (
     <form onSubmit={submit}>
-      <h2>Add a website</h2>
+      <h2>{t("crawl.add")}</h2>
       <p>
         <label>
-          Website address{" "}
+          {t("crawl.address")}{" "}
           <input type="url" value={seed} onChange={(e) => setSeed(e.target.value)} required maxLength={2000} size={40} />
         </label>
       </p>
       <p>
         <label>
-          Sitemap address (optional){" "}
+          {t("crawl.sitemap")}{" "}
           <input type="url" value={sitemap} onChange={(e) => setSitemap(e.target.value)} maxLength={2000} size={40} />
         </label>
       </p>
       <p>
         <label>
-          Collection{" "}
+          {t("crawl.collection")}{" "}
           <select value={choice} onChange={(e) => setPicked(e.target.value)}>
             {collections.map((c) => (
               <option key={c.id} value={c.name}>
                 {c.name}
               </option>
             ))}
-            <option value={NEW}>New collection…</option>
+            <option value={NEW}>{t("crawl.newCollection")}</option>
           </select>
         </label>{" "}
         {choice === NEW && (
           <label>
-            New collection name{" "}
+            {t("crawl.newCollectionName")}{" "}
             <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={80} />
           </label>
         )}
       </p>
       <p>
         <label>
-          Only pages matching (one pattern per line, optional){" "}
+          {t("crawl.include")}{" "}
           <textarea value={include} onChange={(e) => setInclude(e.target.value)} rows={2} placeholder="/docs/*" />
         </label>
       </p>
       <p>
         <label>
-          Skip pages matching (optional){" "}
+          {t("crawl.exclude")}{" "}
           <textarea value={exclude} onChange={(e) => setExclude(e.target.value)} rows={2} placeholder="/blog/tag/*" />
         </label>
       </p>
       <p>
         <label>
-          Links to follow from the first page{" "}
+          {t("crawl.depth")}{" "}
           <input type="number" min={0} max={10} value={depth} onChange={(e) => setDepth(Number(e.target.value))} />
         </label>{" "}
         <label>
-          Most pages{" "}
+          {t("crawl.maxPages")}{" "}
           <input type="number" min={1} max={10000} value={maxPages} onChange={(e) => setMaxPages(Number(e.target.value))} />
         </label>{" "}
         <label>
-          Crawl again every (hours){" "}
+          {t("crawl.refresh")}{" "}
           <input type="number" min={1} value={refresh} onChange={(e) => setRefresh(Number(e.target.value))} />
         </label>
       </p>
       <p>
         <label>
-          Run page scripts{" "}
+          {t("crawl.render")}{" "}
           <select value={render} onChange={(e) => setRender(e.target.value as Render)}>
-            <option value="never">Never</option>
-            <option value="auto">When a page needs it</option>
-            <option value="always">Always</option>
+            <option value="never">{t("crawl.renderNever")}</option>
+            <option value="auto">{t("crawl.renderAuto")}</option>
+            <option value="always">{t("crawl.renderAlways")}</option>
           </select>
         </label>
       </p>
       {err && <p role="alert">{err}</p>}
-      <button disabled={busy}>Add website</button>
+      <button disabled={busy}>{t("crawl.submit")}</button>
     </form>
   );
 }

@@ -1,4 +1,4 @@
-"""Cognito user pool (Essentials): password, Google, Apple, passkeys and email one-time codes."""
+"""Cognito user pool (Essentials): password, Google, Apple, passkeys and, with SES, email codes."""
 
 from __future__ import annotations
 
@@ -64,7 +64,11 @@ class UserPool(Construct):
             email=email,
             sign_in_policy=cognito.SignInPolicy(
                 allowed_first_auth_factors=cognito.AllowedFirstAuthFactors(
-                    password=True, passkey=True, email_otp=True
+                    password=True,
+                    passkey=True,
+                    # Cognito sends sign-in codes only through your own SES, so asking for
+                    # them with the built-in sender fails the deploy.
+                    email_otp=bool(a.ses_from),
                 )
             ),
             passkey_relying_party_id=rp_id,

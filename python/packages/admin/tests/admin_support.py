@@ -12,18 +12,21 @@ from sqlalchemy import text
 from tsp.accounts import Accounts
 from tsp.admin import AdminSettings, mount_admin
 from tsp.compliance import Compliance
-from tsp.db import Database, upgrade
+from tsp.db import Database, upgrade, url_as
 from tsp.flags import Flags
 from tsp.payments import Invoicer, LocalInvoiceStore, Payments, RazorpayProvider, Seller
 from tsp.server import Settings, create_app
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+# An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
+# grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
+APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
 ISS = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_STAFF"
 CLIENT = "staff-client"
 DOMAIN = "https://tsp-staff.auth.ap-south-1.amazoncognito.com"
 TABLES = (
     "credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, transfers, refunds, payments, subscriptions, "
-    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, audit_log, alembic_version"
+    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, evidence, audit_log, alembic_version"
 )
 MODULES = [
     "tsp.audit",
@@ -123,7 +126,7 @@ def env(tmp_path, staff):
             "from tsp.db import run_alembic_env\nrun_alembic_env(None)\n"
         )
         (app_dir / "script.py.mako").write_text("")
-        await asyncio.to_thread(upgrade, URL, app_dir, modules=MODULES)
+        await asyncio.to_thread(upgrade, URL, app_dir, modules=MODULES, app_url=APP_URL)
         await d.dispose()
 
     asyncio.run(setup())
@@ -157,7 +160,7 @@ def env(tmp_path, staff):
             Seller("Acme", gstin, "Bengaluru", "29", "998314"), LocalInvoiceStore(tmp_path / "inv")
         ),
     )
-    app = create_app(Settings(database_url=URL))
+    app = create_app(Settings(database_url=APP_URL))
     settings = AdminSettings(
         issuer=ISS,
         client_id=CLIENT,
@@ -169,7 +172,7 @@ def env(tmp_path, staff):
     mount_admin(
         app,
         settings=settings,
-        database_url=URL,
+        database_url=APP_URL,
         accounts=accounts,
         compliance=compliance,
         payments=payments,

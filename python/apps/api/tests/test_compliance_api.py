@@ -13,6 +13,7 @@ from tsp.compliance import Compliance, LocalExportStore, build_router, make_guar
 from tsp.compliance.render import render_legal
 from tsp.db import Database, upgrade
 from tsp.server import Settings, create_app, current_user, db_session
+from tsp_api.main import register_ci_evidence
 from tsp_api.routes import erase_notes, export_notes, gated, router
 
 DB = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
@@ -217,3 +218,13 @@ async def test_feedback_mails_the_shared_inbox_only_when_one_is_set():
             {"sender": "u9", "kind": "bug", "message": "x", "path": None},
         ),
     ]
+
+
+def test_ci_evidence_is_collected_only_when_a_repository_is_named():
+    def names(env):
+        c = Compliance(None)
+        register_ci_evidence(c, env)
+        return set(c._evidence)
+
+    assert "security-scans" not in names({})
+    assert {"security-scans", "backup-drills"} <= names({"EVIDENCE_GITHUB_REPO": "acme/app"})

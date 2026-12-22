@@ -76,4 +76,4 @@ A `tsp.jobs` worker claims only jobs it has a handler for and leaves the rest qu
 - **Inside your product's worker**: call `tsp_worker.composition.register(registry, build(settings, db))` on the registry your API or `tsp-jobs worker` already runs, add `tsp.sources`, `tsp.trends` and `tsp.graph` to `TSP_MIGRATE_MODULES` and to the app's dependencies, and leave out `build_registry` (the API already registers email delivery).
 - **Beside the API, on its database**: add the same three modules to the API's `TSP_MIGRATE_MODULES` and dependencies so the API creates their tables, then `tsp-worker run` with the API's `DATABASE_URL` (never `migrate` there). Both workers run email delivery jobs, so give this one the API's email settings, or it logs some of the API's emails instead of sending them. Upgrade the API's worker first: older workers claimed every job and marked ones they had no handler for as dead.
 
-It has no container image or ECS service yet.
+`apps/worker/Dockerfile` builds its image (from `python/`). The CDK app can run that image beside the API on AWS, off by default: see [02 Compute](../../../docs/aws/02-compute.md#the-sample-worker).

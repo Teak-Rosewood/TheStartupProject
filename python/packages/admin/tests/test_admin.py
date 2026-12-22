@@ -1,11 +1,14 @@
 import asyncio
 import base64
 import hashlib
+import io
+import zipfile
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 from admin_support import CLIENT, DOMAIN, URL, sign_in
 from sqlalchemy import select
-from tsp.accounts import User
+from tsp.accounts import Accounts, User
 from tsp.audit import AuditLog
 from tsp.compliance import DataRequest
 from tsp.db import Database
@@ -423,3 +426,39 @@ def test_support_can_only_flip_kill_switches(env, staff):
             data={**data, "target": "kill:ai", "action": "flag_rollout", "amount": "5"},
         ).text
     )
+
+
+def test_evidence_is_for_superadmins_only(env, staff):
+    for role in ("support", "finance"):
+        sign_in(env, staff, [role])
+        assert env.get("/api/admin/evidence").status_code == 403
+        assert env.get("/api/admin/evidence/export.zip?period=2026-12").status_code == 403
+
+
+async def _seed_member():
+    await _seed()
+    d = Database(URL)
+    async with d.session() as s:
+        await Accounts().create_org(s, SUB, "Acme")
+    await d.dispose()
+
+
+def test_evidence_is_collected_and_downloaded_with_an_audit_trail(env, staff):
+    run(_seed_member())
+    sign_in(env, staff, ["superadmin"])
+    token = csrf_of(env)
+    assert "invalid form token" in env.post("/api/admin/evidence", data={"csrf": "nope"}).text
+    page = env.post("/api/admin/evidence", data={"csrf": token})
+    assert "collected 9 records" in page.text, page.text
+    month = datetime.now(UTC).strftime("%Y-%m")
+    assert f"evidence/export.zip?period={month}" in page.text
+    download = env.get(f"/api/admin/evidence/export.zip?period={month}")
+    assert download.status_code == 200
+    assert download.headers["content-type"] == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(download.content))
+    members = next(n for n in z.namelist() if n.startswith("evidence/org-members-"))
+    assert SUB in z.read(members).decode()
+    assert env.get("/api/admin/evidence/export.zip?period=nope").status_code == 400
+    assert env.get("/api/admin/evidence?period=../x").status_code == 400
+    actions = {a for (a,) in run(_q(select(AuditLog.action)))}
+    assert {"admin.collected_evidence", "admin.exported_evidence"} <= actions

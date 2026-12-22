@@ -6,9 +6,12 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor, client_ip, migrations_path, record
-from tsp.db import Database, upgrade
+from tsp.db import Database, upgrade, url_as
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+# An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
+# grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
+APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
 APP_MIGRATIONS = None  # the audit branch alone needs no app migrations
 
 
@@ -26,12 +29,22 @@ async def db(tmp_path):
     (tmp_path / "versions").mkdir()
     (tmp_path / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (tmp_path / "script.py.mako").write_text("")
-    await asyncio.to_thread(upgrade, URL, tmp_path, modules=["tsp.audit"])
-    yield d
+    await asyncio.to_thread(upgrade, URL, tmp_path, modules=["tsp.audit"], app_url=APP_URL)
+    app_db = Database(APP_URL)
+    yield app_db
+    await app_db.dispose()
     async with d.session() as s:
         await s.execute(text("ALTER TABLE audit_log DISABLE TRIGGER USER"))
         await s.execute(text("DROP TABLE IF EXISTS audit_log, alembic_version CASCADE"))
         await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
+    await d.dispose()
+
+
+@pytest.fixture
+async def owner(db):
+    """The schema owner, for what the app role may not do."""
+    d = Database(URL)
+    yield d
     await d.dispose()
 
 
@@ -96,17 +109,20 @@ async def test_record_stores_all_fields(db):
     assert row.meta == {"reason": "abuse"}
 
 
-async def test_rows_cannot_be_changed_or_removed(db):
+async def test_rows_cannot_be_changed_or_removed(db, owner):
     async with db.session() as s:
         await record(s, "x", actor=Actor(None, "system"))
-    for stmt in (
-        "UPDATE audit_log SET action = 'y'",
-        "DELETE FROM audit_log",
-        "TRUNCATE audit_log",
+    changes = ("UPDATE audit_log SET action = 'y'", "DELETE FROM audit_log")
+    # The trigger stops the app and the owner alike; the app may not truncate at all.
+    for who, statements, why in (
+        (db, changes, "append-only"),
+        (db, ("TRUNCATE audit_log",), "permission denied"),
+        (owner, (*changes, "TRUNCATE audit_log"), "append-only"),
     ):
-        with pytest.raises(DBAPIError, match="append-only"):
-            async with db.session() as s:
-                await s.execute(text(stmt))
+        for stmt in statements:
+            with pytest.raises(DBAPIError, match=why):
+                async with who.session() as s:
+                    await s.execute(text(stmt))
     async with db.session() as s:
         assert (await s.execute(text("select count(*) from audit_log"))).scalar_one() == 1
 

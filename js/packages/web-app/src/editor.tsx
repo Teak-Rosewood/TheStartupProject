@@ -1,22 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { fromText, slugify, toText } from "./blocks";
+import { rich, useI18n } from "./i18n";
 import type { Block, ItemDetail } from "./cms";
 import { StateBadge, useAsync, useCms } from "./stories";
 import { AddLanguage, Variants } from "./variants";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const AUTHOR_KINDS = [
-  ["human", "Written by people"],
-  ["mixed", "Written with AI help"],
-  ["ai", "Written by AI, checked by people"],
-] as const;
+const AUTHOR_KINDS = ["human", "mixed", "ai"] as const;
 /** Saving new content while a story is in these states sends it back to draft (see tsp.cms). */
 const RESETS_REVIEW = ["in_review", "approved", "scheduled"];
 
 /** Start a story: the slug follows the title until it is edited by hand. */
 export function NewStory() {
   const { orgId, cms } = useCms();
+  const { t } = useI18n();
   const nav = useNavigate();
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
@@ -40,12 +38,12 @@ export function NewStory() {
   return (
     <section>
       <p>
-        <Link to={`/orgs/${orgId}/stories`}>All stories</Link>
+        <Link to={`/orgs/${orgId}/stories`}>{t("review.allStories")}</Link>
       </p>
-      <h1>New story</h1>
+      <h1>{t("newStory.title")}</h1>
       <form onSubmit={create} className="editor">
         <label>
-          Title{" "}
+          {t("newStory.storyTitle")}{" "}
           <input
             value={title}
             required
@@ -56,13 +54,13 @@ export function NewStory() {
           />
         </label>
         <label>
-          Address (slug){" "}
+          {t("newStory.slug")}{" "}
           <input
             value={slug}
             required
             maxLength={200}
             pattern="[a-z0-9][a-z0-9-]*"
-            title="Lower-case letters, digits and hyphens"
+            title={t("newStory.slugHelp")}
             onChange={(e) => {
               setSlugEdited(true);
               setSlug(e.target.value);
@@ -70,10 +68,10 @@ export function NewStory() {
           />
         </label>
         <label>
-          Type <input value={type} required onChange={(e) => setType(e.target.value)} />
+          {t("newStory.type")} <input value={type} required onChange={(e) => setType(e.target.value)} />
         </label>
         {err && <p role="alert">{err}</p>}
-        <button disabled={busy}>Create and start writing</button>
+        <button disabled={busy}>{t("newStory.create")}</button>
       </form>
     </section>
   );
@@ -96,6 +94,7 @@ interface Draft {
 export function StoryEditor() {
   const { itemId = "" } = useParams();
   const { orgId, cms } = useCms();
+  const { t } = useI18n();
   const location = useLocation();
   const item = useAsync<ItemDetail>(() => cms.get(itemId), [cms, itemId]);
   const [params] = useSearchParams();
@@ -151,14 +150,14 @@ export function StoryEditor() {
         setDisclosures(v.disclosures as Block[]);
         setLoadedFor(formKey);
         setDirty(translating);
-        if (translating) setStatus(`This ${lang} version starts from the ${v.lang} text. Translate it, then save.`);
+        if (translating) setStatus(t("editor.startsFrom", { lang: lang!, source: v.lang }));
       },
       (e) => live && setErr(message(e)),
     );
     return () => {
       live = false;
     };
-  }, [cms, itemId, item.data, versionId, sourceId, translating, formKey, lang, loadedFor, location.state]);
+  }, [cms, itemId, item.data, versionId, sourceId, translating, formKey, lang, loadedFor, location.state, t]);
 
   const edit = (patch: Partial<Draft>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));
@@ -200,44 +199,43 @@ export function StoryEditor() {
       setBusy(false);
     }
   };
-  const save = run(async () => `Saved as version ${(await saveVersion()).number}.`);
+  const save = run(async () => t("editor.saved", { number: (await saveVersion()).number }));
   const submit = run(async () => {
     if (dirty || !versionId) await saveVersion();
     await cms.submit(itemId);
-    return "Sent for review.";
+    return t("editor.sent");
   });
 
   if (item.error) return <p role="alert">{item.error}</p>;
   const it = item.data;
-  if (!it || !draft) return err ? <p role="alert">{err}</p> : <p>Loading…</p>;
+  if (!it || !draft) return err ? <p role="alert">{err}</p> : <p>{t("common.loading")}</p>;
   return (
     <section>
       <p>
-        <Link to={`/orgs/${orgId}/stories`}>All stories</Link> ·{" "}
-        <Link to={`/orgs/${orgId}/stories/${itemId}/review`}>Review view</Link>
+        <Link to={`/orgs/${orgId}/stories`}>{t("review.allStories")}</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/stories/${itemId}/review`}>{t("editor.reviewView")}</Link>
       </p>
       <h1>{draft.title || it.slug}</h1>
       <p>
-        <StateBadge state={it.state} /> · {it.type} · {it.slug} · {it.versions.length} saved version
-        {it.versions.length === 1 ? "" : "s"}
-        {lang && lang !== it.lang && <> · editing the <strong>{lang}</strong> version</>}
-        {dirty && <> · <strong>unsaved changes</strong></>}
+        <StateBadge state={it.state} /> · {it.type} · {it.slug} · {t("editor.savedVersions", { count: it.versions.length })}
+        {lang && lang !== it.lang && <> · {rich(t("editor.editing"), { lang: <strong>{lang}</strong> })}</>}
+        {dirty && <> · <strong>{t("editor.unsaved")}</strong></>}
       </p>
       {RESETS_REVIEW.includes(it.state) && (
-        <p className="note">Saving changes sends this story back to draft, and it needs review again.</p>
+        <p className="note">{t("editor.resets")}</p>
       )}
       {it.published_version_id && (
-        <p className="note">Readers keep seeing the published version until a reviewer publishes the new one.</p>
+        <p className="note">{t("editor.readersKeep")}</p>
       )}
       <form onSubmit={save} className="editor">
         <label>
-          Title <input value={draft.title} required onChange={(e) => edit({ title: e.target.value })} />
+          {t("newStory.storyTitle")} <input value={draft.title} required onChange={(e) => edit({ title: e.target.value })} />
         </label>
         <label>
-          Summary <textarea value={draft.summary} onChange={(e) => edit({ summary: e.target.value })} />
+          {t("editor.summary")} <textarea value={draft.summary} onChange={(e) => edit({ summary: e.target.value })} />
         </label>
         <label>
-          Story{" "}
+          {t("editor.story")}{" "}
           <textarea
             className="body"
             value={draft.text}
@@ -245,40 +243,38 @@ export function StoryEditor() {
             aria-describedby="body-help"
           />
         </label>
-        <small id="body-help">Leave a blank line between paragraphs. Start a line with "## " for a heading ("### " for a smaller one), "&gt; " for a quote (a last line "&gt; — Name" says who said it), and "- " or "1. " for list items.</small>
+        <small id="body-help">{t("editor.help")}</small>
         {kept.length > 0 && (
           <p className="note">
-            This story also has {kept.length} block{kept.length === 1 ? "" : "s"} the text editor cannot show (
-            {[...new Set(kept.map((b) => String(b.type ?? "block")))].join(", ")}). Each shows as a [[block …]] line: move
-            the line to move the block. A block whose line is removed is kept at the end.
+            {t("editor.kept", { count: kept.length, types: [...new Set(kept.map((b) => String(b.type ?? "block")))].join(", ") })}
           </p>
         )}
         <label>
-          Who wrote it{" "}
+          {t("editor.who")}{" "}
           <select value={draft.authorKind} onChange={(e) => edit({ authorKind: e.target.value })}>
-            {AUTHOR_KINDS.map(([k, label]) => (
+            {AUTHOR_KINDS.map((k) => (
               <option key={k} value={k}>
-                {label}
+                {t(`authoring.${k}`)}
               </option>
             ))}
           </select>
         </label>
         {draft.authorKind !== "human" && (
           <label>
-            AI disclosure shown to readers (required to publish){" "}
+            {t("editor.aiNote")}{" "}
             <textarea value={draft.aiNote} onChange={(e) => edit({ aiNote: e.target.value })} />
           </label>
         )}
         <label>
-          Change note (for editors) <input value={draft.changeNote} onChange={(e) => edit({ changeNote: e.target.value })} />
+          {t("editor.changeNote")} <input value={draft.changeNote} onChange={(e) => edit({ changeNote: e.target.value })} />
         </label>
         {err && <p role="alert">{err}</p>}
         {status && <p role="status">{status}</p>}
         <p className="buttons">
-          <button disabled={busy || !dirty}>Save</button>{" "}
+          <button disabled={busy || !dirty}>{t("editor.save")}</button>{" "}
           {it.state === "draft" && (
             <button type="button" disabled={busy} onClick={() => void submit()}>
-              Submit for review
+              {t("editor.submit")}
             </button>
           )}
         </p>

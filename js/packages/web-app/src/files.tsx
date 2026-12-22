@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
+import { english, type I18n } from "./i18n/translate";
 
 export type StoredFile = Schemas["FileOut"];
 export type FileList = Schemas["FileList"];
@@ -10,8 +12,8 @@ export type FileList = Schemas["FileList"];
 export const canDeleteFiles = (role: string) => role === "owner" || role === "admin";
 
 /** A byte count the way people read it: 512 bytes, 3.4 KB, 12 MB. */
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} ${n === 1 ? "byte" : "bytes"}`;
+export function formatBytes(n: number, { t }: I18n = english): string {
+  if (n < 1024) return t("files.bytes", { count: n });
   const units = ["KB", "MB", "GB", "TB"];
   let v = n / 1024;
   let i = 0;
@@ -23,19 +25,24 @@ export function formatBytes(n: number): string {
 }
 
 /** Why a file can't be uploaded before asking the API, or null when it can. */
-export function checkFile(file: { size: number; type: string }, list: FileList): string | null {
-  if (!list.allowed_types.includes(file.type)) return "That type of file isn't accepted here.";
-  if (file.size === 0) return "That file is empty.";
-  if (file.size > list.max_bytes) return `Files can be up to ${formatBytes(list.max_bytes)}.`;
-  if (list.used_bytes + file.size > list.quota_bytes)
-    return "There isn't enough storage left for that file. Delete some files first.";
+export function checkFile(file: { size: number; type: string }, list: FileList, i18n: I18n = english): string | null {
+  const { t } = i18n;
+  if (!list.allowed_types.includes(file.type)) return t("files.badType");
+  if (file.size === 0) return t("files.empty");
+  if (file.size > list.max_bytes) return t("files.tooBig", { size: formatBytes(list.max_bytes, i18n) });
+  if (list.used_bytes + file.size > list.quota_bytes) return t("files.noRoom");
   return null;
 }
 
 /** The file isn't checked yet (the content scanner couldn't be reached); its upload is kept for another try. */
 export const scanPending = (e: unknown) => e instanceof ApiError && e.status === 503;
 
-export function filesApi(client: ApiClient, orgId: string, post: typeof fetch = (...a) => fetch(...a)) {
+export function filesApi(
+  client: ApiClient,
+  orgId: string,
+  post: typeof fetch = (...a) => fetch(...a),
+  { t }: I18n = english,
+) {
   const org = { params: { path: { org_id: orgId } } };
   const file = (file_id: string) => ({ params: { path: { org_id: orgId, file_id } } });
   const complete = (id: string) => unwrap(client.POST("/api/orgs/{org_id}/files/{file_id}/complete", file(id)));
@@ -54,7 +61,7 @@ export function filesApi(client: ApiClient, orgId: string, post: typeof fetch = 
       for (const [k, v] of Object.entries(ticket.upload.fields)) form.append(k, v);
       form.append("file", f);
       const sent = await post(ticket.upload.url, { method: "POST", body: form });
-      if (!sent.ok) throw new Error("The upload didn't go through. Try again.");
+      if (!sent.ok) throw new Error(t("files.uploadFailed"));
       return ticket.file_id;
     },
     download: (id: string) => unwrap(client.GET("/api/orgs/{org_id}/files/{file_id}/download", file(id))),
@@ -66,6 +73,8 @@ export function filesApi(client: ApiClient, orgId: string, post: typeof fetch = 
 export function Files({ open = (url: string) => window.location.assign(url) }: { open?: (url: string) => void }) {
   const { orgId = "" } = useParams();
   const { me, client } = useSession();
+  const i18n = useI18n();
+  const { t, date } = i18n;
   const org = me.organizations.find((o) => o.id === orgId);
   const [list, setList] = useState<FileList | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -73,7 +82,7 @@ export function Files({ open = (url: string) => window.location.assign(url) }: {
   const [chosen, setChosen] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<{ id: string; name: string } | null>(null);
-  const api = filesApi(client, orgId);
+  const api = filesApi(client, orgId, undefined, i18n);
 
   const load = useCallback(() => {
     api.list().then(setList, (e) => setErr((e as Error).message));
@@ -81,7 +90,7 @@ export function Files({ open = (url: string) => window.location.assign(url) }: {
   }, [client, orgId]);
   useEffect(load, [load]);
 
-  if (!org) return <p>Organization not found.</p>;
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
 
   const run = async (fn: () => Promise<string | void>) => {
     setErr(null);
@@ -102,18 +111,18 @@ export function Files({ open = (url: string) => window.location.assign(url) }: {
     try {
       await api.complete(id);
       setWaiting(null);
-      return `${name} is uploaded.`;
+      return t("files.uploaded", { name });
     } catch (e) {
       if (!scanPending(e)) throw e;
       setWaiting({ id, name });
-      return `${name} arrived, but it couldn't be checked yet. Check it again in a minute.`;
+      return t("files.unchecked", { name });
     }
   };
 
   const upload = (e: FormEvent) => {
     e.preventDefault();
     if (!chosen || !list) return;
-    const problem = checkFile(chosen, list);
+    const problem = checkFile(chosen, list, i18n);
     if (problem) {
       setNotice(null);
       setErr(problem);
@@ -134,35 +143,35 @@ export function Files({ open = (url: string) => window.location.assign(url) }: {
     });
 
   const remove = (f: StoredFile) => {
-    if (!window.confirm(`Delete ${f.filename}? This can't be undone.`)) return;
+    if (!window.confirm(t("files.deleteConfirm", { name: f.filename }))) return;
     void run(async () => {
       await api.remove(f.id);
-      return `${f.filename} is deleted.`;
+      return t("files.deleted", { name: f.filename });
     });
   };
 
   return (
     <section>
-      <h1>Files</h1>
+      <h1>{t("files.title")}</h1>
       <p>
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
       {err && <p role="alert">{err}</p>}
       {notice && <p role="status">{notice}</p>}
       {list && (
         <p>
-          {formatBytes(list.used_bytes)} of {formatBytes(list.quota_bytes)} used.
+          {t("files.used", { used: formatBytes(list.used_bytes, i18n), quota: formatBytes(list.quota_bytes, i18n) })}
         </p>
       )}
       {waiting && (
         <button disabled={busy} onClick={() => void run(() => finish(waiting.id, waiting.name))}>
-          Check {waiting.name} again
+          {t("files.checkAgain", { name: waiting.name })}
         </button>
       )}
       {list && (
         <form onSubmit={upload}>
           <label>
-            File to upload
+            {t("files.choose")}
             <input
               type="file"
               accept={list.allowed_types.join(",")}
@@ -170,23 +179,23 @@ export function Files({ open = (url: string) => window.location.assign(url) }: {
             />
           </label>
           <button type="submit" disabled={!chosen || busy}>
-            Upload
+            {t("files.upload")}
           </button>
-          <p>Up to {formatBytes(list.max_bytes)} each.</p>
+          <p>{t("files.upTo", { size: formatBytes(list.max_bytes, i18n) })}</p>
         </form>
       )}
-      {list?.files.length === 0 && <p>No files yet.</p>}
+      {list?.files.length === 0 && <p>{t("files.none")}</p>}
       {list && list.files.length > 0 && (
         <ul>
           {list.files.map((f) => (
             <li key={f.id}>
-              {f.filename} ({formatBytes(f.size)}, {new Date(f.created_at).toLocaleDateString()}){" "}
+              {f.filename} ({formatBytes(f.size, i18n)}, {date(f.created_at)}){" "}
               <button disabled={busy} onClick={() => download(f)}>
-                Download
+                {t("files.download")}
               </button>
               {canDeleteFiles(org.role) && (
                 <button disabled={busy} onClick={() => remove(f)}>
-                  Delete
+                  {t("common.delete")}
                 </button>
               )}
             </li>

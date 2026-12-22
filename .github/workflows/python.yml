@@ -104,3 +104,8 @@ jobs:
         run: |
           uv sync --frozen --no-dev --package tsp-worker-app
           "$UV_PROJECT_ENVIRONMENT/bin/tsp-worker" jobs
+      - name: the worker image builds, lists its jobs, shapes Devanagari and is not root
+        run: |
+          docker build -f python/apps/worker/Dockerfile -t tsp-worker:test python
+          docker run --rm tsp-worker:test tsp-worker jobs
+          docker run --rm tsp-worker:test python -c "import os; from PIL import features; assert features.check('raqm') and os.getuid() != 0"

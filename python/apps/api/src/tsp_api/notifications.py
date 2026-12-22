@@ -169,6 +169,13 @@ def build_registry(
 
     reg.schedule("compliance-deletions", "every 1h", "compliance.run_due_deletions")
 
+    # Audit evidence: each month's snapshots and, once a month is over, what happened in it.
+    @reg.job("compliance.collect_evidence")
+    async def evidence(ctx: Any, payload: dict[str, Any]) -> None:
+        await compliance.run_evidence_job(ctx.session)
+
+    reg.schedule("compliance-evidence", "daily 01:30", "compliance.collect_evidence")
+
     if payments is not None:
 
         @reg.job("payments.issue_missing_invoices")

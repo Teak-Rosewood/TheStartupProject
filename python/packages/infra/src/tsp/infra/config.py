@@ -34,7 +34,9 @@ class DomainConfig(BaseModel):
 class ComputeConfig(BaseModel):
     instance_type: str = "t4g.small"
     data_volume_gb: int = Field(default=40, ge=10)
-    root_volume_gb: int = Field(default=16, ge=8)
+    # The ECS-optimized Amazon Linux 2023 image has a 30 GB root snapshot: EC2 refuses to launch
+    # the host on anything smaller.
+    root_volume_gb: int = Field(default=30, ge=30)
     container_port: int = 8000
     # Index into the VPC's AZs. The EBS data volume is AZ-bound, so stage 0 pins the host to one.
     az_index: int = Field(default=0, ge=0)
@@ -42,6 +44,21 @@ class ComputeConfig(BaseModel):
     load_balancer: bool = False
     api_cpu: int = 512
     api_memory_mib: int = 512
+
+
+class WorkerConfig(BaseModel):
+    """The sample worker (python/apps/worker) as a second service on the host, on the API's
+    database (docs/aws/02-compute.md#the-sample-worker). Off by default."""
+
+    enabled: bool = False
+    # 0 stops the service and keeps its tables. Once deployed, leave ``enabled`` on: the API can
+    # no longer migrate a database that holds tables it has not been told about.
+    desired_count: int = Field(default=1, ge=0, le=1)
+    cpu: int = 256
+    memory_mib: int = Field(default=384, ge=128)
+    org_id: str = Field(
+        default="sample", min_length=1
+    )  # whose topics, graph and published items the jobs use
 
 
 class DatabaseConfig(BaseModel):
@@ -82,7 +99,8 @@ class AuthConfig(BaseModel):
     # Enable once the matching secret exists in AWS Secrets Manager (docs/aws/04).
     google: bool = False
     apple: bool = False
-    # Verified SES sender, e.g. no-reply@example.com. None uses Cognito's built-in sender (50/day).
+    # Verified SES sender, e.g. no-reply@example.com. None uses Cognito's built-in sender (50/day),
+    # which cannot send sign-in codes: email one-time codes are offered only once this is set.
     ses_from: str | None = None
     # Organizations bring their own SAML or OIDC sign-in (docs/modules/accounts-admin.md): the API
     # gets TSP_SSO_FEDERATION=1 and may manage identity providers and app clients in this pool.
@@ -282,6 +300,7 @@ class EnvConfig(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
     cache: CacheConfig = CacheConfig()
     auth: AuthConfig = AuthConfig()
+    worker: WorkerConfig = WorkerConfig()
     admin: AdminConfig = AdminConfig()
     payments: PaymentsConfig = PaymentsConfig()
     notify: NotifyConfig = NotifyConfig()
@@ -347,8 +366,8 @@ class EnvConfig(BaseModel):
         if need > room:
             raise ValueError(
                 f"containers on the host need {need} MiB but a {self.compute.instance_type} leaves"
-                f" {room} MiB for them: lower compute.api_memory_mib, database.memory_mib or"
-                " cache.memory_mib, or pick a bigger instance"
+                f" {room} MiB for them: lower compute.api_memory_mib, database.memory_mib,"
+                " cache.memory_mib or worker.memory_mib, or pick a bigger instance"
             )
         return self
 
@@ -359,6 +378,8 @@ class EnvConfig(BaseModel):
             need += self.database.memory_mib + BACKUP_SIDECAR_MIB
         if self.cache.mode == "host":
             need += self.cache.memory_mib
+        if self.worker.enabled:
+            need += self.worker.memory_mib
         return need
 
     @property

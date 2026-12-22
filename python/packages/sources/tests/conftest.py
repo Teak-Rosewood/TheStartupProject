@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from tsp.cache import NullCache
 from tsp.crawl import HttpFetcher
-from tsp.db import Database, normalize_url, upgrade
+from tsp.db import Database, normalize_url, upgrade, url_as
 from tsp.sources import LocalRawStore
 
 ADMIN_URL = os.environ.get(
@@ -17,6 +17,9 @@ ADMIN_URL = os.environ.get(
 # Own database: other suites drop shared tables and alembic_version in the shared one.
 DB_NAME = "tsp_sources_test"
 URL = ADMIN_URL.rsplit("/", 1)[0] + "/" + DB_NAME
+# An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
+# grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
+APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -50,10 +53,11 @@ async def db(tmp_path):
     (app / "versions").mkdir(parents=True)
     (app / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (app / "script.py.mako").write_text("")
-    await asyncio.to_thread(
-        upgrade, URL, app, modules=["tsp.audit", "tsp.jobs", "tsp.metering", "tsp.sources"]
-    )
-    yield d
+    modules = ["tsp.audit", "tsp.jobs", "tsp.metering", "tsp.sources"]
+    await asyncio.to_thread(upgrade, URL, app, modules=modules, app_url=APP_URL)
+    app_db = Database(APP_URL)
+    yield app_db
+    await app_db.dispose()
     await d.dispose()
 
 

@@ -48,7 +48,7 @@ Two regions on purpose. The request path (host, database, cache, DynamoDB, Cogni
 | Item | Estimate | Notes |
 |---|---|---|
 | EC2 t4g.small (24/7) | $12–14 | cheaper with a 1-year Compute Savings Plan once stable |
-| EBS: 8 GB root + 40–50 GB data (gp3) | $4–6 | data volume size is a config value |
+| EBS: 30 GB root + 40–50 GB data (gp3) | $6–8 | data volume size is a config value |
 | Public IPv4 (Elastic IP) | ~$3.7 | AWS charges for every public IPv4 address |
 | S3 backups, frontend bucket, ECR images | $1–3 | lifecycle rules keep this small |
 | CloudWatch logs and alarms | $1–3 | 14-day log retention by default |
@@ -57,7 +57,7 @@ Two regions on purpose. The request path (host, database, cache, DynamoDB, Cogni
 | Secrets Manager | $0.40–1.20 | one secret for the database, plus one each for Google and Apple sign-in if enabled |
 | CloudWatch custom metrics | ~$1–2 | disk, memory and backup age |
 | Route 53 | $0 | your DNS stays at your registrar |
-| **Total** | **about $22–45** | the high end includes a paid CloudFront plan |
+| **Total** | **about $24–47** | the high end includes a paid CloudFront plan |
 
 What gets more expensive as you grow, and when: a second host plus ALB (+$20–40), RDS instead of the container (+$13 and up), ElastiCache Serverless (about +$6 minimum), SMS one-time codes (priced per message; prefer email codes and passkeys).
 

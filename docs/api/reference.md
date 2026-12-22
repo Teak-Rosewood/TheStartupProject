@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.2.0: 157 routes, 198 schemas.
+TheStartupProject sample API 0.3.0: 158 routes, 200 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -35,7 +35,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/kv](#apikv) (2)
 - [/api/leads](#apileads) (3)
 - [/api/legal](#apilegal) (2)
-- [/api/me](#apime) (17)
+- [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
@@ -1098,6 +1098,7 @@ Asks first: mail scanners open links, and a scanner must not confirm someone's s
 - [PUT /api/me/email-preferences](#put-apimeemail-preferences)
 - [POST /api/me/export](#post-apimeexport)
 - [GET /api/me/export/{request_id}](#get-apimeexportrequest_id)
+- [PUT /api/me/language](#put-apimelanguage)
 - [GET /api/me/notifications](#get-apimenotifications)
 - [POST /api/me/notifications/read](#post-apimenotificationsread)
 - [GET /api/me/referral](#get-apimereferral)
@@ -1239,6 +1240,17 @@ Request body (required): `application/json`: [PrefsIn](#prefsin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [DataExportOut](#dataexportout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/me/language
+
+**Set Language**
+
+Request body (required): `application/json`: [LanguageIn](#languagein)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [LanguageOut](#languageout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/me/notifications
@@ -3257,6 +3269,18 @@ A row of the items list: the item plus its current version's title and when it w
 | `key` | string | yes |  |
 | `value` | any | yes |  |
 
+### LanguageIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `language` | string | yes | A language code such as en or hi; matches `^[a-z]{2,3}$` |
+
+### LanguageOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `language` | string | yes |  |
+
 ### LeadStatus
 
 | Field | Type | Required | Notes |
@@ -3306,6 +3330,7 @@ A row of the items list: the item plus its current version's title and when it w
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `email` | string or null | yes | Set only when the identity provider verified it |
+| `language` | string or null | no | The interface language they chose, or null to follow the browser |
 | `name` | string or null | yes |  |
 | `organizations` | array of [OrgMembership](#orgmembership) | yes |  |
 | `sub` | string | yes |  |

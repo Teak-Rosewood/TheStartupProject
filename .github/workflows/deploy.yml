@@ -95,6 +95,10 @@ jobs:
           }
           push tsp-prod-api "$API_TAG" python python/apps/api/Dockerfile
           push tsp-prod-postgres "$PG_TAG" docker/postgres docker/postgres/Dockerfile
+          # The repository exists only when the sample worker is switched on (worker.enabled).
+          if aws ecr describe-images --repository-name tsp-prod-worker >/dev/null 2>&1; then
+            push tsp-prod-worker "$API_TAG" python python/apps/worker/Dockerfile
+          fi
 
       - name: deploy backend + edge (waits for ECS to stabilize; the circuit breaker rolls back a bad release)
         working-directory: python/apps/infra

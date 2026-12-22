@@ -6,7 +6,7 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from tsp.audit import Actor, AuditLog
-from tsp.db import Database, upgrade
+from tsp.db import Database, upgrade, url_as
 from tsp.flags import (
     Flag,
     FlagContext,
@@ -20,6 +20,9 @@ from tsp.flags import (
 from tsp.server import Settings, create_app, db_session
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
+# An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
+# grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
+APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
 ADMIN = Actor("staff-1", "superadmin")
 
 
@@ -39,8 +42,10 @@ async def db(tmp_path):
     (app / "versions").mkdir(parents=True)
     (app / "env.py").write_text("from tsp.db import run_alembic_env\nrun_alembic_env(None)\n")
     (app / "script.py.mako").write_text("")
-    await asyncio.to_thread(upgrade, URL, app, modules=["tsp.audit", "tsp.flags"])
-    yield d
+    await asyncio.to_thread(upgrade, URL, app, modules=["tsp.audit", "tsp.flags"], app_url=APP_URL)
+    app_db = Database(APP_URL)
+    yield app_db
+    await app_db.dispose()
     async with d.session() as s:
         await s.execute(text("ALTER TABLE audit_log DISABLE TRIGGER USER"))
         await s.execute(text(drop))
@@ -163,7 +168,7 @@ async def test_http_helpers(db):
     async def account():
         return SimpleNamespace(sub="u1")
 
-    app = create_app(Settings(database_url=URL))
+    app = create_app(Settings(database_url=APP_URL))
     app.include_router(build_router(flags, account, db_session), prefix="/api")
 
     @app.get("/api/search", dependencies=[Depends(require_not_killed(flags, "search", db_session))])

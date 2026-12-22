@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi import Depends, Request
 from fastapi.testclient import TestClient
-from growth_support import CACHE, URL
+from growth_support import APP_URL, CACHE
 from sqlalchemy import func, select, text
 from tsp.growth import Captcha, Event, Lead, Leads, events, metrics, referrals
 from tsp.growth.api import build_router
@@ -245,7 +245,7 @@ async def client(db):
     r = redis.from_url(CACHE)
     await r.flushdb()  # rate-limit counters from earlier tests must not leak into this one
     await r.aclose()
-    app = create_app(Settings(database_url=URL, cache_url=CACHE))
+    app = create_app(Settings(database_url=APP_URL, cache_url=CACHE))
     app.include_router(
         build_router(
             leads,
@@ -416,8 +416,8 @@ async def test_feedback_keeps_only_the_path_and_goes_with_the_account(db):
 # -- metrics ------------------------------------------------------------------------------------
 
 
-async def test_metrics_report_revenue_and_funnel(db):
-    async with db.session() as s:
+async def test_metrics_report_revenue_and_funnel(db, owner):
+    async with owner.session() as s:  # the accounts and payments tables, which growth only reads
         for stmt in (
             "CREATE TABLE users (sub text primary key, created_at timestamptz default now(), deleted_at timestamptz)",
             "CREATE TABLE plans (code text primary key, amount bigint, interval text)",
@@ -431,6 +431,7 @@ async def test_metrics_report_revenue_and_funnel(db):
             "INSERT INTO refunds VALUES ('r1', 10000)",
         ):
             await s.execute(text(stmt))
+    async with db.session() as s:
         await s.execute(
             text(
                 "INSERT INTO leads (email, consent_text, confirmed_at) VALUES ('a@x.co','t',now()), ('b@x.co','t',NULL)"
@@ -464,6 +465,7 @@ async def test_metrics_report_revenue_and_funnel(db):
         assert await metrics.funnel(
             s, ["landing_viewed", "signup_completed", "never_happened"]
         ) == [("landing_viewed", 2), ("signup_completed", 1), ("never_happened", 0)]
+    async with owner.session() as s:
         for t in ("refunds", "payments", "subscriptions", "plans", "users"):
             await s.execute(text(f"DROP TABLE {t}"))
     _ = (Depends, func)

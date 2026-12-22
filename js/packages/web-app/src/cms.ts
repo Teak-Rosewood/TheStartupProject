@@ -20,15 +20,6 @@ export interface FailedCheck {
   details: Record<string, unknown>;
 }
 
-export const STATE_LABELS: Record<ItemState, string> = {
-  draft: "Draft",
-  in_review: "In review",
-  approved: "Approved",
-  scheduled: "Scheduled",
-  published: "Published",
-  unpublished: "Unpublished",
-};
-
 type Result = { data?: unknown; error?: unknown; response: Response };
 
 /** Like `unwrap`, but keeps the list of failed checks a blocked publish (409) carries. */

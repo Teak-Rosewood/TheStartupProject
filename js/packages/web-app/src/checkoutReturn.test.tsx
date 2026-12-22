@@ -55,7 +55,7 @@ describe("stripe checkout", () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose" }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith(co, "o1"));
+    await waitFor(() => expect(start).toHaveBeenCalledWith(co, "o1", undefined, expect.anything()));
     expect(razorpay).not.toHaveBeenCalled();
   });
 });

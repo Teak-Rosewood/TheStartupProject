@@ -3,6 +3,20 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Added
+- The sample worker has a container image (`python/apps/worker/Dockerfile`) and can run on AWS as a second service beside the API, off by default (`worker.enabled`, needs a `t4g.medium` or a managed database and cache). The API creates its tables (`TSP_MIGRATE_EXTRA_MODULES`), and the API image now includes `tsp-sources`, `tsp-trends` and `tsp-graph`. Synthesized and tested, never deployed. The `tsp.sources` and `tsp.trends` tables have no row-level security.
+- The web app's own screens are ready for translation: every string is in `js/packages/web-app/src/i18n/en.ts`, and each person picks a language under Settings, kept on their account (`users.language`, migration `accounts_0004`, `PUT /api/me/language`, `language` on `GET /api/me`). Dates, numbers and prices are written the way that language writes them. Error messages sent by the server stay in English.
+- Audit evidence for SOC 2 and ISO 27001 (`tsp.compliance`): a control list mapped to what the kit does, monthly records kept in an append-only table (migration `compliance_0002`), a daily `compliance.collect_evidence` job, and a superadmin page in the staff console with a zip export for an auditor. Set `EVIDENCE_GITHUB_REPO` to include security and backup-drill workflow runs. A custom object passed to `accounts.register_with_compliance` now also needs `register_evidence`.
+- A Hindi catalogue for the web app (`hi.ts`), downloaded only by people who use it. It is machine-drafted and not yet reviewed by a Hindi speaker. A test fails on a missing or extra key, on changed `{name}` placeholders and on text typed straight into a screen.
+
+### Fixed
+- The host's root volume defaults to 30 GB, the size of the ECS-optimized image; 16 GB could not launch it. `compute.root_volume_gb` below 30 is now refused.
+- Email sign-in codes are offered only when `auth.ses_from` is set. Cognito cannot send them with its built-in sender, so a default deploy failed on the user pool.
+
+## 0.3.0 — 2026-12-22
+
+Upgrading from 0.2.0: see [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
+
 ### Security
 - The webhook tests run as an ordinary database role, so row-level security on `webhook_endpoints` and `webhook_deliveries` is checked, with a test that one organization cannot see, change, test or resend another's endpoints and deliveries (#124). No scope was missing.
 - Row-level security on the knowledge graph (`g_*` tables, migration `graph_0002`, #91). `GraphService`, `SeriesService` and `enrich_on_demand` scope their session to the organization they are given, and the sample worker's ingest scopes before it reads documents. The graph tests run as an ordinary role, with a test that an unscoped transaction sees nothing and one organization cannot see or write another's rows. Code that queries `g_*` tables directly must call `tsp.db.scope_org` first.

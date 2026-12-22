@@ -2,6 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { useState, type FormEvent } from "react";
 import type { ApiClient } from "@tsp/api-client";
 import { ssoRoute } from "./ssoApi";
+import { useI18n } from "./i18n";
 
 /** Sends the hosted login straight to a company's identity provider (Cognito's `identity_provider`). */
 export function signInThrough(auth: UserManager, provider: string | null, state = "/"): Promise<void> {
@@ -20,6 +21,7 @@ export function CompanySignIn({ auth, client }: { auth: UserManager; client: Api
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [none, setNone] = useState(false);
+  const { t } = useI18n();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,20 +41,20 @@ export function CompanySignIn({ auth, client }: { auth: UserManager; client: Api
 
   return (
     <main>
-      <h1>Sign in with your company</h1>
+      <h1>{t("companySignIn.title")}</h1>
       <form onSubmit={submit}>
         <label>
-          Work email <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          {t("companySignIn.email")} <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>{" "}
         <button type="submit" disabled={busy}>
-          Continue
+          {t("companySignIn.continue")}
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
       {none && (
         <p>
-          Your company hasn't set up its own sign-in here.{" "}
-          <button onClick={() => void signInThrough(auth, null)}>Use the usual sign-in</button>
+          {t("companySignIn.none")}{" "}
+          <button onClick={() => void signInThrough(auth, null)}>{t("companySignIn.usual")}</button>
         </p>
       )}
     </main>

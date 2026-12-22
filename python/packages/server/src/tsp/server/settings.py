@@ -12,7 +12,7 @@ def _split(value: str | None) -> list[str]:
     return [p.strip() for p in (value or "").split(",") if p.strip()]
 
 
-def _database_url(e: Mapping[str, str], url: str = "DATABASE_URL", user: str = "DB") -> str | None:
+def database_url(e: Mapping[str, str], url: str = "DATABASE_URL", user: str = "DB") -> str | None:
     """``DATABASE_URL``, or one built from ``DB_HOST/PORT/NAME/USER/PASSWORD``.
 
     ECS injects the credentials from Secrets Manager as separate variables (it cannot compose a
@@ -71,8 +71,8 @@ class Settings(BaseModel):
             env=e.get("TSP_ENV", "dev"),
             api_prefix=e.get("TSP_API_PREFIX", "/api"),
             origin_verify=e.get("TSP_ORIGIN_VERIFY") or None,
-            database_url=_database_url(e),
-            migration_database_url=_database_url(e, "MIGRATION_DATABASE_URL", "DB_MIGRATE"),
+            database_url=database_url(e),
+            migration_database_url=database_url(e, "MIGRATION_DATABASE_URL", "DB_MIGRATE"),
             cache_url=e.get("CACHE_URL") or None,
             dynamodb_table=e.get("DYNAMODB_TABLE") or None,
             dynamodb_endpoint=e.get("DYNAMODB_ENDPOINT") or None,

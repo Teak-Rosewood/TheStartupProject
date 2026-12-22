@@ -17,6 +17,7 @@ from tsp.payments import Payments
 
 from .actions import make_finance_view, make_metrics_view, make_view
 from .authz import RoleAuthorization
+from .evidence import make_evidence_view
 from .oidc import AdminAuth, AdminSettings
 from .views import VIEWS
 
@@ -66,4 +67,6 @@ def mount_admin(
     admin.add_base_view(make_view(engine, accounts, compliance, payments, flags))
     admin.add_base_view(make_finance_view(engine))
     admin.add_base_view(make_metrics_view(engine))
+    if compliance is not None:
+        admin.add_base_view(make_evidence_view(engine, compliance))
     return admin
