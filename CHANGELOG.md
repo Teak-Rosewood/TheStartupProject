@@ -3,6 +3,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-22
+
+Upgrading from 0.2.0: see [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
+
 ### Security
 - The webhook tests run as an ordinary database role, so row-level security on `webhook_endpoints` and `webhook_deliveries` is checked, with a test that one organization cannot see, change, test or resend another's endpoints and deliveries (#124). No scope was missing.
 - Row-level security on the knowledge graph (`g_*` tables, migration `graph_0002`, #91). `GraphService`, `SeriesService` and `enrich_on_demand` scope their session to the organization they are given, and the sample worker's ingest scopes before it reads documents. The graph tests run as an ordinary role, with a test that an unscoped transaction sees nothing and one organization cannot see or write another's rows. Code that queries `g_*` tables directly must call `tsp.db.scope_org` first.

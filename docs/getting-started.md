@@ -32,8 +32,8 @@ For a product in its own repository, depend on a release tag instead of a path. 
 dependencies = ["tsp-cms", "tsp-vector"]
 
 [tool.uv.sources]
-tsp-cms = { git = "https://github.com/Teak-Rosewood/TheStartupProject", tag = "v0.2.0", subdirectory = "python/packages/cms" }
-tsp-vector = { git = "https://github.com/Teak-Rosewood/TheStartupProject", tag = "v0.2.0", subdirectory = "python/packages/vector" }
+tsp-cms = { git = "https://github.com/Teak-Rosewood/TheStartupProject", tag = "v0.3.0", subdirectory = "python/packages/cms" }
+tsp-vector = { git = "https://github.com/Teak-Rosewood/TheStartupProject", tag = "v0.3.0", subdirectory = "python/packages/vector" }
 ```
 
 The kit packages they depend on (`tsp-db`, `tsp-jobs`, ...) come from the same tag automatically. To upgrade, change every `tag` together and read the **Breaking** list for each version in between in [CHANGELOG.md](../CHANGELOG.md).

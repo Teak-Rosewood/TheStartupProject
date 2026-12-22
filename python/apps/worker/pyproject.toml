@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tsp-worker-app"
-version = "0.2.0"
+version = "0.3.0"
 description = "Sample worker that runs tsp.sources, tsp.trends, tsp.graph, tsp.i18n and tsp.distribute as scheduled jobs"
 requires-python = ">=3.13"
 dependencies = ["tsp-db", "tsp-cache", "tsp-audit", "tsp-jobs", "tsp-notify", "tsp-storage", "tsp-metering", "tsp-flags", "tsp-crawl", "tsp-cms", "tsp-sources[s3]", "tsp-trends", "tsp-graph", "tsp-i18n", "tsp-distribute", "tsp-telemetry", "sqlalchemy[asyncio]>=2"]

@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.2.0: 157 routes, 198 schemas.
+TheStartupProject sample API 0.3.0: 157 routes, 198 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by

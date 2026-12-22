@@ -5406,7 +5406,7 @@ wheels = [
 
 [[package]]
 name = "tsp-accounts"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/accounts" }
 dependencies = [
     { name = "aioboto3" },
@@ -5433,7 +5433,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-admin"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/admin" }
 dependencies = [
     { name = "httpx" },
@@ -5470,7 +5470,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-ai"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/ai" }
 dependencies = [
     { name = "httpx" },
@@ -5498,7 +5498,7 @@ provides-extras = ["server", "bedrock"]
 
 [[package]]
 name = "tsp-api-app"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "boto3" },
@@ -5559,7 +5559,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-audit"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/audit" }
 dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -5574,7 +5574,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-auth"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/auth" }
 dependencies = [
     { name = "httpx" },
@@ -5591,7 +5591,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-cache"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/cache" }
 dependencies = [
     { name = "redis" },
@@ -5602,7 +5602,7 @@ requires-dist = [{ name = "redis", specifier = ">=5" }]
 
 [[package]]
 name = "tsp-cms"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/cms" }
 dependencies = [
     { name = "fastapi" },
@@ -5625,7 +5625,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-compliance"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/compliance" }
 dependencies = [
     { name = "aioboto3" },
@@ -5646,7 +5646,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-crawl"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/crawl" }
 dependencies = [
     { name = "fastapi" },
@@ -5694,7 +5694,7 @@ provides-extras = ["browser", "pdf", "scrapy"]
 
 [[package]]
 name = "tsp-db"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/db" }
 dependencies = [
     { name = "alembic" },
@@ -5711,7 +5711,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-distribute"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/distribute" }
 dependencies = [
     { name = "fastapi" },
@@ -5743,7 +5743,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "tsp-engage"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/engage" }
 dependencies = [
     { name = "fastapi" },
@@ -5773,7 +5773,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-flags"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/flags" }
 dependencies = [
     { name = "fastapi" },
@@ -5792,7 +5792,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-graph"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/graph" }
 dependencies = [
     { name = "fastapi" },
@@ -5816,7 +5816,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-growth"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/growth" }
 dependencies = [
     { name = "fastapi" },
@@ -5846,7 +5846,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-i18n"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/i18n" }
 dependencies = [
     { name = "babel" },
@@ -5861,7 +5861,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-infra"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/infra" }
 dependencies = [
     { name = "aws-cdk-lib" },
@@ -5880,7 +5880,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-infra-app"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "apps/infra" }
 dependencies = [
     { name = "tsp-infra" },
@@ -5891,7 +5891,7 @@ requires-dist = [{ name = "tsp-infra", editable = "packages/infra" }]
 
 [[package]]
 name = "tsp-jobs"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/jobs" }
 dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -5908,7 +5908,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-metering"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/metering" }
 dependencies = [
     { name = "fastapi" },
@@ -5925,7 +5925,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-nosql"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/nosql" }
 dependencies = [
     { name = "aioboto3" },
@@ -5936,7 +5936,7 @@ requires-dist = [{ name = "aioboto3", specifier = ">=13" }]
 
 [[package]]
 name = "tsp-notify"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/notify" }
 dependencies = [
     { name = "aioboto3" },
@@ -5965,7 +5965,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-payments"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/payments" }
 dependencies = [
     { name = "aioboto3" },
@@ -5990,7 +5990,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-paywall"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/paywall" }
 dependencies = [
     { name = "fastapi" },
@@ -6016,7 +6016,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-pipeline"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/pipeline" }
 dependencies = [
     { name = "fastapi" },
@@ -6048,7 +6048,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-server"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/server" }
 dependencies = [
     { name = "fastapi" },
@@ -6075,7 +6075,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-sources"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/sources" }
 dependencies = [
     { name = "fastapi" },
@@ -6113,7 +6113,7 @@ provides-extras = ["s3", "admin"]
 
 [[package]]
 name = "tsp-storage"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/storage" }
 dependencies = [
     { name = "aioboto3" },
@@ -6134,7 +6134,7 @@ requires-dist = [
 
 [[package]]
 name = "tsp-telemetry"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/telemetry" }
 
 [package.optional-dependencies]
@@ -6158,7 +6158,7 @@ provides-extras = ["otel", "sentry"]
 
 [[package]]
 name = "tsp-trends"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/trends" }
 dependencies = [
     { name = "fastapi" },
@@ -6190,7 +6190,7 @@ provides-extras = ["admin"]
 
 [[package]]
 name = "tsp-vector"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/vector" }
 dependencies = [
     { name = "fastapi" },
@@ -6232,7 +6232,7 @@ provides-extras = ["s3", "parse"]
 
 [[package]]
 name = "tsp-worker-app"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "apps/worker" }
 dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tsp-api-app"
-version = "0.2.0"
+version = "0.3.0"
 description = "Sample API service built on the tsp.* runtime modules"
 requires-python = ">=3.13"
 dependencies = ["tsp-server", "tsp-db", "tsp-cache", "tsp-nosql", "tsp-auth", "tsp-audit", "tsp-compliance", "tsp-accounts", "tsp-admin", "tsp-payments", "tsp-jobs", "tsp-notify", "tsp-growth", "tsp-flags", "tsp-storage", "tsp-metering", "tsp-ai", "tsp-crawl", "tsp-vector", "tsp-cms", "tsp-pipeline", "tsp-engage", "tsp-paywall", "tsp-telemetry[otel,sentry]", "boto3>=1.34"]
