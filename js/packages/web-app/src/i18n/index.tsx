@@ -1,5 +1,5 @@
-import { createContext, Fragment, useContext, useEffect, useMemo, type ReactNode } from "react";
-import { createI18n, english, type I18n, type Lang } from "./translate";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createI18n, english, isLoaded, loadLanguage, type I18n, type Lang } from "./translate";
 
 export * from "./translate";
 
@@ -9,10 +9,16 @@ const Ctx = createContext<I18n>(english);
 export const useI18n = () => useContext(Ctx);
 
 export function I18nProvider({ lang, children }: { lang: Lang; children: ReactNode }) {
-  const i18n = useMemo(() => createI18n(lang), [lang]);
+  const [, setFetched] = useState<Lang>();
+  // English until the catalogue arrives, and for good if it can't be fetched.
+  const shown = isLoaded(lang) ? lang : "en";
+  const i18n = useMemo(() => createI18n(shown), [shown]);
   useEffect(() => {
-    document.documentElement.lang = lang;
+    if (!isLoaded(lang)) loadLanguage(lang).then(() => setFetched(lang), () => undefined);
   }, [lang]);
+  useEffect(() => {
+    document.documentElement.lang = shown;
+  }, [shown]);
   return <Ctx.Provider value={i18n}>{children}</Ctx.Provider>;
 }
 

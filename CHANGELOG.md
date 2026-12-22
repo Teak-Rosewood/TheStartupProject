@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Added
 - The web app's own screens are ready for translation: every string is in `js/packages/web-app/src/i18n/en.ts`, and each person picks a language under Settings, kept on their account (`users.language`, migration `accounts_0004`, `PUT /api/me/language`, `language` on `GET /api/me`). Dates, numbers and prices are written the way that language writes them. Error messages sent by the server stay in English.
+- A Hindi catalogue for the web app (`hi.ts`), downloaded only by people who use it. It is machine-drafted and not yet reviewed by a Hindi speaker. A test fails on a missing or extra key, on changed `{name}` placeholders and on text typed straight into a screen.
 
 ## 0.3.0 — 2026-12-22
 

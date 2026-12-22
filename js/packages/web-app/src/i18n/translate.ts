@@ -7,14 +7,24 @@ export type PluralKey = { [K in MessageKey]: K extends `${infer Stem}.other` ? S
 export type Catalogue = Record<MessageKey, string>;
 export type Params = Record<string, string | number>;
 
-export type Lang = "en";
-export const CATALOGUES: Record<Lang, Catalogue> = { en };
-/** Each language under its own name, so people can find theirs whatever the app is showing. */
-export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English" };
-/** Used for dates and numbers when the browser lists no region for the chosen language. */
-const DEFAULT_LOCALE: Record<Lang, string> = { en: "en-IN" };
+export type Lang = "en" | "hi";
+/** English ships with the app; the other catalogues are fetched when someone uses them. */
+const LOADERS: Record<Lang, () => Promise<Catalogue>> = {
+  en: async () => en,
+  hi: async () => (await import("./hi")).hi,
+};
+export const LANGS = Object.keys(LOADERS) as Lang[];
+const loaded: Partial<Record<Lang, Catalogue>> = { en };
 
-export const isLang = (v: unknown): v is Lang => typeof v === "string" && Object.hasOwn(CATALOGUES, v);
+export const isLoaded = (lang: Lang) => Object.hasOwn(loaded, lang);
+/** Fetches a catalogue; do this before `createI18n`, which shows English until then. */
+export const loadLanguage = async (lang: Lang): Promise<Catalogue> => (loaded[lang] ??= await LOADERS[lang]());
+/** Each language under its own name, so people can find theirs whatever the app is showing. */
+export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", hi: "हिन्दी" };
+/** Used for dates and numbers when the browser lists no region for the chosen language. */
+const DEFAULT_LOCALE: Record<Lang, string> = { en: "en-IN", hi: "hi-IN" };
+
+export const isLang = (v: unknown): v is Lang => typeof v === "string" && Object.hasOwn(LOADERS, v);
 const base = (tag: string) => tag.split("-")[0].toLowerCase();
 
 export const browserLanguages = (): readonly string[] => (typeof navigator === "undefined" ? [] : (navigator.languages ?? []));
@@ -45,7 +55,7 @@ export interface I18n {
 }
 
 export function createI18n(lang: Lang, locale: string = pickLocale(lang)): I18n {
-  const catalogue: Partial<Record<string, string>> = CATALOGUES[lang];
+  const catalogue: Partial<Record<string, string>> = loaded[lang] ?? en;
   const fallback: Partial<Record<string, string>> = en;
   const plurals = new Intl.PluralRules(locale);
   const number = (value: number) => value.toLocaleString(locale);
