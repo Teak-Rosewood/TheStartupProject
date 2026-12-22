@@ -34,7 +34,9 @@ class DomainConfig(BaseModel):
 class ComputeConfig(BaseModel):
     instance_type: str = "t4g.small"
     data_volume_gb: int = Field(default=40, ge=10)
-    root_volume_gb: int = Field(default=16, ge=8)
+    # The ECS-optimized Amazon Linux 2023 image has a 30 GB root snapshot: EC2 refuses to launch
+    # the host on anything smaller.
+    root_volume_gb: int = Field(default=30, ge=30)
     container_port: int = 8000
     # Index into the VPC's AZs. The EBS data volume is AZ-bound, so stage 0 pins the host to one.
     az_index: int = Field(default=0, ge=0)
@@ -82,7 +84,8 @@ class AuthConfig(BaseModel):
     # Enable once the matching secret exists in AWS Secrets Manager (docs/aws/04).
     google: bool = False
     apple: bool = False
-    # Verified SES sender, e.g. no-reply@example.com. None uses Cognito's built-in sender (50/day).
+    # Verified SES sender, e.g. no-reply@example.com. None uses Cognito's built-in sender (50/day),
+    # which cannot send sign-in codes: email one-time codes are offered only once this is set.
     ses_from: str | None = None
     # Organizations bring their own SAML or OIDC sign-in (docs/modules/accounts-admin.md): the API
     # gets TSP_SSO_FEDERATION=1 and may manage identity providers and app clients in this pool.

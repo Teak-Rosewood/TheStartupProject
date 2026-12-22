@@ -9,6 +9,7 @@ from tsp.infra import (
     AppStage,
     AuthConfig,
     CacheConfig,
+    ComputeConfig,
     DatabaseConfig,
     enable_checks,
     new_app,
@@ -189,7 +190,6 @@ def test_user_pool_is_essentials_with_passkeys_and_pkce_clients():
     assert pool["UserPoolTier"] == "ESSENTIALS" and pool["DeletionProtection"] == "ACTIVE"
     assert set(pool["Policies"]["SignInPolicy"]["AllowedFirstAuthFactors"]) == {
         "PASSWORD",
-        "EMAIL_OTP",
         "WEB_AUTHN",
     }
     assert pool["Policies"]["PasswordPolicy"]["RequireSymbols"] is True
@@ -202,6 +202,25 @@ def test_user_pool_is_essentials_with_passkeys_and_pkce_clients():
     for c in clients.values():
         p = c["Properties"]
         assert p["GenerateSecret"] is False and p["AllowedOAuthFlows"] == ["code"]
+
+
+def test_email_codes_are_offered_only_with_an_ses_sender():
+    t = backend(auth=AuthConfig(ses_from="no-reply@example.com"))
+    pools = t.find_resources("AWS::Cognito::UserPool").values()
+    users = next(
+        p["Properties"] for p in pools if p["Properties"]["UserPoolName"].endswith("-users")
+    )
+    assert "EMAIL_OTP" in users["Policies"]["SignInPolicy"]["AllowedFirstAuthFactors"]
+    assert users["EmailConfiguration"]["EmailSendingAccount"] == "DEVELOPER"
+
+
+def test_the_host_root_volume_holds_the_ecs_image():
+    t = backend()
+    launch = next(iter(t.find_resources("AWS::EC2::LaunchTemplate").values()))["Properties"]
+    [root] = launch["LaunchTemplateData"]["BlockDeviceMappings"]
+    assert root["DeviceName"] == "/dev/xvda" and root["Ebs"]["VolumeSize"] == 30
+    with pytest.raises(ValueError):
+        ComputeConfig(root_volume_gb=16)
 
 
 def test_alarms_cover_host_disk_backup_and_budget():

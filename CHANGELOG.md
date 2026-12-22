@@ -8,6 +8,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Audit evidence for SOC 2 and ISO 27001 (`tsp.compliance`): a control list mapped to what the kit does, monthly records kept in an append-only table (migration `compliance_0002`), a daily `compliance.collect_evidence` job, and a superadmin page in the staff console with a zip export for an auditor. Set `EVIDENCE_GITHUB_REPO` to include security and backup-drill workflow runs. A custom object passed to `accounts.register_with_compliance` now also needs `register_evidence`.
 - A Hindi catalogue for the web app (`hi.ts`), downloaded only by people who use it. It is machine-drafted and not yet reviewed by a Hindi speaker. A test fails on a missing or extra key, on changed `{name}` placeholders and on text typed straight into a screen.
 
+### Fixed
+- The host's root volume defaults to 30 GB, the size of the ECS-optimized image; 16 GB could not launch it. `compute.root_volume_gb` below 30 is now refused.
+- Email sign-in codes are offered only when `auth.ses_from` is set. Cognito cannot send them with its built-in sender, so a default deploy failed on the user pool.
+
 ## 0.3.0 — 2026-12-22
 
 Upgrading from 0.2.0: see [docs/releases/0.3.0.md](docs/releases/0.3.0.md).
