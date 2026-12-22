@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.db import scope_all_orgs
 from tsp.jobs import enqueue
 
 from .models import Run, Source
@@ -20,8 +21,12 @@ def build_router(
     needs it because sources, runs and costs are operator data."""
     r = APIRouter(prefix="/api/sources", dependencies=[Depends(admin)])
 
+    async def every_org(s: AsyncSession = Depends(session)) -> AsyncSession:
+        await scope_all_orgs(s)  # operator routes: every organization's sources and the platform's
+        return s
+
     @r.get("")
-    async def list_sources(s: AsyncSession = Depends(session)) -> list[dict[str, Any]]:
+    async def list_sources(s: AsyncSession = Depends(every_org)) -> list[dict[str, Any]]:
         rows = (await s.execute(select(Source).order_by(Source.key))).scalars().all()
         return [
             {
@@ -40,7 +45,7 @@ def build_router(
 
     @r.get("/{key}/runs")
     async def runs(
-        key: str, limit: int = 50, s: AsyncSession = Depends(session)
+        key: str, limit: int = 50, s: AsyncSession = Depends(every_org)
     ) -> list[dict[str, Any]]:
         src = (await s.execute(select(Source).where(Source.key == key))).scalar_one_or_none()
         if src is None:
@@ -72,7 +77,7 @@ def build_router(
 
     @r.post("/{key}/sync", status_code=202)
     async def sync(
-        key: str, stream: str | None = None, s: AsyncSession = Depends(session)
+        key: str, stream: str | None = None, s: AsyncSession = Depends(every_org)
     ) -> dict[str, Any]:
         src = (await s.execute(select(Source).where(Source.key == key))).scalar_one_or_none()
         if src is None:

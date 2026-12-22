@@ -39,19 +39,19 @@ def routes(site):
         site.html(f"/recipes/{n}", f"recipe_{n}.html")
 
 
-async def test_example_connector_scrapes_fixtures(db, store, cache, http, site):
+async def test_example_connector_scrapes_fixtures(db, owner, store, cache, http, site):
     routes(site)
-    await seed(db, ["scrape", "api_free"])
+    await seed(owner, ["scrape", "api_free"])
     r = (await SourceRunner(db, store, cache, http).sync("recipes-example")).streams[0]
     assert (r.strategy_used, r.status, r.items_new) == ("scrape", "ok", 3)
-    async with db.session() as s:
+    async with owner.session() as s:
         rows = (await s.execute(select(ItemRow).order_by(ItemRow.external_id))).scalars().all()
     assert [x.external_id for x in rows] == ["101", "102", "103"]
     assert "serves four people" in (store.dir / rows[0].raw_uri).read_text()
 
 
 async def test_example_connector_falls_back_to_api_when_scrape_blocked(
-    db, store, cache, http, site
+    db, owner, store, cache, http, site
 ):
     routes(site)
     site.routes["/robots.txt"] = (200, "text/plain", b"User-agent: *\nDisallow: /recipes\n")
@@ -64,7 +64,7 @@ async def test_example_connector_falls_back_to_api_when_scrape_blocked(
             "next": None,
         },
     )
-    await seed(db, ["scrape", "api_free"])
+    await seed(owner, ["scrape", "api_free"])
     runner = SourceRunner(db, store, cache, http, config={"recipes_api_key": "k"})
     r = (await runner.sync("recipes-example")).streams[0]
     assert (r.strategy_used, r.items_new, r.errors) == ("api_free", 1, 1)
@@ -92,24 +92,24 @@ def test_csv_row_parsing_and_validation():
         parse_source_row({"key": "k", "name": "N"})
 
 
-async def test_csv_import_upserts_without_wiping_blank_cells(db, tmp_path):
+async def test_csv_import_upserts_without_wiping_blank_cells(db, owner, tmp_path):
     f = tmp_path / "s.csv"
     f.write_text("key,name,url,tier,strategies\nk,One,https://x.test,primary,scrape\n")
     assert await import_csv(db, str(f)) == 1
     f.write_text("key,name,url,tier,strategies\nk,Renamed,https://x.test,,scrape;api_free\n")
     await import_csv(db, str(f))
-    async with db.session() as s:
+    async with owner.session() as s:
         row = (await s.execute(select(Source))).scalar_one()
     assert (row.name, row.tier, row.strategies) == ("Renamed", "primary", ["scrape", "api_free"])
 
 
-async def test_dispatch_enqueues_due_sources_once_per_slot(db, store, cache, http):
+async def test_dispatch_enqueues_due_sources_once_per_slot(db, owner, store, cache, http):
     from sqlalchemy import text
     from tsp.crawl import HttpFetcher  # noqa: F401
     from tsp.jobs import JobContext
     from tsp.sources import SourceChecks
 
-    async with db.session() as s:
+    async with owner.session() as s:
         s.add(
             Source(
                 key="due",

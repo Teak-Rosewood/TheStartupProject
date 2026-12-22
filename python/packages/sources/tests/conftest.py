@@ -62,6 +62,14 @@ async def db(tmp_path):
 
 
 @pytest.fixture
+async def owner(db):
+    """The table owner, for seeding and checking: it sees every organization's rows."""
+    d = Database(URL)
+    yield d
+    await d.dispose()
+
+
+@pytest.fixture
 def store(tmp_path):
     return LocalRawStore(tmp_path / "raw")
 

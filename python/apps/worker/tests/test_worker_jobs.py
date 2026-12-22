@@ -121,7 +121,7 @@ def test_jobs_command_lists_schedules(capsys, monkeypatch, tmp_path):
 # -- sources -> graph ------------------------------------------------------------------------------
 
 
-async def test_fetched_recipes_become_graph_entities_linked_to_topics(parts, db, site):
+async def test_fetched_recipes_become_graph_entities_linked_to_topics(parts, db, owner, site):
     reg = await seeded(parts)
     await run(reg, db, "sources.sync", {"source_key": "recipes-sample"})
     assert set(site.hosts) == {"recipes.example.com"}  # the invented site, served by the fixture
@@ -162,7 +162,7 @@ async def test_fetched_recipes_become_graph_entities_linked_to_topics(parts, db,
     assert (r.new, r.updated) == (0, 0)
 
     # The site changed one recipe: its document follows, without new links.
-    async with db.session() as s:
+    async with owner.session() as s:
         await s.execute(text("UPDATE src_items SET checksum = 'changed' WHERE external_id = '101'"))
     async with db.session() as s:
         r = await ingest_source_items(s, ORG, ["recipes-sample"])
@@ -171,9 +171,9 @@ async def test_fetched_recipes_become_graph_entities_linked_to_topics(parts, db,
     assert links == 3 + 4  # described_in per recipe, plus four "about" links
 
 
-async def test_ingest_ignores_sources_it_was_not_given(parts, db):
+async def test_ingest_ignores_sources_it_was_not_given(parts, db, owner):
     await seeded(parts)
-    async with db.session() as s:
+    async with owner.session() as s:
         other = Source(key="elsewhere", name="E", url="https://e.test", strategies=["scrape"])
         s.add(other)
         await s.flush()
@@ -194,12 +194,12 @@ async def test_ingest_ignores_sources_it_was_not_given(parts, db):
 # -- sources -> trends -> graph series --------------------------------------------------------------
 
 
-async def test_a_spike_in_fetched_items_becomes_a_candidate_and_a_graph_series(parts, db):
+async def test_a_spike_in_fetched_items_becomes_a_candidate_and_a_graph_series(parts, db, owner):
     reg = await seeded(parts)
     now = datetime.now(UTC)
     yesterday = (now - timedelta(days=1)).date()
     noon = datetime.combine(yesterday, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12)
-    async with db.session() as s:
+    async with owner.session() as s:
         source = (
             await s.execute(select(Source).where(Source.key == "recipes-sample"))
         ).scalar_one()
@@ -220,7 +220,7 @@ async def test_a_spike_in_fetched_items_becomes_a_candidate_and_a_graph_series(p
     await run(reg, db, "trends.collect")
     await run(reg, db, "trends.scan")
 
-    async with db.session() as s:
+    async with owner.session() as s:
         cands = (
             (await s.execute(select(CandidateRow).where(CandidateRow.day == yesterday)))
             .scalars()

@@ -11,6 +11,8 @@ Collects interest signals for a set of topics, scores them against a 28-day base
 | Scorer | Turns stored points into a score per topic (maths in `tsp.trends.scorer`, no I/O). |
 | `tr_candidates` | The editor's list for a day: label, score, per-signal components, status `new`, `picked` or `dismissed`. |
 
+**Row-level security.** `tr_topics`, `tr_signals` and `tr_candidates` have the shared organization policy (migration `trends_0003`): a transaction sees only the rows of the organization set with `tsp.db.scope_org`. `TrendsService` scopes each session to the organization it is given, and finding the organizations to collect for and pruning old signals look across them. `CustomFeedSignal` counts only the organization's own sources and the platform's. A signal of your own that reads the database gets the organization as `ctx.org_id` and must scope to it. Rollback: downgrading `trends_0003` drops the policies and touches no data.
+
 ## Built-in signals
 
 - `FeedVolumeSignal(feeds)`: items per hour in RSS/Atom feeds whose title matches a topic's keywords.

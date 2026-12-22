@@ -6,6 +6,7 @@ import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import func, select
+from tsp.db import scope_org
 from tsp.jobs import JobRegistry
 from tsp.sources.models import Item as SourceItem
 from tsp.sources.models import Source
@@ -16,6 +17,7 @@ from tsp.trends import (
     FeedVolumeSignal,
     NotFound,
     SignalRow,
+    TopicRow,
     TrendsConfig,
     TrendsService,
     build_router,
@@ -58,11 +60,11 @@ async def seed_signal(db, org, topic_id, signal, today, base=10, label=None, day
             )
 
 
-async def test_scan_ranks_a_spike_and_ignores_quiet_topics(db, web):
+async def test_scan_ranks_a_spike_and_ignores_quiet_topics(db, owner, web):
     svc = make(db, web)
     fryer, ramen = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
-    await seed_signal(db, ORG, ramen, "feed_volume", today=11)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, ramen, "feed_volume", today=11)
     rows = await svc.scan(ORG, DAY)
     assert [r.label for r in rows] == ["Air fryer"]
     assert (
@@ -72,33 +74,33 @@ async def test_scan_ranks_a_spike_and_ignores_quiet_topics(db, web):
     )
 
 
-async def test_signals_add_up_with_weights(db, web):
+async def test_signals_add_up_with_weights(db, owner, web):
     svc = make(db, web, config={"weights": {"gdelt_volume": 0.5}})
     fryer, _ = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
     solo = (await svc.scan(ORG, DAY))[0].score
-    await seed_signal(db, ORG, fryer, "gdelt_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "gdelt_volume", today=80)
     both = (await svc.scan(ORG, DAY))[0]
     assert both.score > solo and set(both.components) == {"feed_volume", "gdelt_volume"}
 
 
-async def test_emerging_term_becomes_a_candidate_without_a_topic(db, web):
+async def test_emerging_term_becomes_a_candidate_without_a_topic(db, owner, web):
     svc = make(db, web)
     await seed_topics(svc, db)
-    await seed_signal(db, ORG, None, "emerging_terms", today=40, label="tamarind candy")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=40, label="tamarind candy")
     (row,) = await svc.scan(ORG, DAY)
     assert (row.label, row.topic_id) == ("tamarind candy", None)
 
 
-async def test_regions_are_scored_separately(db, web):
+async def test_regions_are_scored_separately(db, owner, web):
     """A spike in one region is not diluted by a big, flat series in another, and the same topic
     trending in two regions is two candidates."""
     svc = make(db, web)
     fryer, ramen = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80, region="IN")
-    await seed_signal(db, ORG, fryer, "feed_volume", today=1000, base=1000, region="US")
-    await seed_signal(db, ORG, ramen, "feed_volume", today=80, region="IN")
-    await seed_signal(db, ORG, ramen, "feed_volume", today=80, region="US")
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80, region="IN")
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=1000, base=1000, region="US")
+    await seed_signal(owner, ORG, ramen, "feed_volume", today=80, region="IN")
+    await seed_signal(owner, ORG, ramen, "feed_volume", today=80, region="US")
     rows = await svc.scan(ORG, DAY)
     assert sorted((r.label, r.region) for r in rows) == [
         ("Air fryer", "IN"),
@@ -107,15 +109,15 @@ async def test_regions_are_scored_separately(db, web):
     ]
 
 
-async def test_near_identical_labels_are_merged(db, web):
+async def test_near_identical_labels_are_merged(db, owner, web):
     svc = make(db, web)
     await seed_topics(svc, db)
-    await seed_signal(db, ORG, None, "emerging_terms", today=40, label="Tamarind Candy")
-    await seed_signal(db, ORG, None, "emerging_terms", today=30, label="tamarind  candy")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=40, label="Tamarind Candy")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=30, label="tamarind  candy")
     assert len(await svc.scan(ORG, DAY)) == 1
 
 
-async def test_embedding_dedupe_and_notify(db, web):
+async def test_embedding_dedupe_and_notify(db, owner, web):
     seen = []
 
     async def embed(texts):
@@ -126,9 +128,9 @@ async def test_embedding_dedupe_and_notify(db, web):
 
     svc = make(db, web, embed=embed, notify=notify)
     await seed_topics(svc, db)
-    await seed_signal(db, ORG, None, "emerging_terms", today=40, label="tamarind candy")
-    await seed_signal(db, ORG, None, "emerging_terms", today=40, label="candy of tamarind")
-    await seed_signal(db, ORG, None, "emerging_terms", today=40, label="kimchi jar")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=40, label="tamarind candy")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=40, label="candy of tamarind")
+    await seed_signal(owner, ORG, None, "emerging_terms", today=40, label="kimchi jar")
     rows = await svc.scan(ORG, DAY)
     assert len(rows) == 2
     assert seen == [(ORG, DAY, sorted(r.label for r in rows))]
@@ -136,17 +138,17 @@ async def test_embedding_dedupe_and_notify(db, web):
     assert len(seen) == 1  # a re-scan adds nothing new, so nobody is notified twice
 
 
-async def test_rescan_keeps_decisions_and_updates_new_scores(db, web):
+async def test_rescan_keeps_decisions_and_updates_new_scores(db, owner, web):
     svc = make(db, web)
     fryer, ramen = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
-    await seed_signal(db, ORG, ramen, "feed_volume", today=90)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, ramen, "feed_volume", today=90)
     rows = await svc.scan(ORG, DAY)
     by = {r.label: r for r in rows}
     async with db.session() as s:
         await svc.pick(s, ORG, by["Ramen"].id, "ed", "lead story")
         await svc.dismiss(s, ORG, by["Air fryer"].id, "ed")
-    async with db.session() as s:
+    async with owner.session() as s:
         s.add(
             SignalRow(
                 org_id=ORG,
@@ -162,10 +164,10 @@ async def test_rescan_keeps_decisions_and_updates_new_scores(db, web):
     assert again["Air fryer"].status == "dismissed"
 
 
-async def test_decisions_are_org_scoped_and_final(db, web):
+async def test_decisions_are_org_scoped_and_final(db, owner, web):
     svc = make(db, web)
     fryer, _ = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
     (row,) = await svc.scan(ORG, DAY)
     async with db.session() as s:
         with pytest.raises(NotFound):
@@ -176,20 +178,20 @@ async def test_decisions_are_org_scoped_and_final(db, web):
         assert await svc.candidates(s, OTHER, DAY) == []
 
 
-async def test_inactive_topics_are_not_scored(db, web):
+async def test_inactive_topics_are_not_scored(db, owner, web):
     svc = make(db, web)
     fryer, _ = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
     async with db.session() as s:
         await svc.upsert_topic(s, ORG, "air-fryer", "Air fryer", ["air fryer"], active=False)
     assert await svc.scan(ORG, DAY) == []
 
 
-async def test_orgs_do_not_see_each_others_signals(db, web):
+async def test_orgs_do_not_see_each_others_signals(db, owner, web):
     svc = make(db, web)
     fryer, _ = await seed_topics(svc, db)
     await seed_topics(svc, db, OTHER)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
     assert await svc.scan(OTHER, DAY) == []
 
 
@@ -201,7 +203,7 @@ def rss(*titles, at):
     return f"<rss><channel>{items}</channel></rss>"
 
 
-async def test_collect_stores_points_and_replaces_the_overlap(db, web):
+async def test_collect_stores_points_and_replaces_the_overlap(db, owner, web):
     now = datetime(2026, 3, 1, 12, 30, tzinfo=UTC)
     stamp = "Sun, 01 Mar 2026 12:10:00 +0000"
     web.pages["https://f.test/rss"] = (200, rss("air fryer tips", "air fryer deals", at=stamp))
@@ -211,7 +213,7 @@ async def test_collect_stores_points_and_replaces_the_overlap(db, web):
     assert (
         await svc.collect(ORG, "feed_volume", now=now) == 1
     )  # same hour again: replaced, not doubled
-    async with db.session() as s:
+    async with owner.session() as s:
         total = (await s.execute(select(func.sum(SignalRow.value)))).scalar_one()
     assert total == 2
 
@@ -230,8 +232,8 @@ async def test_failing_signal_is_skipped_in_collect_all(db, web):
     assert done == {f"{ORG}/feed_volume": 1}
 
 
-async def test_custom_feed_signal_reads_a_sources_stream(db, web):
-    async with db.session() as s:
+async def test_custom_feed_signal_reads_a_sources_stream(db, owner, web):
+    async with owner.session() as s:
         src = Source(key="blog", name="Blog", url="https://b.test", strategies=["scrape"])
         s.add(src)
         await s.flush()
@@ -250,17 +252,17 @@ async def test_custom_feed_signal_reads_a_sources_stream(db, web):
     svc = make(db, web, {"source:blog": CustomFeedSignal("blog", "posts")})
     await seed_topics(svc, db)
     assert await svc.collect(ORG, "source:blog", now=datetime(2026, 3, 1, 12, tzinfo=UTC)) == 1
-    async with db.session() as s:
+    async with owner.session() as s:
         (row,) = (await s.execute(select(SignalRow))).scalars().all()
     assert row.value == 2 and row.signal == "source:blog"
 
 
-async def test_prune_drops_old_signals(db, web):
+async def test_prune_drops_old_signals(db, owner, web):
     svc = make(db, web, config={"keep_days": 30})
     fryer, _ = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=1, days=60)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=1, days=60)
     await svc.prune(now=END)
-    async with db.session() as s:
+    async with owner.session() as s:
         oldest = (await s.execute(select(func.min(SignalRow.at)))).scalar_one()
     assert oldest >= END - timedelta(days=30)
 
@@ -278,10 +280,10 @@ async def test_jobs_register_and_run(db, web):
 
 
 @pytest.fixture
-async def api(db, web):
+async def api(db, owner, web):
     svc = make(db, web)
     fryer, _ = await seed_topics(svc, db)
-    await seed_signal(db, ORG, fryer, "feed_volume", today=80)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80)
     await svc.scan(ORG, DAY)
 
     async def session():
@@ -324,3 +326,38 @@ async def test_audit_entry_written_for_decision(db, web, api):
             "trends.candidate_dismissed"
         ]
     assert isinstance(CandidateRow.__tablename__, str)
+
+
+async def test_custom_feed_signal_ignores_another_organizations_source(db, owner, web):
+    async with owner.session() as s:
+        src = Source(key="blog", name="Blog", url="https://b.test", org_id=OTHER)
+        s.add(src)
+        await s.flush()
+        s.add(
+            SourceItem(
+                source_id=src.id,
+                stream="posts",
+                external_id="1",
+                checksum="x",
+                fetched_at=datetime(2026, 3, 1, 9, 5, tzinfo=UTC),
+                meta={"title": "Ramen at home"},
+            )
+        )
+    svc = make(db, web, {"source:blog": CustomFeedSignal("blog", "posts")})
+    await seed_topics(svc, db)
+    await seed_topics(svc, db, OTHER)
+    now = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    assert await svc.collect(ORG, "source:blog", now=now) == 0
+    assert await svc.collect(OTHER, "source:blog", now=now) == 1
+
+
+async def test_the_database_hides_another_organizations_topics(db, web):
+    svc = make(db, web)
+    await seed_topics(svc, db)
+    async with db.session() as s:
+        assert (await s.execute(select(TopicRow))).first() is None  # no organization named
+    async with db.session() as s:
+        await scope_org(s, OTHER)
+        assert (await s.execute(select(TopicRow))).first() is None
+        await scope_org(s, ORG)
+        assert len((await s.execute(select(TopicRow))).all()) == 2

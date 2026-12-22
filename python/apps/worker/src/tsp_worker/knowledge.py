@@ -17,7 +17,7 @@ from datetime import date
 
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.db import Database, rescope_org
+from tsp.db import Database, rescope_org, scope_org
 from tsp.graph import Document, Entity, GraphService, SeriesService
 from tsp.sources import Source
 from tsp.sources.models import Item as SourceItem
@@ -55,7 +55,7 @@ async def ingest_source_items(
 
     Safe to repeat: an item is matched to its document by ``source_ref`` and only rewritten when its
     checksum changed. Links are added for new items only, so a re-fetch does not duplicate them."""
-    await rescope_org(session, org_id)  # the graph's rows are protected per organization
+    await rescope_org(session, org_id)  # sources, topics and graph rows are per organization
     ref = func.concat(REF_PREFIX, cast(SourceItem.id, Text))
     rows = (
         await session.execute(
@@ -63,6 +63,7 @@ async def ingest_source_items(
             .join(Source, Source.id == SourceItem.source_id)
             .outerjoin(Document, (Document.org_id == org_id) & (Document.source_ref == ref))
             .where(Source.key.in_(list(source_keys)))
+            .where(or_(Source.org_id.is_(None), Source.org_id == org_id))
             .where(
                 or_(
                     Document.id.is_(None),
@@ -135,6 +136,7 @@ def trend_score_recorder(
         if not with_topic:
             return
         async with db.session() as s:
+            await scope_org(s, org_id)
             keys = dict(
                 (
                     await s.execute(

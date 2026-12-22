@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from tsp.cache import cache_from_url
 from tsp.crawl import HttpFetcher
-from tsp.db import Database
+from tsp.db import Database, scope_all_orgs
 
 from .checks import SourceChecks
 from .models import Run, Source
@@ -65,6 +65,7 @@ async def import_csv(db: Database, path: str) -> int:
     with open(path, newline="", encoding="utf-8") as f:
         rows = [parse_source_row(r) for r in csv.DictReader(f)]
     async with db.session() as s:
+        await scope_all_orgs(s)  # an operator's import: platform sources and any organization's
         for values in rows:
             stmt = insert(Source).values(**values)
             await s.execute(
@@ -128,12 +129,14 @@ async def _run(args: argparse.Namespace, url: str) -> int:
             print(f"imported {await import_csv(db, args.csv)} sources")
         elif args.cmd == "list":
             async with db.session() as s:
+                await scope_all_orgs(s)
                 for r in (await s.execute(select(Source).order_by(Source.key))).scalars():
                     print(
                         f"{r.key:24} {'on ' if r.enabled else 'OFF'} {','.join(r.strategies):32} {r.url}"
                     )
         elif args.cmd == "status":
             async with db.session() as s:
+                await scope_all_orgs(s)
                 last = (
                     select(Run.source_id, func.max(Run.started_at).label("at"))
                     .group_by(Run.source_id)
@@ -163,6 +166,7 @@ async def _run(args: argparse.Namespace, url: str) -> int:
         elif args.cmd == "check":
             checks = SourceChecks(db, http, cache)
             async with db.session() as s:
+                await scope_all_orgs(s)
                 keys = (
                     [args.source]
                     if args.source
