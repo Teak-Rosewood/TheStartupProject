@@ -10,6 +10,7 @@ How long each kind of data stays, and why. Engineering should implement these as
 | Content users create | life of the account; removed from live systems within 30 days of deletion | contract |
 | Consent records (which document version, when) | life of the account plus 3 years | proof of consent |
 | Audit log of administrative actions | 1 year online, then archived up to 3 years | security and accountability |
+| Audit evidence (member and API key ids and roles, staff actions, scan results) | at least the audit period plus one year **(verify with your auditor)** | showing that controls operated; holds no names or email addresses |
 | Application and security logs | {{log_retention_days}} days in India | Indian CERT-In directions require retaining ICT logs for a rolling 180 days within India **(verify applicability)**; the stack default is shorter and must be raised for production |
 | Tax invoices and payment records | 8 years from the end of the financial year **(verify with your CA)** | GST and company law; these are not deleted when an account is deleted, only de-identified where possible |
 | Database backups (continuous WAL plus weekly full) | about 4 weeks | disaster recovery; deleted data leaves backups within this cycle |

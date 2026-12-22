@@ -12,6 +12,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 
+from . import evidence
 from .documents import Document, Manifest
 from .identity import IdentityProvider
 from .models import Consent, DataRequest
@@ -45,6 +46,7 @@ class Compliance:
     Other modules join in with ``register_exporter`` / ``register_eraser``, so this module never
     imports them. Exporters return JSON-serializable data about the user; erasers delete or
     anonymize it. Records the law requires you to keep (tax invoices) are anonymized, not deleted.
+    ``register_evidence`` adds what a module can show an auditor (:mod:`tsp.compliance.evidence`).
     """
 
     def __init__(
@@ -66,12 +68,37 @@ class Compliance:
         self.on_deletion_requested = on_deletion_requested
         self._exporters: dict[str, Exporter] = {"compliance": self._export_own_records}
         self._erasers: dict[str, Eraser] = {"compliance": self._erase_own_records}
+        self._evidence: dict[str, evidence.Registered] = {}
+        for name, fn, kind in evidence.BUILT_IN:
+            self.register_evidence(name, fn, kind=kind)
 
     def register_exporter(self, name: str, fn: Exporter) -> None:
         self._exporters[name] = fn
 
     def register_eraser(self, name: str, fn: Eraser) -> None:
         self._erasers[name] = fn
+
+    # -- audit evidence ------------------------------------------------------------------------
+
+    def register_evidence(
+        self, name: str, fn: evidence.Collector, *, kind: str = evidence.SNAPSHOT
+    ) -> None:
+        evidence.register(self._evidence, name, fn, kind)
+
+    async def collect_evidence(
+        self, session: AsyncSession, *, now: datetime | None = None, everything: bool = False
+    ) -> evidence.CollectResult:
+        """Add the evidence that is due (:func:`tsp.compliance.evidence.collect`). The caller
+        commits."""
+        return await evidence.collect(session, self._evidence, now=now, everything=everything)
+
+    async def run_evidence_job(self, session: AsyncSession) -> None:
+        """For a daily scheduled job: keep what could be collected, then raise for what could not,
+        so that the job is retried and shows as failed. A retry only runs what is still missing."""
+        result = await self.collect_evidence(session)
+        if result.failed:
+            await session.commit()
+            raise RuntimeError(f"evidence collectors failed: {', '.join(sorted(result.failed))}")
 
     # -- consent -----------------------------------------------------------------------------
 

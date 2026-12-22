@@ -8,7 +8,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | FastAPI app factory, Cognito JWT verification, async SQL and migrations, Valkey helpers, DynamoDB helper, optional tracing and error tracking | tsp-server, tsp-auth, tsp-db, tsp-cache, tsp-nosql, tsp-telemetry | [docs/aws/13-library-modules.md](docs/aws/13-library-modules.md) |
 | AWS CDK constructs: edge, server, auth, SQL, NoSQL, cache, CI/CD | tsp-infra | [docs/aws/README.md](docs/aws/README.md) |
 | Users, organizations, invites, API keys; staff console with its own MFA login | tsp-accounts, tsp-admin | [docs/modules/accounts-admin.md](docs/modules/accounts-admin.md) |
-| Append-only audit log; consent, data export and deletion, legal document rendering | tsp-audit, tsp-compliance | [docs/modules/compliance.md](docs/modules/compliance.md) |
+| Append-only audit log; consent, data export and deletion, legal document rendering, SOC 2 / ISO 27001 evidence | tsp-audit, tsp-compliance | [docs/modules/compliance.md](docs/modules/compliance.md) |
 | Razorpay and Stripe, GST invoices, credits ledger, entitlements | tsp-payments | [docs/modules/payments.md](docs/modules/payments.md) |
 | Postgres job queue and schedules; email, push, SMS, in-app notifications, outbound webhooks | tsp-jobs, tsp-notify | [docs/modules/jobs-notify.md](docs/modules/jobs-notify.md) |
 | Waitlist, first-party events, attribution, referrals, metrics | tsp-growth | [docs/modules/growth.md](docs/modules/growth.md) |

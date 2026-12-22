@@ -39,4 +39,6 @@ A small team's minimum before real users arrive. Tick them off; most take an aft
 - [ ] A way for researchers to reach you: `SECURITY.md`, `security.txt`.
 
 ## Later, when customers ask
+Turn on [audit evidence](../modules/compliance.md#audit-evidence) early: it can only record the months it was running for.
+
 Independent penetration test; SOC 2 Type I then II or ISO 27001; vendor-risk questionnaires; SSO/SAML for enterprise customers; a data-processing agreement ([template](../legal/dpa.md)).

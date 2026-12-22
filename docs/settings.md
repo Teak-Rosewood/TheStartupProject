@@ -30,6 +30,8 @@ Copy `.env.example` to `.env` for local work; real environment variables win ove
 | `TSP_LEGAL_MANIFEST` | `/app/legal/documents.json` | The rendered legal documents manifest (`make legal-render`). |
 | `TSP_JOBS_INLINE` | `1` | `0` when you run `tsp-jobs worker` separately instead of inside the API. |
 | `JOBS_METRICS` | off | `cloudwatch` sends each job queue's age, due, running and dead counts to CloudWatch (`TSP/Jobs`) every minute. |
+| `EVIDENCE_GITHUB_REPO` | none | `owner/name`; each month's runs of `security.yml` and `backup-drill.yml` become [audit evidence](modules/compliance.md#audit-evidence). |
+| `EVIDENCE_GITHUB_TOKEN` | none | Token that may read Actions, needed when that repository is private. |
 
 ## Sign-in and staff console
 

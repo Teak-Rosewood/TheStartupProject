@@ -188,7 +188,7 @@ def test_housekeeping_and_schedules_are_registered(client):
     reg = build_registry(
         client.app_.state.notifier, compliance=client.app_.state.compliance, payments=None
     )
-    assert {"compliance-deletions", "housekeeping"} <= set(reg.schedules)
+    assert {"compliance-deletions", "compliance-evidence", "housekeeping"} <= set(reg.schedules)
     assert "payments.issue_missing_invoices" not in reg.handlers
 
 

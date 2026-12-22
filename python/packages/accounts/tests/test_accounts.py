@@ -16,7 +16,7 @@ from tsp.accounts import (
 from tsp.accounts.models import ApiKey, Invite, Membership
 from tsp.accounts.service import InviteError
 from tsp.audit import Actor, AuditLog
-from tsp.db import scope_all_orgs, scope_org
+from tsp.db import all_orgs_scope, scope_all_orgs, scope_org
 
 A, B, C = "sub-a", "sub-b", "sub-c"
 
@@ -224,9 +224,10 @@ async def test_mutations_are_audited(db, acc):
 
 
 async def test_compliance_export_and_erase(db, acc):
-    registry = SimpleNamespace(exporters={}, erasers={})
+    registry = SimpleNamespace(exporters={}, erasers={}, evidence={})
     registry.register_exporter = lambda n, f: registry.exporters.__setitem__(n, f)
     registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
     acc.register_with_compliance(registry)
     async with db.session() as s:
         await user(acc, s, A, "a@example.com")
@@ -252,10 +253,37 @@ async def test_compliance_export_and_erase(db, acc):
         ]
 
 
+async def test_access_review_evidence_lists_roles_and_keys_without_personal_data(db, acc):
+    registry = SimpleNamespace(evidence={})
+    registry.register_exporter = lambda n, f: None
+    registry.register_eraser = lambda n, f: None
+    registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
+    acc.register_with_compliance(registry)
+    async with db.session() as s:
+        await user(acc, s, A, "a@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        key, secret = await acc.create_api_key(s, org.id, A, "ci")
+    async with db.session() as s:
+        async with all_orgs_scope(s):
+            members = await registry.evidence["org-members"](s, None)
+            keys = await registry.evidence["api-keys"](s, None)
+            sso = await registry.evidence["sso-connections"](s, None)
+    assert [(m["org"], m["user"], m["role"], m["disabled"]) for m in members["members"]] == [
+        (org.id, A, "owner", False)
+    ]
+    assert [(k["id"], k["created_by"], k["revoked_at"]) for k in keys["keys"]] == [
+        (key.id, A, None)
+    ]
+    text_of = f"{members} {keys} {sso}"
+    assert "a@example.com" not in text_of and secret not in text_of and key.key_hash not in text_of
+    assert sso == {"connections": []}
+
+
 async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
     registry = SimpleNamespace(exporters={}, erasers={})
     registry.register_exporter = lambda n, f: None
     registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_evidence = lambda n, f: None
     acc.register_with_compliance(registry)
     async with db.session() as s:
         await user(acc, s, A)

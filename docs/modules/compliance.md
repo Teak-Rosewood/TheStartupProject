@@ -21,6 +21,18 @@ Every route declares its response model (`LegalDocumentsOut`, `LegalConfigOut`, 
 
 Other modules plug in without being imported: `compliance.register_exporter("notes", fn)` and `register_eraser`. Records the law requires you to keep (tax invoices) must be anonymized by their eraser, not deleted.
 
+## Audit evidence
+For a SOC 2 or ISO 27001 audit, `tsp.compliance` keeps a dated record of what the running product can show about itself. It is a starting point for an auditor, not a certificate: policies, training, supplier reviews and physical security are still yours to document, and `tsp/compliance/controls.py` lists those as manual.
+
+- **Controls** (`controls.py`): each names its SOC 2 criteria and ISO 27001:2022 Annex A ids, what the kit already does, which collectors evidence it and what a person still has to do. Edit the list to match your own scope.
+- **Collectors**: a *snapshot* runs once a month (members and roles, API keys, SSO connections, the database's role, row-level security and append-only triggers). An *activity* collector runs once a month has ended (staff actions with their reasons, access changes, audit counts, data requests, consents, security and backup-drill workflow runs). Add your own with `compliance.register_evidence(name, fn, kind=SNAPSHOT or ACTIVITY)`; `fn(session, period)` returns JSON.
+- **Schedule**: the sample API runs `compliance.collect_evidence` daily at 01:30 UTC and collects whatever is due. A collector that fails does not stop the others; the job then fails, is retried and runs only what is still missing.
+- **Storage**: the `evidence` table (migration `compliance_0002`) rejects updates, deletes and truncation, and keeps the SHA-256 of each record. Records hold pseudonymous user ids, never names or email addresses, so erasing a person does not rewrite them. A database owner can still drop the trigger, as with the audit log.
+- **Staff console → Audit evidence** (superadmins only): the status of each control for a month, *Collect now* (today's state, including the month so far) and a zip for the auditor with the control list, one JSON file per record and a manifest of checksums. Collections and downloads are written to the audit log.
+- **CI results**: set `EVIDENCE_GITHUB_REPO=owner/name` (and `EVIDENCE_GITHUB_TOKEN` for a private repository) to include the runs of `security.yml` and `backup-drill.yml`. A drill that is skipped because no AWS account is connected shows as skipped.
+
+A collection can only be made of the present. A month that passed before the job was running has no snapshot, so switch it on before the audit window starts.
+
 ## Wiring (see `python/apps/api`)
 ```python
 compliance = Compliance(manifest, store=S3ExportStore(bucket), identity=CognitoIdentity(pool_id))

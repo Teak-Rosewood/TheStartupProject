@@ -13,7 +13,9 @@ LEGAL_SRC = Path(__file__).parents[4] / "docs" / "legal"
 async def _drop(d: Database) -> None:
     async with d.session() as s:
         await s.execute(
-            text("DROP TABLE IF EXISTS consents, data_requests, audit_log, alembic_version CASCADE")
+            text(
+                "DROP TABLE IF EXISTS consents, data_requests, evidence, audit_log, alembic_version CASCADE"
+            )
         )
         await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
 

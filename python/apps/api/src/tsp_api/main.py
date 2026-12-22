@@ -28,12 +28,14 @@ from tsp.cms import build_router as cms_router
 from tsp.cms import register_jobs as cms_jobs
 from tsp.cms.admin import CMS_VIEWS
 from tsp.compliance import (
+    ACTIVITY,
     CognitoIdentity,
     Compliance,
     LocalExportStore,
     Manifest,
     S3ExportStore,
     build_router,
+    github_runs,
     make_guards,
 )
 from tsp.crawl import (
@@ -240,7 +242,24 @@ def build_compliance(settings: Settings, **hooks: Any) -> Compliance:
     c = Compliance(manifest, store=store, identity=identity, **hooks)
     c.register_exporter("notes", export_notes)
     c.register_eraser("notes", erase_notes)
+    register_ci_evidence(c)
     return c
+
+
+def register_ci_evidence(compliance: Compliance, env: Mapping[str, str] | None = None) -> None:
+    """With ``EVIDENCE_GITHUB_REPO=owner/name``, each month's runs of the security and
+    backup-drill workflows become audit evidence. A private repository also needs
+    ``EVIDENCE_GITHUB_TOKEN``, a token that may only read Actions."""
+    e = os.environ if env is None else env
+    repo = e.get("EVIDENCE_GITHUB_REPO")
+    if not repo:
+        return
+    token = e.get("EVIDENCE_GITHUB_TOKEN") or None
+    for name, workflow in (
+        ("security-scans", "security.yml"),
+        ("backup-drills", "backup-drill.yml"),
+    ):
+        compliance.register_evidence(name, github_runs(repo, workflow, token=token), kind=ACTIVITY)
 
 
 def build_uploads(settings: Settings) -> Uploads:

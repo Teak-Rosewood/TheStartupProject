@@ -13,6 +13,7 @@ dependencies = [
   "sqlalchemy[asyncio]>=2",
   "fastapi>=0.110",
   "aioboto3>=13",
+  "httpx>=0.24",
   "tsp-db",
   "tsp-audit",
 ]

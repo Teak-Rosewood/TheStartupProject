@@ -28,7 +28,7 @@ Last updated 2026-12-17. "Planned" items are scheduled in the order listed in th
 - The first live deployment has not happened; runbooks and costs are unverified against a real account. [Status](../status.md) keeps the current list of what is built, what has met only fakes, and what is known to be broken.
 - Production keeps CloudWatch logs 180 days, which Indian CERT-In directions expect for security-relevant logs **(verify)**; the dev stage keeps 14 (`python/apps/infra/config/`).
 - The web app and landing site have never been served from a real CloudFront distribution.
-- No single sign-on per organization (SAML or OIDC), no SOC 2 / ISO 27001 evidence collection, no penetration-test guidance beyond the checklist.
+- No single sign-on per organization (SAML or OIDC), no penetration-test guidance beyond the checklist. SOC 2 / ISO 27001 [evidence collection](../modules/compliance.md#audit-evidence) covers what the product can show about itself; the policies and reviews an auditor also asks for are yours to write.
 - The web app's own screens are in English only (story content can be in several languages). A status page is yours to set up on a hosted service; set `STATUS_URL` and the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime)).
 
 ## Not covered at all (decide deliberately)
