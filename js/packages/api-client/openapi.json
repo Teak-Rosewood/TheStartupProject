@@ -3492,6 +3492,34 @@
         "title": "KvOut",
         "type": "object"
       },
+      "LanguageIn": {
+        "properties": {
+          "language": {
+            "description": "A language code such as en or hi",
+            "pattern": "^[a-z]{2,3}$",
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "LanguageIn",
+        "type": "object"
+      },
+      "LanguageOut": {
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "title": "LanguageOut",
+        "type": "object"
+      },
       "LeadStatus": {
         "properties": {
           "status": {
@@ -3637,6 +3665,18 @@
             ],
             "description": "Set only when the identity provider verified it",
             "title": "Email"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The interface language they chose, or null to follow the browser",
+            "title": "Language"
           },
           "name": {
             "anyOf": [
@@ -10944,6 +10984,44 @@
           }
         },
         "summary": "Export Status"
+      }
+    },
+    "/api/me/language": {
+      "put": {
+        "operationId": "set_language_api_me_language_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LanguageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Language"
       }
     },
     "/api/me/notifications": {

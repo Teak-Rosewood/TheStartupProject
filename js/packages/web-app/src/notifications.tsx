@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
 
 export type Notice = Schemas["NotificationOut"];
 
@@ -19,13 +20,14 @@ export function noticeLink(url: string | null): { inApp: string } | { href: stri
 }
 
 function When({ at }: { at: string }) {
-  const d = new Date(at);
-  return <time dateTime={at}>{Number.isNaN(d.getTime()) ? at : d.toLocaleString()}</time>;
+  const { dateTime } = useI18n();
+  return <time dateTime={at}>{Number.isNaN(new Date(at).getTime()) ? at : dateTime(at)}</time>;
 }
 
 /** The header's Notifications button: unread count, the latest notices, and "Mark all as read". */
 export function Notifications() {
   const { client } = useSession();
+  const { t } = useI18n();
   const [data, setData] = useState<Schemas["NotificationsOut"] | null>(null);
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function Notifications() {
   useEffect(load, [load]);
 
   if (!data) return null;
-  const label = data.unread ? `Notifications (${data.unread})` : "Notifications";
+  const label = data.unread ? t("notifications.unread", { unread: data.unread }) : t("notifications.title");
 
   const toggle = () => {
     if (!open) load();
@@ -60,10 +62,10 @@ export function Notifications() {
         {label}
       </button>
       {open && (
-        <section aria-label="Notifications">
+        <section aria-label={t("notifications.title")}>
           {err && <p role="alert">{err}</p>}
           {data.items.length === 0 ? (
-            <p>Nothing yet.</p>
+            <p>{t("notifications.none")}</p>
           ) : (
             <ul>
               {data.items.map((n) => {
@@ -91,7 +93,7 @@ export function Notifications() {
               })}
             </ul>
           )}
-          {data.unread > 0 && <button onClick={markAll}>Mark all as read</button>}
+          {data.unread > 0 && <button onClick={markAll}>{t("notifications.markAll")}</button>}
         </section>
       )}
     </>

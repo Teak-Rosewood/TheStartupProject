@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "./session";
+import { rich, useI18n } from "./i18n";
 import { message, useAsync, when } from "./stories";
 import { WebhooksApi, type Delivery, type Endpoint } from "./webhooksApi";
 
 /** Owners and admins manage an organization's webhooks. */
 export const canManageWebhooks = (role: string) => role === "owner" || role === "admin";
 
-const STATUS_LABELS: Record<string, string> = { pending: "Sending", delivered: "Delivered", failed: "Failed" };
+const STATUSES = ["pending", "delivered", "failed"] as const;
 
 function useWebhooks() {
   const { orgId = "" } = useParams();
@@ -26,38 +27,37 @@ export function Webhooks() {
   const endpoints = useAsync(() => api.list(), [api]);
   const [version, setVersion] = useState(0);
   const [secret, setSecret] = useState<{ url: string; secret: string } | null>(null);
-  if (!org) return <p>Organization not found.</p>;
-  if (!canManageWebhooks(org.role)) return <p>Only owners and admins of {org.name} manage webhooks.</p>;
+  const { t } = useI18n();
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
+  if (!canManageWebhooks(org.role)) return <p>{t("webhooks.ownersOnly", { org: org.name })}</p>;
   const reload = () => {
     endpoints.reload();
     setVersion((v) => v + 1);
   };
   return (
     <section>
-      <h1>Webhooks</h1>
+      <h1>{t("webhooks.title")}</h1>
       <p>
-        {org.name}'s own systems get signed JSON when the events they pick happen. Each request carries a{" "}
-        <code>Webhook-Signature</code> header to check with the endpoint's secret. An endpoint whose deliveries
-        keep failing is turned off; send it a test, then turn it back on.{" "}
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        {rich(t("webhooks.intro", { org: org.name }), { header: <code>Webhook-Signature</code> })}{" "}
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
       {secret && (
         <p role="status">
-          Copy the signing secret for {secret.url} now; it is not shown again: <code>{secret.secret}</code>{" "}
-          <button onClick={() => setSecret(null)}>Done</button>
+          {t("webhooks.copySecret", { url: secret.url })} <code>{secret.secret}</code>{" "}
+          <button onClick={() => setSecret(null)}>{t("webhooks.done")}</button>
         </p>
       )}
-      <h2>Endpoints</h2>
+      <h2>{t("webhooks.endpoints")}</h2>
       {endpoints.error && <p role="alert">{endpoints.error}</p>}
-      {endpoints.data && endpoints.data.length === 0 && <p>No endpoints yet.</p>}
+      {endpoints.data && endpoints.data.length === 0 && <p>{t("webhooks.noEndpoints")}</p>}
       {endpoints.data && endpoints.data.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>URL</th>
-              <th>Events</th>
-              <th>Secret</th>
-              <th>State</th>
+              <th>{t("webhooks.url")}</th>
+              <th>{t("webhooks.events")}</th>
+              <th>{t("webhooks.secret")}</th>
+              <th>{t("webhooks.state")}</th>
               <th />
             </tr>
           </thead>
@@ -69,7 +69,7 @@ export function Webhooks() {
         </table>
       )}
       <NewEndpoint api={api} onAdded={(url, s) => { setSecret({ url, secret: s }); reload(); }} />
-      <h2>Latest deliveries</h2>
+      <h2>{t("webhooks.latest")}</h2>
       <DeliveryLog api={api} endpoints={endpoints.data ?? []} version={version} />
     </section>
   );
@@ -85,6 +85,7 @@ function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints:
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const { t, label } = useI18n();
 
   const load = useCallback(
     async (before?: string) => {
@@ -102,14 +103,14 @@ function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints:
   useEffect(() => {
     void load();
   }, [load, version, tick]);
-  const refresh = () => setTick((t) => t + 1);
+  const refresh = () => setTick((n) => n + 1);
 
   return (
     <>
       <label>
-        Endpoint{" "}
+        {t("webhooks.endpoint")}{" "}
         <select value={endpointId} onChange={(e) => setEndpointId(e.target.value)}>
-          <option value="">All</option>
+          <option value="">{t("common.all")}</option>
           {endpoints.map((ep) => (
             <option key={ep.id} value={ep.id}>
               {ep.url}
@@ -118,29 +119,29 @@ function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints:
         </select>
       </label>{" "}
       <label>
-        Status{" "}
+        {t("webhooks.status")}{" "}
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All</option>
-          {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
+          <option value="">{t("common.all")}</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {label("deliveryStatus", s)}
             </option>
           ))}
         </select>
       </label>{" "}
-      <button onClick={refresh}>Refresh</button>
+      <button onClick={refresh}>{t("webhooks.refresh")}</button>
       {error && <p role="alert">{error}</p>}
-      {rows && rows.length === 0 && <p>{endpointId || status ? "No deliveries match." : "Nothing sent yet."}</p>}
+      {rows && rows.length === 0 && <p>{endpointId || status ? t("webhooks.noMatch") : t("webhooks.nothingSent")}</p>}
       {rows && rows.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Event</th>
-              <th>Sent to</th>
-              <th>Status</th>
-              <th>Attempts</th>
-              <th>Last error</th>
-              <th>Created</th>
+              <th>{t("webhooks.event")}</th>
+              <th>{t("webhooks.sentTo")}</th>
+              <th>{t("webhooks.status")}</th>
+              <th>{t("webhooks.attempts")}</th>
+              <th>{t("webhooks.lastError")}</th>
+              <th>{t("webhooks.created")}</th>
               <th />
             </tr>
           </thead>
@@ -151,7 +152,7 @@ function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints:
           </tbody>
         </table>
       )}
-      {more && rows && <button onClick={() => void load(rows[rows.length - 1].id)}>Show older</button>}
+      {more && rows && <button onClick={() => void load(rows[rows.length - 1].id)}>{t("webhooks.older")}</button>}
     </>
   );
 }
@@ -170,6 +171,8 @@ function EndpointRow({
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const i18n = useI18n();
+  const { t } = i18n;
   const run = (fn: () => Promise<void>) => async () => {
     setErr(null);
     setNote(null);
@@ -185,33 +188,34 @@ function EndpointRow({
         <code>{ep.url}</code>
         {ep.description && <div>{ep.description}</div>}
       </td>
-      <td>{ep.events.includes("*") ? "All events" : ep.events.join(", ")}</td>
+      <td>{ep.events.includes("*") ? t("webhooks.allEvents") : ep.events.join(", ")}</td>
       <td>…{ep.secret_hint}</td>
       <td>
         {ep.disabled_at ? (
           <>
-            Turned off {when(ep.disabled_at)}
+            {t("webhooks.turnedOff", { when: when(ep.disabled_at, i18n) })}
             {ep.disabled_reason && <div>{ep.disabled_reason}</div>}
           </>
         ) : (
-          "On"
+          t("webhooks.on")
         )}
       </td>
       <td>
-        <button onClick={run(async () => { await api.test(ep.id); setNote("Test event queued."); onChanged(); })}>
-          Send test
+        <button onClick={run(async () => { await api.test(ep.id); setNote(t("webhooks.testQueued")); onChanged(); })}>
+          {t("webhooks.sendTest")}
         </button>{" "}
-        <button onClick={run(async () => onSecret({ url: ep.url, secret: await api.rotate(ep.id) }))}>Rotate secret</button>{" "}
+        <button onClick={run(async () => onSecret({ url: ep.url, secret: await api.rotate(ep.id) }))}>{t("webhooks.rotate")}</button>{" "}
         <button onClick={run(async () => { await api.setEnabled(ep.id, !!ep.disabled_at); onChanged(); })}>
-          {ep.disabled_at ? "Turn on" : "Turn off"}
+          {ep.disabled_at ? t("webhooks.turnOn") : t("webhooks.turnOff")}
         </button>{" "}
         {asking ? (
           <>
-            Remove this endpoint? <button onClick={run(async () => { await api.remove(ep.id); onChanged(); })}>Remove</button>{" "}
-            <button onClick={() => setAsking(false)}>Keep</button>
+            {t("webhooks.removeAsk")}{" "}
+            <button onClick={run(async () => { await api.remove(ep.id); onChanged(); })}>{t("common.remove")}</button>{" "}
+            <button onClick={() => setAsking(false)}>{t("common.keep")}</button>
           </>
         ) : (
-          <button onClick={() => setAsking(true)}>Remove…</button>
+          <button onClick={() => setAsking(true)}>{t("common.removeAsk")}</button>
         )}
         {note && <span role="status"> {note}</span>}
         {err && <span role="alert"> {err}</span>}
@@ -227,13 +231,14 @@ function NewEndpoint({ api, onAdded }: { api: WebhooksApi; onAdded: (url: string
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const { t } = useI18n();
   const events = (offered.data ?? []).filter((e) => e !== "webhook.test");
   const toggle = (e: string) => setPicked((p) => (p.includes(e) ? p.filter((x) => x !== e) : [...p, e]));
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setErr(null);
     if (!all && picked.length === 0) {
-      setErr("Pick at least one event, or all events.");
+      setErr(t("webhooks.pickEvent"));
       return;
     }
     try {
@@ -248,18 +253,18 @@ function NewEndpoint({ api, onAdded }: { api: WebhooksApi; onAdded: (url: string
     }
   };
   return (
-    <form onSubmit={submit} aria-label="New endpoint">
-      <h3>Add an endpoint</h3>
+    <form onSubmit={submit} aria-label={t("webhooks.newForm")}>
+      <h3>{t("webhooks.add")}</h3>
       <label>
-        URL <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" required />
+        {t("webhooks.url")} <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" required />
       </label>
       <label>
-        Description <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />
+        {t("webhooks.description")} <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />
       </label>
       <fieldset>
-        <legend>Events</legend>
+        <legend>{t("webhooks.events")}</legend>
         <label>
-          <input type="checkbox" checked={all} onChange={() => setAll(!all)} /> All events
+          <input type="checkbox" checked={all} onChange={() => setAll(!all)} /> {t("webhooks.allEvents")}
         </label>
         {!all &&
           events.map((e) => (
@@ -268,7 +273,7 @@ function NewEndpoint({ api, onAdded }: { api: WebhooksApi; onAdded: (url: string
             </label>
           ))}
       </fieldset>
-      <button>Add endpoint</button>
+      <button>{t("webhooks.addButton")}</button>
       {err && <p role="alert">{err}</p>}
     </form>
   );
@@ -286,7 +291,9 @@ function DeliveryRow({
   onResent: () => void;
 }) {
   const [err, setErr] = useState<string | null>(null);
-  const target = endpoints.find((e) => e.id === d.endpoint_id)?.url ?? "Removed endpoint";
+  const i18n = useI18n();
+  const { t, label } = i18n;
+  const target = endpoints.find((e) => e.id === d.endpoint_id)?.url ?? t("webhooks.removed");
   const resend = async () => {
     setErr(null);
     try {
@@ -300,12 +307,12 @@ function DeliveryRow({
     <tr>
       <td>{d.event}</td>
       <td>{target}</td>
-      <td>{STATUS_LABELS[d.status] ?? d.status}</td>
+      <td>{label("deliveryStatus", d.status)}</td>
       <td>{d.attempts}</td>
       <td>{d.last_error ?? ""}</td>
-      <td>{when(d.created_at)}</td>
+      <td>{when(d.created_at, i18n)}</td>
       <td>
-        {d.status === "failed" && <button onClick={resend}>Resend</button>}
+        {d.status === "failed" && <button onClick={resend}>{t("webhooks.resend")}</button>}
         {err && <span role="alert"> {err}</span>}
       </td>
     </tr>

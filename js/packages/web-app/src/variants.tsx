@@ -1,27 +1,28 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { CmsApi, ItemDetail } from "./cms";
+import { useI18n } from "./i18n";
+import { english, type I18n } from "./i18n/translate";
 import { message, useCms } from "./stories";
 
-const VARIANT_LABELS: Record<string, string> = { draft: "Draft", ready: "Ready", published: "Published" };
 /** Language codes such as `hi`, `pt-BR` or `zh-Hant`. */
 export const LANG_PATTERN = "[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*";
 
 /** What to tell an editor after a machine translation: it still needs a person, and any glossary terms it lost. */
-export function translationNote(lang: string, missing: string[]): string {
-  const base = `Drafted ${lang} by machine translation, marked as AI-written. Someone still checks it and marks it ready.`;
-  return missing.length ? `${base} The translation didn't keep these glossary terms: ${missing.join(", ")}.` : base;
+export function translationNote(lang: string, missing: string[], { t }: I18n = english): string {
+  const base = t("variants.drafted", { lang });
+  return missing.length ? `${base} ${t("variants.missingTerms", { terms: missing.join(", ") })}` : base;
 }
 
 /** The API's answer when no translation model is configured, put plainly. */
 const NOT_SET_UP = "machine translation is not set up";
 
-async function machineTranslate(cms: CmsApi, itemId: string, lang: string): Promise<string> {
+async function machineTranslate(cms: CmsApi, itemId: string, lang: string, i18n: I18n): Promise<string> {
   try {
-    const t = await cms.translate(itemId, lang);
-    return translationNote(t.variant.lang, t.missing_terms);
+    const done = await cms.translate(itemId, lang);
+    return translationNote(done.variant.lang, done.missing_terms, i18n);
   } catch (e) {
-    if (e instanceof Error && e.message === NOT_SET_UP) throw new Error("Machine translation isn't set up on this server.");
+    if (e instanceof Error && e.message === NOT_SET_UP) throw new Error(i18n.t("variants.notSetUp"));
     throw e;
   }
 }
@@ -42,23 +43,20 @@ export function Variants({
   busy?: boolean;
 }) {
   const { orgId, cms } = useCms();
+  const i18n = useI18n();
+  const { t, label } = i18n;
   const [working, setWorking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const variants = item.variants ?? [];
   if (variants.length === 0) return null;
   const retranslate = async (lang: string) => {
-    if (
-      !window.confirm(
-        `Save a new machine-translated version of ${lang} from the ${item.lang} text? Earlier ${lang} versions are kept.`,
-      )
-    )
-      return;
+    if (!window.confirm(t("variants.confirm", { lang, source: item.lang }))) return;
     setWorking(true);
     setErr(null);
     setDone(null);
     try {
-      setDone(await machineTranslate(cms, item.id, lang));
+      setDone(await machineTranslate(cms, item.id, lang, i18n));
       onChange();
     } catch (e) {
       setErr(message(e));
@@ -72,7 +70,7 @@ export function Variants({
     setDone(null);
     try {
       await cms.markVariantReady(item.id, lang);
-      setDone(`${lang} marked ready.`);
+      setDone(t("variants.markedReady", { lang }));
       onChange();
     } catch (e) {
       setErr(message(e));
@@ -82,12 +80,12 @@ export function Variants({
   };
   return (
     <div className="variants">
-      <h2>Languages</h2>
+      <h2>{t("variants.title")}</h2>
       <table>
         <thead>
           <tr>
-            <th>Language</th>
-            <th>State</th>
+            <th>{t("variants.language")}</th>
+            <th>{t("variants.state")}</th>
             <th />
           </tr>
         </thead>
@@ -96,23 +94,23 @@ export function Variants({
             <tr key={v.lang}>
               <td>
                 {v.lang}
-                {v.lang === item.lang && " (primary)"}
+                {v.lang === item.lang && ` ${t("variants.primary")}`}
               </td>
-              <td>{VARIANT_LABELS[v.state] ?? v.state}</td>
+              <td>{label("variantState", v.state)}</td>
               <td>
                 {v.lang === current ? (
-                  <em>Open here</em>
+                  <em>{t("variants.openHere")}</em>
                 ) : (
-                  <Link to={`/orgs/${orgId}/stories/${item.id}?lang=${encodeURIComponent(v.lang)}`}>Edit {v.lang}</Link>
+                  <Link to={`/orgs/${orgId}/stories/${item.id}?lang=${encodeURIComponent(v.lang)}`}>{t("variants.edit", { lang: v.lang })}</Link>
                 )}{" "}
                 {v.state === "draft" && (
                   <button disabled={busy || working} onClick={() => void ready(v.lang)}>
-                    Mark {v.lang} ready
+                    {t("variants.markReady", { lang: v.lang })}
                   </button>
                 )}{" "}
                 {v.state === "draft" && v.lang !== item.lang && (
                   <button disabled={busy || working} onClick={() => void retranslate(v.lang)}>
-                    Translate {v.lang} again with AI
+                    {t("variants.retranslate", { lang: v.lang })}
                   </button>
                 )}
               </td>
@@ -130,6 +128,8 @@ export function Variants({
 export function AddLanguage({ item, onChange }: { item: ItemDetail; onChange?: () => void }) {
   const { orgId, cms } = useCms();
   const nav = useNavigate();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [lang, setLang] = useState("");
   const [working, setWorking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -142,7 +142,7 @@ export function AddLanguage({ item, onChange }: { item: ItemDetail; onChange?: (
     setErr(null);
     setDone(null);
     try {
-      setDone(await machineTranslate(cms, item.id, code));
+      setDone(await machineTranslate(cms, item.id, code, i18n));
       setLang("");
       onChange?.();
     } catch (e) {
@@ -161,12 +161,12 @@ export function AddLanguage({ item, onChange }: { item: ItemDetail; onChange?: (
   return (
     <form onSubmit={add} className="add-language">
       <label>
-        Add a language (code such as hi or pt-BR){" "}
+        {t("variants.add")}{" "}
         <input value={lang} pattern={LANG_PATTERN} maxLength={35} onChange={(e) => setLang(e.target.value)} />
       </label>{" "}
-      <button>Start translation</button>{" "}
+      <button>{t("variants.start")}</button>{" "}
       <button type="button" disabled={working || !valid || code === item.lang} onClick={() => void draftWithAi()}>
-        Draft with AI translation
+        {t("variants.draftAi")}
       </button>
       {err && <p role="alert">{err}</p>}
       {done && <p role="status">{done}</p>}

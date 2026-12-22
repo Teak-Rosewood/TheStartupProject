@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Window } from "./cms";
+import { useI18n } from "./i18n";
+import type { I18n } from "./i18n/translate";
 import { message, useAsync, useCms, when } from "./stories";
 
 /** "a, b , c" to ["a", "b", "c"], dropping empty entries. */
@@ -20,26 +22,26 @@ const iso = (local: string) => new Date(local).toISOString();
 export function Windows() {
   const { orgId, cms, reviewer } = useCms();
   const { data, error, reload } = useAsync(() => cms.windows(), [cms]);
+  const { t } = useI18n();
   return (
     <section>
-      <h1>Restricted-mode windows</h1>
+      <h1>{t("windows.title")}</h1>
       <p>
-        While a window runs, stories of the blocked types cannot be published, and every story needs each listed
-        check recorded before it can be. <Link to={`/orgs/${orgId}/stories`}>Stories</Link>
+        {t("windows.intro")} <Link to={`/orgs/${orgId}/stories`}>{t("windows.stories")}</Link>
       </p>
       {error && <p role="alert">{error}</p>}
-      {data && data.length === 0 && <p>No windows yet.</p>}
+      {data && data.length === 0 && <p>{t("windows.none")}</p>}
       {data && data.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>From</th>
-              <th>To</th>
-              <th>Region</th>
-              <th>Blocked types</th>
-              <th>Checks needed</th>
-              <th>Status</th>
+              <th>{t("windows.name")}</th>
+              <th>{t("windows.from")}</th>
+              <th>{t("windows.to")}</th>
+              <th>{t("windows.region")}</th>
+              <th>{t("windows.blockedTypes")}</th>
+              <th>{t("windows.checks")}</th>
+              <th>{t("windows.status")}</th>
               {reviewer && <th />}
             </tr>
           </thead>
@@ -55,13 +57,15 @@ export function Windows() {
   );
 }
 
-function status(w: Window): string {
-  if (w.running) return "Running";
-  return new Date(w.starts_at).getTime() > Date.now() ? "Upcoming" : "Ended";
+function status(w: Window, { t }: I18n): string {
+  if (w.running) return t("windows.running");
+  return new Date(w.starts_at).getTime() > Date.now() ? t("windows.upcoming") : t("windows.ended");
 }
 
 function WindowRow({ w, reviewer, onDeleted }: { w: Window; reviewer: boolean; onDeleted: () => void }) {
   const { cms } = useCms();
+  const i18n = useI18n();
+  const { t } = i18n;
   const [asking, setAsking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const remove = async () => {
@@ -76,21 +80,21 @@ function WindowRow({ w, reviewer, onDeleted }: { w: Window; reviewer: boolean; o
   return (
     <tr>
       <td>{w.name}</td>
-      <td>{when(w.starts_at)}</td>
-      <td>{when(w.ends_at)}</td>
-      <td>{w.region ?? "Everywhere"}</td>
-      <td>{w.block_types.join(", ") || "None"}</td>
-      <td>{w.require_check.join(", ") || "None"}</td>
-      <td>{status(w)}</td>
+      <td>{when(w.starts_at, i18n)}</td>
+      <td>{when(w.ends_at, i18n)}</td>
+      <td>{w.region ?? t("windows.everywhere")}</td>
+      <td>{w.block_types.join(", ") || t("windows.noValue")}</td>
+      <td>{w.require_check.join(", ") || t("windows.noValue")}</td>
+      <td>{status(w, i18n)}</td>
       {reviewer && (
         <td>
           {asking ? (
             <>
-              Remove {w.name}? <button onClick={remove}>Remove</button>{" "}
-              <button onClick={() => setAsking(false)}>Keep</button>
+              {t("windows.removeAsk", { name: w.name })} <button onClick={remove}>{t("common.remove")}</button>{" "}
+              <button onClick={() => setAsking(false)}>{t("common.keep")}</button>
             </>
           ) : (
-            <button onClick={() => setAsking(true)}>Remove…</button>
+            <button onClick={() => setAsking(true)}>{t("common.removeAsk")}</button>
           )}
           {err && <span role="alert"> {err}</span>}
         </td>
@@ -101,6 +105,7 @@ function WindowRow({ w, reviewer, onDeleted }: { w: Window; reviewer: boolean; o
 
 function NewWindow({ onCreated }: { onCreated: () => void }) {
   const { cms } = useCms();
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -112,7 +117,7 @@ function NewWindow({ onCreated }: { onCreated: () => void }) {
     e.preventDefault();
     setErr(null);
     if (new Date(to) <= new Date(from)) {
-      setErr("The window must end after it starts.");
+      setErr(t("windows.badDates"));
       return;
     }
     try {
@@ -136,30 +141,30 @@ function NewWindow({ onCreated }: { onCreated: () => void }) {
     }
   };
   return (
-    <form onSubmit={submit} aria-label="New window">
-      <h2>New window</h2>
+    <form onSubmit={submit} aria-label={t("windows.new")}>
+      <h2>{t("windows.new")}</h2>
       <label>
-        Name <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        {t("windows.name")} <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
-        From <input required type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+        {t("windows.from")} <input required type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
       </label>
       <label>
-        To <input required type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
+        {t("windows.to")} <input required type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
       </label>
       <label>
-        Region (optional, the region code stories carry){" "}
+        {t("windows.regionHelp")}{" "}
         <input maxLength={35} value={region} onChange={(e) => setRegion(e.target.value)} />
       </label>
       <label>
-        Blocked story types (comma separated){" "}
+        {t("windows.blockedHelp")}{" "}
         <input value={blocked} onChange={(e) => setBlocked(e.target.value)} />
       </label>
       <label>
-        Checks needed before publishing (comma separated){" "}
+        {t("windows.checksHelp")}{" "}
         <input value={checks} onChange={(e) => setChecks(e.target.value)} />
       </label>
-      <button type="submit">Start window</button>
+      <button type="submit">{t("windows.start")}</button>
       {err && <p role="alert">{err}</p>}
     </form>
   );

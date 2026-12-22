@@ -6,16 +6,6 @@ export type ComplaintReport = Schemas["ComplaintReport"];
 type ListQuery = NonNullable<operations["listing_api_cms_complaints_get"]["parameters"]["query"]>;
 export type ComplaintFilter = NonNullable<ListQuery["status"]>;
 
-export const COMPLAINT_STATUS_LABELS: Record<ComplaintFilter, string> = {
-  open: "Open",
-  received: "Received",
-  acknowledged: "Acknowledged",
-  in_progress: "In progress",
-  escalated: "Escalated",
-  resolved: "Resolved",
-  rejected: "Rejected",
-};
-
 /** The complaints desk (`/api/cms/complaints`) for one organization, through the generated client. */
 export class ComplaintsApi {
   constructor(private client: ApiClient, private orgId: string) {}

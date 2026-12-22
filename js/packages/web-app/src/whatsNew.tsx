@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "./i18n";
 
 export interface Entry {
   date: string; // YYYY-MM-DD
@@ -51,6 +52,7 @@ export function WhatsNew({ fetcher }: { fetcher?: typeof fetch }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [open, setOpen] = useState(false);
   const [lastSeen, setLastSeen] = useState(seen);
+  const { t, date } = useI18n();
 
   useEffect(() => {
     let live = true;
@@ -75,22 +77,23 @@ export function WhatsNew({ fetcher }: { fetcher?: typeof fetch }) {
 
   if (!open) {
     return (
-      <button onClick={show} aria-label={unseen ? "What's new (new)" : "What's new"}>
-        What's new{unseen ? " •" : ""}
+      <button onClick={show} aria-label={unseen ? t("whatsNew.unseen") : t("whatsNew.title")}>
+        {t("whatsNew.title")}
+        {unseen ? " •" : ""}
       </button>
     );
   }
   return (
-    <section aria-label="What's new">
+    <section aria-label={t("whatsNew.title")}>
       <ul>
         {entries.map((e) => (
           <li key={`${e.date}-${e.title}`}>
-            <b>{e.title}</b> <time dateTime={e.date}>{e.date}</time>
+            <b>{e.title}</b> <time dateTime={e.date}>{date(`${e.date}T00:00:00`)}</time>
             <p>{e.body}</p>
           </li>
         ))}
       </ul>
-      <button onClick={() => setOpen(false)}>Close</button>
+      <button onClick={() => setOpen(false)}>{t("common.close")}</button>
     </section>
   );
 }

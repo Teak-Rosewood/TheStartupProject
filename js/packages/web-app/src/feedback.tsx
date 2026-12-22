@@ -2,13 +2,9 @@ import { useState, type FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { unwrap, type ApiClient } from "@tsp/api-client";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
 
-export const KINDS = [
-  { value: "bug", label: "Something is broken" },
-  { value: "idea", label: "An idea" },
-  { value: "praise", label: "Something I like" },
-  { value: "other", label: "Something else" },
-] as const;
+export const KINDS = ["bug", "idea", "praise", "other"] as const;
 
 export const MAX_MESSAGE = 2000;
 
@@ -20,6 +16,7 @@ export function sendFeedback(client: ApiClient, kind: string, message: string, p
 export function Feedback() {
   const { client } = useSession();
   const { pathname } = useLocation();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string>("idea");
   const [message, setMessage] = useState("");
@@ -34,14 +31,14 @@ export function Feedback() {
           setState("idle");
         }}
       >
-        Feedback
+        {t("feedback.button")}
       </button>
     );
   }
   if (state === "sent") {
     return (
       <span role="status">
-        Thanks, we read every message. <button onClick={() => setOpen(false)}>Close</button>
+        {t("feedback.thanks")} <button onClick={() => setOpen(false)}>{t("common.close")}</button>
       </span>
     );
   }
@@ -59,19 +56,19 @@ export function Feedback() {
     }
   }
   return (
-    <form onSubmit={submit} aria-label="Send feedback">
+    <form onSubmit={submit} aria-label={t("feedback.form")}>
       <label>
-        What is it about?{" "}
+        {t("feedback.about")}{" "}
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           {KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
+            <option key={k} value={k}>
+              {t(`feedbackKind.${k}`)}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Message
+        {t("feedback.message")}
         <textarea
           value={message}
           maxLength={MAX_MESSAGE}
@@ -80,13 +77,13 @@ export function Feedback() {
           onChange={(e) => setMessage(e.target.value)}
         />
       </label>
-      <p>We see your email address and this page's address with it, so we can reply.</p>
+      <p>{t("feedback.privacy")}</p>
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={state === "sending" || !message.trim()}>
-        {state === "sending" ? "Sending…" : "Send"}
+        {state === "sending" ? t("feedback.sending") : t("feedback.send")}
       </button>{" "}
       <button type="button" onClick={() => setOpen(false)}>
-        Cancel
+        {t("common.cancel")}
       </button>
     </form>
   );

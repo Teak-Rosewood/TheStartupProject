@@ -8,6 +8,7 @@ import type { AppConfig } from "./config";
 import { StatusLink } from "./status";
 import { signInThrough } from "./companySignIn";
 import { ssoRoute } from "./ssoApi";
+import { I18nProvider, pickLang, rich, useI18n } from "./i18n";
 
 interface Session {
   cfg: AppConfig;
@@ -37,6 +38,7 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
+  const { t } = useI18n();
   const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
   const api = useMemo(() => accountApi(client), [client]);
 
@@ -75,27 +77,33 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     };
     return (
       <p role="alert">
-        Your company asks you to sign in through its own sign-in.{" "}
-        <button onClick={() => void viaCompany()}>Sign in with your company</button>
+        {t("session.companyRequired")}{" "}
+        <button onClick={() => void viaCompany()}>{t("companySignIn.title")}</button>
       </p>
     );
   }
   if (error)
     return (
       <p role="alert">
-        Could not load your account: {error}
+        {t("session.loadError", { error })}
         {cfg.statusUrl && (
           <>
             {" "}
-            If this keeps happening, check our <StatusLink url={cfg.statusUrl}>status page</StatusLink>.
+            {rich(t("session.checkStatus"), {
+              link: <StatusLink url={cfg.statusUrl}>{t("session.statusPage")}</StatusLink>,
+            })}
           </>
         )}
       </p>
     );
-  if (!user || !me) return <p>Loading…</p>;
+  if (!user || !me) return <p>{t("common.loading")}</p>;
   const signOut = async () => {
     await auth.removeUser();
     window.location.assign(logoutUrl(cfg));
   };
-  return <Ctx.Provider value={{ cfg, api, client, me, reload, signOut }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ cfg, api, client, me, reload, signOut }}>
+      <I18nProvider lang={pickLang(me.language)}>{children}</I18nProvider>
+    </Ctx.Provider>
+  );
 }

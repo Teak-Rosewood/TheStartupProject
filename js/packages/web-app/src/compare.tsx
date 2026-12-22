@@ -1,12 +1,17 @@
 import type { ChangeEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Block, ItemDetail, VersionDiff } from "./cms";
+import { useI18n } from "./i18n";
+import type { I18n } from "./i18n/translate";
 import { wordDiff } from "./diff";
 import { Blocks, useAsync, useCms } from "./stories";
 
 type Summary = ItemDetail["versions"][number];
 
-const label = (v: Summary) => `Version ${v.number}${v.title ? `: ${v.title}` : ""} (${v.lang})`;
+const versionLabel = (v: Summary, { t }: I18n) =>
+  v.title
+    ? t("compare.versionTitled", { number: v.number, title: v.title, lang: v.lang })
+    : t("compare.version", { number: v.number, lang: v.lang });
 const textOf = (b: Block) => (typeof b.text === "string" ? b.text : "");
 
 /** The versions to compare when the URL names none: the published one (or the one before the
@@ -34,6 +39,7 @@ function Words({ before, after }: { before: string; after: string }) {
 
 function Change({ change }: { change: VersionDiff["changes"][number] }) {
   const [old, now] = [change.old as Block[], change.new as Block[]];
+  const { t } = useI18n();
   // One block changed into one block of the same kind: show it word by word.
   if (change.op === "replace" && old.length === 1 && now.length === 1 && old[0].type === now[0].type) {
     const Tag = old[0].type === "heading" ? "h3" : "p";
@@ -48,12 +54,12 @@ function Change({ change }: { change: VersionDiff["changes"][number] }) {
   return (
     <div className="change">
       {old.length > 0 && (
-        <del className="removed" aria-label="Removed">
+        <del className="removed" aria-label={t("compare.removed")}>
           <Blocks blocks={old} />
         </del>
       )}
       {now.length > 0 && (
-        <ins className="added" aria-label="Added">
+        <ins className="added" aria-label={t("compare.added")}>
           <Blocks blocks={now} />
         </ins>
       )}
@@ -66,6 +72,8 @@ export function CompareVersions() {
   const { itemId = "" } = useParams();
   const { orgId, cms } = useCms();
   const [params, setParams] = useSearchParams();
+  const i18n = useI18n();
+  const { t } = i18n;
   const item = useAsync<ItemDetail>(() => cms.get(itemId), [cms, itemId]);
   const pair = item.data ? defaultPair(item.data) : null;
   const from = params.get("from") ?? pair?.[0] ?? "";
@@ -77,38 +85,38 @@ export function CompareVersions() {
 
   if (item.error) return <p role="alert">{item.error}</p>;
   const it = item.data;
-  if (!it) return <p>Loading…</p>;
+  if (!it) return <p>{t("common.loading")}</p>;
   const pick = (key: "from" | "to") => (e: ChangeEvent<HTMLSelectElement>) =>
     setParams({ from, to, [key]: e.target.value });
   const d = diff.data;
   return (
     <section>
       <p>
-        <Link to={`/orgs/${orgId}/stories/${itemId}/review`}>Back to the story</Link>
+        <Link to={`/orgs/${orgId}/stories/${itemId}/review`}>{t("compare.back")}</Link>
       </p>
-      <h1>Compare versions</h1>
+      <h1>{t("compare.title")}</h1>
       {it.versions.length < 2 ? (
-        <p>This story has only one version so far.</p>
+        <p>{t("compare.onlyOne")}</p>
       ) : (
         <p className="actions">
           <label>
-            From{" "}
+            {t("compare.from")}{" "}
             <select value={from} onChange={pick("from")}>
               {it.versions.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {label(v)}
-                  {v.id === it.published_version_id ? " · published" : ""}
+                  {versionLabel(v, i18n)}
+                  {v.id === it.published_version_id ? ` · ${t("review.published")}` : ""}
                 </option>
               ))}
             </select>
           </label>{" "}
           <label>
-            To{" "}
+            {t("compare.to")}{" "}
             <select value={to} onChange={pick("to")}>
               {it.versions.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {label(v)}
-                  {v.id === it.current_version_id ? " · current" : ""}
+                  {versionLabel(v, i18n)}
+                  {v.id === it.current_version_id ? ` · ${t("review.current")}` : ""}
                 </option>
               ))}
             </select>
@@ -129,7 +137,7 @@ export function CompareVersions() {
             </p>
           )}
           {!d.title && !d.summary && d.changes.length === 0 ? (
-            <p>These versions have the same title, summary and text.</p>
+            <p>{t("compare.same")}</p>
           ) : (
             d.changes.map((c, n) => <Change key={n} change={c} />)
           )}

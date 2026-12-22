@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
 import { SsoApi, type Connection, type Domain } from "./ssoApi";
 import { message, useAsync, when } from "./stories";
 
@@ -14,12 +15,13 @@ export const canSeeSso = (role: string) => role === "owner" || role === "admin";
 export function SingleSignOn() {
   const { orgId = "" } = useParams();
   const { client, me, cfg } = useSession();
+  const { t } = useI18n();
   const org = me.organizations.find((o) => o.id === orgId);
   const api = useMemo(() => new SsoApi(client, orgId), [client, orgId]);
   const conn = useAsync(() => api.get(), [api]);
   const domains = useAsync(() => api.domains(), [api]);
-  if (!org) return <p>Organization not found.</p>;
-  if (!canSeeSso(org.role)) return <p>Only owners and admins of {org.name} see single sign-on.</p>;
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
+  if (!canSeeSso(org.role)) return <p>{t("sso.ownersSee", { org: org.name })}</p>;
   const owner = org.role === "owner";
   const reload = () => {
     conn.reload();
@@ -27,40 +29,37 @@ export function SingleSignOn() {
   };
   return (
     <section>
-      <h1>Single sign-on</h1>
+      <h1>{t("sso.title")}</h1>
       <p>
-        People with an address on {org.name}'s own email domains sign in through your identity provider and join{" "}
-        {org.name} the first time they do. {!owner && "Only owners change these settings. "}
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        {t("sso.intro", { org: org.name })} {!owner && `${t("sso.ownersChange")} `}
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
       {conn.error && <p role="alert">{conn.error}</p>}
       {conn.data !== undefined && (
         <>
-          <h2>Identity provider</h2>
+          <h2>{t("sso.provider")}</h2>
           {owner && <ProviderDetails hostedLoginUrl={cfg?.hostedLoginUrl} issuer={cfg?.issuer} />}
           {owner ? (
             <ConnectionForm api={api} conn={conn.data} onSaved={reload} />
           ) : (
-            <p>{conn.data ? `${conn.data.protocol.toUpperCase()}, set up` : "Not set up."}</p>
+            <p>{conn.data ? t("sso.configured", { protocol: conn.data.protocol.toUpperCase() }) : t("sso.notSetUp")}</p>
           )}
           {conn.data && (
             <Switches api={api} conn={conn.data} owner={owner} verified={(domains.data ?? []).some((d) => d.verified_at)} onChanged={reload} />
           )}
         </>
       )}
-      <h2>Email domains</h2>
-      <p>
-        Prove each domain with a DNS TXT record. A domain counts once it is verified, and belongs to one organization.
-      </p>
+      <h2>{t("sso.domains")}</h2>
+      <p>{t("sso.domainsIntro")}</p>
       {domains.error && <p role="alert">{domains.error}</p>}
-      {domains.data && domains.data.length === 0 && <p>No domains yet.</p>}
+      {domains.data && domains.data.length === 0 && <p>{t("sso.noDomains")}</p>}
       {domains.data && domains.data.length > 0 && (
         <table>
           <thead>
             <tr>
-              <th>Domain</th>
-              <th>TXT record</th>
-              <th>State</th>
+              <th>{t("sso.domain")}</th>
+              <th>{t("sso.txt")}</th>
+              <th>{t("sso.state")}</th>
               <th />
             </tr>
           </thead>
@@ -90,19 +89,20 @@ export function providerDetails(hostedLoginUrl: string, issuer: string) {
 }
 
 function ProviderDetails({ hostedLoginUrl, issuer }: { hostedLoginUrl?: string; issuer?: string }) {
+  const { t } = useI18n();
   if (!hostedLoginUrl || !issuer) return null;
   const d = providerDetails(hostedLoginUrl, issuer);
   return (
     <details>
-      <summary>Details for your identity provider</summary>
+      <summary>{t("sso.details")}</summary>
       <dl>
-        <dt>SAML single sign-on URL (ACS)</dt>
+        <dt>{t("sso.acs")}</dt>
         <dd><code>{d.samlAcsUrl}</code></dd>
-        <dt>SAML audience (entity ID)</dt>
+        <dt>{t("sso.audience")}</dt>
         <dd><code>{d.samlEntityId}</code></dd>
-        <dt>SAML email attribute</dt>
+        <dt>{t("sso.emailAttribute")}</dt>
         <dd><code>http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress</code></dd>
-        <dt>OIDC redirect URI</dt>
+        <dt>{t("sso.redirect")}</dt>
         <dd><code>{d.oidcRedirectUri}</code></dd>
       </dl>
     </details>
@@ -120,6 +120,7 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
   const [role, setRole] = useState(conn?.default_role ?? "member");
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const { t } = useI18n();
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     setErr(null);
@@ -140,9 +141,9 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
     }
   };
   return (
-    <form onSubmit={submit} aria-label="Identity provider">
+    <form onSubmit={submit} aria-label={t("sso.provider")}>
       <label>
-        Protocol{" "}
+        {t("sso.protocol")}{" "}
         <select value={protocol} onChange={(e) => setProtocol(e.target.value)}>
           <option value="saml">SAML</option>
           <option value="oidc">OpenID Connect</option>
@@ -151,21 +152,21 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
       {protocol === "saml" ? (
         <>
           <label>
-            Metadata from{" "}
+            {t("sso.metadataFrom")}{" "}
             <select value={metadataFrom} onChange={(e) => setMetadataFrom(e.target.value)}>
-              <option value="url">A URL</option>
-              <option value="file">A file</option>
+              <option value="url">{t("sso.fromUrl")}</option>
+              <option value="file">{t("sso.fromFile")}</option>
             </select>
           </label>
           {metadataFrom === "url" ? (
             <label>
-              Metadata URL{" "}
+              {t("sso.metadataUrl")}{" "}
               <input type="url" value={metadataUrl} onChange={(e) => setMetadataUrl(e.target.value)} placeholder="https://" required />
             </label>
           ) : (
             <>
               <label>
-                Metadata file{" "}
+                {t("sso.metadataFile")}{" "}
                 <input
                   type="file"
                   accept=".xml,application/xml,text/xml"
@@ -176,7 +177,7 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
                 />
               </label>
               <label>
-                Metadata XML{" "}
+                {t("sso.metadataXml")}{" "}
                 <textarea value={metadataXml} onChange={(e) => setMetadataXml(e.target.value)} rows={4} required />
               </label>
             </>
@@ -185,32 +186,32 @@ function ConnectionForm({ api, conn, onSaved }: { api: SsoApi; conn: Connection 
       ) : (
         <>
           <label>
-            Issuer <input type="url" value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://" required />
+            {t("sso.issuer")} <input type="url" value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="https://" required />
           </label>
           <label>
-            Client ID <input value={clientId} onChange={(e) => setClientId(e.target.value)} required />
+            {t("sso.clientId")} <input value={clientId} onChange={(e) => setClientId(e.target.value)} required />
           </label>
           <label>
-            Client secret{" "}
+            {t("sso.clientSecret")}{" "}
             <input
               type="password"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
               autoComplete="off"
-              placeholder={conn?.protocol === "oidc" ? "Leave empty to keep the current one" : ""}
+              placeholder={conn?.protocol === "oidc" ? t("sso.keepSecret") : ""}
             />
           </label>
         </>
       )}
       <label>
-        People join as{" "}
+        {t("sso.joinAs")}{" "}
         <select value={role} onChange={(e) => setRole(e.target.value)}>
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
+          <option value="member">{t("roleTitle.member")}</option>
+          <option value="admin">{t("roleTitle.admin")}</option>
         </select>
       </label>
-      <button>{conn ? "Save changes" : "Set up"}</button>
-      {saved && <p role="status">Saved.{conn?.enabled ? "" : " Switch it on when your domain is verified."}</p>}
+      <button>{conn ? t("sso.saveChanges") : t("sso.setUp")}</button>
+      {saved && <p role="status">{conn?.enabled ? t("sso.saved") : t("sso.savedSwitchOn")}</p>}
       {err && <p role="alert">{err}</p>}
     </form>
   );
@@ -230,6 +231,7 @@ function Switches({
   onChanged: () => void;
 }) {
   const [err, setErr] = useState<string | null>(null);
+  const { t } = useI18n();
   const change = async (body: { enabled?: boolean; required?: boolean }) => {
     setErr(null);
     try {
@@ -240,7 +242,7 @@ function Switches({
     }
   };
   const remove = async () => {
-    if (!window.confirm("Remove the identity provider? People on your domains go back to the usual sign-in.")) return;
+    if (!window.confirm(t("sso.removeConfirm"))) return;
     setErr(null);
     try {
       await api.remove();
@@ -250,27 +252,21 @@ function Switches({
     }
   };
   return (
-    <div aria-label="Switches">
-      <p>
-        {conn.enabled ? "On" : "Off"}
-        {conn.required ? ", and required for your domains" : ""}.
-      </p>
+    <div aria-label={t("sso.switches")}>
+      <p>{t(conn.enabled ? (conn.required ? "sso.onRequired" : "sso.on") : conn.required ? "sso.offRequired" : "sso.off")}</p>
       {owner && (
         <p>
-          <button onClick={() => change({ enabled: !conn.enabled })}>{conn.enabled ? "Switch off" : "Switch on"}</button>{" "}
+          <button onClick={() => change({ enabled: !conn.enabled })}>{conn.enabled ? t("sso.switchOff") : t("sso.switchOn")}</button>{" "}
           {conn.enabled && (
             <button onClick={() => change({ required: !conn.required })} disabled={!conn.required && !verified}>
-              {conn.required ? "Stop requiring it" : "Require it"}
+              {conn.required ? t("sso.stopRequiring") : t("sso.require")}
             </button>
           )}{" "}
-          <button onClick={remove}>Remove</button>
+          <button onClick={remove}>{t("common.remove")}</button>
         </p>
       )}
       {owner && conn.enabled && !conn.required && (
-        <p>
-          Before requiring it, sign in through your identity provider once yourself, so a mistake in its setup
-          cannot lock you out.
-        </p>
+        <p>{t("sso.beforeRequiring")}</p>
       )}
       {err && <p role="alert">{err}</p>}
     </div>
@@ -279,6 +275,8 @@ function Switches({
 
 function DomainRow({ d, api, owner, onChanged }: { d: Domain; api: SsoApi; owner: boolean; onChanged: () => void }) {
   const [err, setErr] = useState<string | null>(null);
+  const i18n = useI18n();
+  const { t } = i18n;
   const act = async (fn: () => Promise<unknown>) => {
     setErr(null);
     try {
@@ -294,10 +292,10 @@ function DomainRow({ d, api, owner, onChanged }: { d: Domain; api: SsoApi; owner
       <td>
         <code>{d.record_name}</code> <code>{d.record_value}</code>
       </td>
-      <td>{d.verified_at ? `Verified ${when(d.verified_at)}` : "Not verified"}</td>
+      <td>{d.verified_at ? t("sso.verified", { when: when(d.verified_at, i18n) }) : t("sso.notVerified")}</td>
       <td>
-        {owner && !d.verified_at && <button onClick={() => act(() => api.verify(d.domain))}>Verify</button>}{" "}
-        {owner && <button onClick={() => act(() => api.removeDomain(d.domain))}>Remove</button>}
+        {owner && !d.verified_at && <button onClick={() => act(() => api.verify(d.domain))}>{t("sso.verify")}</button>}{" "}
+        {owner && <button onClick={() => act(() => api.removeDomain(d.domain))}>{t("common.remove")}</button>}
         {err && <span role="alert"> {err}</span>}
       </td>
     </tr>
@@ -306,6 +304,7 @@ function DomainRow({ d, api, owner, onChanged }: { d: Domain; api: SsoApi; owner
 
 function NewDomain({ api, onAdded }: { api: SsoApi; onAdded: () => void }) {
   const [domain, setDomain] = useState("");
+  const { t } = useI18n();
   const [err, setErr] = useState<string | null>(null);
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -319,11 +318,11 @@ function NewDomain({ api, onAdded }: { api: SsoApi; onAdded: () => void }) {
     }
   };
   return (
-    <form onSubmit={submit} aria-label="New domain">
+    <form onSubmit={submit} aria-label={t("sso.newDomain")}>
       <label>
-        Domain <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" required />
+        {t("sso.domain")} <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" required />
       </label>
-      <button>Add domain</button>
+      <button>{t("sso.addDomain")}</button>
       {err && <p role="alert">{err}</p>}
     </form>
   );

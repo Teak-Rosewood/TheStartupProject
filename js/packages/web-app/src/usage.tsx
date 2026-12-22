@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
 import { useAsync } from "./stories";
+import { useI18n } from "./i18n";
 
 export type UsageSummary = Schemas["UsageSummary"];
 
@@ -11,18 +12,10 @@ export const canSeeUsage = (role: string) => role === "owner" || role === "admin
 
 export const PERIODS = [7, 30, 90] as const;
 
-const KIND_LABELS: Record<string, string> = {
-  "ai.chat": "Chat",
-  "ai.embed": "Embeddings",
-  "ai.retrieve": "Retrieval",
-};
-
 export function usage(client: ApiClient, orgId: string, days: number): Promise<UsageSummary> {
   return unwrap(client.GET("/api/orgs/{org_id}/usage", { params: { path: { org_id: orgId }, query: { days } } }));
 }
 
-const n = (v: number) => v.toLocaleString("en-IN");
-const ms = (v: number | null | undefined) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
 /** Failed calls as a share of all calls that reached a model. */
 export const errorRate = (requests: number, errors: number) =>
   requests + errors === 0 ? "–" : `${((100 * errors) / (requests + errors)).toFixed(1)}%`;
@@ -36,22 +29,26 @@ export function Usage() {
   const allowed = !!org && canSeeUsage(org.role);
   const load = useMemo(() => () => (allowed ? usage(client, orgId, days) : Promise.resolve(undefined)), [allowed, client, orgId, days]);
   const summary = useAsync(load, [load]);
-  if (!org) return <p>Organization not found.</p>;
-  if (!allowed) return <p>Only owners and admins of {org.name} see its usage.</p>;
+  const { t, label, lang, locale } = useI18n();
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
+  if (!allowed) return <p>{t("usage.ownersOnly", { org: org.name })}</p>;
+  // English keeps the Indian grouping (1,00,000) the kit bills in.
+  const n = (v: number) => v.toLocaleString(lang === "en" ? "en-IN" : locale);
+  const ms = (v: number | null | undefined) =>
+    v == null ? "–" : v >= 1000 ? t("usage.seconds", { value: (v / 1000).toFixed(1) }) : t("usage.milliseconds", { value: v });
   const u = summary.data;
   return (
     <section>
-      <h1>Usage</h1>
+      <h1>{t("usage.title")}</h1>
       <p>
-        What {org.name}'s AI calls cost in credits and how long they took. Failed calls cost nothing and are counted
-        apart. <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        {t("usage.intro", { org: org.name })} <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
       <label>
-        Period{" "}
+        {t("usage.period")}{" "}
         <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {PERIODS.map((d) => (
             <option key={d} value={d}>
-              Last {d} days
+              {t("usage.lastDays", { days: d })}
             </option>
           ))}
         </select>
@@ -60,41 +57,41 @@ export function Usage() {
       {u && (
         <>
           <dl className="totals">
-            <dt>Calls</dt>
+            <dt>{t("usage.calls")}</dt>
             <dd>{n(u.requests)}</dd>
-            <dt>Credits</dt>
+            <dt>{t("usage.credits")}</dt>
             <dd>{n(u.credits)}</dd>
-            <dt>Tokens in / out</dt>
+            <dt>{t("usage.tokens")}</dt>
             <dd>
               {n(u.tokens_in)} / {n(u.tokens_out)}
             </dd>
-            <dt>Failed</dt>
+            <dt>{t("usage.failed")}</dt>
             <dd>
               {n(u.errors ?? 0)} ({errorRate(u.requests, u.errors ?? 0)})
             </dd>
             {(u.blocked ?? 0) > 0 && (
               <>
-                <dt>Blocked by content rules</dt>
+                <dt>{t("usage.blocked")}</dt>
                 <dd>{n(u.blocked ?? 0)}</dd>
               </>
             )}
           </dl>
           {u.requests === 0 && (u.errors ?? 0) === 0 ? (
-            <p>No AI calls in the last {u.days} days.</p>
+            <p>{t("usage.none", { days: u.days })}</p>
           ) : (
             <>
-              <h2>By model</h2>
+              <h2>{t("usage.byModel")}</h2>
               <table>
                 <thead>
                   <tr>
-                    <th>Model</th>
-                    <th>Calls</th>
-                    <th>Credits</th>
-                    <th>Tokens in</th>
-                    <th>Tokens out</th>
-                    <th>Failed</th>
-                    <th>p50</th>
-                    <th>p95</th>
+                    <th>{t("usage.model")}</th>
+                    <th>{t("usage.calls")}</th>
+                    <th>{t("usage.credits")}</th>
+                    <th>{t("usage.tokensIn")}</th>
+                    <th>{t("usage.tokensOut")}</th>
+                    <th>{t("usage.failed")}</th>
+                    <th>{t("usage.p50")}</th>
+                    <th>{t("usage.p95")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -112,33 +109,33 @@ export function Usage() {
                   ))}
                 </tbody>
               </table>
-              <h2>By kind</h2>
+              <h2>{t("usage.byKind")}</h2>
               <table>
                 <thead>
                   <tr>
-                    <th>Kind</th>
-                    <th>Calls</th>
-                    <th>Credits</th>
+                    <th>{t("usage.kind")}</th>
+                    <th>{t("usage.calls")}</th>
+                    <th>{t("usage.credits")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(u.by_kind ?? []).map((k) => (
                     <tr key={k.kind}>
-                      <td>{KIND_LABELS[k.kind] ?? k.kind}</td>
+                      <td>{label("usageKind", k.kind)}</td>
                       <td>{n(k.requests)}</td>
                       <td>{n(k.credits)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <h2>By day</h2>
+              <h2>{t("usage.byDay")}</h2>
               <table>
                 <thead>
                   <tr>
-                    <th>Day</th>
-                    <th>Calls</th>
-                    <th>Credits</th>
-                    <th>Failed</th>
+                    <th>{t("usage.day")}</th>
+                    <th>{t("usage.calls")}</th>
+                    <th>{t("usage.credits")}</th>
+                    <th>{t("usage.failed")}</th>
                   </tr>
                 </thead>
                 <tbody>

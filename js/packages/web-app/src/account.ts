@@ -19,6 +19,8 @@ export function accountApi(client: ApiClient) {
   const org = (org_id: string) => ({ params: { path: { org_id } } });
   return {
     me: () => unwrap(client.GET("/api/me")),
+    /** The interface language, kept with the person so it follows them to other devices. */
+    setLanguage: (language: string) => unwrap(client.PUT("/api/me/language", { body: { language } })),
     createOrg: (name: string) => unwrap(client.POST("/api/orgs", { body: { name } })),
 
     plans: () => unwrap(client.GET("/api/billing/plans")),

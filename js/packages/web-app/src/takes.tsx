@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
+import { rich, useI18n } from "./i18n";
 
 export type QueuedTake = Schemas["QueuedSubmission"];
 export type Appeal = Schemas["AppealedSubmission"];
@@ -43,6 +44,7 @@ export function takesApi(client: ApiClient, orgId: string) {
 export function Takes() {
   const { orgId = "" } = useParams();
   const { me, client } = useSession();
+  const { t } = useI18n();
   const org = me.organizations.find((o) => o.id === orgId);
   const [queue, setQueue] = useState<QueuedTake[] | null>(null);
   const [appeals, setAppeals] = useState<Appeal[] | null>(null);
@@ -62,8 +64,8 @@ export function Takes() {
   }, [client, orgId, allowed]);
   useEffect(load, [load]);
 
-  if (!org) return <p>Organization not found.</p>;
-  if (!allowed) return <p>Only owners and admins of {org.name} review readers' takes.</p>;
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
+  if (!allowed) return <p>{t("takes.ownersOnly", { org: org.name })}</p>;
 
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setErr(null);
@@ -77,36 +79,36 @@ export function Takes() {
     }
   };
 
-  const story = (itemId: string) => <Link to={`/orgs/${orgId}/stories/${itemId}`}>the story</Link>;
+  const story = (itemId: string) => <Link to={`/orgs/${orgId}/stories/${itemId}`}>{t("takes.story")}</Link>;
 
   return (
     <section>
-      <h1>Readers' takes</h1>
+      <h1>{t("takes.title")}</h1>
       <p>
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
-      {off && <p role="note">Readers' takes aren't set up on this server. They need an AI provider for moderation.</p>}
+      {off && <p role="note">{t("takes.notSetUp")}</p>}
       {err && <p role="alert">{err}</p>}
       {notice && <p role="status">{notice}</p>}
       {!off && (
         <>
-          <h2>Held for review</h2>
-          <p>Moderation wasn't sure about these. Accepting publishes a take and pays its points; a rejection's reason is shown to the author.</p>
-          {queue?.length === 0 && <p>Nothing is waiting.</p>}
+          <h2>{t("takes.held")}</h2>
+          <p>{t("takes.heldIntro")}</p>
+          {queue?.length === 0 && <p>{t("takes.nothing")}</p>}
           <ul>
-            {queue?.map((t) => (
+            {queue?.map((q) => (
               <QueuedRow
-                key={t.id}
-                take={t}
-                story={story(t.item_id)}
-                onAccept={() => act(() => api.review(t.id, true), "Take accepted and published.")}
-                onReject={(note) => act(() => api.review(t.id, false, note), "Take rejected. The author sees your reason.")}
+                key={q.id}
+                take={q}
+                story={story(q.item_id)}
+                onAccept={() => act(() => api.review(q.id, true), t("takes.accepted"))}
+                onReject={(note) => act(() => api.review(q.id, false, note), t("takes.rejected"))}
               />
             ))}
           </ul>
-          <h2>Appeals</h2>
-          <p>Deciding here also closes the appeal in the complaints desk, with the same text.</p>
-          {appeals?.length === 0 && <p>No open appeals.</p>}
+          <h2>{t("takes.appeals")}</h2>
+          <p>{t("takes.appealsIntro")}</p>
+          {appeals?.length === 0 && <p>{t("takes.noAppeals")}</p>}
           <ul>
             {appeals?.map((a) => (
               <AppealRow
@@ -117,7 +119,7 @@ export function Takes() {
                 onDecide={(upheld, text) =>
                   act(
                     () => api.decide(a.id, upheld, text),
-                    upheld ? "Appeal upheld. The take is published." : "Appeal turned down. The take stays rejected.",
+                    upheld ? t("takes.upheld") : t("takes.turnedDown"),
                   )
                 }
               />
@@ -141,21 +143,20 @@ function QueuedRow({
   onReject: (note: string) => void;
 }) {
   const [note, setNote] = useState("");
+  const { t } = useI18n();
   const scores = scoreLine(take.scores);
   return (
     <li>
-      <p>
-        <strong>{take.side}</strong> on {story}: {take.body}
-      </p>
-      {take.reasons.length > 0 && <p>Held because: {take.reasons.map(String).join("; ")}</p>}
-      {scores && <p><small>Scores: {scores}</small></p>}
-      <button onClick={onAccept}>Accept</button>{" "}
+      <p>{rich(t("takes.onStory"), { side: <strong>{take.side}</strong>, story, body: take.body })}</p>
+      {take.reasons.length > 0 && <p>{t("takes.heldBecause", { reasons: take.reasons.map(String).join("; ") })}</p>}
+      {scores && <p><small>{t("takes.scores", { scores })}</small></p>}
+      <button onClick={onAccept}>{t("takes.accept")}</button>{" "}
       <label>
-        Reason for the author{" "}
+        {t("takes.reasonForAuthor")}{" "}
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} size={40} />
       </label>{" "}
       <button onClick={() => onReject(note.trim())} disabled={!note.trim()}>
-        Reject
+        {t("takes.reject")}
       </button>
     </li>
   );
@@ -173,24 +174,26 @@ function AppealRow({
   onDecide: (upheld: boolean, resolution: string) => void;
 }) {
   const [text, setText] = useState("");
+  const { t, date } = useI18n();
   return (
     <li>
+      <p>{rich(t("takes.onStory"), { side: <strong>{appeal.side}</strong>, story, body: appeal.body })}</p>
+      <p>{t("takes.rejectedBecause", { reasons: appeal.reasons.map(String).join("; ") || t("takes.noReason") })}</p>
       <p>
-        <strong>{appeal.side}</strong> on {story}: {appeal.body}
-      </p>
-      <p>Rejected because: {appeal.reasons.map(String).join("; ") || "no reason recorded"}</p>
-      <p>
-        The reader says: {readerMessage(appeal.appeal)} <small>({complaint}, {new Date(appeal.appealed_at).toLocaleDateString()})</small>
+        {t("takes.readerSays", { message: readerMessage(appeal.appeal) })}{" "}
+        <small>
+          ({complaint}, {date(appeal.appealed_at)})
+        </small>
       </p>
       <label>
-        Decision for the reader{" "}
+        {t("takes.decision")}{" "}
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} size={40} />
       </label>{" "}
       <button onClick={() => onDecide(true, text.trim())} disabled={!text.trim()}>
-        Uphold and publish
+        {t("takes.uphold")}
       </button>{" "}
       <button onClick={() => onDecide(false, text.trim())} disabled={!text.trim()}>
-        Keep rejected
+        {t("takes.keepRejected")}
       </button>
     </li>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
+import { useI18n } from "./i18n";
 
 export type Member = Schemas["MemberOut"];
 export type PendingInvite = Schemas["PendingInviteOut"];
@@ -45,6 +46,7 @@ export function membersApi(client: ApiClient, orgId: string) {
 export function Members() {
   const { orgId = "" } = useParams();
   const { me, client } = useSession();
+  const { t, label, date } = useI18n();
   const org = me.organizations.find((o) => o.id === orgId);
   const api = membersApi(client, orgId);
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -62,7 +64,7 @@ export function Members() {
   }, [client, orgId, manage]);
   useEffect(load, [load]);
 
-  if (!org) return <p>Organization not found.</p>;
+  if (!org) return <p>{t("common.orgNotFound")}</p>;
 
   const invite = async (e: FormEvent) => {
     e.preventDefault();
@@ -79,7 +81,7 @@ export function Members() {
   };
 
   const remove = async (m: Member) => {
-    if (!window.confirm(`Remove ${m.email ?? m.name ?? "this person"} from ${org.name}?`)) return;
+    if (!window.confirm(t("members.removeConfirm", { who: m.email ?? m.name ?? t("members.thisPerson"), org: org.name }))) return;
     setErr(null);
     try {
       await api.remove(m.sub);
@@ -90,7 +92,7 @@ export function Members() {
   };
 
   const revoke = async (i: PendingInvite) => {
-    if (!window.confirm(`Take back the invite to ${i.email}? The link they were sent stops working.`)) return;
+    if (!window.confirm(t("members.revokeConfirm", { email: i.email }))) return;
     setErr(null);
     try {
       await api.revoke(i.id);
@@ -114,36 +116,36 @@ export function Members() {
 
   return (
     <section>
-      <h1>Members of {org.name}</h1>
+      <h1>{t("members.title", { org: org.name })}</h1>
       <p>
-        <Link to={`/orgs/${orgId}`}>Back to {org.name}</Link>
+        <Link to={`/orgs/${orgId}`}>{t("common.backTo", { name: org.name })}</Link>
       </p>
       {err && <p role="alert">{err}</p>}
       <ul>
         {members?.map((m) => (
           <li key={m.sub}>
             {m.name ? `${m.name} · ` : ""}
-            {m.email ?? "no email"}{" "}
+            {m.email ?? t("members.noEmail")}{" "}
             {m.sub !== me.sub && roleChoices(org.role, m.role).length > 0 ? (
               <select
-                aria-label={`Role for ${m.email ?? m.name ?? m.sub}`}
+                aria-label={t("members.roleFor", { name: m.email ?? m.name ?? m.sub })}
                 value={m.role}
                 onChange={(e) => changeRole(m, e.target.value as Role)}
               >
                 {roleChoices(org.role, m.role).map((r) => (
                   <option key={r} value={r}>
-                    {r[0].toUpperCase() + r.slice(1)}
+                    {t(`roleTitle.${r}`)}
                   </option>
                 ))}
               </select>
             ) : (
-              <small>({m.role})</small>
+              <small>({label("role", m.role)})</small>
             )}
-            {m.sub === me.sub && " · you"}
+            {m.sub === me.sub && ` · ${t("members.you")}`}
             {manage && m.sub !== me.sub && m.role !== "owner" && (
               <>
                 {" "}
-                <button onClick={() => remove(m)}>Remove</button>
+                <button onClick={() => remove(m)}>{t("common.remove")}</button>
               </>
             )}
           </li>
@@ -151,12 +153,12 @@ export function Members() {
       </ul>
       {manage && pending && pending.length > 0 && (
         <>
-          <h2>Waiting to join</h2>
+          <h2>{t("members.waiting")}</h2>
           <ul>
             {pending.map((i) => (
               <li key={i.id}>
-                {i.email} <small>({i.role})</small> · invite works until {new Date(i.expires_at).toLocaleDateString()}{" "}
-                <button onClick={() => revoke(i)}>Revoke</button>
+                {i.email} <small>({label("role", i.role)})</small> · {t("members.inviteUntil", { date: date(i.expires_at) })}{" "}
+                <button onClick={() => revoke(i)}>{t("members.revoke")}</button>
               </li>
             ))}
           </ul>
@@ -164,24 +166,24 @@ export function Members() {
       )}
       {manage && (
         <form onSubmit={invite}>
-          <h2>Invite someone</h2>
+          <h2>{t("members.invite")}</h2>
           <label>
-            Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
+            {t("members.email")} <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
           </label>{" "}
           <label>
-            Role{" "}
+            {t("members.role")}{" "}
             <select value={role} onChange={(e) => setRole(e.target.value as InviteRole)}>
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
+              <option value="member">{t("roleTitle.member")}</option>
+              <option value="admin">{t("roleTitle.admin")}</option>
             </select>
           </label>{" "}
-          <button>Send invite</button>
+          <button>{t("members.send")}</button>
         </form>
       )}
       {sent && (
         <p role="status">
-          We emailed an invite to {sent.email}. It works for 7 days. If it doesn't arrive, send them this link, which is
-          shown only now: <input readOnly value={sent.link} aria-label="Invite link" size={60} onFocus={(e) => e.target.select()} />
+          {t("members.sent", { email: sent.email })}{" "}
+          <input readOnly value={sent.link} aria-label={t("members.inviteLink")} size={60} onFocus={(e) => e.target.select()} />
         </p>
       )}
     </section>
@@ -193,6 +195,7 @@ export function AcceptInvite() {
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const { client, reload } = useSession();
+  const { t } = useI18n();
   const nav = useNavigate();
   const [err, setErr] = useState<string | null>(null);
   const started = useRef(false);
@@ -209,15 +212,15 @@ export function AcceptInvite() {
     );
   }, [token, client, reload, nav]);
 
-  if (!token) return <p role="alert">This invite link is incomplete. Ask for a new invite.</p>;
+  if (!token) return <p role="alert">{t("invite.incomplete")}</p>;
   if (err)
     return (
       <section>
-        <p role="alert">We couldn't accept this invite: {err}</p>
+        <p role="alert">{t("invite.failed", { error: err })}</p>
         <p>
-          Invites work for 7 days, once, for the email address they were sent to. <Link to="/">Your organizations</Link>
+          {t("invite.rules")} <Link to="/">{t("common.yourOrganizations")}</Link>
         </p>
       </section>
     );
-  return <p>Accepting your invite…</p>;
+  return <p>{t("invite.accepting")}</p>;
 }

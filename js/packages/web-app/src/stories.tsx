@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useI18n } from "./i18n";
+import { english, type I18n } from "./i18n/translate";
 import {
   CmsApi,
-  STATE_LABELS,
   canReview,
   failedChecks,
   type Block,
@@ -22,7 +23,7 @@ export const PAGE_SIZE = 25;
 export const CORRECTION_KINDS = ["correction", "clarification", "update"] as const;
 const FILTERS: ItemState[] = ["draft", "in_review", "approved", "scheduled", "published", "unpublished"];
 
-export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "");
+export const when = (iso: string | null | undefined, { dateTime }: I18n = english) => (iso ? dateTime(iso) : "");
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The editor API for the organization in the URL, and whether the signed-in person reviews there. */
@@ -54,7 +55,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 export function StateBadge({ state }: { state: string }) {
-  return <span className={`state state-${state}`}>{STATE_LABELS[state as ItemState] ?? state}</span>;
+  const { label } = useI18n();
+  return <span className={`state state-${state}`}>{label("state", state)}</span>;
 }
 
 /** A table of items with paging; `link` says where each title goes. */
@@ -71,6 +73,8 @@ export function ItemTable({
   link: (id: string) => string;
   empty: string;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   if (!page.items.length) return <p>{empty}</p>;
   const last = Math.min(offset + page.items.length, page.total);
   return (
@@ -78,33 +82,33 @@ export function ItemTable({
       <table>
         <thead>
           <tr>
-            <th>Title</th>
-            <th>State</th>
-            <th>Last saved</th>
+            <th>{t("stories.colTitle")}</th>
+            <th>{t("stories.colState")}</th>
+            <th>{t("stories.colSaved")}</th>
           </tr>
         </thead>
         <tbody>
           {page.items.map((i) => (
             <tr key={i.id}>
               <td>
-                <Link to={link(i.id)}>{i.title || <em>Untitled</em>}</Link> <small>{i.slug}</small>
+                <Link to={link(i.id)}>{i.title || <em>{t("common.untitled")}</em>}</Link> <small>{i.slug}</small>
               </td>
               <td>
                 <StateBadge state={i.state} />
-                {i.state === "scheduled" && i.publish_at && <small> {when(i.publish_at)}</small>}
+                {i.state === "scheduled" && i.publish_at && <small> {when(i.publish_at, i18n)}</small>}
               </td>
-              <td>{when(i.updated_at)}</td>
+              <td>{when(i.updated_at, i18n)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="pager">
-        {offset + 1} to {last} of {page.total}{" "}
+        {t("stories.pager", { from: offset + 1, to: last, total: page.total })}{" "}
         <button onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))} disabled={offset === 0}>
-          Previous
+          {t("stories.previous")}
         </button>{" "}
         <button onClick={() => setOffset(offset + PAGE_SIZE)} disabled={last >= page.total}>
-          Next
+          {t("stories.next")}
         </button>
       </p>
     </>
@@ -114,6 +118,7 @@ export function ItemTable({
 /** Every story of the organization, filterable by state (kept in the URL as ?state=). */
 export function Stories() {
   const { orgId, cms } = useCms();
+  const { t, label } = useI18n();
   const [params, setParams] = useSearchParams();
   const state = params.get("state") as ItemState | null;
   const [offset, setOffset] = useState(0);
@@ -127,19 +132,20 @@ export function Stories() {
   };
   return (
     <section>
-      <h1>Stories</h1>
+      <h1>{t("stories.title")}</h1>
       <p>
-        <Link to={`/orgs/${orgId}/stories/new`}>New story</Link> · <Link to={`/orgs/${orgId}/review`}>Review queue</Link> ·{" "}
-        <Link to={`/orgs/${orgId}/review-due`}>Due for review</Link> · <Link to={`/orgs/${orgId}/complaints`}>Complaints</Link> ·{" "}
-        <Link to={`/orgs/${orgId}/windows`}>Windows</Link>
+        <Link to={`/orgs/${orgId}/stories/new`}>{t("stories.new")}</Link> · <Link to={`/orgs/${orgId}/review`}>{t("stories.reviewQueue")}</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/review-due`}>{t("stories.due")}</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/complaints`}>{t("stories.complaints")}</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/windows`}>{t("stories.windows")}</Link>
       </p>
-      <p className="filters" role="group" aria-label="Filter by state">
+      <p className="filters" role="group" aria-label={t("stories.filter")}>
         <button aria-pressed={!state} onClick={() => pick(null)}>
-          All
+          {t("common.all")}
         </button>
         {FILTERS.map((s) => (
           <button key={s} aria-pressed={state === s} onClick={() => pick(s)}>
-            {STATE_LABELS[s]}
+            {label("state", s)}
           </button>
         ))}
       </p>
@@ -150,7 +156,7 @@ export function Stories() {
           offset={offset}
           setOffset={setOffset}
           link={(id) => `/orgs/${orgId}/stories/${id}`}
-          empty="No stories here yet."
+          empty={t("stories.empty")}
         />
       )}
     </section>
@@ -160,6 +166,7 @@ export function Stories() {
 /** Stories waiting for a reviewer's decision. */
 export function ReviewQueue() {
   const { orgId, cms, reviewer } = useCms();
+  const { t } = useI18n();
   const [offset, setOffset] = useState(0);
   const { data, error } = useAsync(
     () => cms.list({ states: ["in_review"], limit: PAGE_SIZE, offset }),
@@ -167,8 +174,8 @@ export function ReviewQueue() {
   );
   return (
     <section>
-      <h1>Review queue</h1>
-      {!reviewer && <p>Only owners and admins of this organization can approve stories.</p>}
+      <h1>{t("review.title")}</h1>
+      {!reviewer && <p>{t("review.ownersOnly")}</p>}
       {error && <p role="alert">{error}</p>}
       {data && (
         <ItemTable
@@ -176,7 +183,7 @@ export function ReviewQueue() {
           offset={offset}
           setOffset={setOffset}
           link={(id) => `/orgs/${orgId}/stories/${id}/review`}
-          empty="Nothing is waiting for review."
+          empty={t("review.empty")}
         />
       )}
     </section>
@@ -202,9 +209,10 @@ export function Blocks({ blocks }: { blocks: Block[] }) {
 }
 
 function Checks({ failed }: { failed: FailedCheck[] }) {
+  const { t } = useI18n();
   return (
     <div role="alert">
-      <p>Publishing is blocked by:</p>
+      <p>{t("review.blocked")}</p>
       <ul>
         {failed.map((f) => (
           <li key={f.check}>
@@ -221,6 +229,8 @@ function Checks({ failed }: { failed: FailedCheck[] }) {
 export function ReviewStory() {
   const { itemId = "" } = useParams();
   const { orgId, cms, reviewer } = useCms();
+  const i18n = useI18n();
+  const { t, label } = i18n;
   const item = useAsync<ItemDetail>(() => cms.get(itemId), [cms, itemId]);
   const versionId = item.data?.current_version_id;
   const version = useAsync<Version | null>(
@@ -266,9 +276,9 @@ export function ReviewStory() {
 
   const schedule = async () => {
     const at = publishAt ? new Date(publishAt) : null;
-    if (!at || Number.isNaN(at.getTime())) return setErr("Pick a date and time to publish.");
-    if (at.getTime() <= Date.now()) return setErr("Pick a time in the future, or publish now.");
-    if (item.data?.published_version_id && !note.trim()) return setErr("Add a note for readers first.");
+    if (!at || Number.isNaN(at.getTime())) return setErr(t("review.pickDate"));
+    if (at.getTime() <= Date.now()) return setErr(t("review.future"));
+    if (item.data?.published_version_id && !note.trim()) return setErr(t("review.needNote"));
     await act(async () => {
       await cms.schedule(itemId, at.toISOString(), correction());
       setPublishAt("");
@@ -277,18 +287,20 @@ export function ReviewStory() {
 
   if (item.error) return <p role="alert">{item.error}</p>;
   const it = item.data;
-  if (!it) return <p>Loading…</p>;
+  if (!it) return <p>{t("common.loading")}</p>;
   const v = version.data;
   return (
     <section>
       <p>
-        <Link to={`/orgs/${orgId}/review`}>Review queue</Link> · <Link to={`/orgs/${orgId}/stories`}>All stories</Link> ·{" "}
-        <Link to={`/orgs/${orgId}/stories/${itemId}`}>Edit</Link>
+        <Link to={`/orgs/${orgId}/review`}>{t("review.title")}</Link> · <Link to={`/orgs/${orgId}/stories`}>{t("review.allStories")}</Link> ·{" "}
+        <Link to={`/orgs/${orgId}/stories/${itemId}`}>{t("review.edit")}</Link>
       </p>
       <h1>{v?.title || it.slug}</h1>
       <p>
         <StateBadge state={it.state} /> · {it.type} · {it.slug}
-        {v && <> · version {v.number} by {v.created_by ?? "unknown"} ({v.author_kind})</>}
+        {v && (
+          <> · {t("review.version", { number: v.number, by: v.created_by ?? t("common.unknown"), kind: label("authorKind", v.author_kind) })}</>
+        )}
       </p>
       {err && <p role="alert">{err}</p>}
       {failed.length > 0 && <Checks failed={failed} />}
@@ -297,21 +309,21 @@ export function ReviewStory() {
         <article>
           {v.summary && <p className="summary">{v.summary}</p>}
           <Blocks blocks={v.body as Block[]} />
-          {v.change_note && <p><small>Change note: {v.change_note}</small></p>}
+          {v.change_note && <p><small>{t("review.changeNote", { note: v.change_note })}</small></p>}
         </article>
       ) : (
-        !versionId && <p>No content saved yet.</p>
+        !versionId && <p>{t("review.noContent")}</p>
       )}
       {reviewer && it.state === "in_review" && (
         <div className="actions">
           <button disabled={busy} onClick={act(() => cms.approve(itemId))}>
-            Approve
+            {t("review.approve")}
           </button>
           <form onSubmit={sendBack}>
             <label>
-              What needs changing <textarea value={reason} onChange={(e) => setReason(e.target.value)} required />
+              {t("review.whatChanges")} <textarea value={reason} onChange={(e) => setReason(e.target.value)} required />
             </label>
-            <button disabled={busy}>Request changes</button>
+            <button disabled={busy}>{t("review.requestChanges")}</button>
           </form>
         </div>
       )}
@@ -319,60 +331,62 @@ export function ReviewStory() {
         <form className="actions" onSubmit={publish}>
           {it.published_version_id && (
             <>
-              <p>This story is already published, so readers see a note about what changed.</p>
+              <p>{t("review.alreadyPublished")}</p>
               <label>
-                Kind{" "}
+                {t("review.kind")}{" "}
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
                   {CORRECTION_KINDS.map((k) => (
-                    <option key={k}>{k}</option>
+                    <option key={k} value={k}>
+                      {label("correction", k)}
+                    </option>
                   ))}
                 </select>
               </label>
               <label>
-                Note for readers <textarea value={note} onChange={(e) => setNote(e.target.value)} required />
+                {t("review.noteForReaders")} <textarea value={note} onChange={(e) => setNote(e.target.value)} required />
               </label>
             </>
           )}
-          <button disabled={busy}>Publish now</button>
+          <button disabled={busy}>{t("review.publishNow")}</button>
           <label>
-            Publish at{" "}
+            {t("review.publishAt")}{" "}
             <input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
           </label>
           <button type="button" disabled={busy} onClick={schedule}>
-            Schedule
+            {t("review.schedule")}
           </button>
         </form>
       )}
-      {it.state === "scheduled" && it.publish_at && <p>Scheduled to publish {when(it.publish_at)}.</p>}
+      {it.state === "scheduled" && it.publish_at && <p>{t("review.scheduled", { when: when(it.publish_at, i18n) })}</p>}
       {reviewer && it.state === "scheduled" && (
         <div className="actions">
           <button disabled={busy} onClick={act(() => cms.publish(itemId))}>
-            Publish now
+            {t("review.publishNow")}
           </button>
           <button disabled={busy} onClick={act(() => cms.unschedule(itemId))}>
-            Cancel schedule
+            {t("review.cancelSchedule")}
           </button>
         </div>
       )}
       {it.state === "published" && <PublishedActions item={it} onChange={item.reload} />}
       <Variants item={it} onChange={item.reload} />
       <ReaderPolls orgId={orgId} itemId={itemId} />
-      <h2>Versions</h2>
+      <h2>{t("review.versions")}</h2>
       {it.versions.length > 1 && (
         <p>
           <Link to={`/orgs/${orgId}/stories/${itemId}/compare`}>
             {it.published_version_id && it.published_version_id !== it.current_version_id
-              ? "See what changed since the published version"
-              : "Compare versions"}
+              ? t("review.seeChanges")
+              : t("review.compare")}
           </Link>
         </p>
       )}
       <ol>
         {it.versions.map((x) => (
           <li key={x.id}>
-            {x.title || <em>Untitled</em>} ({x.lang}, {x.author_kind})
-            {x.id === it.current_version_id && " · current"}
-            {x.id === it.published_version_id && " · published"}
+            {x.title || <em>{t("common.untitled")}</em>} ({x.lang}, {label("authorKind", x.author_kind)})
+            {x.id === it.current_version_id && ` · ${t("review.current")}`}
+            {x.id === it.published_version_id && ` · ${t("review.published")}`}
           </li>
         ))}
       </ol>

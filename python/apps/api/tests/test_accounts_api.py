@@ -107,6 +107,10 @@ def test_profile_and_org_routes_declare_their_shapes(client):
         {"id": org["id"], "name": "Acme", "slug": org["slug"], "role": "owner"}
     ]
     assert client.patch("/api/me", json={"name": " Ann "}).json() == {"sub": ANN, "name": "Ann"}
+    assert me["language"] is None
+    assert client.put("/api/me/language", json={"language": "hi"}).json() == {"language": "hi"}
+    assert client.get("/api/me").json()["language"] == "hi"
+    assert client.put("/api/me/language", json={"language": "Hindi!"}).status_code == 422
     paths = client.app.openapi()["paths"]
 
     def ref(path, method, code="200"):

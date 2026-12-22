@@ -66,6 +66,14 @@ class ProfileIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class LanguageIn(BaseModel):
+    language: str = Field(pattern=r"^[a-z]{2,3}$", description="A language code such as en or hi")
+
+
+class LanguageOut(BaseModel):
+    language: str
+
+
 class OrgMembership(BaseModel):
     id: str
     name: str
@@ -77,6 +85,9 @@ class MeOut(BaseModel):
     sub: str
     email: str | None = Field(description="Set only when the identity provider verified it")
     name: str | None
+    language: str | None = Field(
+        None, description="The interface language they chose, or null to follow the browser"
+    )
     organizations: list[OrgMembership]
 
 
@@ -294,6 +305,7 @@ def build(
             sub=u.sub,
             email=u.email,
             name=u.name,
+            language=u.language,
             organizations=[
                 OrgMembership(id=o.id, name=o.name, slug=o.slug, role=role) for o, role in orgs
             ],
@@ -303,6 +315,11 @@ def build(
     async def update_me(body: ProfileIn, u: User = Depends(account)) -> ProfileOut:
         u.name = body.name.strip()
         return ProfileOut(sub=u.sub, name=u.name)
+
+    @r.put("/me/language", response_model=LanguageOut)
+    async def set_language(body: LanguageIn, u: User = Depends(account)) -> LanguageOut:
+        u.language = body.language
+        return LanguageOut(language=u.language)
 
     @r.post("/orgs", status_code=201, response_model=OrgMembership)
     @guard

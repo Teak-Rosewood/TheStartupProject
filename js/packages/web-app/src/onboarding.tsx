@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { unwrap, type ApiClient } from "@tsp/api-client";
+import { useI18n } from "./i18n";
+import { english, type I18n } from "./i18n/translate";
 
 export interface Step {
   id: "team" | "story" | "plan" | "key" | "webhook";
@@ -21,19 +23,17 @@ export const hiddenKey = (orgId: string) => `tsp:onboarding-hidden:${orgId}`;
 /** An organization with no subscription reports the plan "free", which does not count as choosing one. */
 export const isPaid = (plan: string | null | undefined) => !!plan && plan !== "free";
 
-export async function loadSteps(client: ApiClient, orgId: string): Promise<Step[]> {
+export async function loadSteps(client: ApiClient, orgId: string, { t }: I18n = english): Promise<Step[]> {
   const org = { params: { path: { org_id: orgId } } };
   const base = `/orgs/${orgId}`;
-  const checks: [Step["id"], string, string, () => Promise<boolean>][] = [
+  const checks: [Step["id"], string, () => Promise<boolean>][] = [
     [
       "team",
-      "Invite a teammate",
       `${base}/members`,
       async () => (await unwrap(client.GET("/api/orgs/{org_id}/members", org))).length > 1,
     ],
     [
       "story",
-      "Write your first story",
       `${base}/stories/new`,
       async () =>
         (
@@ -42,19 +42,18 @@ export async function loadSteps(client: ApiClient, orgId: string): Promise<Step[
           )
         ).total > 0,
     ],
-    ["plan", "Choose a plan", `${base}/billing`, async () => isPaid((await unwrap(client.GET("/api/orgs/{org_id}/billing", org))).plan)],
-    ["key", "Create an API key", `${base}/keys`, async () => (await unwrap(client.GET("/api/orgs/{org_id}/api-keys", org))).length > 0],
+    ["plan", `${base}/billing`, async () => isPaid((await unwrap(client.GET("/api/orgs/{org_id}/billing", org))).plan)],
+    ["key", `${base}/keys`, async () => (await unwrap(client.GET("/api/orgs/{org_id}/api-keys", org))).length > 0],
     [
       "webhook",
-      "Add a webhook",
       `${base}/webhooks`,
       async () => (await unwrap(client.GET("/api/orgs/{org_id}/webhooks", org))).length > 0,
     ],
   ];
-  const results = await Promise.allSettled(checks.map(([, , , check]) => check()));
-  return checks.flatMap(([id, label, to], i) => {
+  const results = await Promise.allSettled(checks.map(([, , check]) => check()));
+  return checks.flatMap(([id, to], i) => {
     const r = results[i];
-    return r.status === "fulfilled" ? [{ id, label, to, done: r.value }] : [];
+    return r.status === "fulfilled" ? [{ id, label: t(`onboarding.${id}`), to, done: r.value }] : [];
   });
 }
 
@@ -70,15 +69,17 @@ function isHidden(orgId: string): boolean {
 export function Onboarding({ client, orgId }: { client: ApiClient; orgId: string }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [hidden, setHidden] = useState(() => isHidden(orgId));
+  const i18n = useI18n();
+  const { t } = i18n;
 
   useEffect(() => {
     if (hidden) return;
     let live = true;
-    loadSteps(client, orgId).then((s) => live && setSteps(s));
+    loadSteps(client, orgId, i18n).then((s) => live && setSteps(s));
     return () => {
       live = false;
     };
-  }, [client, orgId, hidden]);
+  }, [client, orgId, hidden, i18n]);
 
   if (hidden || !steps || steps.length === 0 || steps.every((s) => s.done)) return null;
   const done = steps.filter((s) => s.done).length;
@@ -93,10 +94,10 @@ export function Onboarding({ client, orgId }: { client: ApiClient; orgId: string
   };
 
   return (
-    <section aria-label="Get started">
-      <h2>Get started</h2>
+    <section aria-label={t("onboarding.title")}>
+      <h2>{t("onboarding.title")}</h2>
       <p>
-        {done} of {steps.length} done
+        {t("onboarding.progress", { done, total: steps.length })}
       </p>
       <ul>
         {steps.map((s) => (
@@ -106,11 +107,11 @@ export function Onboarding({ client, orgId }: { client: ApiClient; orgId: string
             ) : (
               <Link to={s.to}>{s.label}</Link>
             )}
-            {s.done && <span aria-label="done"> ✓</span>}
+            {s.done && <span aria-label={t("onboarding.done")}> ✓</span>}
           </li>
         ))}
       </ul>
-      <button onClick={hide}>Hide this</button>
+      <button onClick={hide}>{t("onboarding.hide")}</button>
     </section>
   );
 }

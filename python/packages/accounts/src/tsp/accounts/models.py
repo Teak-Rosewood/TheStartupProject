@@ -37,6 +37,7 @@ class User(Base):
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attribution: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    language: Mapped[str | None] = mapped_column(Text)  # interface language; None: not chosen
 
 
 class Org(Base):

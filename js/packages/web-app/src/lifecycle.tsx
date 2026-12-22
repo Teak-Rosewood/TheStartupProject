@@ -1,26 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { useCms, useAsync, ItemTable, PAGE_SIZE, CORRECTION_KINDS, when, message } from "./stories";
 import type { ItemOut } from "./cms";
-
-const LIFECYCLE_LABELS: Record<string, string> = {
-  open: "Not reviewed yet",
-  living: "Kept up to date",
-  frozen: "Frozen (no longer updated)",
-};
+import { useI18n } from "./i18n";
 
 /** Published stories whose review date has passed, the longest overdue first. */
 export function DueReviews() {
   const { orgId, cms, reviewer } = useCms();
+  const { t } = useI18n();
   const [offset, setOffset] = useState(0);
   const { data, error } = useAsync(() => cms.list({ reviewDue: true, limit: PAGE_SIZE, offset }), [cms, offset]);
   return (
     <section>
-      <h1>Due for review</h1>
-      <p>
-        Each published story comes up for review after a while. Keep it up to date or freeze it; a story nobody reviews
-        freezes by itself after a grace period.
-      </p>
-      {!reviewer && <p>Only owners and admins of this organization can decide reviews.</p>}
+      <h1>{t("due.title")}</h1>
+      <p>{t("due.intro")}</p>
+      {!reviewer && <p>{t("due.ownersOnly")}</p>}
       {error && <p role="alert">{error}</p>}
       {data && (
         <ItemTable
@@ -28,7 +21,7 @@ export function DueReviews() {
           offset={offset}
           setOffset={setOffset}
           link={(id) => `/orgs/${orgId}/stories/${id}/review`}
-          empty="No published story is due for review."
+          empty={t("due.empty")}
         />
       )}
     </section>
@@ -41,6 +34,8 @@ export function DueReviews() {
  */
 export function PublishedActions({ item, onChange }: { item: ItemOut; onChange: () => void }) {
   const { cms, reviewer } = useCms();
+  const i18n = useI18n();
+  const { t, label } = i18n;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -65,42 +60,42 @@ export function PublishedActions({ item, onChange }: { item: ItemOut; onChange: 
     }
   };
   const decide = (decision: "living" | "frozen") => () => {
-    if (decision === "frozen" && !reviewReason.trim()) return setErr("Say why the story is frozen; readers see it.");
-    void run(() => cms.decideReview(item.id, decision, reviewReason), decision === "living" ? "Review recorded." : "Story frozen.", () =>
+    if (decision === "frozen" && !reviewReason.trim()) return setErr(t("after.sayWhy"));
+    void run(() => cms.decideReview(item.id, decision, reviewReason), decision === "living" ? t("after.recorded") : t("after.frozen"), () =>
       setReviewReason(""),
     );
   };
   const unfreeze = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => cms.unfreeze(item.id, reviewReason), "Story unfrozen.", () => setReviewReason(""));
+    void run(() => cms.unfreeze(item.id, reviewReason), t("after.unfrozen"), () => setReviewReason(""));
   };
   const addNote = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => cms.addNote(item.id, kind, note), "Note added for readers.", () => setNote(""));
+    void run(() => cms.addNote(item.id, kind, note), t("after.noteAdded"), () => setNote(""));
   };
   const unpublish = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => cms.unpublish(item.id, unpublishReason), "Story unpublished.", () => setUnpublishReason(""));
+    void run(() => cms.unpublish(item.id, unpublishReason), t("after.unpublished"), () => setUnpublishReason(""));
   };
 
   const frozen = item.lifecycle === "frozen";
   const overdue = !!item.review_due_at && new Date(item.review_due_at).getTime() <= Date.now();
   return (
     <section className="lifecycle">
-      <h2>After publishing</h2>
+      <h2>{t("after.title")}</h2>
       <p>
-        {LIFECYCLE_LABELS[item.lifecycle] ?? item.lifecycle}
+        {label("lifecycle", item.lifecycle)}
         {frozen && item.frozen_at && (
           <>
             {" "}
-            since {when(item.frozen_at)}
+            {t("after.since", { when: when(item.frozen_at, i18n) })}
             {item.frozen_reason && <>: {item.frozen_reason}</>}
           </>
         )}
         {!frozen && item.review_due_at && (
           <>
             {" "}
-            · review {overdue ? "was due" : "due"} {when(item.review_due_at)}
+            · {t(overdue ? "after.reviewWasDue" : "after.reviewDue", { when: when(item.review_due_at, i18n) })}
           </>
         )}
       </p>
@@ -109,47 +104,49 @@ export function PublishedActions({ item, onChange }: { item: ItemOut; onChange: 
       {reviewer && !frozen && (
         <div className="actions">
           <label>
-            Review note <textarea value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
+            {t("after.reviewNote")} <textarea value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
           </label>
           <button type="button" disabled={busy} onClick={decide("living")}>
-            Keep up to date
+            {t("after.keep")}
           </button>
           <button type="button" disabled={busy} onClick={decide("frozen")}>
-            Freeze
+            {t("after.freeze")}
           </button>
         </div>
       )}
       {reviewer && frozen && (
         <form className="actions" onSubmit={unfreeze}>
           <label>
-            Why unfreeze <textarea value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} required />
+            {t("after.whyUnfreeze")} <textarea value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} required />
           </label>
-          <button disabled={busy}>Unfreeze</button>
+          <button disabled={busy}>{t("after.unfreeze")}</button>
         </form>
       )}
       {reviewer && (
         <form className="actions" onSubmit={addNote}>
           <label>
-            Note kind{" "}
+            {t("after.noteKind")}{" "}
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               {CORRECTION_KINDS.map((k) => (
-                <option key={k}>{k}</option>
+                <option key={k} value={k}>
+                  {label("correction", k)}
+                </option>
               ))}
             </select>
           </label>
           <label>
-            Note for readers <textarea value={note} onChange={(e) => setNote(e.target.value)} required />
+            {t("after.noteForReaders")} <textarea value={note} onChange={(e) => setNote(e.target.value)} required />
           </label>
-          <button disabled={busy}>Add note</button>
+          <button disabled={busy}>{t("after.addNote")}</button>
         </form>
       )}
       {reviewer && (
         <form className="actions" onSubmit={unpublish}>
           <label>
-            Why unpublish{" "}
+            {t("after.whyUnpublish")}{" "}
             <textarea value={unpublishReason} onChange={(e) => setUnpublishReason(e.target.value)} required />
           </label>
-          <button disabled={busy}>Unpublish</button>
+          <button disabled={busy}>{t("after.unpublish")}</button>
         </form>
       )}
     </section>
