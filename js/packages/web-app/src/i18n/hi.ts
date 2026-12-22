@@ -92,6 +92,8 @@ export const hi: Catalogue = {
   "billingDetails.legalName": "कानूनी नाम",
   "billingDetails.email": "बिलिंग ईमेल",
   "billingDetails.address": "पता",
+  "billingDetails.city": "शहर",
+  "billingDetails.pincode": "पिन या डाक कोड",
   "billingDetails.gstin": "GSTIN (वैकल्पिक)",
   "billingDetails.country": "देश",
   "billingDetails.save": "बिलिंग विवरण सहेजें",

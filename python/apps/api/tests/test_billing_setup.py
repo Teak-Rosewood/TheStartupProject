@@ -69,6 +69,34 @@ def test_a_complete_seller_enables_invoicing_and_a_bad_gstin_fails_fast():
         build_payments({**env, "SELLER_GSTIN": GSTIN})
 
 
+def test_e_invoicing_is_off_by_default_and_a_half_finished_setup_stops_the_app():
+    from tests_support import valid_gstin_for
+
+    seller = {
+        **BASE,
+        "SELLER_LEGAL_NAME": "Acme",
+        "SELLER_GSTIN": valid_gstin_for("29"),
+        "SELLER_ADDRESS": "1 MG Road",
+        "SELLER_STATE_CODE": "29",
+        "SELLER_SAC": "998314",
+        "SELLER_CITY": "Bengaluru",
+        "SELLER_PINCODE": "560001",
+    }
+    assert build_payments(seller).einvoicing is None
+    on = {**seller, "EINVOICE_BASE_URL": "https://gsp.example", "EINVOICE_FROM": "2027-01-01"}
+    built = build_payments({**on, "EINVOICE_HEADERS": '{"client_id": "abc"}'}).einvoicing
+    assert str(built.start) == "2027-01-01" and built.provider.headers == {"client_id": "abc"}
+    for broken, message in (
+        ({"EINVOICE_FROM": ""}, "EINVOICE_FROM"),
+        ({"SELLER_GSTIN": ""}, "SELLER_"),
+        ({"SELLER_CITY": ""}, "city and PIN"),
+        ({"EINVOICE_HEADERS": "[1]"}, "EINVOICE_HEADERS"),
+        ({"EINVOICE_BASE_URL": "http://gsp.example"}, "https"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            build_payments({**on, **broken})
+
+
 def test_shipped_plans_file_is_valid():
     from tsp.payments import load_plans
 

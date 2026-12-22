@@ -39,6 +39,8 @@ class BillingProfile(Base):
     address: Mapped[str] = mapped_column(Text)
     country: Mapped[str] = mapped_column(Text, server_default="IN")
     state_code: Mapped[str | None] = mapped_column(Text)  # GST state code, e.g. "29" Karnataka
+    city: Mapped[str | None] = mapped_column(Text)  # e-invoicing needs the city and PIN code
+    pincode: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
 
 
@@ -186,6 +188,15 @@ class Invoice(Base):
     igst: Mapped[int] = mapped_column(BigInteger)
     total: Mapped[int] = mapped_column(BigInteger)
     pdf_key: Mapped[str | None] = mapped_column(Text)
+    # GST e-invoicing (tsp.payments.einvoice); all null until the invoice is reported.
+    irn: Mapped[str | None] = mapped_column(Text)
+    irn_status: Mapped[str | None] = mapped_column(Text)  # registered | rejected | cancelled
+    irn_ack_no: Mapped[str | None] = mapped_column(Text)
+    irn_ack_at: Mapped[datetime | None] = mapped_column(_TS)
+    irn_signed_qr: Mapped[str | None] = mapped_column(Text)
+    irn_error: Mapped[str | None] = mapped_column(Text)  # why it is not registered
+    irn_tried_at: Mapped[datetime | None] = mapped_column(_TS)
+    irn_cancelled_at: Mapped[datetime | None] = mapped_column(_TS)
 
     __table_args__ = (Index("ix_invoices_issued_at", "issued_at"),)
 

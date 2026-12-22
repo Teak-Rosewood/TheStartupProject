@@ -88,6 +88,8 @@ export const en = {
   "billingDetails.legalName": "Legal name",
   "billingDetails.email": "Billing email",
   "billingDetails.address": "Address",
+  "billingDetails.city": "City",
+  "billingDetails.pincode": "PIN or postal code",
   "billingDetails.gstin": "GSTIN (optional)",
   "billingDetails.country": "Country",
   "billingDetails.save": "Save billing details",

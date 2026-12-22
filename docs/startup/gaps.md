@@ -32,4 +32,4 @@ Last updated 2026-12-17. "Planned" items are scheduled in the order listed in th
 - The web app's own screens are in English only (story content can be in several languages). A status page is yours to set up on a hosted service; set `STATUS_URL` and the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime)).
 
 ## Not covered at all (decide deliberately)
-Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, e-invoicing (IRN) generation for GST turnover above the mandatory threshold **(verify)**, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.
+Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.

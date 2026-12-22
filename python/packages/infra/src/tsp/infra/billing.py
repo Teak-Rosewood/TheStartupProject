@@ -43,7 +43,17 @@ class Billing(Construct):
                 SELLER_SAC=s.sac,
                 SELLER_GST_RATE=str(s.gst_rate),
                 SELLER_LUT="1" if s.lut else "0",
+                SELLER_CITY=s.city,
+                SELLER_PINCODE=s.pincode,
             )
+        if p.einvoice:
+            self.environment["EINVOICE_BASE_URL"] = p.einvoice.base_url
+            self.environment["EINVOICE_FROM"] = p.einvoice.from_date.isoformat()
+            # The whole secret is the JSON object of the provider's sign-in headers.
+            sec = secretsmanager.Secret.from_secret_name_v2(
+                self, "EInvoice", f"/{config.prefix}/payments/einvoice"
+            )
+            self.secrets["EINVOICE_HEADERS"] = ecs.Secret.from_secrets_manager(sec)
         # These secrets are created by hand (see the docs) so the keys never pass through CloudFormation.
         if p.razorpay:
             sec = secretsmanager.Secret.from_secret_name_v2(

@@ -19,11 +19,12 @@ export function endingNote(validUntil: string | null | undefined, { t, date }: I
   return t("billingDetails.staysUntil", { date: date(validUntil) });
 }
 
-const EMPTY: BillingProfileIn = { legal_name: "", email: "", address: "", gstin: "", country: "IN" };
+const EMPTY: BillingProfileIn = { legal_name: "", email: "", address: "", gstin: "", country: "IN", city: "", pincode: "" };
 
 /**
- * The name, email, address and GSTIN printed on GST invoices. The API checks the GSTIN and
- * works out the state from it, so its error message is shown as it comes.
+ * The name, email, address and GSTIN printed on GST invoices. GST e-invoices also need the city
+ * and PIN code. The API checks the GSTIN and works out the state from it, so its error message is
+ * shown as it comes.
  */
 export function BillingDetails({ api, orgId }: { api: AccountApi; orgId: string }) {
   const [form, setForm] = useState<BillingProfileIn>(EMPTY);
@@ -36,7 +37,7 @@ export function BillingDetails({ api, orgId }: { api: AccountApi; orgId: string 
     api
       .billingProfile(orgId)
       .then((p) => {
-        if (live && p) setForm({ legal_name: p.legal_name, email: p.email, address: p.address, gstin: p.gstin ?? "", country: p.country });
+        if (live && p) setForm({ legal_name: p.legal_name, email: p.email, address: p.address, gstin: p.gstin ?? "", country: p.country, city: p.city ?? "", pincode: p.pincode ?? "" });
       })
       .catch((e: Error) => live && setMsg(e.message));
     return () => {
@@ -52,7 +53,9 @@ export function BillingDetails({ api, orgId }: { api: AccountApi; orgId: string 
     setSaving(true);
     try {
       const gstin = form.gstin?.trim() ? form.gstin.trim().toUpperCase() : null;
-      const r = await api.saveBillingProfile(orgId, { ...form, gstin, country: (form.country ?? "IN").toUpperCase() });
+      const city = form.city?.trim() || null;
+      const pincode = form.pincode?.trim() || null;
+      const r = await api.saveBillingProfile(orgId, { ...form, gstin, city, pincode, country: (form.country ?? "IN").toUpperCase() });
       setForm({ ...form, gstin: r.gstin ?? "" });
       setMsg(t("billingDetails.saved"));
     } catch (err) {
@@ -68,6 +71,8 @@ export function BillingDetails({ api, orgId }: { api: AccountApi; orgId: string 
       <label>{t("billingDetails.legalName")} <input value={form.legal_name} onChange={set("legal_name")} required minLength={2} maxLength={200} /></label>
       <label>{t("billingDetails.email")} <input type="email" value={form.email} onChange={set("email")} required maxLength={200} /></label>
       <label>{t("billingDetails.address")} <textarea value={form.address} onChange={set("address")} required minLength={5} maxLength={500} /></label>
+      <label>{t("billingDetails.city")} <input value={form.city ?? ""} onChange={set("city")} maxLength={50} /></label>
+      <label>{t("billingDetails.pincode")} <input value={form.pincode ?? ""} onChange={set("pincode")} maxLength={12} /></label>
       <label>{t("billingDetails.gstin")} <input value={form.gstin ?? ""} onChange={set("gstin")} maxLength={15} /></label>
       <label>{t("billingDetails.country")} <input value={form.country ?? "IN"} onChange={set("country")} required minLength={2} maxLength={2} /></label>
       <button disabled={saving}>{t("billingDetails.save")}</button>

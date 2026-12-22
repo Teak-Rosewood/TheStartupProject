@@ -13,6 +13,7 @@ from tsp.audit import Actor, record
 from tsp.db import org_scope, rescope_all_orgs, rescope_org
 
 from . import credits
+from .einvoicing import EInvoicing
 from .invoicing import Invoicer, validate_profile
 from .models import (
     BillingProfile,
@@ -94,6 +95,7 @@ class Payments:
         *,
         default_provider: str,
         invoicer: Invoicer | None = None,
+        einvoicing: EInvoicing | None = None,
         subscription_total_count: int = 120,
         grace: timedelta = timedelta(days=3),
         free_features: Mapping[str, Any] | None = None,
@@ -105,6 +107,7 @@ class Payments:
         self.providers = dict(providers)
         self.default_provider = default_provider
         self.invoicer = invoicer
+        self.einvoicing = einvoicing
         self.total_count = subscription_total_count
         self.grace = grace
         self.free_features = dict(free_features or {})
@@ -768,6 +771,8 @@ class Payments:
                         "email": prof.email,
                         "gstin": prof.gstin,
                         "address": prof.address,
+                        "city": prof.city,
+                        "pincode": prof.pincode,
                     },
                     "payments": [
                         {

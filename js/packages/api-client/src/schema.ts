@@ -2586,6 +2586,8 @@ export interface components {
         BillingProfile: {
             /** Address */
             address: string;
+            /** City */
+            city: string | null;
             /** Country */
             country: string;
             /** Email */
@@ -2594,6 +2596,8 @@ export interface components {
             gstin: string | null;
             /** Legal Name */
             legal_name: string;
+            /** Pincode */
+            pincode: string | null;
             /** State Code */
             state_code: string | null;
         };
@@ -5226,6 +5230,11 @@ export interface components {
             /** Address */
             address: string;
             /**
+             * City
+             * @description Needed for GST e-invoices
+             */
+            city?: string | null;
+            /**
              * Country
              * @default IN
              */
@@ -5236,6 +5245,11 @@ export interface components {
             gstin?: string | null;
             /** Legal Name */
             legal_name: string;
+            /**
+             * Pincode
+             * @description PIN or postal code; six digits in India
+             */
+            pincode?: string | null;
             /** State Code */
             state_code?: string | null;
         };

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -16,6 +17,7 @@ from tsp.db import org_scope, rescope_all_orgs
 from .gst import (
     EXPORT,
     INTER,
+    IST,
     financial_year,
     invoice_number,
     split_inclusive,
@@ -25,6 +27,8 @@ from .gst import (
 )
 from .models import BillingProfile, Invoice, Payment, Plan
 from .pdf import render_pdf
+
+_PINCODE = re.compile(r"^[1-9][0-9]{5}$")
 
 
 class InvoiceStore(Protocol):
@@ -46,6 +50,8 @@ class Seller:
     invoice_prefix: str = "INV"
     credit_prefix: str = "CN"
     lut: bool = True  # Letter of Undertaking filed: exports are zero-rated
+    city: str = ""  # both needed for e-invoicing
+    pincode: str = ""
 
     def __post_init__(self) -> None:
         if not valid_gstin(self.gstin):
@@ -63,12 +69,19 @@ class Seller:
             "gstin": self.gstin,
             "address": self.address,
             "state_code": self.state_code,
+            "city": self.city,
+            "pincode": self.pincode,
+            "gst_rate": str(self.gst_rate),
         }
 
 
 def validate_profile(p: BillingProfile) -> None:
     """Normalize and check GST details so a bad profile cannot produce an invalid invoice."""
     p.country = (p.country or "IN").upper()
+    p.city = (p.city or "").strip() or None
+    p.pincode = (p.pincode or "").strip() or None
+    if p.country == "IN" and p.pincode and not _PINCODE.match(p.pincode):
+        raise ValueError("an Indian PIN code has six digits and does not start with 0")
     if p.gstin:
         p.gstin = p.gstin.strip().upper()
         if not valid_gstin(p.gstin):
@@ -118,6 +131,8 @@ class Invoicer:
             "address": profile.address,
             "country": profile.country,
             "state_code": profile.state_code,
+            "city": profile.city,
+            "pincode": profile.pincode,
         }
 
     def _tax(self, gross: int, currency: str, buyer: dict[str, Any]) -> tuple[str, Any, str]:
@@ -259,8 +274,14 @@ class Invoicer:
     def as_dict(self, inv: Invoice, original_number: str | None = None) -> dict[str, Any]:
         d = {c.name: getattr(inv, c.name) for c in Invoice.__table__.columns}
         d["issued_at"] = inv.issued_at.isoformat()
+        if inv.irn_ack_at:  # printed, so in India's time
+            d["irn_ack_at"] = inv.irn_ack_at.astimezone(IST).strftime("%d-%m-%Y %H:%M:%S")
         d["original_number"] = original_number
         return d
+
+    async def store_pdf(self, inv: Invoice, original_number: str | None = None) -> None:
+        """Draw the invoice's PDF again, over the old one, after something on it changed."""
+        await self._store_pdf(inv, original_number)
 
     async def _store_pdf(self, inv: Invoice, original_number: str | None = None) -> None:
         key = f"invoices/{inv.fy}/{inv.number.replace('/', '-')}.pdf"
@@ -301,6 +322,8 @@ async def export_csv(session: AsyncSession, fy: str) -> str:
             "sgst",
             "igst",
             "total",
+            "irn",
+            "irn_status",
         ]
     )
     sign = lambda inv: -1 if inv.kind == "credit_note" else 1  # noqa: E731 - credit notes reduce the books
@@ -319,6 +342,7 @@ async def export_csv(session: AsyncSession, fy: str) -> str:
                 i.currency,
             ]
             + [f"{Decimal(k * v) / 100:.2f}" for v in (i.taxable, i.cgst, i.sgst, i.igst, i.total)]
+            + [i.irn or "", i.irn_status or ""]
         )
     return out.getvalue()
 

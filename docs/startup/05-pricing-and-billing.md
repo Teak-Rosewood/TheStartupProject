@@ -12,7 +12,7 @@
 - SaaS and software services are generally taxed at 18% GST **(verify rate and SAC code with your CA)**. Charge **CGST+SGST** when you and the customer are in the same state, **IGST** across states.
 - A tax invoice must carry specific fields: your GSTIN, a **consecutive serial number unique for the financial year (April–March)**, date, customer name and GSTIN (for B2B), place of supply, SAC code, taxable value, tax amounts. The payments module generates invoices with a gapless per-year series.
 - Show consumer prices **inclusive of GST**; show business prices exclusive with tax added at checkout, and say which you are doing.
-- **E-invoicing (IRN):** mandatory for businesses above a turnover threshold that has been lowered over the years **(verify current threshold)**. Not built into this kit.
+- **E-invoicing (IRN):** mandatory for businesses above a turnover threshold that has been lowered over the years **(verify current threshold)**. The kit can report invoices through a provider ([payments](../modules/payments.md#e-invoicing-irn)); it is off by default and not yet run against a real one.
 - **Exports:** invoice foreign customers without GST under an LUT ([company setup](01-company-setup.md)); keep proof of foreign-currency receipt.
 - Issue a **credit note** for refunds after an invoice.
 

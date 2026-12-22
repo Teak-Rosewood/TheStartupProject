@@ -620,6 +620,35 @@ def test_stripe_adds_its_secrets_and_return_urls():
     assert "STRIPE_SECRET_KEY" in blob and "https://app.example.com/app/billing/success" in blob
 
 
+def test_e_invoicing_takes_its_sign_in_from_secrets_manager():
+    from tsp.infra import EInvoiceConfig, PaymentsConfig, SellerConfig
+
+    seller = SellerConfig(
+        legal_name="Acme Pvt Ltd",
+        gstin="29AAAPL1234C1ZF",
+        address="1 MG Road",
+        state_code="29",
+        sac="998314",
+        city="Bengaluru",
+        pincode="560001",
+    )
+    einvoice = EInvoiceConfig(base_url="https://gsp.example", from_date="2027-01-01")
+    t = backend(payments=PaymentsConfig(razorpay=True, seller=seller, einvoice=einvoice))
+    api = next(
+        c
+        for r in t.find_resources("AWS::ECS::TaskDefinition").values()
+        for c in r["Properties"]["ContainerDefinitions"]
+        if any(e["Name"] == "INVOICE_BUCKET" for e in c.get("Environment", []))
+    )
+    env = {e["Name"]: e["Value"] for e in api["Environment"]}
+    assert (env["EINVOICE_BASE_URL"], env["EINVOICE_FROM"]) == ("https://gsp.example", "2027-01-01")
+    assert (env["SELLER_CITY"], env["SELLER_PINCODE"]) == ("Bengaluru", "560001")
+    assert "EINVOICE_HEADERS" in {s["Name"] for s in api["Secrets"]}
+    assert "EINVOICE_HEADERS" not in env
+    with pytest.raises(ValueError, match="city and PIN"):
+        PaymentsConfig(razorpay=True, einvoice=einvoice)
+
+
 def test_payments_mode_passes_security_checks():
     app = new_app()
     AppStage(app, "t", config=make_config(payments=_payments_cfg(stripe=True)))

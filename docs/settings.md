@@ -79,6 +79,10 @@ See [payments](modules/payments.md) and [payments on AWS](aws/14-payments.md).
 | `SELLER_LEGAL_NAME`, `SELLER_GSTIN`, `SELLER_ADDRESS`, `SELLER_STATE_CODE`, `SELLER_SAC` | none | Your details on GST invoices; invoices are issued only when all five are set. |
 | `SELLER_GST_RATE` | `18` | GST rate in percent. |
 | `SELLER_LUT` | `1` | `1` when you export services under a Letter of Undertaking (no IGST on exports). |
+| `SELLER_CITY`, `SELLER_PINCODE` | none | Your city and PIN code; needed for e-invoicing. |
+| `EINVOICE_BASE_URL` | none | Your GST Suvidha Provider's API (https, or http on localhost). Set it to report invoices to the portal ([payments](modules/payments.md#e-invoicing-irn)). |
+| `EINVOICE_FROM` | none | First invoice date to report, `YYYY-MM-DD`; required with `EINVOICE_BASE_URL`. Earlier invoices are never sent. |
+| `EINVOICE_HEADERS` | `{}` | The provider's sign-in headers as a JSON object. A secret. |
 | `INVOICE_BUCKET` | none | Private S3 bucket for invoice PDFs. |
 
 ## Uploads and vector search

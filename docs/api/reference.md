@@ -2545,10 +2545,12 @@ Whether this reader may read the item now, and why.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `address` | string | yes |  |
+| `city` | string or null | yes |  |
 | `country` | string | yes |  |
 | `email` | string | yes |  |
 | `gstin` | string or null | yes |  |
 | `legal_name` | string | yes |  |
+| `pincode` | string or null | yes |  |
 | `state_code` | string or null | yes |  |
 
 ### BlockChange
@@ -4226,8 +4228,10 @@ item needs each attestation in ``require_check`` recorded in ``attrs["attested"]
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `address` | string | yes | at least 5 characters; at most 500 characters |
+| `city` | string or null | no | Needed for GST e-invoices; at most 50 characters |
 | `country` | string | no | at least 2 characters; at most 2 characters; default `"IN"` |
 | `email` | string | yes | at least 3 characters; at most 200 characters |
 | `gstin` | string or null | no |  |
 | `legal_name` | string | yes | at least 2 characters; at most 200 characters |
+| `pincode` | string or null | no | PIN or postal code; six digits in India; at most 12 characters |
 | `state_code` | string or null | no |  |
