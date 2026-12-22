@@ -11,6 +11,8 @@ from tsp.infra import (
     CacheConfig,
     ComputeConfig,
     DatabaseConfig,
+    NotifyConfig,
+    WorkerConfig,
     enable_checks,
     new_app,
 )
@@ -36,6 +38,69 @@ def services(t: Template) -> dict[str, dict]:
 
 def test_default_runs_api_postgres_valkey_on_the_host():
     assert set(services(backend())) == {"tsp-prod-api", "tsp-prod-postgres", "tsp-prod-valkey"}
+
+
+def worker_env(**overrides) -> AppStage:
+    compute = ComputeConfig(instance_type="t4g.medium")
+    return stage(compute=compute, worker=WorkerConfig(enabled=True), **overrides)
+
+
+def container(t: Template, family: str) -> dict:
+    """The one container of the service whose log stream prefix is ``family``."""
+    for task in t.find_resources("AWS::ECS::TaskDefinition").values():
+        c = task["Properties"]["ContainerDefinitions"][0]
+        if c.get("LogConfiguration", {}).get("Options", {}).get("awslogs-stream-prefix") == family:
+            return c
+    raise AssertionError(family)
+
+
+def test_the_worker_is_off_by_default():
+    s = stage()
+    assert s.backend.worker is None and s.registry.worker is None
+    api = container(Template.from_stack(s.backend), "tsp-prod-api")
+    assert "TSP_MIGRATE_EXTRA_MODULES" not in {e["Name"] for e in api["Environment"]}
+
+
+def test_the_worker_runs_beside_the_api_as_the_app_role():
+    s = worker_env(notify=NotifyConfig(enabled=True, domain="e.com", from_address="no@e.com"))
+    Template.from_stack(s.registry).has_resource_properties(
+        "AWS::ECR::Repository", {"RepositoryName": "tsp-prod-worker"}
+    )
+    t = Template.from_stack(s.backend)
+    assert services(t)["tsp-prod-worker"]["DesiredCount"] == 1
+    worker = container(t, "tsp-prod-worker")
+    assert worker["Command"] == ["tsp-worker", "run"] and "PortMappings" not in worker
+    env = {e["Name"] for e in worker["Environment"]}
+    assert {"DB_HOST", "CACHE_URL", "SES_FROM", "TSP_WORKER_BUCKET", "WORKER_ORG_ID"} <= env
+    assert "SES_EVENTS_QUEUE_URL" not in env and "TSP_ORIGIN_VERIFY" not in env
+    secrets = {e["Name"] for e in worker["Secrets"]}
+    assert {"DB_USER", "DB_PASSWORD", "NOTIFY_SECRET"} <= secrets
+    assert not {n for n in secrets if n.startswith("DB_MIGRATE_")}
+    api = {e["Name"]: e["Value"] for e in container(t, "tsp-prod-api")["Environment"]}
+    assert api["TSP_MIGRATE_EXTRA_MODULES"] == "tsp.sources,tsp.trends,tsp.graph"
+
+
+def test_the_worker_can_be_stopped_without_forgetting_its_tables():
+    compute = ComputeConfig(instance_type="t4g.medium")
+    t = backend(compute=compute, worker=WorkerConfig(enabled=True, desired_count=0))
+    assert services(t)["tsp-prod-worker"]["DesiredCount"] == 0
+    api = container(t, "tsp-prod-api")
+    assert "TSP_MIGRATE_EXTRA_MODULES" in {e["Name"] for e in api["Environment"]}
+
+
+def test_the_worker_does_not_fit_beside_everything_on_the_default_instance():
+    with pytest.raises(ValueError, match="worker.memory_mib"):
+        make_config(worker=WorkerConfig(enabled=True))
+
+
+def test_aws_solutions_checks_pass_with_the_worker():
+    app = new_app()
+    compute = ComputeConfig(instance_type="t4g.medium")
+    notify = NotifyConfig(enabled=True, domain="e.com", from_address="no@e.com")
+    config = make_config(compute=compute, worker=WorkerConfig(enabled=True), notify=notify)
+    AppStage(app, "t", config=config)
+    enable_checks(app)
+    app.synth()
 
 
 def test_postgres_never_overlaps_during_deploy():

@@ -6,6 +6,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from tsp.server.settings import database_url
+
 
 def _list(value: str | None, default: tuple[str, ...] = ()) -> tuple[str, ...]:
     if value is None:
@@ -49,8 +51,8 @@ class Settings:
         languages = _list(e.get("SITE_LANGUAGES"), d.languages)
         default_lang = e.get("SITE_DEFAULT_LANG", languages[0] if languages else d.default_lang)
         return cls(
-            database_url=e.get("DATABASE_URL", ""),
-            migration_database_url=e.get("MIGRATION_DATABASE_URL", ""),
+            database_url=database_url(e) or "",
+            migration_database_url=database_url(e, "MIGRATION_DATABASE_URL", "DB_MIGRATE") or "",
             org_id=e.get("WORKER_ORG_ID", d.org_id),
             site_url=e.get("SITE_URL", d.site_url).rstrip("/"),
             site_name=e.get("SITE_NAME", d.site_name),

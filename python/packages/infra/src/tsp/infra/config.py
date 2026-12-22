@@ -46,6 +46,21 @@ class ComputeConfig(BaseModel):
     api_memory_mib: int = 512
 
 
+class WorkerConfig(BaseModel):
+    """The sample worker (python/apps/worker) as a second service on the host, on the API's
+    database (docs/aws/02-compute.md#the-sample-worker). Off by default."""
+
+    enabled: bool = False
+    # 0 stops the service and keeps its tables. Once deployed, leave ``enabled`` on: the API can
+    # no longer migrate a database that holds tables it has not been told about.
+    desired_count: int = Field(default=1, ge=0, le=1)
+    cpu: int = 256
+    memory_mib: int = Field(default=384, ge=128)
+    org_id: str = Field(
+        default="sample", min_length=1
+    )  # whose topics, graph and published items the jobs use
+
+
 class DatabaseConfig(BaseModel):
     # host: Postgres container on the EC2 host (stage 0). rds / aurora: managed (stage 1 / 4).
     mode: Literal["host", "rds", "aurora"] = "host"
@@ -285,6 +300,7 @@ class EnvConfig(BaseModel):
     database: DatabaseConfig = DatabaseConfig()
     cache: CacheConfig = CacheConfig()
     auth: AuthConfig = AuthConfig()
+    worker: WorkerConfig = WorkerConfig()
     admin: AdminConfig = AdminConfig()
     payments: PaymentsConfig = PaymentsConfig()
     notify: NotifyConfig = NotifyConfig()
@@ -350,8 +366,8 @@ class EnvConfig(BaseModel):
         if need > room:
             raise ValueError(
                 f"containers on the host need {need} MiB but a {self.compute.instance_type} leaves"
-                f" {room} MiB for them: lower compute.api_memory_mib, database.memory_mib or"
-                " cache.memory_mib, or pick a bigger instance"
+                f" {room} MiB for them: lower compute.api_memory_mib, database.memory_mib,"
+                " cache.memory_mib or worker.memory_mib, or pick a bigger instance"
             )
         return self
 
@@ -362,6 +378,8 @@ class EnvConfig(BaseModel):
             need += self.database.memory_mib + BACKUP_SIDECAR_MIB
         if self.cache.mode == "host":
             need += self.cache.memory_mib
+        if self.worker.enabled:
+            need += self.worker.memory_mib
         return need
 
     @property

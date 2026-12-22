@@ -6,7 +6,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 COPY apps/api ./apps/api
-RUN uv sync --frozen --no-dev --no-editable --package tsp-api-app
+RUN uv sync --frozen --no-dev --no-editable --package tsp-api-app --extra worker
 
 FROM python:3.13-slim
 RUN useradd --system --uid 10001 --no-create-home app

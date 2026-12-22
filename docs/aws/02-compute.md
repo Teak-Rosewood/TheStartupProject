@@ -12,6 +12,39 @@ Build images for **arm64** (`linux/arm64`) so they run on Graviton; CI builds na
 
 Size guide: 2 GB is enough for a small API plus a small Postgres and Valkey. If memory pressure alarms fire, move to `t4g.medium` (a config value, a short restart) or start the move to RDS.
 
+## The sample worker
+The sample worker ([`python/apps/worker`](../../python/apps/worker/README.md)) can run as a second service on the host, on the API's database. It is off by default. Turn it on in `python/apps/infra/config/`:
+
+```python
+config = EnvConfig(
+    ...,
+    compute=ComputeConfig(instance_type="t4g.medium"),
+    worker=WorkerConfig(enabled=True, org_id="<the organization whose content the jobs use>"),
+)
+```
+
+The next deploy then:
+- creates the `<prefix>-worker` image repository, a private S3 bucket for generated and raw source files, and the `<prefix>-worker` service (`tsp-worker run`, no open port);
+- has the API create the tables of `tsp.sources`, `tsp.trends` and `tsp.graph` when it starts (`TSP_MIGRATE_EXTRA_MODULES`);
+- connects the worker as the API's ordinary database role, with the API's email settings, because both deliver queued email.
+
+A `t4g.small` has no room for it beside Postgres and Valkey, and synth says so: use a `t4g.medium`, or move the database and cache off the host.
+
+Before you turn it on, note that the `tsp.sources` and `tsp.trends` tables have no row-level security ([status](../status.md)).
+
+To load the sample source and topics once, run its task with another command. Use the cluster name from the `ClusterName` output:
+
+```bash
+TASK=$(aws ecs describe-services --cluster <prefix>-cluster --services <prefix>-worker \
+  --query 'services[0].taskDefinition' --output text)
+aws ecs run-task --cluster <prefix>-cluster --task-definition "$TASK" \
+  --overrides '{"containerOverrides":[{"name":"main","command":["tsp-worker","seed"]}]}'
+```
+
+The host needs room for that second task while the service is running, 384 MiB by default.
+
+To stop the worker, set `desired_count=0` and keep `enabled=True`. Setting `enabled=False` again removes the service, and its tables stay in the database with nothing to migrate them.
+
 ## The data volume
 Postgres data lives on its own EBS volume mounted at `/data`. It outlives the instance (`RemovalPolicy.RETAIN`).
 

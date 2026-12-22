@@ -9,6 +9,11 @@ description = "Sample API service built on the tsp.* runtime modules"
 requires-python = ">=3.13"
 dependencies = ["tsp-server", "tsp-db", "tsp-cache", "tsp-nosql", "tsp-auth", "tsp-audit", "tsp-compliance", "tsp-accounts", "tsp-admin", "tsp-payments", "tsp-jobs", "tsp-notify", "tsp-growth", "tsp-flags", "tsp-storage", "tsp-metering", "tsp-ai", "tsp-crawl", "tsp-vector", "tsp-cms", "tsp-pipeline", "tsp-engage", "tsp-paywall", "tsp-telemetry[otel,sentry]", "boto3>=1.34"]
 
+[project.optional-dependencies]
+# The sample worker's libraries, so the API can create their tables when the worker is deployed
+# beside it (docs/aws/02-compute.md). The API image installs them; nothing imports them until then.
+worker = ["tsp-sources[s3]", "tsp-trends", "tsp-graph"]
+
 [project.scripts]
 tsp-api = "tsp_api.main:main"
 
@@ -37,6 +42,9 @@ tsp-pipeline = { workspace = true }
 tsp-engage = { workspace = true }
 tsp-paywall = { workspace = true }
 tsp-telemetry = { workspace = true }
+tsp-sources = { workspace = true }
+tsp-trends = { workspace = true }
+tsp-graph = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tsp_api"]

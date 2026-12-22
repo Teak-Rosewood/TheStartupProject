@@ -23,6 +23,7 @@ Copy `.env.example` to `.env` for local work; real environment variables win ove
 | `TSP_MIGRATE_ON_START` | off | `1` runs migrations when the API starts. |
 | `TSP_MIGRATIONS` | `./migrations` | The Alembic folder that migrate-on-start runs. |
 | `TSP_MIGRATE_MODULES` | the sample's list | Comma separated modules whose migrations run. |
+| `TSP_MIGRATE_EXTRA_MODULES` | none | Comma separated modules migrated as well as those above. The CDK app sets it when the sample worker is on. |
 | `CACHE_URL` | none | Redis or Valkey for rate limits and caches; without it limits allow everything. |
 | `DYNAMODB_TABLE`, `DYNAMODB_ENDPOINT` | none | DynamoDB table the app opens at start, and a local endpoint such as DynamoDB Local. |
 | `AWS_REGION`, `AWS_DEFAULT_REGION` | none | Region for S3, SES, DynamoDB and CloudWatch clients. |

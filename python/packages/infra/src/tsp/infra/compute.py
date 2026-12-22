@@ -255,6 +255,7 @@ class AppService(Construct):
         volumes: Sequence[tuple[str, str]] = (),
         user: str | None = None,
         log_retention: logs.RetentionDays | None = None,
+        desired_count: int = 1,
     ) -> None:
         super().__init__(scope, id)
         self.task_definition = ecs.Ec2TaskDefinition(
@@ -302,7 +303,7 @@ class AppService(Construct):
             cluster=host.cluster,
             task_definition=self.task_definition,
             service_name=f"{name}",
-            desired_count=1,
+            desired_count=desired_count,
             min_healthy_percent=0,
             max_healthy_percent=100,
             circuit_breaker=ecs.DeploymentCircuitBreaker(enable=True, rollback=True),

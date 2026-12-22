@@ -5598,6 +5598,13 @@ dependencies = [
     { name = "tsp-vector" },
 ]
 
+[package.optional-dependencies]
+worker = [
+    { name = "tsp-graph" },
+    { name = "tsp-sources", extra = ["s3"] },
+    { name = "tsp-trends" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.34" },
@@ -5613,6 +5620,7 @@ requires-dist = [
     { name = "tsp-db", editable = "packages/db" },
     { name = "tsp-engage", editable = "packages/engage" },
     { name = "tsp-flags", editable = "packages/flags" },
+    { name = "tsp-graph", marker = "extra == 'worker'", editable = "packages/graph" },
     { name = "tsp-growth", editable = "packages/growth" },
     { name = "tsp-jobs", editable = "packages/jobs" },
     { name = "tsp-metering", editable = "packages/metering" },
@@ -5622,10 +5630,13 @@ requires-dist = [
     { name = "tsp-paywall", editable = "packages/paywall" },
     { name = "tsp-pipeline", editable = "packages/pipeline" },
     { name = "tsp-server", editable = "packages/server" },
+    { name = "tsp-sources", extras = ["s3"], marker = "extra == 'worker'", editable = "packages/sources" },
     { name = "tsp-storage", editable = "packages/storage" },
     { name = "tsp-telemetry", extras = ["otel", "sentry"], editable = "packages/telemetry" },
+    { name = "tsp-trends", marker = "extra == 'worker'", editable = "packages/trends" },
     { name = "tsp-vector", editable = "packages/vector" },
 ]
+provides-extras = ["worker"]
 
 [[package]]
 name = "tsp-audit"
@@ -6320,6 +6331,7 @@ dependencies = [
     { name = "tsp-jobs" },
     { name = "tsp-metering" },
     { name = "tsp-notify" },
+    { name = "tsp-server" },
     { name = "tsp-sources", extra = ["s3"] },
     { name = "tsp-storage" },
     { name = "tsp-telemetry" },
@@ -6341,6 +6353,7 @@ requires-dist = [
     { name = "tsp-jobs", editable = "packages/jobs" },
     { name = "tsp-metering", editable = "packages/metering" },
     { name = "tsp-notify", editable = "packages/notify" },
+    { name = "tsp-server", editable = "packages/server" },
     { name = "tsp-sources", extras = ["s3"], editable = "packages/sources" },
     { name = "tsp-storage", editable = "packages/storage" },
     { name = "tsp-telemetry", editable = "packages/telemetry" },

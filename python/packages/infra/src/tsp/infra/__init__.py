@@ -21,6 +21,7 @@ from .config import (
     TelemetryConfig,
     UploadsConfig,
     VectorConfig,
+    WorkerConfig,
 )
 from .nag import enable_checks
 from .stacks import AppStage, new_app
@@ -30,6 +31,7 @@ __all__ = [
     "JobsConfig",
     "DrConfig",
     "VectorConfig",
+    "WorkerConfig",
     "AiConfig",
     "UploadsConfig",
     "EdgeConfig",

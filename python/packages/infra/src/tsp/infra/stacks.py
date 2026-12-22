@@ -28,6 +28,7 @@ from .network import Network
 from .nosql import Store
 from .observability import Alarms, EdgeAlarms, Telemetry
 from .product import AiGateway, Crawl, Uploads, Vector
+from .worker import WORKER_MODULES, Worker
 
 # Feature flags the constructs rely on; a plain ``cdk.App()`` would silently use legacy behavior.
 APP_CONTEXT = {
@@ -77,8 +78,11 @@ class RegistryStack(cdk.Stack):
         self.api = repo("api")
         self.postgres = repo("postgres")
         self.crawl_render = repo("crawl-render") if config.crawl.render == "fargate" else None
+        self.worker = repo("worker") if config.worker.enabled else None
         cdk.CfnOutput(self, "ApiRepositoryUri", value=self.api.repository_uri)
         cdk.CfnOutput(self, "PostgresRepositoryUri", value=self.postgres.repository_uri)
+        if self.worker:
+            cdk.CfnOutput(self, "WorkerRepositoryUri", value=self.worker.repository_uri)
 
 
 class AuthCertStack(cdk.Stack):
@@ -184,6 +188,8 @@ class BackendStack(cdk.Stack):
             environment["CACHE_URL"] = self.cache.url
         if config.auth.sso:
             environment["TSP_SSO_FEDERATION"] = "1"
+        if config.worker.enabled:
+            environment["TSP_MIGRATE_EXTRA_MODULES"] = ",".join(WORKER_MODULES)
         secrets = dict(self.postgres.secrets)
         environment.update(self.ai.environment)
         environment.update(self.vector.environment)
@@ -203,6 +209,7 @@ class BackendStack(cdk.Stack):
         if self.billing:
             environment.update(self.billing.environment)
             secrets.update(self.billing.secrets)
+        telemetry: Telemetry | None = None
         if config.telemetry.tracing or config.telemetry.error_tracker:
             telemetry = Telemetry(self, "Telemetry", config=config)
             environment.update(telemetry.environment)
@@ -282,6 +289,11 @@ class BackendStack(cdk.Stack):
                 )
             )
 
+        self.worker: Worker | None = None
+        if config.worker.enabled:
+            assert registry.worker
+            self.worker = self._add_worker(config, registry.worker, telemetry)
+
         self.alarms = Alarms(
             self,
             "Alarms",
@@ -316,6 +328,43 @@ class BackendStack(cdk.Stack):
         cdk.CfnOutput(self, "DataVolumeId", value=self.host.data_volume.volume_id)
         if self.postgres.backup_bucket:
             cdk.CfnOutput(self, "BackupBucket", value=self.postgres.backup_bucket.bucket_name)
+
+    def _add_worker(
+        self, config: EnvConfig, repository: ecr.IRepository, telemetry: Telemetry | None
+    ) -> Worker:
+        environment = {
+            "TSP_ENV": config.name,
+            "AWS_REGION": config.region,
+            **self.postgres.env,
+        }
+        # The app role's login only: the worker never migrates, so it never gets the owner's.
+        secrets = {
+            k: v for k, v in self.postgres.secrets.items() if not k.startswith("DB_MIGRATE_")
+        }
+        if self.cache.url:
+            environment["CACHE_URL"] = self.cache.url
+        if self.mail:
+            # The same sender and unsubscribe key as the API: both deliver queued email.
+            environment.update(self.mail.environment)
+            del environment["SES_EVENTS_QUEUE_URL"]  # bounces are the API's to read
+            secrets.update(self.mail.secrets)
+        if telemetry:
+            environment.update(telemetry.environment)
+            secrets.update(telemetry.secrets)
+        worker = Worker(
+            self,
+            "Worker",
+            config=config,
+            host=self.host,
+            repository=repository,
+            environment=environment,
+            secrets=secrets,
+        )
+        if self.mail:
+            self.mail.grant_send(worker.service.task_definition.task_role)
+        # The API creates the worker's tables when it starts, so it goes first.
+        worker.service.service.node.add_dependency(self.api.service)
+        return worker
 
 
 class EdgeStack(cdk.Stack):
@@ -394,6 +443,7 @@ class AppStage(cdk.Stage):
                 self.backend.exports.bucket,
                 self.backend.billing.invoices if self.backend.billing else None,
                 self.backend.uploads.bucket if self.backend.uploads else None,
+                self.backend.worker.bucket if self.backend.worker else None,
             )
             if b is not None
         ]

@@ -196,12 +196,13 @@ def migrations_location(env: Mapping[str, str] | None = None) -> Path:
 
 
 def migrate_modules(env: Mapping[str, str] | None = None) -> list[str]:
-    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`."""
+    """``TSP_MIGRATE_MODULES`` (comma separated) when set, else :data:`MIGRATE_MODULES`; then any
+    ``TSP_MIGRATE_EXTRA_MODULES`` not already listed (the deployed worker's tables)."""
     env = os.environ if env is None else env
     named = env.get("TSP_MIGRATE_MODULES")
-    if named is None:
-        return list(MIGRATE_MODULES)
-    return [m.strip() for m in named.split(",") if m.strip()]
+    modules = list(MIGRATE_MODULES) if named is None else named.split(",")
+    modules += env.get("TSP_MIGRATE_EXTRA_MODULES", "").split(",")
+    return list(dict.fromkeys(m.strip() for m in modules if m.strip()))
 
 
 def migrate_on_start(settings: Settings) -> None:
