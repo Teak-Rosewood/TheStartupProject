@@ -28,7 +28,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - name: audit locked dependencies for known vulnerabilities
-        run: uv export --frozen --all-extras --no-hashes --no-emit-workspace > "$RUNNER_TEMP/req.txt" && uvx pip-audit -r "$RUNNER_TEMP/req.txt" --no-deps --disable-pip
+        # One advisory is ignored. CVE-2026-137940 (Pillow 13.0.0): ImageMath divide or modulo can
+        # crash the process on INT32_MIN / -1. No fixed Pillow release exists yet (checked
+        # 22 Dec 2026) and the kit does not call ImageMath. Drop the flag once a fix ships.
+        run: uv export --frozen --all-extras --no-hashes --no-emit-workspace > "$RUNNER_TEMP/req.txt" && uvx pip-audit -r "$RUNNER_TEMP/req.txt" --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   codeql:
     runs-on: ubuntu-latest
