@@ -61,10 +61,18 @@ jobs:
             python3 scripts/changelog_section.py "$(cat VERSION)" > "$RUNNER_TEMP/notes.md"
           fi
           test -s "$RUNNER_TEMP/notes.md" || { echo "::error::no release notes for $(cat VERSION)"; exit 1; }
-      - name: create the GitHub release
+      - name: create the GitHub release, or add the files to it
         env:
           # RELEASE_TOKEN is the maintainer's fine-grained token (Contents: read and write on this
           # repository), so the release is published under their account. Without it, the
           # workflow's own token publishes it as github-actions.
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* "$RUNNER_TEMP"/js-dist/*.tgz --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+        # Publishing from GitHub's release page creates the tag and the release together, so the
+        # release can exist already. Keep its title and notes then, and add the files to it.
+        run: |
+          files=("$RUNNER_TEMP"/dist/* "$RUNNER_TEMP"/js-dist/*.tgz)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          fi
