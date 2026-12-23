@@ -24,6 +24,7 @@ from .roles import KILL_SWITCH_ONLY, STAFF_ACTIONS, can_run
 
 _SUB = re.compile(r"^[0-9a-fA-F-]{36}$")
 _PAYMENT_ID = re.compile(r"^[0-9a-f]{32}$")
+_INVOICE_NUMBER = re.compile(r"^[A-Za-z0-9/-]{1,16}$")  # GST allows 16 characters
 _FY = re.compile(r"^\d{4}-\d{2}$")
 
 
@@ -89,6 +90,7 @@ def make_view(
                 return f"your role ({role}) cannot run {action}", False
             is_refund = action == "refund_payment"
             is_flag = action.startswith("flag_")
+            is_einvoice = action == "cancel_einvoice"
             if is_flag:
                 if role in KILL_SWITCH_ONLY and not sub.startswith("kill:"):
                     return (
@@ -99,7 +101,9 @@ def make_view(
                     return "that is not a valid flag key", False
             elif is_refund and not _PAYMENT_ID.match(sub):
                 return "that is not a valid payment id", False
-            elif not is_refund and not _SUB.match(sub):
+            elif is_einvoice and not _INVOICE_NUMBER.match(sub):
+                return "that is not a valid invoice number", False
+            elif not (is_refund or is_einvoice) and not _SUB.match(sub):
                 return "that is not a valid user id", False
             if len(reason) < 10:
                 return "a reason of at least 10 characters is required", False
@@ -107,6 +111,13 @@ def make_view(
             if action == "flag_rollout":
                 if not (amount_raw.isdigit() and 0 <= int(amount_raw) <= 100):
                     return "rollout needs a percentage from 0 to 100 in the amount field", False
+            elif is_einvoice:
+                if amount_raw and amount_raw not in ("1", "2", "3", "4"):
+                    return (
+                        "the cancel code is 1 (duplicate), 2 (data entry mistake), "
+                        "3 (order cancelled), 4 (other) or empty",
+                        False,
+                    )
             elif amount_raw and not (is_refund and amount_raw.isdigit() and int(amount_raw) > 0):
                 return (
                     "amount must be a positive whole number of paise, and only applies to refunds",
@@ -142,6 +153,23 @@ def make_view(
                         await s.commit()
                         return (
                             "refund requested; the payment updates when the gateway confirms it",
+                            True,
+                        )
+                    if is_einvoice:
+                        if payments is None or payments.einvoicing is None:
+                            return "e-invoicing is not configured", False
+                        await payments.einvoicing.cancel(
+                            s,
+                            sub,
+                            reason_code=amount_raw or "4",
+                            remark=reason,
+                            actor=actor,
+                            request=request,
+                        )
+                        await s.commit()
+                        return (
+                            f"e-invoice for {sub} cancelled; "
+                            "no credit note or replacement invoice was issued",
                             True,
                         )
                     if action in ("disable_user", "enable_user"):

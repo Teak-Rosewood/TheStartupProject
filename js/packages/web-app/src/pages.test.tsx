@@ -80,7 +80,7 @@ describe("pages", () => {
       plans: async () => [],
       billing: async () => ({ plan: "free", features: {}, subscription_status: null, valid_until: null, credits: 0 }),
       invoices: async () => [],
-      billingProfile: async () => ({ legal_name: "Acme Pvt Ltd", email: "bills@acme.in", address: "1 MG Road, Bengaluru", gstin: null, country: "IN", state_code: null }),
+      billingProfile: async () => ({ legal_name: "Acme Pvt Ltd", email: "bills@acme.in", address: "1 MG Road, Bengaluru", gstin: null, country: "IN", state_code: null, city: "Bengaluru", pincode: null }),
       saveBillingProfile,
     });
     render(
@@ -96,7 +96,7 @@ describe("pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save billing details" }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/saved/));
     expect(saveBillingProfile).toHaveBeenLastCalledWith("o1", {
-      legal_name: "Acme Pvt Ltd", email: "bills@acme.in", address: "1 MG Road, Bengaluru", gstin: "29ABCDE1234F1Z5", country: "IN",
+      legal_name: "Acme Pvt Ltd", email: "bills@acme.in", address: "1 MG Road, Bengaluru", gstin: "29ABCDE1234F1Z5", country: "IN", city: "Bengaluru", pincode: null,
     });
   });
 

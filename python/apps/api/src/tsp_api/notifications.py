@@ -184,6 +184,15 @@ def build_registry(
 
         reg.schedule("payments-invoices", "every 15m", "payments.issue_missing_invoices")
 
+    einvoicing = payments.einvoicing if payments is not None else None
+    if einvoicing is not None:
+
+        @reg.job("payments.register_einvoices")
+        async def register_einvoices(ctx: Any, payload: dict[str, Any]) -> None:
+            await einvoicing.register_pending(ctx.session)
+
+        reg.schedule("payments-einvoices", "every 5m", "payments.register_einvoices")
+
     @reg.job("housekeeping")
     async def housekeeping(ctx: Any, payload: dict[str, Any]) -> None:
         """Retention (docs/legal/data-retention.md): finished jobs 14 days, webhook payloads 90 days, outbox 13 months."""

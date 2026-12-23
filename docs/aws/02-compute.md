@@ -30,8 +30,6 @@ The next deploy then:
 
 A `t4g.small` has no room for it beside Postgres and Valkey, and synth says so: use a `t4g.medium`, or move the database and cache off the host.
 
-Before you turn it on, note that the `tsp.sources` and `tsp.trends` tables have no row-level security ([status](../status.md)).
-
 To load the sample source and topics once, run its task with another command. Use the cluster name from the `ClusterName` output:
 
 ```bash

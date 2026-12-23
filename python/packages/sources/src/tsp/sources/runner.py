@@ -12,9 +12,10 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.cache import Cache
 from tsp.crawl import ChainFetcher, DomainLimiter, Fetcher, HttpFetcher, RobotsCache
-from tsp.db import Database
+from tsp.db import Database, scope_all_orgs, scope_org
 from tsp.metering import record_usage
 
 from .config import SourcesConfig
@@ -105,6 +106,15 @@ def source_info(row: Source) -> SourceInfo:
     )
 
 
+async def scope_to_source(session: AsyncSession, org_id: str | None) -> None:
+    """Scope to the organization a source belongs to. A platform source has none, and only a
+    transaction that sees every organization may write its rows."""
+    if org_id is None:
+        await scope_all_orgs(session)
+    else:
+        await scope_org(session, org_id)
+
+
 def make_robots(http: HttpFetcher, cache: Cache) -> RobotsCache:
     async def fetch_text(url: str) -> tuple[int, str]:
         raw = await http.fetch_raw(url)
@@ -152,6 +162,7 @@ class SourceRunner:
 
     async def _load(self, key: str) -> tuple[SourceInfo, Connector]:
         async with self.db.session() as s:
+            await scope_all_orgs(s)  # looked up by key: whose it is, is not known yet
             row = (await s.execute(select(Source).where(Source.key == key))).scalar_one_or_none()
         if row is None:
             raise KeyError(f"unknown source {key!r}")
@@ -162,6 +173,7 @@ class SourceRunner:
     async def _context(self, src: SourceInfo) -> ConnectorContext:
         month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         async with self.db.session() as s:
+            await scope_to_source(s, src.org_id)
             spent = (
                 await s.execute(
                     select(func.coalesce(func.sum(Run.cost), 0)).where(
@@ -209,7 +221,7 @@ class SourceRunner:
         started = datetime.now(UTC)
         ctx = await self._context(src)
         impls = connector.strategies()
-        state = _State(since if since is not None else await self._cursor(src.id, stream))
+        state = _State(since if since is not None else await self._cursor(src, stream))
         errors: list[str] = []
         completed_by: str | None = None
         crash: BaseException | None = None
@@ -254,9 +266,10 @@ class SourceRunner:
             raise crash
         return out
 
-    async def _cursor(self, source_id: int, stream: str) -> str | None:
+    async def _cursor(self, src: SourceInfo, stream: str) -> str | None:
         async with self.db.session() as s:
-            row = await s.get(Cursor, (source_id, stream))
+            await scope_to_source(s, src.org_id)
+            row = await s.get(Cursor, (src.id, stream))
             return row.value if row else None
 
     async def _consume(
@@ -293,6 +306,7 @@ class SourceRunner:
         cursor, new, updated = state.cursor, 0, 0
         lines: list[dict[str, Any]] = []
         async with self.db.session() as s:
+            await scope_to_source(s, src.org_id)
             ids = [i.external_id for i in batch]
             known = {
                 r.external_id: r
@@ -369,6 +383,7 @@ class SourceRunner:
             key = f"{self.opts.raw_prefix}/{src.key}/runs/{started:%Y%m%dT%H%M%S}-{stream}.jsonl"
             manifest_uri = await self.store.put(key, body, "application/x-ndjson")
         async with self.db.session() as s:
+            await scope_to_source(s, src.org_id)
             run = Run(
                 source_id=src.id,
                 stream=stream,

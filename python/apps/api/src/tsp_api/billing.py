@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from tsp.payments import (
+    EInvoicing,
+    HttpGspProvider,
     Invoicer,
     LocalInvoiceStore,
     PaymentProvider,
@@ -79,11 +83,38 @@ def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Paymen
             e["SELLER_SAC"],
             gst_rate=Decimal(e.get("SELLER_GST_RATE", "18")),
             lut=e.get("SELLER_LUT", "1") == "1",
+            city=e.get("SELLER_CITY", ""),
+            pincode=e.get("SELLER_PINCODE", ""),
         )
         invoicer = Invoicer(seller, store)
+    einvoicing = build_einvoicing(e, invoicer)
     default = e.get("DEFAULT_PAYMENT_PROVIDER") or next(iter(providers))
     return Payments(
-        providers, default_provider=default, invoicer=invoicer, free_features={"seats": 1}
+        providers,
+        default_provider=default,
+        invoicer=invoicer,
+        einvoicing=einvoicing,
+        free_features={"seats": 1},
+    )
+
+
+def build_einvoicing(e: Mapping[str, str], invoicer: Invoicer | None) -> EInvoicing | None:
+    """GST e-invoicing is off until ``EINVOICE_BASE_URL`` is set. A half-finished setup stops the app
+    at start, so invoices are never silently left unreported."""
+    base_url = e.get("EINVOICE_BASE_URL")
+    if not base_url:
+        return None
+    if invoicer is None:
+        raise ValueError("EINVOICE_BASE_URL needs the SELLER_* settings")
+    if not e.get("EINVOICE_FROM"):
+        raise ValueError("EINVOICE_BASE_URL needs EINVOICE_FROM, the first invoice date to report")
+    headers = json.loads(e.get("EINVOICE_HEADERS") or "{}")
+    if not isinstance(headers, dict) or not all(isinstance(v, str) for v in headers.values()):
+        raise ValueError("EINVOICE_HEADERS must be a JSON object of strings")
+    return EInvoicing(
+        invoicer,
+        HttpGspProvider(base_url, headers),
+        start=date.fromisoformat(e["EINVOICE_FROM"]),
     )
 
 

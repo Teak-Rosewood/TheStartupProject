@@ -8,7 +8,7 @@ from tsp.audit import Actor
 from tsp.audit import record as audit
 from tsp.cache import Cache
 from tsp.crawl import CrawlError, HttpFetcher, NotModified, RobotsCache
-from tsp.db import Database
+from tsp.db import Database, scope_all_orgs
 
 from .models import Check, Source
 from .runner import make_robots
@@ -40,6 +40,7 @@ class SourceChecks:
 
     async def check(self, source_key: str) -> CheckResult:
         async with self.db.session() as s:
+            await scope_all_orgs(s)  # looked up by key: whose it is, is not known yet
             src = (
                 await s.execute(select(Source).where(Source.key == source_key))
             ).scalar_one_or_none()
@@ -77,6 +78,7 @@ class SourceChecks:
             reasons.append("terms page changed")
 
         async with self.db.session() as s:
+            await scope_all_orgs(s)
             row = (await s.execute(select(Source).where(Source.key == source_key))).scalar_one()
             s.add(
                 Check(

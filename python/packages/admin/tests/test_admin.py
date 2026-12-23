@@ -3,7 +3,7 @@ import base64
 import hashlib
 import io
 import zipfile
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlparse
 
 from admin_support import CLIENT, DOMAIN, URL, sign_in
@@ -348,6 +348,95 @@ def test_only_finance_and_superadmin_can_refund_and_it_is_audited(env, staff):
         "valid payment id"
         in env.post("/api/admin/staff-actions", data={**data, "target": "not-an-id"}).text
     )
+
+
+def _seed_einvoice(payments):
+    """One business invoice, registered with the stand-in portal. Returns its number."""
+    from tsp.payments import (
+        BillingProfile,
+        EInvoicing,
+        FakeEInvoiceProvider,
+        Invoicer,
+        Payment,
+        Seller,
+    )
+
+    seller = payments.invoicer.seller
+    invoicer = Invoicer(
+        Seller(
+            seller.legal_name,
+            seller.gstin,
+            "1 MG Road",
+            "29",
+            "998314",
+            city="Bengaluru",
+            pincode="560001",
+        ),
+        payments.invoicer.store,
+    )
+    payments.einvoicing = EInvoicing(invoicer, FakeEInvoiceProvider(), start=date(2020, 1, 1))
+
+    async def go():
+        d = Database(URL)
+        async with d.session() as s:
+            profile = BillingProfile(
+                org_id="org_1",
+                legal_name="Buyer Pvt Ltd",
+                email="b@buyer.in",
+                address="5 Link Road",
+                gstin=seller.gstin,  # any valid GSTIN will do
+                country="IN",
+                state_code="29",
+                city="Bengaluru",
+                pincode="560025",
+            )
+            payment = Payment(
+                org_id="org_1",
+                provider="razorpay",
+                amount=11800,
+                currency="INR",
+                status="captured",
+            )
+            s.add_all([profile, payment])
+            await s.flush()
+            number = (await invoicer.issue_for_payment(s, payment, None, profile)).number
+        async with d.session() as s:
+            assert await payments.einvoicing.register_pending(s) == 1
+        await d.dispose()
+        return number
+
+    return run(go())
+
+
+def test_finance_can_cancel_an_e_invoice_and_it_is_audited(env, staff):
+    data = {"action": "cancel_einvoice", "reason": "wrong amount, ticket 61", "amount": "2"}
+    sign_in(env, staff, ["support"])
+    data |= {"target": "INV/2627/000001", "csrf": csrf_of(env)}
+    assert "cannot run cancel_einvoice" in env.post("/api/admin/staff-actions", data=data).text
+    env.cookies.clear()
+    sign_in(env, staff, ["finance"])
+    data["csrf"] = csrf_of(env)
+
+    def post(**changes):
+        return env.post("/api/admin/staff-actions", data={**data, **changes}).text
+
+    assert "e-invoicing is not configured" in post()
+    number = _seed_einvoice(env.payments)
+    assert "valid invoice number" in post(target="../etc")
+    assert "cancel code" in post(target=number, amount="500")
+    assert "no registered e-invoice" in post(target="INV/2627/999999")
+    assert "no credit note or replacement invoice" in post(target=number)
+    rows = run(
+        _q(
+            select(AuditLog.actor_role, AuditLog.meta).where(
+                AuditLog.action == "billing.einvoice_cancelled"
+            )
+        )
+    )
+    assert [(r[0], r[1]["reason_code"], r[1]["reason"]) for r in rows] == [
+        ("finance", "2", "wrong amount, ticket 61")
+    ]
+    assert env.get("/api/admin/invoice/list").status_code == 200
 
 
 def test_invoice_csv_export_is_role_gated_and_audited(env, staff):

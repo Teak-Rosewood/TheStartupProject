@@ -48,12 +48,6 @@ async def _drop(d: Database) -> None:
         await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
 
 
-# The deployed worker adds these (TSP_MIGRATE_EXTRA_MODULES). Their libraries do not scope their
-# sessions yet, so switching the worker on adds tables with no policy (docs/status.md). Only the
-# worker reads and writes them: the sample API mounts no route over them.
-WORKER_UNPROTECTED = {"src_sources", "tr_candidates", "tr_signals", "tr_topics"}
-
-
 def migrated_tables(modules: list[str]) -> dict[str, bool]:
     """Each table with an ``org_id`` column after migrating ``modules``, and whether it has a
     policy."""
@@ -92,11 +86,11 @@ def test_every_org_scoped_table_has_row_level_security():
     assert not stale, f"{stale} are protected now (or gone); remove them from SHARED_BY_DESIGN"
 
 
-def test_the_worker_tables_are_the_only_ones_it_adds_without_a_policy():
+def test_the_tables_the_worker_adds_have_row_level_security_too():
     from tsp_api.main import migrate_modules
 
     modules = migrate_modules({"TSP_MIGRATE_EXTRA_MODULES": "tsp.sources,tsp.trends,tsp.graph"})
     found = migrated_tables(modules)
-    assert any(t.startswith("g_") for t in found), "the worker's modules did not migrate"
-    unprotected = {t for t, ok in found.items() if not ok}
-    assert unprotected == SHARED_BY_DESIGN.keys() | WORKER_UNPROTECTED
+    for prefix in ("g_", "src_", "tr_"):
+        assert any(t.startswith(prefix) for t in found), f"no {prefix} tables migrated"
+    assert {t for t, ok in found.items() if not ok} == SHARED_BY_DESIGN.keys()

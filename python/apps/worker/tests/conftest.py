@@ -51,6 +51,14 @@ async def db():
     await d.dispose()
 
 
+@pytest.fixture
+async def owner(db):
+    """The table owner, for seeding and checking: it sees every organization's rows."""
+    d = Database(URL)
+    yield d
+    await d.dispose()
+
+
 class RecipeSite:
     """The invented recipe site, served from saved pages; anything else is a 404."""
 

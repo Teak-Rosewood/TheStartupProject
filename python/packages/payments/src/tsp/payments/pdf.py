@@ -6,6 +6,8 @@ import io
 from decimal import Decimal
 from typing import Any
 
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -16,6 +18,14 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 def money(minor: int, currency: str) -> str:
     # "INR" rather than the rupee sign: the built-in PDF fonts do not contain it.
     return f"{currency} {Decimal(minor) / 100:,.2f}"
+
+
+def _qr(data: str, side: float) -> Drawing:
+    code = QrCodeWidget(data, barLevel="M")
+    x0, y0, x1, y1 = code.getBounds()
+    d = Drawing(side, side, transform=[side / (x1 - x0), 0, 0, side / (y1 - y0), 0, 0])
+    d.add(code)
+    return d
 
 
 def render_pdf(inv: dict[str, Any]) -> bytes:
@@ -46,6 +56,8 @@ def render_pdf(inv: dict[str, Any]) -> bytes:
         author=s.get("name", ""),
     )
     story: list[Any] = [Paragraph(title, h)]
+    if inv.get("irn_status") == "cancelled":
+        story.append(Paragraph("E-INVOICE CANCELLED", h))
     meta = [
         ["Number", inv["number"], "Date", inv["issued_at"][:10]],
         ["Place of supply", inv["place_of_supply"], "Reverse charge", "No"],
@@ -116,6 +128,17 @@ def render_pdf(inv: dict[str, Any]) -> bytes:
                 small,
             )
         )
+    if inv.get("irn"):
+        # The portal's signed QR must be printed; the IRN and acknowledgement go with it.
+        lines = (
+            f"IRN: {inv['irn']}<br/>Ack no: {inv['irn_ack_no']}<br/>Ack date: {inv['irn_ack_at']}"
+        )
+        block = Table(
+            [[_qr(inv["irn_signed_qr"], 40 * mm), Paragraph(lines, small)]],
+            colWidths=[46 * mm, 130 * mm],
+        )
+        block.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        story += [Spacer(1, 6 * mm), block]
     story += [
         Spacer(1, 10 * mm),
         Paragraph("This is a computer generated document and needs no signature.", small),

@@ -10,7 +10,7 @@ Razorpay is the default gateway, Stripe the second (customers paying from abroad
 | Webhooks | `POST /api/webhooks/{provider}`: the signature is verified over the **raw body** (HMAC-SHA256; Stripe also rejects timestamps older than 5 minutes), every event is stored once by its provider event id, then applied by a state machine. A failure returns 5xx so the gateway retries; a forged request returns 400 and leaves no trace. |
 | Entitlements | `entitlements(org)` and the `require_feature("exports")` dependency (402 `upgrade_required`). Active subscriptions are entitled; a failed renewal keeps access for 3 days; a cancelled subscription keeps access until the paid period ends. |
 | Cancelling | `POST /orgs/{id}/billing/cancel` (org admins) sets the subscription to end when the paid period does (`at_cycle_end`, default true). `GET /orgs/{id}/billing` reports `cancel_at_period_end`, and the web app's billing page has a Cancel subscription button behind a confirm, then says the date the plan stays until. |
-| Billing details | `GET` and `PUT /orgs/{id}/billing/profile` (org admins): the legal name, billing email, address, optional GSTIN and country printed on GST invoices. A GSTIN is checked and gives the state code; a bad one is a 400 with the reason. The web app's billing page has a form for them. |
+| Billing details | `GET` and `PUT /orgs/{id}/billing/profile` (org admins): the legal name, billing email, address, optional GSTIN and country printed on GST invoices, and the city and PIN code that e-invoices need. A GSTIN is checked and gives the state code; a bad one is a 400 with the reason. The web app's billing page has a form for them. |
 | Credits | an append-only ledger and a balance that cannot go negative. Grants and spends take a `ref` (payment id, request id) so retries never double-apply; concurrent spends are serialized by a row lock. Credit packs grant credits on capture; a full refund claws back unspent credits. |
 | Refunds | staff request them (reason required, audited); the local records change when the gateway's refund webhook arrives. |
 | Row-level security | billing profiles, customers, subscriptions, payments, invoices and credits are visible only to the organization a transaction is scoped to. Webhooks, refunds, transfers, the invoice sweep and the finance export work across organizations; `entitlements`, the credit calls and invoice issuing scope themselves and give the caller back its own scope, so other modules can call them mid-request. |
@@ -29,7 +29,24 @@ Razorpay is the default gateway, Stripe the second (customers paying from abroad
 - **Intra-state** (buyer state = your state, or a consumer with no state recorded): CGST + SGST in equal halves; an odd paisa stays in the taxable value so the halves match.
 - **Inter-state:** IGST. **Export** (buyer outside India): zero-rated when `lut = true` (you filed a Letter of Undertaking), otherwise IGST is charged.
 - Seller and buyer GSTINs are validated (format and check character); a buyer GSTIN fixes the state of supply.
-- Not built: e-invoicing (IRN) above the mandatory turnover threshold, TDS/TCS, reverse charge, foreign-currency conversion to INR on export invoices.
+- Not built: TDS/TCS, reverse charge, foreign-currency conversion to INR on export invoices.
+
+## E-invoicing (IRN)
+Off until you set it up. Businesses above a turnover threshold must report their business-to-business and export invoices to the government's Invoice Registration Portal (IRP) through a GST Suvidha Provider (GSP). Ask your CA whether it applies to you, from which date, and how many days you have to report a document **(verify the current threshold and time limit)**.
+
+> Built against the NIC e-invoice schema (version 1.1) and tested with a stand-in portal only. It has **not** been run against any GSP. Providers differ in addresses, sign-in and envelope, so run your provider's sandbox first and expect to adjust `HttpGspProvider` in `tsp/payments/einvoice.py`.
+
+| Piece | Behavior |
+|---|---|
+| Which documents | invoices and credit notes dated `EINVOICE_FROM` or later, where the buyer gave a GSTIN or is outside India. Sales to consumers are not reported. |
+| When | a job (`payments.register_einvoices`, every 5 minutes) after the invoice is issued, so a slow or unavailable provider never holds up a payment. |
+| What is stored | the IRN, acknowledgement number and date and the signed QR on the invoice; the PDF is redrawn with the QR and IRN; the CSV export has `irn` and `irn_status` columns. |
+| Missing details | a buyer without a city or PIN code is not sent. The reason shows on the invoice in the staff console, and it goes once the organization saves them. |
+| Failures | an unreachable provider is tried again on the next run; a document the portal refuses, once a day. |
+| Cancelling | finance staff, within 24 hours: *Staff actions* → *cancel einvoice*, with the invoice number, the portal's reason code (1 duplicate, 2 data entry mistake, 3 order cancelled, 4 other) and your reason. The number cannot be reported again, and no credit note or replacement invoice is issued for you; agree those with your CA. |
+| Not supported | documents in a foreign currency (the job records why), amendments, e-way bills. |
+
+To turn it on: give the seller a city and PIN code (`SELLER_CITY`, `SELLER_PINCODE`), then set `EINVOICE_BASE_URL`, `EINVOICE_FROM` and `EINVOICE_HEADERS`, the JSON object of sign-in headers your provider gives you. On AWS see [aws/14-payments](../aws/14-payments.md#e-invoicing). The app refuses to start on a half-finished setup.
 
 ## Setting up Razorpay
 1. Create the account, complete KYC (needs your published Terms, Privacy and Refund pages; see [legal](../legal/README.md)).
@@ -58,4 +75,4 @@ app.include_router(payments_api.build_router(payments, accounts_api.account, acc
 Every route declares its response model, so the generated client in `js/packages/api-client` types the plans, billing overview, checkout, invoices and their PDF link (`{url}`, a short-lived signed link, or `null` when there is no PDF yet). The billing profile is `null` until one is saved.
 
 ## Staff console
-Finance and superadmin see payments, subscriptions, invoices, refunds and transfers; finance can request a refund (reason required) and download a financial year's invoice CSV; support sees payments and subscriptions only. Every action is audited ([accounts and admin](accounts-admin.md)).
+Finance and superadmin see payments, subscriptions, invoices, refunds and transfers; finance can request a refund and cancel an e-invoice (reason required) and download a financial year's invoice CSV; support sees payments and subscriptions only. Every action is audited ([accounts and admin](accounts-admin.md)).

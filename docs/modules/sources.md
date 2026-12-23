@@ -12,6 +12,8 @@ A registry of external sources and a framework that fetches from each one by the
 | `SourceRunner` | Runs the strategies, stores raw bytes, upserts items, advances the cursor, records the run. |
 | `SourceChecks` | Reachability, robots.txt, and a hash of the terms page. |
 
+**Row-level security.** `src_sources` has a Postgres policy (migration `sources_0002`), and cursors, runs, items and checks follow their source. A source with an `org_id` belongs to that organization. A source without one belongs to the platform: every transaction can read it and its rows, and only a transaction scoped to every organization can change them. The runner, health checks, jobs, CLI and operator routes set their own scope. Code of your own that reads another organization's rows must scope first with `tsp.db.scope_org`, or it sees platform rows only. The policy binds only a role that is not a superuser. Rollback: downgrading `sources_0002` drops the policies and touches no data.
+
 ## Writing a connector
 
 ```python

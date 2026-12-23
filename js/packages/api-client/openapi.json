@@ -532,6 +532,17 @@
             "title": "Address",
             "type": "string"
           },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "country": {
             "title": "Country",
             "type": "string"
@@ -555,6 +566,17 @@
             "title": "Legal Name",
             "type": "string"
           },
+          "pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
           "state_code": {
             "anyOf": [
               {
@@ -573,7 +595,9 @@
           "address",
           "gstin",
           "country",
-          "state_code"
+          "state_code",
+          "city",
+          "pincode"
         ],
         "title": "BillingProfile",
         "type": "object"
@@ -7108,6 +7132,19 @@
             "title": "Address",
             "type": "string"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed for GST e-invoices",
+            "title": "City"
+          },
           "country": {
             "default": "IN",
             "maxLength": 2,
@@ -7137,6 +7174,19 @@
             "minLength": 2,
             "title": "Legal Name",
             "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PIN or postal code; six digits in India",
+            "title": "Pincode"
           },
           "state_code": {
             "anyOf": [

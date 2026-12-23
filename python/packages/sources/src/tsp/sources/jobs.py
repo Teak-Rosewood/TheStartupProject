@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from tsp.db import scope_all_orgs
 from tsp.jobs import JobContext, JobRegistry, enqueue, next_run
 
 from .checks import SourceChecks
@@ -28,6 +29,7 @@ def register_jobs(registry: JobRegistry, runner: SourceRunner, checks: SourceChe
         if "source_key" in payload:
             await checks.check(payload["source_key"])
             return
+        await scope_all_orgs(ctx.session)
         keys = (
             (await ctx.session.execute(select(Source.key).where(Source.enabled.is_(True))))
             .scalars()
@@ -45,6 +47,7 @@ def register_jobs(registry: JobRegistry, runner: SourceRunner, checks: SourceChe
     async def reconcile(ctx: JobContext, payload: dict[str, Any]) -> None:
         if datetime.now(UTC).weekday() != 0 and not payload.get("force"):
             return  # scheduled daily, runs on Mondays
+        await scope_all_orgs(ctx.session)
         rows = (
             await ctx.session.execute(
                 select(Source.key, Source.strategies).where(Source.enabled.is_(True))
@@ -74,6 +77,7 @@ def register_jobs(registry: JobRegistry, runner: SourceRunner, checks: SourceChe
     @registry.job("sources.dispatch")
     async def dispatch(ctx: JobContext, payload: dict[str, Any]) -> None:
         now = datetime.now(UTC)
+        await scope_all_orgs(ctx.session)
         rows = (
             await ctx.session.execute(
                 select(Source.key, Source.schedule, func.max(Run.started_at))

@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from api_support import ALL_TABLES, app_db
@@ -190,6 +191,17 @@ def test_housekeeping_and_schedules_are_registered(client):
     )
     assert {"compliance-deletions", "compliance-evidence", "housekeeping"} <= set(reg.schedules)
     assert "payments.issue_missing_invoices" not in reg.handlers
+    assert "payments.register_einvoices" not in reg.handlers
+
+    for einvoicing in (None, object()):
+        payments = SimpleNamespace(einvoicing=einvoicing)
+        with_payments = build_registry(
+            client.app_.state.notifier,
+            compliance=client.app_.state.compliance,
+            payments=payments,
+        )
+        assert "payments.issue_missing_invoices" in with_payments.handlers
+        assert ("payments.register_einvoices" in with_payments.handlers) is bool(einvoicing)
 
 
 def test_waitlist_double_opt_in_through_the_real_app(client):

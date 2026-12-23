@@ -13,9 +13,9 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 from urllib.parse import quote
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from tsp.crawl import CrawlError, HttpFetcher
-from tsp.db import Database
+from tsp.db import Database, scope_org
 from tsp.sources.models import Item as SourceItem
 from tsp.sources.models import Source
 
@@ -56,6 +56,7 @@ class TrendsContext:
     http: HttpFetcher
     db: Database
     config: Mapping[str, str] = field(default_factory=dict)
+    org_id: str = ""  # whose topics these are; empty reads platform sources only
 
     async def get_text(self, url: str) -> str:
         raw = await self.http.fetch_raw(url)
@@ -384,12 +385,14 @@ class CustomFeedSignal:
         self, ctx: TrendsContext, topics: Sequence[Topic], since: datetime
     ) -> list[SignalPoint]:
         async with ctx.db.session() as s:
+            await scope_org(s, ctx.org_id)
             rows = (
                 await s.execute(
                     select(SourceItem.fetched_at, SourceItem.url, SourceItem.meta)
                     .join(Source, Source.id == SourceItem.source_id)
                     .where(
                         Source.key == self.source_key,
+                        or_(Source.org_id.is_(None), Source.org_id == ctx.org_id),
                         SourceItem.stream == self.stream,
                         SourceItem.fetched_at >= since,
                     )

@@ -3,6 +3,15 @@
 from pathlib import Path
 
 from .credits import InsufficientCredits
+from .einvoice import (
+    EInvoiceError,
+    EInvoiceProvider,
+    EInvoiceRejected,
+    EInvoiceUnavailable,
+    FakeEInvoiceProvider,
+    HttpGspProvider,
+)
+from .einvoicing import EInvoicing
 from .invoicing import Invoicer, Seller, export_csv
 from .models import (
     BillingProfile,
@@ -43,7 +52,14 @@ __all__ = [
     "CreditAccount",
     "CreditEntry",
     "Customer",
+    "EInvoiceError",
+    "EInvoiceProvider",
+    "EInvoiceRejected",
+    "EInvoiceUnavailable",
+    "EInvoicing",
     "Entitlements",
+    "FakeEInvoiceProvider",
+    "HttpGspProvider",
     "InsufficientCredits",
     "InvalidSignature",
     "Invoice",

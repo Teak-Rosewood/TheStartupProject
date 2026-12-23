@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.crawl import HttpFetcher
-from tsp.db import Database
+from tsp.db import Database, rescope_org, scope_all_orgs, scope_org
 
 from .models import CandidateRow, SignalRow, TopicRow
 from .scorer import BASELINE_DAYS, Point, Scored, combine, dedupe, series_z
@@ -79,6 +79,7 @@ class TrendsService:
         regions: Sequence[str] = (),
         active: bool = True,
     ) -> TopicRow:
+        await rescope_org(session, org_id)
         ins = insert(TopicRow).values(
             org_id=org_id, key=key, label=label, keywords=list(keywords), langs=list(langs),
             regions=list(regions), active=active, id=_id(),
@@ -99,11 +100,13 @@ class TrendsService:
         return row
 
     async def _topics(self, session: AsyncSession, org_id: str) -> list[TopicRow]:
+        await rescope_org(session, org_id)
         q = select(TopicRow).where(TopicRow.org_id == org_id, TopicRow.active.is_(True))
         return list((await session.execute(q.order_by(TopicRow.key))).scalars())
 
     async def orgs(self) -> list[str]:
         async with self.db.session() as s:
+            await scope_all_orgs(s)  # which organizations have something to collect
             q = select(TopicRow.org_id).where(TopicRow.active.is_(True)).distinct()
             return list((await s.execute(q.order_by(TopicRow.org_id))).scalars())
 
@@ -138,8 +141,11 @@ class TrendsService:
         since = (
             (last - timedelta(days=1)) if last else now - timedelta(days=self.config.lookback_days)
         )
-        points = await impl.collect(TrendsContext(self.http, self.db, self.secrets), topics, since)
+        points = await impl.collect(
+            TrendsContext(self.http, self.db, self.secrets, org_id), topics, since
+        )
         async with self.db.session() as s:
+            await scope_org(s, org_id)
             if points:
                 lo = min(p.at for p in points)
                 await s.execute(
@@ -236,6 +242,7 @@ class TrendsService:
         final.sort(key=lambda c: -c.score)
         final = final[: self.config.max_candidates]
         async with self.db.session() as s:
+            await scope_org(s, org_id)
             fresh: list[CandidateRow] = []
             for c in final:
                 existing = (
@@ -288,11 +295,13 @@ class TrendsService:
     async def prune(self, *, now: datetime | None = None) -> None:
         cutoff = (now or datetime.now(UTC)) - timedelta(days=self.config.keep_days)
         async with self.db.session() as s:
+            await scope_all_orgs(s)
             await s.execute(delete(SignalRow).where(SignalRow.at < cutoff))
 
     # -- the editor's list -------------------------------------------------------------------
 
     async def candidates(self, session: AsyncSession, org_id: str, day: date) -> list[CandidateRow]:
+        await rescope_org(session, org_id)
         q = select(CandidateRow).where(CandidateRow.org_id == org_id, CandidateRow.day == day)
         return list((await session.execute(q.order_by(CandidateRow.score.desc()))).scalars())
 
@@ -305,6 +314,7 @@ class TrendsService:
         user: str,
         note: str | None,
     ) -> CandidateRow:
+        await rescope_org(session, org_id)
         row = await session.get(CandidateRow, candidate_id)
         if row is None or row.org_id != org_id:
             raise NotFound("no such candidate")

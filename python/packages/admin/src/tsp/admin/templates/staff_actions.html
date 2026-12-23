@@ -9,13 +9,13 @@
          You are signed in as <b>{{ staff.email or staff.sub }}</b> ({{ staff.role }}).</p>
       <form method="post" class="row g-2">
         <input type="hidden" name="csrf" value="{{ staff.csrf }}">
-        <div class="col-md-4"><label class="form-label">Target (user id, or payment id for refunds)</label>
-          <input class="form-control" name="target" required maxlength="40" placeholder="Cognito sub / payment id"></div>
+        <div class="col-md-4"><label class="form-label">Target (user id; payment id for refunds; invoice number for e-invoices)</label>
+          <input class="form-control" name="target" required maxlength="40" placeholder="Cognito sub / payment id / invoice number"></div>
         <div class="col-md-3"><label class="form-label">Action</label>
           <select class="form-select" name="action" required>
             {% for a in actions %}<option value="{{ a }}">{{ a.replace('_', ' ') }}</option>{% endfor %}
           </select></div>
-        <div class="col-md-2"><label class="form-label">Amount (refunds; paise, optional)</label>
+        <div class="col-md-2"><label class="form-label">Amount (refunds: paise; e-invoice cancel: code 1 to 4)</label>
           <input class="form-control" name="amount" inputmode="numeric" pattern="[0-9]*"></div>
         <div class="col-md-3"><label class="form-label">Reason</label>
           <input class="form-control" name="reason" required minlength="10" maxlength="500" placeholder="Why, with a ticket reference"></div>

@@ -81,6 +81,8 @@ class BillingProfile(BaseModel):
     gstin: str | None
     country: str
     state_code: str | None
+    city: str | None
+    pincode: str | None
 
 
 class ProfileSaved(BaseModel):
@@ -113,6 +115,10 @@ class ProfileIn(BaseModel):
     gstin: str | None = None
     country: str = Field(default="IN", min_length=2, max_length=2)
     state_code: str | None = None
+    city: str | None = Field(default=None, max_length=50, description="Needed for GST e-invoices")
+    pincode: str | None = Field(
+        default=None, max_length=12, description="PIN or postal code; six digits in India"
+    )
 
 
 def _http(e: Exception) -> HTTPException:
@@ -236,6 +242,8 @@ def build_router(
             gstin=prof.gstin,
             country=prof.country,
             state_code=prof.state_code,
+            city=prof.city,
+            pincode=prof.pincode,
         )
 
     @r.put("/orgs/{org_id}/billing/profile")

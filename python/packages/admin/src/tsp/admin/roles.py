@@ -78,6 +78,7 @@ STAFF_ACTIONS: dict[str, set[str]] = {
     "execute_deletion": {"superadmin"},
     "cancel_deletion": {"support", "superadmin"},
     "refund_payment": {"finance", "superadmin"},
+    "cancel_einvoice": {"finance", "superadmin"},
     "flag_on": {"support", "superadmin"},
     "flag_off": {"support", "superadmin"},
     "flag_rollout": {"superadmin"},

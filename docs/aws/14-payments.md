@@ -32,6 +32,21 @@ payments=PaymentsConfig(
 - `SELLER_*` environment values from the config.
 - Webhook URL: `https://<your-domain>/api/webhooks/razorpay`. It goes through CloudFront like every `/api` call.
 
+## E-invoicing
+Only if GST e-invoicing applies to you; read [what it does and what is untested](../modules/payments.md#e-invoicing-irn) first. Store your provider's sign-in headers as the whole secret, then add the config:
+```bash
+aws secretsmanager create-secret --region ap-south-1 --name /tsp-prod/payments/einvoice \
+  --secret-string '{"client_id":"...","client_secret":"...","gstin":"29ABCDE1234F1Z5"}'
+```
+The header names are your provider's; the ones above are only an example.
+```python
+payments=PaymentsConfig(
+    razorpay=True,
+    seller=SellerConfig(..., city="Bengaluru", pincode="560001"),
+    einvoice=EInvoiceConfig(base_url="https://<your-provider>/...", from_date="2027-01-01"),
+)
+```
+
 ## Plans
 Edit `python/apps/api/plans.toml` (baked into the image) and deploy; plans sync on start.
 

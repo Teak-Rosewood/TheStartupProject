@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -125,6 +126,16 @@ class SellerConfig(BaseModel):
     sac: str
     gst_rate: float = 18
     lut: bool = True  # Letter of Undertaking filed, so exports are zero-rated
+    city: str = ""  # city and PIN code are needed for e-invoicing
+    pincode: str = Field(default="", pattern=r"^([1-9]\d{5})?$")
+
+
+class EInvoiceConfig(BaseModel):
+    """Report invoices to the GST portal through a provider. Its sign-in headers live in Secrets
+    Manager (docs/aws/14-payments.md)."""
+
+    base_url: str = Field(pattern=r"^https://")
+    from_date: date  # invoices dated this day or later are reported; earlier ones never are
 
 
 class PaymentsConfig(BaseModel):
@@ -133,6 +144,13 @@ class PaymentsConfig(BaseModel):
     razorpay: bool = False
     stripe: bool = False
     seller: SellerConfig | None = None
+    einvoice: EInvoiceConfig | None = None
+
+    @model_validator(mode="after")
+    def _einvoice_needs_the_seller(self) -> PaymentsConfig:
+        if self.einvoice and not (self.seller and self.seller.city and self.seller.pincode):
+            raise ValueError("payments.einvoice needs payments.seller with a city and PIN code")
+        return self
 
 
 class NotifyConfig(BaseModel):

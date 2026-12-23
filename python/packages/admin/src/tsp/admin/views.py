@@ -198,6 +198,8 @@ class InvoiceView(_ReadOnly, model=Invoice):
         Invoice.issued_at,
         Invoice.currency,
         Invoice.total,
+        Invoice.irn_status,
+        Invoice.irn_error,
     ]
     column_searchable_list = [Invoice.number, Invoice.org_id]
     column_default_sort = [(Invoice.issued_at, True)]
