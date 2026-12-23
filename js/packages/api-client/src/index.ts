@@ -1,5 +1,5 @@
 import createClient, { type Client, type ClientOptions } from "openapi-fetch";
-import type { components, operations, paths } from "./schema";
+import type { components, operations, paths } from "./schema.js";
 
 export type { components, operations, paths };
 /** Named request and response bodies, e.g. `Schemas["ItemOut"]`. */
@@ -84,4 +84,4 @@ export async function unwrap<R extends Result>(request: Promise<R>): Promise<Dat
   return data as Data<R>;
 }
 
-export { readWebhookEvent, verifyWebhookSignature, type VerifyOptions, type WebhookEvent } from "./webhooks";
+export { readWebhookEvent, verifyWebhookSignature, type VerifyOptions, type WebhookEvent } from "./webhooks.js";

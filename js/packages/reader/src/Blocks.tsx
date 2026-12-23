@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
-import { safeUrl, str } from "./format";
-import type { Block } from "./types";
+import { safeUrl, str } from "./format.js";
+import type { Block } from "./types.js";
 
 /** Renders a block the built-in renderer does not know, or returns undefined to fall back. */
 export type BlockRenderer = (block: Block, index: number) => ReactNode | undefined;

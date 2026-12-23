@@ -12,7 +12,7 @@ import type {
   TakeActions,
   TakePage,
   TakeReceipt,
-} from "./types";
+} from "./types.js";
 
 /**
  * The reader-facing API through the generated client, for one publishing organization. `orgId` is

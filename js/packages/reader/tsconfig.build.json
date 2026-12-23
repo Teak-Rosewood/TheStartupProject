@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": { "@tsp/api-client": ["../api-client/dist/index.d.ts"] }
+  },
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

@@ -2,6 +2,8 @@
 
 React components for the reader side of a product built on the kit: an article page, the before/after position poll and readers' takes. They render from the shapes in the generated API client (`@tsp/api-client`), so a product passes API answers straight in. Text from content and readers is always rendered as text, never as HTML.
 
+A product installs it from a kit release, together with `@tsp/api-client`: see [js/README.md](../../README.md#using-api-client-and-reader-in-a-product).
+
 | Export | What it does |
 |---|---|
 | `ArticlePage` | Title, summary, byline, published and updated dates, disclosure blocks, the body, the public corrections log. `before` renders above the body (the 'before' poll), `children` below it (the 'after' poll, takes). `preview` marks a paywalled preview and shows a prompt where the body stops. `onProgress` reports reading progress for the reading receipt. |

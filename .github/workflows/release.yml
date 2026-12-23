@@ -11,8 +11,33 @@ jobs:
   test:
     uses: ./.github/workflows/python.yml
 
-  release:
+  # Apart from the release job, so that nothing npm installs runs beside a token that can write.
+  js-packages:
     needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+        working-directory: js
+      - name: pack @tsp/api-client and @tsp/reader at the kit's version
+        run: |
+          node js/scripts/check-pack.mjs
+          node js/scripts/pack.mjs "$RUNNER_TEMP/js-dist"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: js-packages
+          path: ${{ runner.temp }}/js-dist/*.tgz
+          if-no-files-found: error
+
+  release:
+    needs: [test, js-packages]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +46,10 @@ jobs:
         run: |
           python3 scripts/version.py check
           test "v$(cat VERSION)" = "$GITHUB_REF_NAME" || { echo "::error::tag $GITHUB_REF_NAME but VERSION is $(cat VERSION)"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          name: js-packages
+          path: ${{ runner.temp }}/js-dist
       - name: build every package
         working-directory: python
         run: uv build --all-packages --out-dir "$RUNNER_TEMP/dist"
@@ -38,4 +67,4 @@ jobs:
           # repository), so the release is published under their account. Without it, the
           # workflow's own token publishes it as github-actions.
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/dist/* "$RUNNER_TEMP"/js-dist/*.tgz --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

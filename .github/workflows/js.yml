@@ -1,9 +1,9 @@
 name: js
 on:
   push:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", ".github/workflows/js.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
   pull_request:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", ".github/workflows/js.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
 
 jobs:
   landing:
@@ -63,3 +63,17 @@ jobs:
       - name: typecheck and test
         run: npm run build -w @tsp/reader && npm test -w @tsp/reader
         working-directory: js
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: js/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: js
+      - name: the release tarballs install into a new project, type-check and run
+        run: node js/scripts/check-pack.mjs

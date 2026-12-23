@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import type { Axis, Poll, PollActions, PollAggregate, PollAnswerResult, PollPhase } from "./types";
+import type { Axis, Poll, PollActions, PollAggregate, PollAnswerResult, PollPhase } from "./types.js";
 
 export const POLL_LABELS = {
   answer: "Answer",
