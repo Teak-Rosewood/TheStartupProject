@@ -44,6 +44,9 @@ await client.close()
 
 A failed call moves to the next key, then to the next provider or model that serves the request. A refused key (401, 403) or one out of credit (402) is rested; a rate-limited one for as long as `Retry-After` says, else two minutes; a model that fails five times in one request is benched for ten minutes. A request the provider refuses as invalid (400, 413, 422) is tried on other models only, holds nothing against this one, and raises with its status. When nothing is left the call raises `ProviderHttpError` with status 503. A stream is moved only before its first chunk; if it breaks later it raises, so an answer is never repeated.
 
+### Circuit breaker
+Each provider has a breaker (`tsp.ai.CircuitBreakers`). After 5 failures in a row that point at the provider (5xx, timeouts, connection errors; not 429, 401/402/403 or refused requests) it opens and the router sends that provider no traffic. After 30 seconds it is half-open: exactly one request is sent as a probe, ahead of better-scored providers so a recovered provider is not starved. A good probe closes the breaker; a failed one reopens it and doubles the wait, up to 5 minutes. A probe that never reports back frees its slot after 60 seconds. Tune it with `LLMClient(breakers=CircuitBreakers(failure_threshold=..., reset_timeout=..., max_reset_timeout=...))`. `GET /health` stays 200 and adds `status` (`ok` or `degraded`) and `providers` with each used provider's `state`, `consecutive_failures`, `retry_in_seconds` and `times_opened`; provider error text is not shown.
+
 With a catalog, only models that answered are routable and their latency seeds the speed score. A missing or corrupt catalog raises an error. Without a catalog, pass models yourself: `LLMClient(providers={"groq": {"api_key": "...", "models": ["llama-3.3-70b-versatile"]}})`.
 
 ## Embeddings
