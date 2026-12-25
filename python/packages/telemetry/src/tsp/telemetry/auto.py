@@ -3,7 +3,8 @@
 Both hook in process-wide (SQLAlchemy engine events, ``httpx`` client ``send``), so the code that
 makes the call needs no change. They record what helps find slow or failing calls and nothing
 that tends to hold secrets or personal data: SQL text but never its bound parameters, and a URL
-without its query string. No trace headers are added to outgoing requests, since most of them go
+without its query string (a request sent with the ``tsp_hide_url_path`` extension, such as a
+webhook whose path is its secret, records no path either). No trace headers are added to outgoing requests, since most of them go
 to third parties.
 
 ``install()`` is reference-counted like the tracer provider: every ``setup()`` that turns tracing
@@ -140,11 +141,12 @@ def _install_sqlalchemy() -> Callable[[], None] | None:
 def _attributes(request: Any) -> dict[str, str | int]:
     url = request.url
     port = url.port
+    path = "" if request.extensions.get("tsp_hide_url_path") else url.path
     attrs: dict[str, str | int] = {
         "http.request.method": request.method,
         "server.address": url.host,
         # Scheme, host and path only: a query string can carry keys or personal data.
-        "url.full": f"{url.scheme}://{url.netloc.decode('ascii', 'replace')}{url.path}",
+        "url.full": f"{url.scheme}://{url.netloc.decode('ascii', 'replace')}{path}",
     }
     if port is not None:
         attrs["server.port"] = port

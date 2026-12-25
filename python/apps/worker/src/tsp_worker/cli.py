@@ -122,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--concurrency", type=int, default=4)
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs can hold secrets
     settings = Settings.from_env()
 
     if args.cmd == "jobs":

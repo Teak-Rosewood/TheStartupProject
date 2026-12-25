@@ -367,3 +367,27 @@ def test_configured_embedding_models_accept_a_list_or_a_dict():
     )
     assert client._router.route_embedding("a-embed")[1] is None
     assert client._router.route_embedding("text-embedding-3-small")[1] == 1536
+
+
+async def test_google_never_puts_the_api_key_in_the_url():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((str(req.url), req.headers.get("x-goog-api-key")))
+        if req.url.path.endswith(":streamGenerateContent"):
+            return httpx.Response(200, content=b"")
+        return httpx.Response(200, json={"candidates": [], "models": []})
+
+    p = GoogleProvider()
+    p._http = httpx.AsyncClient(
+        base_url="https://generativelanguage.googleapis.com/v1beta", transport=mock(handler)
+    )
+    messages = [{"role": "user", "content": "hi"}]
+    await p.chat_completion("secret-key", messages, "gemini-test")
+    async for _ in p.stream_chat_completion("secret-key", messages, "gemini-test"):
+        pass
+    await p.validate_key("secret-key")
+    await p.list_models("secret-key")
+    assert len(seen) == 4
+    assert all("secret-key" not in url and key == "secret-key" for url, key in seen)
+    await p.close()

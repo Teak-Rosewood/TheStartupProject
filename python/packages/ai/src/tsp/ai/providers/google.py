@@ -18,6 +18,11 @@ class GoogleProvider(BaseProvider):
             timeout=60.0,
         )
 
+    @staticmethod
+    def _auth(api_key: str) -> dict[str, str]:
+        # A header, never ``?key=``: URLs get logged and traced.
+        return {"x-goog-api-key": api_key}
+
     @property
     def platform(self) -> str:
         return self.PLATFORM
@@ -72,10 +77,10 @@ class GoogleProvider(BaseProvider):
     ) -> dict[str, Any]:
         options = options or {}
         payload = self._build_payload(messages, model_id, options)
-        url = f"/models/{model_id}:generateContent?key={api_key}"
+        url = f"/models/{model_id}:generateContent"
 
         try:
-            resp = await self._http.post(url, json=payload)
+            resp = await self._http.post(url, json=payload, headers=self._auth(api_key))
         except httpx.RequestError as e:
             raise ProviderHttpError(f"Request failed: {e}")
 
@@ -99,10 +104,12 @@ class GoogleProvider(BaseProvider):
         options = options or {}
         payload = self._build_payload(messages, model_id, options)
         payload["generationConfig"]["stream"] = True
-        url = f"/models/{model_id}:streamGenerateContent?key={api_key}"
+        url = f"/models/{model_id}:streamGenerateContent"
 
         try:
-            async with self._http.stream("POST", url, json=payload) as resp:
+            async with self._http.stream(
+                "POST", url, json=payload, headers=self._auth(api_key)
+            ) as resp:
                 if resp.status_code >= 400:
                     body = await resp.aread()
                     raise build_error(resp.status_code, body.decode())
@@ -181,7 +188,7 @@ class GoogleProvider(BaseProvider):
             resp = await self._http.post(
                 f"/models/{model_id}:batchEmbedContents",
                 json={"requests": requests},
-                headers={"x-goog-api-key": api_key},
+                headers=self._auth(api_key),
             )
         except httpx.RequestError as e:
             raise ProviderHttpError(f"Request failed: {e}", status=500)
@@ -194,7 +201,8 @@ class GoogleProvider(BaseProvider):
     async def validate_key(self, api_key: str) -> bool | dict[str, Any]:
         try:
             resp = await self._http.get(
-                f"/models?key={api_key}",
+                "/models",
+                headers=self._auth(api_key),
                 timeout=10.0,
             )
             return resp.status_code == 200
@@ -202,7 +210,9 @@ class GoogleProvider(BaseProvider):
             return {"valid": False, "error": f"Validation error: {e}"}
 
     async def list_models(self, api_key: str) -> list[dict[str, Any]]:
-        resp = await self._http.get("/models", params={"key": api_key, "pageSize": 200})
+        resp = await self._http.get(
+            "/models", params={"pageSize": 200}, headers=self._auth(api_key)
+        )
         if resp.status_code != 200:
             raise build_error(resp.status_code, resp.text[:300])
         return [

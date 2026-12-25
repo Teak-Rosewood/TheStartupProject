@@ -320,6 +320,20 @@ async def test_http_calls_are_traced_without_the_query(spans):
     assert down.status.status_code is StatusCode.ERROR
 
 
+async def test_a_secret_url_path_stays_out_of_spans(spans):
+    import httpx
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+    async with httpx.AsyncClient(transport=transport) as ac:
+        await ac.post(
+            "https://hooks.example.com/services/T0/B0/s3cret",
+            extensions={"tsp_hide_url_path": True},
+        )
+    (sent,) = spans.get_finished_spans()
+    assert sent.attributes["url.full"] == "https://hooks.example.com"
+    assert "s3cret" not in json.dumps(dict(sent.attributes))
+
+
 def test_shutdown_removes_the_hooks():
     import httpx
     import sqlalchemy as sa
