@@ -24,7 +24,7 @@
   - [Editorial CMS (`tsp.cms`)](modules/cms.md) — versions, languages, publish checks, corrections, complaints desk
   - [Trend signals (`tsp.trends`)](modules/trends.md) — interest signals, scoring, daily candidates
   - [Web crawling (`tsp.crawl`)](modules/crawl.md) — crawl sites into vector search, browser render worker
-- [Startup guide](startup/README.md) — company setup, launch checklist, metrics, security baseline, pricing and GST, support, marketing
+- [Startup guide](startup/README.md) — starting a new product on the kit, company setup, launch checklist, metrics, security baseline, pricing and GST, support, marketing
 - [Legal templates](legal/README.md) — Terms, Privacy, Cookie, AUP, Refund, DPA, sub-processors, retention, incident response
 - [AWS backend stack](aws/README.md) — all-AWS production architecture, cost, scaling playbook, CI/CD, runbooks
 - [Hosting](hosting/README.md) — pointer to the AWS stack
