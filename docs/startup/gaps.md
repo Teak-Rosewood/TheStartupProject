@@ -14,7 +14,7 @@ Last updated 2026-12-23. "Planned" items are scheduled in the order listed in th
 | Admin console with separate MFA login | done (needs a live check) | `tsp.admin`, [docs](../modules/accounts-admin.md) |
 | Payments for India (Razorpay), GST invoices, credits ledger, Stripe, marketplace splits | built and tested against recorded payloads; needs a gateway test-mode run | `tsp.payments`, [docs](../modules/payments.md) |
 | Background jobs, email, push, SMS, in-app | built and tested; needs SES setup and a live send | `tsp.jobs`, `tsp.notify`, [docs](../modules/jobs-notify.md) |
-| Landing page, SEO, waitlist, events, attribution, referrals, metrics | built and verified; needs your copy, a real OG image and Lighthouse in CI | `js/packages/landing`, `tsp.growth`, [docs](../modules/growth.md) |
+| Landing page, SEO, waitlist, events, attribution, referrals, metrics | built and verified, with Lighthouse checks in CI; needs your copy and a real OG image | `js/packages/landing`, `tsp.growth`, [docs](../modules/growth.md) |
 | Feature flags, kill switches, file uploads, AI gateway with usage metering | built and tested; needs live check, and a running ClamAV daemon (`ClamdScanner`) if you accept untrusted files | `tsp.flags`, `tsp.storage`, `tsp.metering`, [docs](../modules/product-ops.md) |
 | Web app (sign-in, orgs, billing, settings, API keys) and mobile starter | web app built, tested and bundled; mobile is source only and was not built or run here | `js/packages/web-app`, `js/packages/mobile` |
 | Embeddings, vector search, RAG, retrieval and grounded chat in the AI gateway | built and tested against a local pgvector; not yet deployed | `tsp.vector`, [docs](../modules/vector.md), [docs/aws/17](../aws/17-vector-search.md) |
