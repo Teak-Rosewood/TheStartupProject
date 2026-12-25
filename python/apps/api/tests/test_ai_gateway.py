@@ -939,3 +939,64 @@ def test_arguments_the_client_refuses_are_a_400(ctx, stream):
     ctx.llm.chat.fail = ValueError("cache target 9: use 'system', 'tools' or an index")
     r = ctx.post("/api/v1/chat/completions", json={**BODY, "stream": stream, "cache": [9]})
     assert r.status_code == 400 and "cache target" in r.json()["error"]["message"]
+
+
+DET = {**BODY, "temperature": 0}
+
+
+def _switch_on_cache(c):
+    async def go():
+        d = Database(DB)
+        async with d.session() as s:
+            await c.flags.set(
+                s,
+                "ai_cache",
+                FlagUpdate(enabled=True),
+                actor=Actor("staff", "superadmin"),
+                reason="t",
+            )
+        await d.dispose()
+
+    asyncio.run(go())
+
+
+def test_the_response_cache_is_off_until_an_organization_is_switched_on(ctx):
+    for _ in range(2):
+        r = ctx.post("/api/v1/chat/completions", json=DET)
+        assert r.status_code == 200 and "x-cache" not in r.headers
+    assert len(ctx.llm.chat.calls) == 2
+
+
+def test_a_repeated_temperature_zero_request_is_answered_from_the_cache(ctx):
+    _switch_on_cache(ctx)
+    ctx.gw.default_rpm = 100
+    first = ctx.post("/api/v1/chat/completions", json=DET)
+    assert first.headers["x-cache"] == "miss" and first.headers["x-credits-charged"] == "4"
+    second = ctx.post("/api/v1/chat/completions", json=DET)
+    assert second.headers["x-cache"] == "hit" and second.headers["x-credits-charged"] == "0"
+    assert second.json() == first.json() and len(ctx.llm.chat.calls) == 1
+    bal, rows = state(ctx)
+    assert bal == 96 and [r.credits for r in rows] == [4, 0]
+    assert rows[1].meta.get("cached") is True and rows[1].units_in == 1000
+    # a different prompt, a nonzero temperature, a bypass header and streaming are not cached
+    other = {**DET, "messages": [{"role": "user", "content": "Say goodbye"}]}
+    assert ctx.post("/api/v1/chat/completions", json=other).headers["x-cache"] == "miss"
+    assert "x-cache" not in ctx.post("/api/v1/chat/completions", json=BODY).headers
+    bypass = ctx.post("/api/v1/chat/completions", json=DET, headers={"Cache-Control": "no-cache"})
+    assert "x-cache" not in bypass.headers
+    assert len(ctx.llm.chat.calls) == 4
+
+
+def test_a_cache_hit_can_be_charged_a_share_and_is_still_screened(ctx):
+    _switch_on_cache(ctx)
+    ctx.gw.cache_hit_percent = 25
+    ctx.post("/api/v1/chat/completions", json=DET)
+    hit = ctx.post("/api/v1/chat/completions", json=DET)
+    assert hit.headers["x-cache"] == "hit" and hit.headers["x-credits-charged"] == "1"  # 4 * 25%
+
+    async def refuse(messages):
+        return "no"
+
+    ctx.gw.moderate = refuse
+    blocked = ctx.post("/api/v1/chat/completions", json=DET)
+    assert blocked.status_code == 400 and len(ctx.llm.chat.calls) == 1
