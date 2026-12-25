@@ -157,7 +157,7 @@ See [reader engagement](modules/engage.md).
 | `ENGAGE_ONBOARDING_STEPS` | `welcome,interests` | Comma separated steps a reader finishes before submitting takes. |
 | `ENGAGE_REQUIRE_SUBSCRIPTION` | `1` | `0` lets any onboarded reader submit. |
 | `ENGAGE_MODERATION_MODEL` | `claude-haiku-5-5` | Model for rubrics without one of their own. |
-| `ENGAGE_PRICE_IN`, `ENGAGE_PRICE_OUT` | `1.0`, `5.0` | USD per million tokens for the moderation budget (placeholders to replace). |
+| `ENGAGE_PRICE_IN`, `ENGAGE_PRICE_OUT` | the moderation model's entry in `AI_PROVIDER_PRICES`, else `1.0`, `5.0` | USD per million tokens for the moderation budget. Set `AI_PROVIDER_PRICES` (it also prices the staff console's cost estimate) or these two. |
 | `ENGAGE_THRESHOLDS` | the rubric's | `dimension=fail:flag` pairs, comma separated. |
 | `ENGAGE_PROMPT_DIRS` | none | Comma separated folders of your own prompt files. |
 | `ENGAGE_BLOCKLIST` | none | Comma separated words; a take that uses one (whole word, any case) is refused. |

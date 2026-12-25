@@ -25,6 +25,7 @@ from tsp.engage import (
     push_notices,
     push_prompts,
 )
+from tsp.growth.metrics import parse_prices
 from tsp.notify import notify_user
 from tsp.pipeline import Price, Runner
 
@@ -137,6 +138,21 @@ async def user_email(session: AsyncSession, sub: str) -> str | None:
     return user.email
 
 
+def moderation_price(env: Mapping[str, str], model: str) -> Price:
+    """USD per million tokens for the moderation model: ``ENGAGE_PRICE_IN`` and ``ENGAGE_PRICE_OUT``
+    when set, else the model's entry in ``AI_PROVIDER_PRICES`` (the prices the staff console uses),
+    else placeholders for a small model."""
+    if "ENGAGE_PRICE_IN" in env or "ENGAGE_PRICE_OUT" in env:
+        return Price(
+            float(env.get("ENGAGE_PRICE_IN", "1.0")), float(env.get("ENGAGE_PRICE_OUT", "5.0"))
+        )
+    try:
+        listed = parse_prices(env.get("AI_PROVIDER_PRICES", "")).get(model)
+    except ValueError:
+        listed = None  # the staff console reports a malformed list; do not stop the app here
+    return Price(float(listed[0]), float(listed[1])) if listed else Price(1.0, 5.0)
+
+
 class EngageModeration:
     """The moderation workflow, its runner and the factory for ``Submissions``.
 
@@ -162,10 +178,7 @@ class EngageModeration:
     ):
         env = os.environ
         model = env.get("ENGAGE_MODERATION_MODEL", MODERATION_MODEL)
-        # USD per million tokens. Defaults are placeholders for a small model: set the real prices.
-        price = Price(
-            float(env.get("ENGAGE_PRICE_IN", "1.0")), float(env.get("ENGAGE_PRICE_OUT", "5.0"))
-        )
+        price = moderation_price(env, model)
         mods = (
             list(moderators)
             if moderators is not None
