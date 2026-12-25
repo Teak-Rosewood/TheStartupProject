@@ -18,6 +18,7 @@ from .connector import (
 from .jobs import register_jobs
 from .models import Check, Cursor, Run, Source
 from .registry import connectors, get_connector, register_connector
+from .rewind import RewindError, RewindPlan, replay, rewind_cursor
 from .runner import ReconcileReport, RunResult, SourceDisabled, SourceRunner, StreamResult
 from .store import LocalRawStore, RawStore, S3RawStore
 from .strategies import (
@@ -32,6 +33,10 @@ from .strategies import (
 )
 
 __all__ = [
+    "RewindError",
+    "RewindPlan",
+    "replay",
+    "rewind_cursor",
     "ApiPage",
     "BulkFileStrategy",
     "Check",
