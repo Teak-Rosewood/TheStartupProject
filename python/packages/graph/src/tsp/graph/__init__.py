@@ -16,7 +16,7 @@ from .models import (
     Stance,
 )
 from .resolve import normalise
-from .series import Comparison, SeriesService
+from .series import Bucket, Comparison, SeriesService, downsample
 from .service import SUPERSEDES, GraphService
 from .types import Candidate, Edge, Node, as_node
 from .types import Path as GraphPath
@@ -25,6 +25,7 @@ __all__ = [
     "Alias",
     "Candidate",
     "Claim",
+    "Bucket",
     "Comparison",
     "Document",
     "Edge",
@@ -40,6 +41,7 @@ __all__ = [
     "Observation",
     "Series",
     "SeriesService",
+    "downsample",
     "Stance",
     "as_node",
     "build_router",

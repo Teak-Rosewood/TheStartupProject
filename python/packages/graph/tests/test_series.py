@@ -85,6 +85,46 @@ async def test_compare_adjusts_for_inflation_with_a_deflator_series(sv):
     )  # 150 * 100/125: real growth is 20%
 
 
+def month(y, m, v):
+    return {"period_start": D(y, m, 1), "period_end": D(y, m, 28), "value": v}
+
+
+async def test_downsample_buckets_months_into_quarters_and_years(sv):
+    s = await sv.upsert_series(ORG, "spend", "Spend")
+    rows = [month(2023, m, m * 10) for m in range(1, 13)] + [month(2024, 1, 5)]
+    await sv.add_observations(ORG, s.id, rows)
+    q = await sv.downsampled(
+        ORG, "spend", "quarter", "sum", start=D(2023, 1, 1), end=D(2023, 12, 31)
+    )
+    assert [(b.start, b.end, b.value, b.count) for b in q] == [
+        (D(2023, 1, 1), D(2023, 3, 31), 60.0, 3),
+        (D(2023, 4, 1), D(2023, 6, 30), 150.0, 3),
+        (D(2023, 7, 1), D(2023, 9, 30), 240.0, 3),
+        (D(2023, 10, 1), D(2023, 12, 31), 330.0, 3),
+    ]
+    years = await sv.downsampled(ORG, "spend", "year", "last")
+    assert [(b.start.year, b.value) for b in years] == [(2023, 120.0), (2024, 5.0)]
+    assert years[0].end == D(2023, 12, 31)
+    assert (await sv.downsampled(ORG, "spend", "year", "mean"))[0].value == 65.0
+    assert (await sv.downsampled(ORG, "spend", "month", "max"))[1].end == D(2023, 2, 28)
+    assert (await sv.downsampled(ORG, "spend", "year", "first"))[0].value == 10.0
+    with pytest.raises(ValueError):
+        await sv.downsampled(ORG, "spend", "week")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        await sv.downsampled(ORG, "spend", "year", "median")  # type: ignore[arg-type]
+
+
+async def test_compare_reports_the_change_between_each_pair_of_periods(sv):
+    s = await sv.upsert_series(ORG, "gdp", "GDP")
+    await sv.add_observations(
+        ORG, s.id, [year(2020, 0), year(2021, 50), year(2022, 100), year(2023, 90)]
+    )
+    periods = [(D(y, 1, 1), D(y, 12, 31)) for y in (2020, 2021, 2022, 2023)]
+    c = await sv.compare(ORG, "gdp", periods)
+    assert c.steps == (None, 100.0, pytest.approx(-10.0)) and c.pct is None
+    assert (await sv.compare(ORG, "gdp", periods[1:])).steps == (100.0, pytest.approx(-10.0))
+
+
 # -- enrichment --------------------------------------------------------------------------------------
 
 
