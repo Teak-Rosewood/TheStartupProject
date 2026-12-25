@@ -639,6 +639,48 @@
         "title": "BlockChange",
         "type": "object"
       },
+      "BudgetIn": {
+        "properties": {
+          "monthly_credits": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Credits per month, or null to remove it",
+            "title": "Monthly Credits"
+          }
+        },
+        "required": [
+          "monthly_credits"
+        ],
+        "title": "BudgetIn",
+        "type": "object"
+      },
+      "BudgetOut": {
+        "properties": {
+          "monthly_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Credits"
+          }
+        },
+        "required": [
+          "monthly_credits"
+        ],
+        "title": "BudgetOut",
+        "type": "object"
+      },
       "CancelIn": {
         "properties": {
           "at_cycle_end": {
@@ -6376,6 +6418,49 @@
         "title": "StaleDocument",
         "type": "object"
       },
+      "StatementLine": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "model",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "errors"
+        ],
+        "title": "StatementLine",
+        "type": "object"
+      },
       "StoryAccess": {
         "description": "Whether this reader gets the whole story, as the app's access check decided (a paywall).",
         "properties": {
@@ -6732,6 +6817,92 @@
           }
         },
         "title": "Usage",
+        "type": "object"
+      },
+      "UsageStatement": {
+        "properties": {
+          "budget_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Credits"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "percent_of_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent Of Budget"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "to": {
+            "description": "The first day after the month",
+            "title": "To",
+            "type": "string"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "org_id",
+          "period",
+          "from",
+          "to",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "errors",
+          "budget_credits",
+          "percent_of_budget",
+          "lines"
+        ],
+        "title": "UsageStatement",
         "type": "object"
       },
       "UsageSummary": {
@@ -13275,6 +13446,160 @@
           }
         },
         "summary": "Usage"
+      }
+    },
+    "/api/orgs/{org_id}/usage/budget": {
+      "get": {
+        "operationId": "get_budget_api_orgs__org_id__usage_budget_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Budget"
+      },
+      "put": {
+        "operationId": "put_budget_api_orgs__org_id__usage_budget_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Budget"
+      }
+    },
+    "/api/orgs/{org_id}/usage/statement": {
+      "get": {
+        "operationId": "usage_statement_api_orgs__org_id__usage_statement_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM, UTC; the current month if left out",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "YYYY-MM, UTC; the current month if left out",
+              "title": "Period"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "pattern": "^(json|csv)$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatement"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Statement"
       }
     },
     "/api/orgs/{org_id}/vector/collections": {

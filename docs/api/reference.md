@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 166 routes, 210 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (58)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1371,6 +1371,9 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
 - [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
+- [GET /api/orgs/{org_id}/usage/budget](#get-apiorgsorg_idusagebudget)
+- [PUT /api/orgs/{org_id}/usage/budget](#put-apiorgsorg_idusagebudget)
+- [GET /api/orgs/{org_id}/usage/statement](#get-apiorgsorg_idusagestatement)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
 - [GET /api/orgs/{org_id}/vector/documents](#get-apiorgsorg_idvectordocuments)
@@ -1937,6 +1940,49 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [UsageSummary](#usagesummary) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/budget
+
+**Get Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/orgs/{org_id}/usage/budget
+
+**Put Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [BudgetIn](#budgetin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/statement
+
+**Usage Statement**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `period` | query | string or null | no | YYYY-MM, UTC; the current month if left out |
+| `format` | query | string | no | matches `^(json\|csv)$`; default `"json"` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [UsageStatement](#usagestatement) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/vector/collections
@@ -2638,6 +2684,18 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 | `new` | array of object | yes |  |
 | `old` | array of object | yes |  |
 | `op` | one of `"replace"`, `"delete"`, `"insert"` | yes |  |
+
+### BudgetIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes | Credits per month, or null to remove it; more than 0.0 |
+
+### BudgetOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes |  |
 
 ### CancelIn
 
@@ -4077,6 +4135,18 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | `url` | string | yes |  |
 | `version` | string | yes |  |
 
+### StatementLine
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `kind` | string | yes |  |
+| `model` | string | yes |  |
+| `requests` | integer | yes |  |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
+
 ### StoryAccess
 
 Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -4195,6 +4265,23 @@ cache fields say how many of them were written to or read from the provider's pr
 | `completion_tokens` | integer | no | default `0` |
 | `prompt_tokens` | integer | no | default `0` |
 | `total_tokens` | integer | no | default `0` |
+
+### UsageStatement
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `budget_credits` | integer or null | yes |  |
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `from` | string | yes |  |
+| `lines` | array of [StatementLine](#statementline) | yes |  |
+| `org_id` | string | yes |  |
+| `percent_of_budget` | number or null | yes |  |
+| `period` | string | yes |  |
+| `requests` | integer | yes |  |
+| `to` | string | yes | The first day after the month |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
 
 ### UsageSummary
 

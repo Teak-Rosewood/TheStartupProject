@@ -1847,6 +1847,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/usage/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Budget */
+        get: operations["get_budget_api_orgs__org_id__usage_budget_get"];
+        /** Put Budget */
+        put: operations["put_budget_api_orgs__org_id__usage_budget_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/usage/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Statement */
+        get: operations["usage_statement_api_orgs__org_id__usage_statement_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/vector/collections": {
         parameters: {
             query?: never;
@@ -2709,6 +2744,19 @@ export interface components {
              * @enum {string}
              */
             op: "replace" | "delete" | "insert";
+        };
+        /** BudgetIn */
+        BudgetIn: {
+            /**
+             * Monthly Credits
+             * @description Credits per month, or null to remove it
+             */
+            monthly_credits: number | null;
+        };
+        /** BudgetOut */
+        BudgetOut: {
+            /** Monthly Credits */
+            monthly_credits: number | null;
         };
         /** CancelIn */
         CancelIn: {
@@ -4949,6 +4997,23 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** StatementLine */
+        StatementLine: {
+            /** Credits */
+            credits: number;
+            /** Errors */
+            errors: number;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string;
+            /** Requests */
+            requests: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
         /**
          * StoryAccess
          * @description Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -5127,6 +5192,36 @@ export interface components {
              * @default 0
              */
             total_tokens?: number;
+        };
+        /** UsageStatement */
+        UsageStatement: {
+            /** Budget Credits */
+            budget_credits: number | null;
+            /** Credits */
+            credits: number;
+            /** Errors */
+            errors: number;
+            /** From */
+            from: string;
+            /** Lines */
+            lines: components["schemas"]["StatementLine"][];
+            /** Org Id */
+            org_id: string;
+            /** Percent Of Budget */
+            percent_of_budget: number | null;
+            /** Period */
+            period: string;
+            /** Requests */
+            requests: number;
+            /**
+             * To
+             * @description The first day after the month
+             */
+            to: string;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
         };
         /** UsageSummary */
         UsageSummary: {
@@ -9360,6 +9455,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_budget_api_orgs__org_id__usage_budget_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_budget_api_orgs__org_id__usage_budget_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_statement_api_orgs__org_id__usage_statement_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM, UTC; the current month if left out */
+                period?: string | null;
+                format?: string;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageStatement"];
                 };
             };
             /** @description Validation Error */
