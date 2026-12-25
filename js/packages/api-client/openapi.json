@@ -14371,6 +14371,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
           }
         },
         "summary": "Feed Rss"
@@ -14439,6 +14442,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
           },
           "422": {
             "content": {
@@ -14632,6 +14638,174 @@
         "summary": "Stories"
       }
     },
+    "/api/public/cms/stories.atom": {
+      "get": {
+        "operationId": "stories_atom_api_public_cms_stories_atom_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/atom+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Atom"
+      }
+    },
+    "/api/public/cms/stories.json": {
+      "get": {
+        "operationId": "stories_json_api_public_cms_stories_json_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/feed+json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Json"
+      }
+    },
     "/api/public/cms/stories.rss": {
       "get": {
         "operationId": "stories_rss_api_public_cms_stories_rss_get",
@@ -14655,6 +14829,37 @@
               ],
               "title": "Topic"
             }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -14667,6 +14872,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
           },
           "422": {
             "content": {

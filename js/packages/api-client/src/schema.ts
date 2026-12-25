@@ -2270,6 +2270,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/cms/stories.atom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stories Atom */
+        get: operations["stories_atom_api_public_cms_stories_atom_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/cms/stories.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stories Json */
+        get: operations["stories_json_api_public_cms_stories_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/cms/stories.rss": {
         parameters: {
             query?: never;
@@ -10101,6 +10135,13 @@ export interface operations {
                     "application/rss+xml": string;
                 };
             };
+            /** @description The reader's copy is current (ETag or Last-Modified matched) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     item_log_api_public_cms_items__slug__corrections_get: {
@@ -10153,6 +10194,13 @@ export interface operations {
                 content: {
                     "application/rss+xml": string;
                 };
+            };
+            /** @description The reader's copy is current (ETag or Last-Modified matched) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -10233,10 +10281,95 @@ export interface operations {
             };
         };
     };
+    stories_atom_api_public_cms_stories_atom_get: {
+        parameters: {
+            query?: {
+                topic?: string[] | null;
+                /** @description only stories published in this language */
+                lang?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/atom+xml": string;
+                };
+            };
+            /** @description The reader's copy is current (ETag or Last-Modified matched) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stories_json_api_public_cms_stories_json_get: {
+        parameters: {
+            query?: {
+                topic?: string[] | null;
+                /** @description only stories published in this language */
+                lang?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/feed+json": string;
+                };
+            };
+            /** @description The reader's copy is current (ETag or Last-Modified matched) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     stories_rss_api_public_cms_stories_rss_get: {
         parameters: {
             query?: {
                 topic?: string[] | null;
+                /** @description only stories published in this language */
+                lang?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -10252,6 +10385,13 @@ export interface operations {
                 content: {
                     "application/rss+xml": string;
                 };
+            };
+            /** @description The reader's copy is current (ETag or Last-Modified matched) */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
