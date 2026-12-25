@@ -423,3 +423,49 @@ async def test_export_jsonld_and_graphml_with_caps(g):
     assert all(str(e.src[1]) in nodes and str(e.dst[1]) in nodes for e in small.edges)
     capped = await export_subgraph(g, ORG, a[0], depth=2, max_edges=1)
     assert capped.truncated and len(capped.edges) == 1
+
+
+# -- duplicate candidates ------------------------------------------------------------------------
+
+
+async def test_duplicate_candidates_rank_pairs_and_skip_namesakes(g):
+    from tsp.graph import duplicate_candidates
+    from tsp.graph.duplicates import to_csv
+
+    a1 = await g.upsert_entity(ORG, "org", "Acme Corporation")
+    a2 = await g.upsert_entity(ORG, "org", "Acme Corporations")  # a typo: a similar name
+    b1 = await g.upsert_entity(ORG, "org", "Globex", external_ids={"lei": "L1"})
+    b2 = await g.upsert_entity(ORG, "org", "Globex Intl", external_ids={"lei": "L2"})  # other id
+    c1 = await g.upsert_entity(ORG, "org", "Initech", external_ids={"gst": "G9"})
+    c2 = Entity(org_id=ORG, kind="org", name="Initech Software", external_ids={"gst": "G9"})
+    g.s.add(c2)  # upsert would have matched the id, so a loaded duplicate is added directly
+    await g.s.flush()
+    await g.add_aliases(ORG, c2.id, ["Initech Software"])
+    p = await g.upsert_entity(ORG, "person", "Acme Corporation")  # same name, other kind
+    other = await OTHER_ORG_ENTITY(g)
+
+    found = await duplicate_candidates(g, ORG)
+    pairs = {frozenset((c.a.id, c.b.id)): c for c in found}
+    assert frozenset((a1.id, a2.id)) in pairs
+    assert pairs[frozenset((a1.id, a2.id))].reason == "similar names"
+    assert pairs[frozenset((c1.id, c2.id))].reason == "external id"
+    assert pairs[frozenset((c1.id, c2.id))].score == 1.0
+    assert frozenset((b1.id, b2.id)) not in pairs  # different lei: namesakes
+    assert all(p.id not in (c.a.id, c.b.id) for c in found)  # kinds are never mixed
+    assert all(other.id not in (c.a.id, c.b.id) for c in found)  # nor organizations
+    assert [c.score for c in found] == sorted((c.score for c in found), reverse=True)
+
+    only_person = await duplicate_candidates(g, ORG, "person")
+    assert only_person == []
+    strict = await duplicate_candidates(g, ORG, min_score=0.99)
+    assert frozenset((a1.id, a2.id)) not in {frozenset((c.a.id, c.b.id)) for c in strict}
+    assert len(await duplicate_candidates(g, ORG, limit=1)) == 1
+
+    rows = to_csv(found).splitlines()
+    assert rows[0] == "kind,score,reason,a_id,a_name,b_id,b_name" and len(rows) == len(found) + 1
+    with pytest.raises(ValueError):
+        await duplicate_candidates(g, ORG, min_score=0.1)
+
+
+async def OTHER_ORG_ENTITY(g):
+    return await g.upsert_entity(OTHER_ORG, "org", "Acme Corporations")

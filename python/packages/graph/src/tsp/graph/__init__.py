@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
+from .duplicates import DuplicateCandidate, duplicate_candidates
 from .enrich import EnrichContext, Enricher, enrich_on_demand
 from .export import Subgraph, export_subgraph, to_graphml, to_jsonld
 from .models import (
@@ -29,6 +30,7 @@ __all__ = [
     "Bucket",
     "Comparison",
     "Document",
+    "DuplicateCandidate",
     "Edge",
     "EnrichContext",
     "Enricher",
@@ -48,6 +50,9 @@ __all__ = [
     "export_subgraph",
     "to_graphml",
     "to_jsonld",
+
+
+    "duplicate_candidates",
     "as_node",
     "build_router",
     "enrich_on_demand",

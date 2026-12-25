@@ -88,6 +88,7 @@ Upgrading from 0.3.0:
 - Trends: `merge_topics` and `split_topic` (with routes and a change log, migration `trends_0004`) keep the history of topics that are combined or divided.
 - Multi-query retrieval (GV-20): `VectorService(expand_query=...)`, `llm_expander`, `fake_expander`; rewrites are searched by vector and full text and fused with RRF.
 - Data retention: `tsp.compliance.retention` with a policy table (`compliance_0003`), a purge per data class with dry-run mode and a daily job.
+- Duplicate-entity candidates for review (GV-21): `duplicate_candidates` and `to_csv`; no automatic merge.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

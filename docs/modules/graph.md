@@ -97,6 +97,9 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 ## Exporting a subgraph
 
 `export_subgraph(g, org, node, depth=1, at=None, max_nodes=500, max_edges=2000)` collects the nodes and edges around a node. Nearer edges are kept first, and an edge is kept only when both ends fit, so the export never points at a missing node. When a cap cuts something off, `truncated` is true. `to_jsonld(sub)` writes JSON-LD (one object per node, links carrying `validFrom` and `validTo`) and `to_graphml(sub)` writes GraphML for tools such as Gephi. Text is escaped in both.
+## Finding duplicate entities
+
+`duplicate_candidates(g, org, kind=None, min_score=0.6, limit=100)` lists pairs of entities of one kind that may be the same thing, best first: a shared alias or a shared external id scores 1.0, similar names score their trigram similarity. Pairs that hold different values for the same external id are left out, because they are namesakes. Entities of different kinds or organizations are never paired. Each `DuplicateCandidate` carries both entities, the score, the reason and the names that matched, and `to_csv` writes the list for a reviewer. **Nothing is merged**: a person decides, then moves links and aliases by hand.
 
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
