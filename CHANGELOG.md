@@ -48,6 +48,7 @@ Upgrading from 0.3.0:
 - `docs/settings.md` now lists the variables the packages read too (command-line tools, render worker and scaler, tracing and error tracking), and `docs/check_settings.py` checks them.
 - Background jobs: priorities and per-queue concurrency limits (`enqueue(priority=)`, `Worker(queue_limits=)`, `tsp-jobs worker --queue-limit`; migration `jobs_0004`).
 - `tsp.vector`: `chunk_legal` cuts statutes and constitutions by part, chapter, section and sub-section with the heading path in each chunk (`metadata={"chunking": "legal"}`).
+- [Troubleshooting and FAQ](docs/faq.md): test, database, merge and deploy questions with pointers.
 - Tutorial [build your first module](docs/tutorials/first-module.md); a test builds the module from the page's code blocks, migrates a scratch database and runs the page's test.
 - Engage: hourly poll snapshots and a public chart-data route (`GET /public/engage/polls/{id}/history`, `engage_0004`, job `engage.snapshot_polls`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
