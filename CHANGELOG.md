@@ -3,6 +3,16 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Breaking
+Upgrading from 0.3.0:
+- Run the new migrations: `cms_0006`, `paywall_0004` and `vector_0005`.
+- Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
+- A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
+- Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
+- Choosing another subscription plan is refused until the current one is cancelled (#222). A product with its own billing screen needs a way to cancel, including while a renewal is failing.
+- Accounts awaiting deletion are refused on payments, uploads, AI, search, reader posts and notifications too (#221).
+- If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
+
 ### Added
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
 - Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
@@ -17,6 +27,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Web app: a subscription whose renewal failed can be cancelled from the billing page, which also says that switching plans needs that first (#233).
 - Restarting the backup sidecar no longer takes another backup, so Sunday restarts can't expire older weekly fulls (#231).
 - A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).
 - Staff metrics no longer add different currencies together as INR (#229).
