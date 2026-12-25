@@ -201,6 +201,32 @@ See [the worker's README](../python/apps/worker/README.md).
 | `DIGEST_WEEKDAY` | `0` (Monday) | Day the weekly newsletter goes out. |
 | `I18N_DIRS` | none | Extra message catalog folders (`<dir>/<lang>/messages.po`). |
 
+## Command-line tools and the render worker
+
+Read by the library packages' own commands (`tsp-db`, `tsp-jobs`, `tsp-ai`, `tsp-sources`) and by the crawl render worker, not by the sample apps.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TSP_APP_DATABASE_URL` | none | `tsp-db migrate --app-url`: the URL the app connects with, as its own role; the role is created or updated and granted the tables after migrating. |
+| `TSP_JOBS_REGISTRY` | none | `tsp-jobs worker --registry`: `module:attribute` of the `JobRegistry` to run. |
+| `TSP_JOBS_STOP_GRACE` | `30` | Seconds `tsp-jobs worker` lets running jobs finish after SIGTERM. |
+| `TSP_AI_SERVER_KEY` | none | Bearer key for `tsp-ai serve`; required to listen on a non-loopback host unless `--insecure` is passed. |
+| `TSP_SOURCES_DIR` | `./sources-data` | Where the `tsp-sources` command keeps raw fetched pages. |
+| `TSP_SOURCES_CONNECTORS` | none | Comma separated modules the `tsp-sources` command imports to register their connectors. |
+| `CRAWL_API_URL` | none | Render worker: base URL of the API it takes render jobs from (with `CRAWL_RENDER_TOKEN`). |
+| `CRAWL_IDLE_EXIT_MINUTES` | `10` | Render worker: minutes without work before it exits. |
+| `CRAWL_RENDER_CLUSTER` | none | With `CRAWL_RENDER=fargate`: ECS cluster the render worker task runs in. |
+| `CRAWL_RENDER_TASK_DEFINITION` | none | With `CRAWL_RENDER=fargate`: task definition of the render worker. |
+| `CRAWL_RENDER_SUBNETS` | none | With `CRAWL_RENDER=fargate`: comma separated subnets for the task. |
+| `CRAWL_RENDER_SECURITY_GROUPS` | none | With `CRAWL_RENDER=fargate`: comma separated security groups for the task. |
+| `CRAWL_RENDER_MAX_TASKS` | `1` | With `CRAWL_RENDER=fargate`: most render worker tasks running at once. |
+| `TSP_TRACING` | `off` | `otlp` or `console` turns tracing on ([observability](aws/08-observability.md)). |
+| `TSP_TRACE_SAMPLE_RATIO` | `1` | Share of new traces kept, 0 to 1. |
+| `TSP_TRACE_AUTO` | `1` | `0` turns off the automatic spans for SQL statements and outgoing HTTP requests. |
+| `OTEL_SERVICE_NAME` | none | Service name on spans. |
+| `TSP_ERROR_TRACKER` | `off` | `sentry` sends unhandled errors to Sentry; needs `SENTRY_DSN`. |
+| `SENTRY_DSN` | none | Sentry project address for `TSP_ERROR_TRACKER=sentry`. |
+
 ## Load test
 
 Read by `python -m tsp_api.loadtest`, not by a running app. See the [scaling playbook](aws/10-scaling-playbook.md#load-test-before-each-stage).
