@@ -11,7 +11,7 @@ from .egress_proxy import EgressProxy
 from .errors import FetchError, RenderUnavailable, UnsafeURL
 from .page import NotModified, Page, content_hash
 from .safe_url import Resolver, safe_url
-from .urls import normalise
+from .urls import try_normalise
 
 
 @dataclass
@@ -109,9 +109,10 @@ async def _crawl4ai_render(
         raise FetchError(f"render failed: {result.error_message}", status=result.status_code)
     md = result.markdown
     links = [
-        normalise(link["href"])
+        found
         for link in (result.links or {}).get("internal", [])
         if link.get("href", "").startswith(("http://", "https://"))
+        and (found := try_normalise(link["href"]))
     ]
     return Rendered(
         final_url=result.redirected_url or url,

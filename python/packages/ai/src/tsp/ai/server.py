@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import AsyncGenerator, AsyncIterator, Coroutine
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any, cast
 
@@ -38,6 +38,22 @@ def _error_body(message: str, kind: str) -> dict[str, Any]:
 
 def _http_status(err: ProviderHttpError) -> int:
     return err.status if err.status and 400 <= err.status < 600 else 502
+
+
+# Arguments of ``client.chat.create`` that are for Python callers, not fields of a request body.
+_PYTHON_ONLY = ("abort_signal", "capability", "response_schema")
+
+
+def _create_from_request(create: Callable[..., Any], params: dict[str, Any]) -> Any:
+    """``client.chat.create`` for a request body. ``ValueError`` says what the body got wrong."""
+    refused = [name for name in _PYTHON_ONLY if name in params]
+    if refused:
+        raise ValueError(f"unsupported parameter: {', '.join(refused)}")
+    try:
+        return create(**params)
+    except TypeError as e:  # a field of the wrong type, or one that names an argument twice
+        # Python's own message names the gateway's internals, so it is not sent back.
+        raise ValueError("a field has the wrong type, or a parameter is given twice") from e
 
 
 def create_app(client: LLMClient, api_key: str | None = None) -> FastAPI:
@@ -88,19 +104,16 @@ def create_app(client: LLMClient, api_key: str | None = None) -> FastAPI:
     @app.post("/v1/chat/completions", dependencies=[Depends(require_auth)])
     async def chat_completions(body: ChatRequest) -> Any:
         params = body.model_dump(exclude={"model", "messages", "stream"}, exclude_none=True)
+        params |= {"model": body.model, "messages": body.messages, "stream": body.stream}
+        try:
+            call = _create_from_request(client.chat.create, params)
+        except ValueError as e:
+            return JSONResponse(_error_body(str(e), "invalid_request_error"), status_code=400)
         if not body.stream:
-            result = await cast(
-                Coroutine[Any, Any, ChatCompletionResponse],
-                client.chat.create(
-                    model=body.model, messages=body.messages, stream=False, **params
-                ),
-            )
+            result = await cast(Coroutine[Any, Any, ChatCompletionResponse], call)
             return result.model_dump(exclude_none=True)
 
-        stream = cast(
-            AsyncGenerator[ChatCompletionChunk],
-            client.chat.create(model=body.model, messages=body.messages, stream=True, **params),
-        )
+        stream = cast(AsyncGenerator[ChatCompletionChunk], call)
         # Pull the first chunk before committing to 200 so routing errors get a real status.
         try:
             first = await stream.__anext__()
@@ -133,3 +146,4 @@ sse_stream = _sse
 http_status = _http_status
 error_body = _error_body
 sse_frame = _frame
+create_from_request = _create_from_request

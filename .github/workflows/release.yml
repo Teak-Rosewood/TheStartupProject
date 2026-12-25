@@ -30,10 +30,15 @@ jobs:
         run: |
           node js/scripts/check-pack.mjs
           node js/scripts/pack.mjs "$RUNNER_TEMP/js-dist"
+      - uses: astral-sh/setup-uv@v7
+      - name: list what both lock files hold (CycloneDX)
+        run: python3 scripts/sbom.py "$RUNNER_TEMP/js-dist"
       - uses: actions/upload-artifact@v7
         with:
           name: js-packages
-          path: ${{ runner.temp }}/js-dist/*.tgz
+          path: |
+            ${{ runner.temp }}/js-dist/*.tgz
+            ${{ runner.temp }}/js-dist/*.cdx.json
           if-no-files-found: error
 
   release:
@@ -70,7 +75,7 @@ jobs:
         # Publishing from GitHub's release page creates the tag and the release together, so the
         # release can exist already. Keep its title and notes then, and add the files to it.
         run: |
-          files=("$RUNNER_TEMP"/dist/* "$RUNNER_TEMP"/js-dist/*.tgz)
+          files=("$RUNNER_TEMP"/dist/* "$RUNNER_TEMP"/js-dist/*)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else

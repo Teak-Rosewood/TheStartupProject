@@ -1,6 +1,7 @@
 import pytest
 from aws_cdk.assertions import Match, Template
 from tsp.infra import AppStage, DomainConfig, EnvConfig, GithubConfig, new_app
+from tsp.infra.config import AiConfig, UploadsConfig
 
 
 def make_config(**overrides) -> EnvConfig:
@@ -118,6 +119,18 @@ def test_edge_serves_api_path_and_spa(stage):
 def test_edge_sends_origin_verify_header(stage):
     edge = Template.from_stack(stage.edge)
     assert "X-Origin-Verify" in str(edge.to_json())
+
+
+def test_edge_keeps_the_web_acl_it_is_given(stage):
+    def web_acl(s):
+        found = Template.from_stack(s.edge).find_resources("AWS::CloudFront::Distribution")
+        return next(iter(found.values()))["Properties"]["DistributionConfig"].get("WebACLId")
+
+    assert web_acl(stage) is None
+    arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/CreatedByCloudFront-1a2b/0f1e-2d3c"
+    assert web_acl(AppStage(new_app(), "w", config=make_config(cloudfront_web_acl_arn=arn))) == arn
+    with pytest.raises(ValueError):
+        make_config(cloudfront_web_acl_arn=arn.replace("global", "regional"))
 
 
 def test_stacks_are_termination_protected(stage):
@@ -492,3 +505,32 @@ def test_dr_region_must_differ_from_the_primary():
 
     with pytest.raises(ValueError, match="dr.region must differ"):
         make_config(dr=DrConfig(region="ap-south-1"))
+
+
+def test_bedrock_permission_follows_its_key(backend):
+    def statements(template):
+        return [
+            s
+            for policy in template.find_resources("AWS::IAM::Policy").values()
+            for s in policy["Properties"]["PolicyDocument"]["Statement"]
+            if s["Action"] == "bedrock:InvokeModel"
+        ]
+
+    assert statements(backend) == []
+    config = make_config(ai=AiConfig(provider_keys=["BEDROCK_KEY"]))
+    on = Template.from_stack(AppStage(new_app(), "b", config=config).backend)
+    [statement] = statements(on)
+    text = str(statement["Resource"])
+    assert "foundation-model/amazon.titan-embed-*" in text and "cohere.embed-*" in text
+
+
+def test_the_api_can_tell_a_missing_upload_from_a_forbidden_one():
+    stage = AppStage(new_app(), "u", config=make_config(uploads=UploadsConfig(enabled=True)))
+    backend = Template.from_stack(stage.backend)
+    [bucket] = [k for k in backend.find_resources("AWS::S3::Bucket") if k.startswith("Uploads")]
+    listing = {"Action": "s3:ListBucket", "Resource": {"Fn::GetAtt": [bucket, "Arn"]}}
+    assert any(
+        statement.items() >= listing.items()
+        for policy in backend.find_resources("AWS::IAM::Policy").values()
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+    )

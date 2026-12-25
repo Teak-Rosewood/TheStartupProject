@@ -1,6 +1,6 @@
 # Roadmap
 
-Phases 1–7 are reconstructed from the phase references across the docs and are assumed complete for planning; phase 7 is built (flags, uploads, metering, AI gateway, web app, and an Expo mobile starter that is source only and not yet built or run). Phases 8, 8b and K1–K8 are built and tested; what is left of 9–12 is listed under [Phases 9–12](#phases-912) and in [status](status.md). The reasoning behind phases 9–12 is in the [October 2026 project review](review-2026-10.md).
+Phases 1–7 are reconstructed from the phase references across the docs and are assumed complete for planning; phase 7 is built (flags, uploads, metering, AI gateway, web app, and an Expo mobile starter that CI type-checks and bundles but that has not run on a device). Phases 8, 8b and K1–K8 are built and tested; what is left of 9–12 is listed under [Phases 9–12](#phases-912) and in [status](status.md). The reasoning behind phases 9–12 is in the [October 2026 project review](review-2026-10.md).
 
 | Phase | Scope | Status |
 |---|---|---|
@@ -11,7 +11,7 @@ Phases 1–7 are reconstructed from the phase references across the docs and are
 | 4 | Payments: Razorpay, Stripe, GST invoices, credits | done |
 | 5 | Background jobs, email, push, SMS, in-app | done |
 | 6 | Landing page, SEO, waitlist, events, referrals, metrics | done |
-| 7 | Feature flags, uploads, AI usage metering and gateway, web and mobile starters | done (mobile is source only) |
+| 7 | Feature flags, uploads, AI usage metering and gateway, web and mobile starters | done (mobile not yet run on a device) |
 | 8 | Vector search and RAG | done (below; tested with fakes and a local pgvector, not yet deployed) |
 | 8b | Web ingestion: scraping into vector search, live web tools | done (below; the render worker runs nightly in CI, not yet in AWS) |
 | K1–K8 | Content and data platform modules: source connectors, knowledge graph, AI workflows, editorial CMS, paywall, engagement, trend signals, languages and distribution | done (see below) |

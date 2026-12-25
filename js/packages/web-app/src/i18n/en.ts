@@ -76,6 +76,7 @@ export const en = {
   "billing.plans": "Plans",
   "billing.current": "Current plan",
   "billing.choose": "Choose",
+  "billing.switchFirst": "To switch to another plan, cancel the current one first.",
   "billing.invoices": "Invoices",
   "billing.pdf": "PDF",
   "interval.month": "month",
@@ -295,6 +296,10 @@ export const en = {
   "editor.changeNote": "Change note (for editors)",
   "editor.save": "Save",
   "editor.submit": "Submit for review",
+  "topics.label": "Topics",
+  "topics.help": "Separate topics with commas. A change shows to readers at once.",
+  "topics.save": "Save topics",
+  "topics.saved": "Topics saved.",
 
   "compare.version": "Version {number} ({lang})",
   "compare.versionTitled": "Version {number}: {title} ({lang})",

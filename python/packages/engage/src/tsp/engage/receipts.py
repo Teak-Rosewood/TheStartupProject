@@ -93,8 +93,18 @@ class Receipts:
             return False
         return r.reached_end or not policy.require_end
 
-    async def is_read(self, user_id: str, item_id: str, policy: ReadPolicy | None = None) -> bool:
+    async def is_read(
+        self,
+        user_id: str,
+        item_id: str,
+        policy: ReadPolicy | None = None,
+        *,
+        org_id: str | None = None,
+    ) -> bool:
+        """With ``org_id``, only a read of the item as that publisher served it counts."""
         r = await adopt(self.s, Receipt, (user_id, item_id))
+        if r is None or (org_id is not None and r.org_id != org_id):
+            return False
         return self.satisfied(r, policy or ReadPolicy())
 
     async def complete_if_read(self, user_id: str, item_id: str, policy: ReadPolicy) -> bool:

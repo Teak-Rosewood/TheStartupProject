@@ -80,7 +80,7 @@ class _Compliance(Protocol):
     ) -> None: ...
 
     def register_eraser(
-        self, name: str, fn: Callable[[AsyncSession, str], Awaitable[None]]
+        self, name: str, fn: Callable[[AsyncSession, str], Awaitable[None]], *, last: bool = False
     ) -> None: ...
 
     def register_evidence(
@@ -90,7 +90,10 @@ class _Compliance(Protocol):
 
 class Accounts:
     """``invite_hook(session, invite, token, org)`` and ``user_created_hook(session, user)`` let the app send
-    email without this module knowing about it. Hooks are best effort: a failure is logged, never raised."""
+    email without this module knowing about it. Those two are best effort: a failure is logged, never raised.
+
+    ``org_closed_hook(session, org_id, sub)`` is not: it stops what an organization closing with its only
+    member would go on costing (a subscription), so a failure there fails the deletion, to be retried."""
 
     def __init__(
         self,
@@ -99,6 +102,7 @@ class Accounts:
         touch_interval: timedelta = timedelta(minutes=5),
         invite_hook: Callable[[AsyncSession, Invite, str, Org], Awaitable[None]] | None = None,
         user_created_hook: Callable[[AsyncSession, User], Awaitable[None]] | None = None,
+        org_closed_hook: Callable[[AsyncSession, str, str], Awaitable[None]] | None = None,
         invites_per_day: int | None = 50,
     ):
         """``invites_per_day`` caps the invites one organization creates in any 24 hours, since
@@ -110,6 +114,7 @@ class Accounts:
         self.touch_interval = touch_interval
         self.invite_hook = invite_hook
         self.user_created_hook = user_created_hook
+        self.org_closed_hook = org_closed_hook
 
     @staticmethod
     async def _hook(
@@ -134,7 +139,8 @@ class Accounts:
         email_verified: bool = False,
         name: str | None = None,
     ) -> User:
-        """Create the local profile on first sight and keep it fresh. Only verified emails are stored."""
+        """Create the local profile on first sight and keep it fresh. Only verified emails are stored.
+        ``name`` fills an empty profile; one already there, which the person may have set, is kept."""
         now = _now()
         created = await session.execute(
             insert(User)
@@ -146,7 +152,7 @@ class Accounts:
         user = (await session.execute(select(User).where(User.sub == sub))).scalar_one()
         if email and email_verified and user.email != email.lower():
             user.email = email.lower()
-        if name and user.name != name:
+        if name and not user.name:
             user.name = name
         if user.last_seen_at is None or now - user.last_seen_at > self.touch_interval:
             user.last_seen_at = now
@@ -247,6 +253,14 @@ class Accounts:
         )
         return [(m, u) for m, u in rows]
 
+    @staticmethod
+    async def _lock_owners(session: AsyncSession, org_id: str) -> None:
+        """One change of an organization's owners at a time, so two owners demoting or removing
+        each other cannot both see the other still there."""
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('accounts.owners:' || :o))"), {"o": org_id}
+        )
+
     async def _owner_count(self, session: AsyncSession, org_id: str) -> int:
         return int(
             (
@@ -271,6 +285,7 @@ class Accounts:
         if role not in ROLES:
             raise ForbiddenError("unknown role")
         await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
         actor = await self.require_membership(session, org_id, actor_sub, "admin")
         target = await self.membership(session, org_id, target_sub)
         if target is None:
@@ -306,6 +321,7 @@ class Accounts:
     ) -> None:
         # Members may remove themselves; otherwise admin+ (and only owners may remove owners).
         await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
         actor = await self.require_membership(
             session, org_id, actor_sub, "member" if actor_sub == target_sub else "admin"
         )
@@ -570,6 +586,8 @@ class Accounts:
     def register_with_compliance(self, compliance: _Compliance) -> None:
         compliance.register_exporter("accounts", self._export)
         compliance.register_eraser("accounts", self._erase)
+        # Cleared after every other module's eraser: they find records by the profile's email.
+        compliance.register_eraser("profile", self._erase_profile, last=True)
         compliance.register_evidence("org-members", self._evidence_members)
         compliance.register_evidence("api-keys", self._evidence_api_keys)
         compliance.register_evidence("sso-connections", self._evidence_sso)
@@ -650,7 +668,9 @@ class Accounts:
 
     async def _erase(self, session: AsyncSession, sub: str) -> None:
         await rescope_all_orgs(session)
+        closed: list[str] = []
         for org, _ in await self.list_orgs(session, sub):
+            await self._lock_owners(session, org.id)
             m = await self.membership(session, org.id, sub)
             if m is None:
                 continue
@@ -672,8 +692,18 @@ class Accounts:
                 await session.execute(
                     update(ApiKey).where(ApiKey.org_id == org.id).values(revoked_at=_now())
                 )
+                closed.append(org.id)
+        # After the ownership checks, so a refused deletion changes nothing outside the database.
+        if self.org_closed_hook:
+            for org_id in closed:
+                await self.org_closed_hook(session, org_id, sub)
         user = await session.get(User, sub)
         if user is not None:
-            await session.execute(delete(Invite).where(Invite.email == (user.email or "\0")))
+            if user.email:
+                await session.execute(delete(Invite).where(Invite.email == user.email))
             await session.execute(delete(Membership).where(Membership.user_sub == sub))
+
+    async def _erase_profile(self, session: AsyncSession, sub: str) -> None:
+        user = await session.get(User, sub)
+        if user is not None:
             user.email, user.name, user.deleted_at, user.attribution = None, None, _now(), {}

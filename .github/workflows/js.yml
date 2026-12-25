@@ -1,9 +1,9 @@
 name: js
 on:
   push:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", "scripts/sbom.py", ".github/workflows/js.yml", ".github/workflows/release.yml"]
   pull_request:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", "scripts/sbom.py", ".github/workflows/js.yml", ".github/workflows/release.yml"]
 
 jobs:
   landing:
@@ -77,3 +77,22 @@ jobs:
         working-directory: js
       - name: the release tarballs install into a new project, type-check and run
         run: node js/scripts/check-pack.mjs
+      - uses: astral-sh/setup-uv@v7
+      - name: the release's bills of materials build from the lock files
+        run: python3 scripts/sbom.py "$RUNNER_TEMP/sbom"
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      # no lock file: a product made from the kit starts from the version ranges, so they are checked
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: js/packages/mobile
+      - name: typecheck, then bundle the JavaScript for iOS and Android
+        run: npm run typecheck && npm run bundle
+        working-directory: js/packages/mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"

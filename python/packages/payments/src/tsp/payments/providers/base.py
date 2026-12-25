@@ -56,7 +56,8 @@ class PaymentEvent:
     ``type`` is one of: payment.captured, payment.failed, payment.authorized, subscription.activated,
     subscription.charged, subscription.pending, subscription.halted, subscription.cancelled,
     subscription.completed, subscription.paused, subscription.resumed, subscription.updated,
-    refund.processed, refund.failed, transfer.processed, transfer.failed, or ``ignored.<name>``.
+    refund.processed, refund.failed, transfer.processed, transfer.failed, payment.linked (names the
+    gateway payment behind an order already recorded), or ``ignored.<name>``.
     """
 
     event_id: str
@@ -67,6 +68,7 @@ class PaymentEvent:
     refund_id: str | None = None
     transfer_id: str | None = None
     amount: int | None = None
+    refunded_total: int | None = None  # set when a refund event carries all refunds so far, not one
     currency: str | None = None
     method: str | None = None
     email: str | None = None

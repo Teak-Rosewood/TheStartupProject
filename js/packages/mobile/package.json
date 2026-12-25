@@ -3,14 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "main": "expo-router/entry",
-  "scripts": { "start": "expo start", "android": "expo start --android", "ios": "expo start --ios" },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit",
+    "bundle": "expo export --platform ios --platform android"
+  },
   "dependencies": {
-    "expo": "~52.0.0",
-    "expo-auth-session": "~6.0.0",
-    "expo-secure-store": "~14.0.0",
-    "expo-web-browser": "~14.0.0",
-    "expo-router": "~4.0.0",
-    "react": "18.3.1",
-    "react-native": "0.76.5"
+    "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
+    "expo-auth-session": "~58.0.21",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.18",
+    "expo-router": "~58.1.2",
+    "expo-secure-store": "~58.0.4",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
   }
 }

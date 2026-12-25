@@ -32,3 +32,9 @@
 .tsp-reader-take-form { display: grid; gap: .5rem; margin-top: 1rem; }
 .tsp-reader-take-form fieldset { border: 0; padding: 0; display: flex; gap: 1rem; }
 .tsp-reader-take-form textarea { min-height: 6rem; font: inherit; }
+.tsp-reader-search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+.tsp-reader-stories { list-style: none; padding: 0; }
+.tsp-reader-story { border-bottom: 1px solid #eee; padding: .5rem 0; }
+.tsp-reader-story h3 { margin: 0; font-size: 1.1em; }
+.tsp-reader-story p { margin: .25rem 0 0; }
+.tsp-reader-related { border-top: 1px solid #ddd; margin-top: 2rem; }

@@ -28,7 +28,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import AuditLog
 from tsp.db.rls import all_orgs_scope
@@ -347,6 +347,7 @@ async def data_requests(session: AsyncSession, period: Period) -> Any:
                 _in(DataRequest.requested_at, period),
                 _in(DataRequest.completed_at, period),
                 DataRequest.status == "pending",  # still open when collected
+                and_(DataRequest.kind == "delete", DataRequest.status == "failed"),
             )
         )
         .order_by(DataRequest.requested_at, DataRequest.id)

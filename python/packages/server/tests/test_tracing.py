@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind, StatusCode
 from tsp.server import Settings, create_app
-from tsp.server.logging import JsonFormatter
+from tsp.server.logging import JsonFormatter, configure_logging
 from tsp.telemetry import (
     TelemetryConfig,
     add_error_reporter,
@@ -130,3 +130,18 @@ def test_queries_inside_a_request_are_child_spans(spans):
     (query,) = [s for s in spans.get_finished_spans() if s.name == "SELECT"]
     assert query.context.trace_id == server.context.trace_id
     assert query.attributes["db.query.text"] == "select 1"
+
+
+def test_request_urls_are_not_logged():
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    httpx_log = logging.getLogger("httpx")
+    before = httpx_log.level
+    try:
+        configure_logging()
+        assert not httpx_log.isEnabledFor(logging.INFO)  # a URL can be a secret
+        assert httpx_log.isEnabledFor(logging.WARNING)
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+        httpx_log.setLevel(before)

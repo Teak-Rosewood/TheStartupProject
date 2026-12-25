@@ -22,9 +22,9 @@
         <div class="col-12"><button class="btn btn-primary" type="submit">Run action</button></div>
       </form>
       <h4 class="mt-4">Pending account deletions</h4>
-      <table class="table"><thead><tr><th>User</th><th>Requested</th><th>Scheduled</th></tr></thead><tbody>
-      {% for r in pending %}<tr><td>{{ r.user_sub }}</td><td>{{ r.requested_at }}</td><td>{{ r.scheduled_for }}</td></tr>
-      {% else %}<tr><td colspan="3">None</td></tr>{% endfor %}
+      <table class="table"><thead><tr><th>User</th><th>Requested</th><th>Scheduled</th><th>Status</th></tr></thead><tbody>
+      {% for r in pending %}<tr><td>{{ r.user_sub }}</td><td>{{ r.requested_at }}</td><td>{{ r.scheduled_for }}</td><td>{{ r.status }}{% if r.error %}: {{ r.error }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="4">None</td></tr>{% endfor %}
       </tbody></table>
     </div>
   </div>

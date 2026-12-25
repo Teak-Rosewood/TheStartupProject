@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "./client";
@@ -184,5 +184,42 @@ describe("webhooks", () => {
       "POST /api/orgs/o1/webhooks/ep1/test",
       "DELETE /api/orgs/o1/webhooks/ep1",
     ]);
+  });
+
+  it("shows the new secret's ending after a rotation", async () => {
+    const state = { endpoints: [endpoint()] as unknown[], deliveries: [] as unknown[] };
+    withSession(
+      api(state, () => {
+        state.endpoints = [endpoint({ secret_hint: "z9y8" })];
+        return json({ secret: "whsec_new_z9y8" });
+      }),
+    );
+    show();
+    await screen.findByText("…a1b2");
+    fireEvent.click(screen.getByRole("button", { name: "Rotate secret" }));
+    expect(await screen.findByText("…z9y8")).toBeTruthy();
+    expect(screen.getByText("whsec_new_z9y8")).toBeTruthy();
+  });
+
+  it("keeps the latest filter's deliveries when an earlier answer arrives late", async () => {
+    let answer: () => void = () => {};
+    const answers = api({ endpoints: [endpoint()], deliveries: [] });
+    withSession((req) => {
+      const url = new URL(req.url);
+      if (!url.pathname.endsWith("/webhook-deliveries")) return answers(req);
+      const status = url.searchParams.get("status");
+      if (status === "failed")
+        return new Promise<Response>((done) => (answer = () => done(json([delivery({ last_error: "old filter" })]))));
+      return json(status === "delivered" ? [delivery({ status: "delivered", last_error: "new filter" })] : []);
+    });
+    show();
+    await screen.findByText("…a1b2");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "failed" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "delivered" } });
+    await screen.findByText("new filter");
+    await act(async () => answer());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("old filter")).toBeNull();
+    expect(screen.getByText("new filter")).toBeTruthy();
   });
 });

@@ -1,0 +1,6 @@
+# Made by Expo when the app is started or built
+.expo/
+expo-env.d.ts
+dist/
+ios/
+android/

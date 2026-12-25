@@ -19,6 +19,8 @@ Configure with environment variables (all `PUBLIC_*` are visible in the browser)
 ## Waitlist with double opt-in
 `POST /api/leads` → a confirmation email → the link opens a page with a button (so mail scanners cannot confirm for anyone) → confirmed. Only confirmed addresses become marketing contacts (confirming records marketing consent in `tsp.notify`). Protections: a required consent checkbox whose exact wording is stored with the signup, a honeypot field, rate limits per IP (10/hour) and per address (3/day), Turnstile or hCaptcha when configured (fails closed), the same "check your inbox" answer whether or not the address was already listed, and deletion of signups nobody confirmed within 30 days.
 
+A person's waitlist signup (matched by their email), the events linked to their account and their referral code are personal data too: `tsp.growth.compliance.register_with_compliance(compliance, email_of)` puts them in the data export and removes them with the account.
+
 ## First-party events
 `POST /api/events` takes up to 50 events:
 ```json
@@ -50,7 +52,9 @@ The web app's header has a What's new button that lists the newest entries (up t
 An organization's page in the web app opens with a Get started list for owners and admins: invite a teammate, write a first story, choose a plan, create an API key, add a webhook. Each step is ticked from what the organization already has, read through the calls the app already makes, and links to its screen. A step the app cannot read (a module you removed, a role without access) is left off rather than shown as undone. The list disappears once every step is done; "Hide this" hides it for that organization in this browser (`localStorage` key `tsp:onboarding-hidden:<org id>`). Change the steps in `js/packages/web-app/src/onboarding.tsx` to match your product's first steps. To measure activation, count organizations that reach each step from the tables themselves, as in [metrics](../startup/03-metrics.md); the checklist sends nothing.
 
 ## Metrics page
-Finance and superadmin see MRR, ARR, ARPU, churn, revenue and refunds (30 days), users, sign-ups, waitlist, sign-ups per day and the top events, in the staff console under *Metrics*. Definitions: [metrics](../startup/03-metrics.md).
+Finance and superadmin see MRR, ARR, ARPU, churn, revenue and refunds (30 days), users, sign-ups, waitlist, sign-ups per day and the top events, in the staff console under *Metrics*. Money is totalled per currency, never converted or added together.
+
+The page also lists the 25 organizations whose AI use cost the most in the last 30 days: calls, tokens, credits, estimated provider cost and revenue. Cost needs your provider's prices, as US dollars per million tokens in and out, by the model id the usage records show: `AI_PROVIDER_PRICES='{"model-id": [0.5, 1.5]}'`. It is an estimate: compare it with the provider's bill. Definitions: [metrics](../startup/03-metrics.md).
 
 ## Analytics options
 First-party events answer the funnel questions with no extra vendor. For session replay, A/B tests or richer dashboards, add PostHog (cloud free tier, or self-hosted) or Plausible, load it **only after analytics consent**, add it to [sub-processors](../legal/subprocessors.md) and widen the site's Content-Security-Policy (`edge.csp`) to allow its host.

@@ -1,5 +1,14 @@
 import { firstTouch, track } from "./track";
 
+type Widget = { reset?: () => void };
+
+/** A captcha token works once, so the next try needs a fresh one. */
+function resetCaptcha(): void {
+  const w = window as unknown as { turnstile?: Widget; hcaptcha?: Widget };
+  w.turnstile?.reset?.();
+  w.hcaptcha?.reset?.();
+}
+
 export function initWaitlist(): void {
   const form = document.querySelector<HTMLFormElement>("form.waitlist");
   if (!form) return;
@@ -38,6 +47,7 @@ export function initWaitlist(): void {
       status.className = "error";
       status.textContent = "Network problem. Please try again.";
     } finally {
+      resetCaptcha();
       submit.disabled = false;
     }
   });

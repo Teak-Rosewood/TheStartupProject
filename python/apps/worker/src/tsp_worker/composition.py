@@ -79,6 +79,9 @@ def build_notifier(settings: Settings, env: dict[str, str] | None = None) -> Not
     """SES when ``SES_FROM`` is set, otherwise a transport that only logs. Uses the same variables as
     the sample API, so both send as the same product."""
     e = dict(os.environ) if env is None else env
+    if e.get("SES_FROM") and not e.get("NOTIFY_SECRET"):
+        # The development value is public: links signed with it could be forged for any address.
+        raise ValueError("set NOTIFY_SECRET: SES_FROM sends real mail with signed links")
     transport = (
         SesTransport(
             e.get("AWS_REGION"),

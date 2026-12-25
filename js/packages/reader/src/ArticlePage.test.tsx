@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ArticlePage } from "./ArticlePage";
 import { Blocks } from "./Blocks";
-import type { Correction } from "./types";
+import type { Correction, ReadingProgress } from "./types";
 
 const correction: Correction = {
   id: "c1", slug: "budget-vote", type: "article", title: "Council passes the budget", kind: "correction",
@@ -99,5 +99,26 @@ describe("ArticlePage", () => {
   it("shows the preview prompt where a paywalled body stops", () => {
     render(<ArticlePage article={article} preview={<button>Subscribe to keep reading</button>} />);
     expect(screen.getByRole("button", { name: "Subscribe to keep reading" })).toBeTruthy();
+  });
+});
+
+describe("ArticlePage reading progress", () => {
+  it("counts the next article from zero", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = vi.fn();
+      const second = vi.fn();
+      const page = (title: string, onProgress: (p: ReadingProgress) => void) => (
+        <ArticlePage article={{ title, body: [] }} onProgress={onProgress} />
+      );
+      const { rerender } = render(page("Budget", first));
+      await act(() => vi.advanceTimersByTimeAsync(30000));
+      expect(first.mock.calls.at(-1)![0].dwell).toBe(30);
+      rerender(page("Schools", second));
+      await act(() => vi.advanceTimersByTimeAsync(15000));
+      expect(second.mock.calls.at(-1)![0].dwell).toBe(15);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -151,6 +151,16 @@ def parse_prose_retry(text: str) -> float | None:
     return None
 
 
+def stream_error(error: Any) -> ProviderHttpError:
+    """An error object sent inside a stream that had already answered 200."""
+    error = error if isinstance(error, dict) else {"message": str(error)}
+    code = error.get("code")
+    by_type = {"overloaded_error": 529, "rate_limit_error": 429, "authentication_error": 401}
+    status = code if isinstance(code, int) and 400 <= code < 600 else None
+    status = status or by_type.get(str(error.get("type")), 500)
+    return build_error(status, f"Stream failed: {error.get('message') or error.get('type')}")
+
+
 def build_error(status: int, message: str, response_body: Any | None = None) -> ProviderHttpError:
     """Build a ProviderHttpError from HTTP response details."""
     if status >= 500:

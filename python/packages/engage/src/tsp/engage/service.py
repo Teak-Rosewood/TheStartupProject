@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import EngageConfig
+from .models import Receipt
 from .onboarding import Onboarding
 from .points import Points
 from .polls import Polls
@@ -47,11 +48,17 @@ class Engage:
 
     async def record_read(self, user_id: str, org_id: str, item_id: str) -> ReadOutcome:
         """Call after a ping. The first time the item counts as read it pays points, advances the
-        streak and may grant badges; later calls do nothing."""
+        streak and may grant badges; later calls do nothing.
+
+        All of it goes to the publisher that served the item (the receipt's organization), whatever
+        ``org_id`` says: the ping carries that value, so the reader chooses it."""
         out = ReadOutcome()
         if not await self.receipts.complete_if_read(user_id, item_id, self.cfg.read_policy):
             return out
         out.newly_read = True
+        receipt = await self.s.get(Receipt, (user_id, item_id))
+        assert receipt is not None  # it was just completed
+        org_id = receipt.org_id
         out.points += await self.points.award(
             user_id, org_id, "read", ref_kind="item", ref_id=item_id
         )

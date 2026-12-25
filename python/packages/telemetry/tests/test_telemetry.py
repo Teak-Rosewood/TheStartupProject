@@ -15,7 +15,7 @@ from tsp.telemetry import (
     setup,
     span,
 )
-from tsp.telemetry.errors import sentry_reporter
+from tsp.telemetry.errors import _hide_row_values, sentry_reporter
 
 
 @pytest.fixture
@@ -320,6 +320,20 @@ async def test_http_calls_are_traced_without_the_query(spans):
     assert down.status.status_code is StatusCode.ERROR
 
 
+async def test_a_secret_url_path_stays_out_of_spans(spans):
+    import httpx
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+    async with httpx.AsyncClient(transport=transport) as ac:
+        await ac.post(
+            "https://hooks.example.com/services/T0/B0/s3cret",
+            extensions={"tsp_hide_url_path": True},
+        )
+    (sent,) = spans.get_finished_spans()
+    assert sent.attributes["url.full"] == "https://hooks.example.com"
+    assert "s3cret" not in json.dumps(dict(sent.attributes))
+
+
 def test_shutdown_removes_the_hooks():
     import httpx
     import sqlalchemy as sa
@@ -346,3 +360,11 @@ def test_auto_spans_can_be_turned_off():
     t = setup(TelemetryConfig(tracing="console", auto_spans=False), exporter=InMemorySpanExporter())
     assert httpx.Client.send is original
     t.shutdown()
+
+
+def test_sentry_messages_leave_out_the_row_values_postgres_quotes():
+    message = "duplicate key value\nDETAIL:  Key (email)=(a@example.com) already exists.\nmore"
+    event = {"exception": {"values": [{"type": "IntegrityError", "value": message}]}}
+    sent = _hide_row_values(event, {})["exception"]["values"][0]["value"]
+    assert "a@example.com" not in sent and sent == "duplicate key value\nDETAIL: [hidden]\nmore"
+    assert _hide_row_values({"message": "x"}, {}) == {"message": "x"}

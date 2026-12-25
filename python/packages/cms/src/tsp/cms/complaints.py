@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +38,8 @@ class Level:
 class ComplaintsConfig:
     """``ack_hours``: a person must acknowledge within this long. ``levels``: up to three, each with a
     handler and the time it has; a missed deadline moves the complaint to the next. Warnings go to
-    staff ``warn_ack_hours`` / ``warn_resolve_days`` before a deadline."""
+    staff ``warn_ack_hours`` / ``warn_resolve_days`` before a deadline. The months of the report are
+    those of ``timezone`` (an IANA name)."""
 
     ack_hours: int = 72
     warn_ack_hours: int = 12
@@ -48,10 +50,12 @@ class ComplaintsConfig:
         Level("ombudsman", 15),
     )
     categories: tuple[str, ...] = ("accuracy", "privacy", "copyright", "harmful", "other")
+    timezone: str = "UTC"
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.levels) <= 3:
             raise ValueError("a complaint has one to three escalation levels")
+        ZoneInfo(self.timezone)  # an unknown name fails at startup
 
 
 class Mailer(Protocol):
@@ -393,7 +397,8 @@ class ComplaintsDesk:
 
     async def _month(self, org_id: str, month: str) -> list[Complaint]:
         try:
-            start = datetime.strptime(month, "%Y-%m").replace(tzinfo=UTC)
+            zone = ZoneInfo(self.config(org_id).timezone)
+            start = datetime.strptime(month, "%Y-%m").replace(tzinfo=zone)
         except ValueError as e:
             raise CmsError("month must look like 2026-03") from e
         end = (start + timedelta(days=32)).replace(day=1)

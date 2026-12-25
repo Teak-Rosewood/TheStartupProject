@@ -2,6 +2,8 @@ from datetime import date
 
 import pytest
 from graph_support import ORG, OTHER_ORG
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from tsp.graph import GraphService, SeriesService
 from tsp.graph.enrich import EnrichContext, enrich_on_demand
 
@@ -123,3 +125,33 @@ async def test_a_failed_enrichment_is_retried(session):
     good = Counting()
     assert await enrich_on_demand(session, ORG, ("entity", e.id), good) is True
     assert await enrich_on_demand(session, ORG, ("entity", e.id), good) is False
+
+
+async def test_a_database_error_in_an_enricher_is_reported_and_retried(session):
+    g = GraphService(session)
+    e = await g.upsert_entity(ORG, "company", "Acme")
+
+    class Broken(Counting):
+        async def run(self, ctx, target):
+            await ctx.graph.upsert_entity(ORG, "company", "Half Done")
+            await ctx.session.execute(text("SELECT 1 / 0"))
+
+    with pytest.raises(DBAPIError, match="division by zero"):
+        await enrich_on_demand(session, ORG, ("entity", e.id), Broken())
+    assert await g.resolve(ORG, "Half Done") == []  # its partial work is not kept
+    assert await enrich_on_demand(session, ORG, ("entity", e.id), Counting()) is True
+
+
+async def test_latest_prefers_the_actual_when_two_figures_share_a_day(sv):
+    s = await sv.upsert_series(ORG, "gdp", "GDP")
+    day = D(2021, 1, 1)
+    await sv.add_observations(
+        ORG,
+        s.id,
+        [
+            year(2020, 100, estimate_type="estimate", vintage=day),
+            year(2020, 105, estimate_type="advance", vintage=day),
+        ],
+    )
+    await sv.add_observations(ORG, s.id, [year(2020, 110, estimate_type="actual", vintage=day)])
+    assert [o.estimate_type for o in await sv.get(ORG, "gdp")] == ["actual"]

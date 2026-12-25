@@ -4,7 +4,7 @@ __version__ = "0.3.0"  # kept equal to VERSION by scripts/version.py
 
 from .batches import BATCH_DISCOUNT, BatchRequest, BatchResult, BatchStatus
 from .catalog import ModelCatalog, Status
-from .client import LLMClient, SyncLLMClient
+from .client import LLMClient, SyncLLMClient, parse_embedding_models
 from .models import (
     ChatCompletionChunk,
     ChatCompletionResponse,
@@ -21,6 +21,7 @@ from .models import (
     ModelInfo,
     Usage,
 )
+from .moderation import DEFAULT_RULES, ModerationUnavailable, llm_moderator
 from .providers.base import BaseProvider, ProviderHttpError
 from .providers.openai_compat import OpenAICompatProvider
 from .router import LLMRouter, ModelCandidate, RouteResult, pick_model
@@ -30,6 +31,7 @@ from .translate import Translation, translate
 __all__ = [
     "__version__",
     "LLMClient",
+    "parse_embedding_models",
     "SyncLLMClient",
     "ModelCatalog",
     "Status",
@@ -44,6 +46,9 @@ __all__ = [
     "BatchResult",
     "BatchStatus",
     "StructuredOutputError",
+    "ModerationUnavailable",
+    "llm_moderator",
+    "DEFAULT_RULES",
     "Translation",
     "structured",
     "translate",

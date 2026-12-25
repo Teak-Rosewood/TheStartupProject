@@ -6,7 +6,7 @@ import plans from "../data/plans.json";
 
 type Plan = { code: string; name: string; kind: string; amount: number; currency: string; interval?: string; credits?: number; features?: Record<string, unknown> };
 const list = (plans as Plan[]).sort((a, b) => a.amount - b.amount);
-const money = (p: Plan) => new Intl.NumberFormat(p.currency === "INR" ? "en-IN" : "en", { style: "currency", currency: p.currency, maximumFractionDigits: 0 }).format(p.amount / 100);
+const money = (p: Plan) => new Intl.NumberFormat(p.currency === "INR" ? "en-IN" : "en", { style: "currency", currency: p.currency, minimumFractionDigits: p.amount % 100 ? 2 : 0, maximumFractionDigits: p.amount % 100 ? 2 : 0 }).format(p.amount / 100);
 const per = (p: Plan) => (p.kind === "subscription" ? (p.interval === "year" ? "/ year" : "/ month") : "one time");
 const jsonLd = {
   "@context": "https://schema.org",

@@ -70,6 +70,10 @@ class SignalUnavailable(Exception):
 
 
 class Signal(Protocol):
+    """A signal whose source only lists its latest items, such as a news feed, sets
+    ``rolls_off = True``: a later, smaller reading of an hour then leaves the stored one alone.
+    Without it each collection replaces what was stored for the period it covers."""
+
     name: str
 
     async def collect(
@@ -169,6 +173,7 @@ class FeedVolumeSignal:
     """How many items per hour in the configured RSS/Atom feeds mention each topic."""
 
     name = "feed_volume"
+    rolls_off = True
 
     def __init__(self, feeds: Sequence[str]):
         self.feeds = list(feeds)
@@ -203,6 +208,7 @@ class EmergingTermsSignal:
     ``topic_id=None`` so the scorer can surface it as a new candidate label."""
 
     name = "emerging_terms"
+    rolls_off = True
 
     def __init__(self, feeds: Sequence[str], *, min_count: int = 3, max_terms: int = 20):
         self.feeds, self.min_count, self.max_terms = list(feeds), min_count, max_terms
@@ -343,6 +349,7 @@ class SearchTrendsSignal:
     wins, as in the K1 ladder (public page, then a free API, then a paid one)."""
 
     name = "search_trends"
+    rolls_off = True
 
     def __init__(self, rungs: Sequence[tuple[str, Rung]]):
         self.rungs = list(rungs)

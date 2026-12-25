@@ -124,3 +124,22 @@ describe("usePolls with PollList", () => {
     expect(source.polls).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("usePolls", () => {
+  it("forgets the last item's error on the next one", async () => {
+    const source = {
+      polls: vi.fn(async (item: string) => {
+        if (item === "i1") throw new Error("no polls for you");
+        return [poll()];
+      }),
+    };
+    function Page({ item }: { item: string }) {
+      const state = usePolls(source, item);
+      return <p>{state.error ? state.error.message : `${state.polls?.length ?? "no"} polls`}</p>;
+    }
+    const { rerender } = render(<Page item="i1" />);
+    expect(await screen.findByText("no polls for you")).toBeTruthy();
+    rerender(<Page item="i2" />);
+    expect(await screen.findByText("1 polls")).toBeTruthy();
+  });
+});

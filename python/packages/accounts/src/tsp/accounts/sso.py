@@ -519,6 +519,16 @@ class Sso:
         conn, _ = found
         return conn.provider, conn.required
 
+    async def covers(self, session: AsyncSession, provider: str, email: str) -> bool:
+        """Whether ``email`` is on a verified domain of the organization whose switched-on
+        connection is ``provider``. The caller's organization scope is kept."""
+        d = email_domain(email)
+        if d is None:
+            return False
+        async with all_orgs_scope(session):
+            found = await self._by_domain(session, d)
+        return found is not None and found[0].provider == provider
+
     async def join(
         self,
         session: AsyncSession,

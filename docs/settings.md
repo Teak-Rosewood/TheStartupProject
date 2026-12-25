@@ -2,6 +2,8 @@
 
 Every environment variable that the sample API (`python/apps/api`), the sample worker (`python/apps/worker`) and `tsp.server` read, with its default. Unset means the feature is off or uses the default shown. The module pages say more about each feature; this page is the list to check a deployment against. `make docs-check` fails when the code reads a variable that is not listed here (`docs/check_settings.py`).
 
+On AWS, the CDK app sets the variables tied to its own resources; give it the others through `app_env` and `app_secrets` ([compute](aws/02-compute.md#your-products-settings)).
+
 Copy `.env.example` to `.env` for local work; real environment variables win over the file.
 
 ## Server and database
@@ -60,7 +62,7 @@ See [jobs and notifications](modules/jobs-notify.md).
 | `BRAND_NAME` | `Your product` (API), `SITE_NAME` (worker) | Product name in email templates. |
 | `EMAIL_FOOTER` | empty | Text under every email, such as a postal address. |
 | `APP_URL` | `ADMIN_EXTERNAL_URL`, else `http://localhost:8000` | The site's address, base of links in email: invites go to `/app/invite`, billing to `/app/orgs/<org>/billing`, unsubscribe to `/api/email/unsubscribe`. |
-| `NOTIFY_SECRET` | a development value | Signs unsubscribe and preference links. Set a long random value in production. |
+| `NOTIFY_SECRET` | a development value | Signs unsubscribe, preference and waitlist confirmation links. Set a long random value in production; required when `SES_FROM` is set. |
 | `FCM_SERVICE_ACCOUNT`, `FCM_SERVICE_ACCOUNT_FILE` | none | Firebase service account JSON (or its path); turns on push. |
 
 ## Payments and invoices
@@ -111,7 +113,7 @@ See [AI](modules/ai.md), [product operations](modules/product-ops.md) and [the A
 |---|---|---|
 | `<PLATFORM>_KEY` | none | One per model provider, such as `GROQ_KEY` or `OPENROUTER_KEY`. The gateway is on when any is set. |
 | `TSP_AI_CATALOG` | none | A catalog written by `tsp-ai verify`; the app refuses to start if the file is missing. |
-| `TSP_AI_EMBEDDING_MODELS` | none | `platform:model:dims` entries, comma separated, when there is no catalog. |
+| `TSP_AI_EMBEDDING_MODELS` | none | `platform:model:dims` entries, comma separated, when there is no catalog. A model id may contain colons; a trailing number of 32 or more is read as the dimensions. |
 | `AI_CREDITS_PER_1K_IN`, `AI_CREDITS_PER_1K_OUT` | `1`, `3` | Credits per 1,000 input and output tokens. |
 | `AI_MIN_CREDITS_PER_REQUEST` | `1` | Smallest charge for a request. |
 | `AI_MODEL_RATES`, `AI_MODEL_RATES_FILE` | none | Per-model rates as JSON (or a file holding it). |
@@ -119,6 +121,9 @@ See [AI](modules/ai.md), [product operations](modules/product-ops.md) and [the A
 | `AI_LOW_CREDITS_AT` | `100` | Balance that triggers a low-credit notice. |
 | `AI_CREDIT_EMAILS` | off | `1` emails low-credit notices as well as showing them in the app. |
 | `AI_VERIFY_FREE_ONLY` | `1` | `0` lets the catalog check probe paid models too. |
+| `AI_PROVIDER_PRICES` | none | What your AI provider charges, as JSON `{"model-id": [in, out]}` in US dollars per million tokens. The staff console's Metrics page uses it to estimate cost per organization. |
+| `AI_MODERATION_MODEL` | off | Model that screens each gateway request before it is sent on ([content screen](modules/product-ops.md#content-screen)). |
+| `AI_MODERATION_RULES_FILE` | built in | A file of rules to judge against instead of `tsp.ai.DEFAULT_RULES`. |
 
 ## Content (CMS)
 
@@ -127,6 +132,7 @@ See [CMS](modules/cms.md).
 | Variable | Default | What it does |
 |---|---|---|
 | `CMS_PUBLIC_ORG` | none | The publishing organization; turns on the public story, corrections and complaint routes. |
+| `CMS_TIMEZONE` | `UTC` | IANA time zone whose months the public archive and the complaints report use, such as `Asia/Kolkata`. |
 | `CMS_EDITOR_EMAILS` | none | Comma separated addresses for review reminders and complaint notices. |
 | `CMS_REVIEW_AFTER_DAYS` | `30` | Days after publishing until an item is due for review. |
 | `CMS_AUTO_FREEZE_AFTER_DAYS` | `7` | Days an undecided review waits before the item is frozen. |

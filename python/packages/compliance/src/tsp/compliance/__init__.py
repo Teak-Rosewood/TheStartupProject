@@ -8,12 +8,13 @@ from .documents import Document, Manifest
 from .evidence import ACTIVITY, SNAPSHOT, CollectResult, Period, export_zip, github_runs
 from .identity import CognitoIdentity, IdentityProvider
 from .models import Consent, DataRequest, Evidence
-from .service import Compliance, ConsentError
+from .service import OPEN_DELETION, Compliance, ConsentError
 from .storage import ExportStore, LocalExportStore, S3ExportStore
 
 __all__ = [
     "ACTIVITY",
     "CONTROLS",
+    "OPEN_DELETION",
     "SNAPSHOT",
     "CognitoIdentity",
     "CollectResult",

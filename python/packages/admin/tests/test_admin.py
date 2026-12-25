@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlparse
 
 from admin_support import CLIENT, DOMAIN, URL, sign_in
-from sqlalchemy import select
+from sqlalchemy import select, text
 from tsp.accounts import Accounts, User
 from tsp.audit import AuditLog
 from tsp.compliance import DataRequest
-from tsp.db import Database
+from tsp.db import Database, scope_all_orgs
 
 SUB = "bbbbbbbb-0000-0000-0000-000000000002"
 
@@ -203,6 +203,7 @@ def test_disable_and_enable_are_audited_with_the_reason(env, staff):
         },
     )
     assert run(_q(select(User.disabled_at).where(User.sub == SUB)))[0][0] is None
+    assert env.identity.calls[-1] == ("enable", SUB)  # or they still cannot sign in
     rows = run(
         _q(
             select(AuditLog.action, AuditLog.actor_role, AuditLog.meta)
@@ -463,6 +464,28 @@ def test_metrics_page_is_for_finance_and_superadmin_only(env, staff):
     sign_in(env, staff, ["finance"])
     r = env.get("/api/admin/metrics")
     assert r.status_code == 200 and "MRR" in r.text and "Churn" in r.text and "Waitlist" in r.text
+
+
+def test_metrics_page_shows_ai_cost_and_revenue_per_organization(env, staff):
+    async def seed():
+        d = Database(URL)
+        async with d.session() as s:
+            await scope_all_orgs(s)
+            for stmt in (
+                "INSERT INTO orgs (id, name, slug, created_by) VALUES ('o-use', 'Acme News', 'acme', 'u1')",
+                "INSERT INTO usage_records (org_id, kind, model, units_in, units_out, credits) VALUES "
+                "('o-use', 'ai.chat', 'm-priced', 1000000, 500000, 7), "
+                "('o-use', 'ai.chat', 'm-unknown', 10, 10, 1)",
+                "INSERT INTO payments (id, org_id, provider, amount, currency, status, captured_at) "
+                "VALUES ('pay-use', 'o-use', 'razorpay', 99900, 'INR', 'captured', now())",
+            ):
+                await s.execute(text(stmt))
+        await d.dispose()
+
+    run(seed())
+    sign_in(env, staff, ["finance"])
+    page = env.get("/api/admin/metrics").text
+    assert "Acme News" in page and "USD 4.00 + unpriced models" in page and "INR 999" in page
 
 
 def test_flags_are_visible_to_staff_and_changed_only_through_audited_actions(env, staff):

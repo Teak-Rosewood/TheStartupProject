@@ -72,6 +72,11 @@ export class CmsApi {
     );
   }
 
+  /** Replaces the story's topics. Readers see the change at once, without review. */
+  setTopics(itemId: string, topics: string[]): Promise<ItemOut> {
+    return call(this.client.PUT("/api/cms/items/{item_id}/topics", { params: this.item(itemId), body: { topics } }));
+  }
+
   /** What changed from one version of the story to another; unchanged blocks are left out. */
   diff(itemId: string, fromVersion: string, toVersion: string): Promise<VersionDiff> {
     return call(

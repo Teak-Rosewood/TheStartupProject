@@ -202,6 +202,32 @@ async def test_uploaded_files_are_read_from_object_storage(db, embedder, tmp_pat
         assert "potassium" in (await svc.search(s, ORG, "kb", "potassium"))[0]["content"]
 
 
+async def test_passage_limit_counts_other_documents_only(db, embedder):
+    cap = {"vector_chunks": 1}
+
+    async def limits(session, org):
+        return cap
+
+    svc = make(db, embedder, limits=limits)
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "kb")
+        first = await svc.add_document(s, ORG, "kb", text_="one")
+    await svc.ingest(first.id)
+    async with as_org(db) as s:  # as when the job is delivered again after a partial failure
+        # The body is cleared only once indexing succeeds, so a redelivered job still has it.
+        await s.execute(text("update vector_documents set status = 'pending', body = 'one'"))
+    await svc.ingest(first.id)
+    async with db.session() as s:
+        second = await svc.add_document(s, ORG, "kb", text_="two")
+    await svc.ingest(second.id)
+    async with as_org(db) as s:
+        rows = (await s.execute(text("select id, status, chunk_count from vector_documents"))).all()
+    assert {r.id: (r.status, r.chunk_count) for r in rows} == {
+        first.id: ("ready", 1),
+        second.id: ("failed", 0),
+    }
+
+
 async def test_plan_limits(db, embedder):
     async def limits(session, org):
         return {"vector_docs": 1, "vector_chunks": 1}
@@ -427,3 +453,79 @@ async def test_chunks_follow_the_shared_organization_policy(db, embedder):
         assert (await s.execute(chunk_orgs)).scalars().all() == [ORG, "org2"]
         await scope(s, ORG)  # the store's own scope narrows an all-organizations one
         assert (await s.execute(chunk_orgs)).scalars().all() == [ORG]
+
+
+async def _run_jobs(svc, db):
+    reg = JobRegistry()
+    register_jobs(reg, svc)
+    worker, ran = Worker(reg, db, poll_interval=0.05), 0
+    while n := await worker.run_once():
+        ran += n
+    return ran
+
+
+async def test_a_document_that_keeps_failing_can_be_added_again_each_time(db, embedder):
+    svc = make(db, embedder)
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "kb")
+    for _ in range(3):  # blank text: nothing to index, so every attempt fails
+        async with db.session() as s:
+            doc = await svc.add_document(s, ORG, "kb", text_="   ")
+        assert doc.status == "pending"
+        assert await _run_jobs(svc, db) == 1
+
+
+async def test_a_collection_can_go_back_to_a_model_it_used_before(db, embedder):
+    svc, _ = await indexed(db, embedder)
+    await _run_jobs(svc, db)
+    for model in ("m2", "m1", "m2"):
+        async with db.session() as s:
+            await svc.request_reembed(s, ORG, "kb", model, actor=ACTOR)
+        assert await _run_jobs(svc, db) == 1
+        assert (await _collection(db)).embed_model == model
+
+
+async def _searchable_only_as(svc, db, doc_id, model):
+    async with db.session() as s:
+        hits = await svc.search(s, ORG, "kb", "a heron fishes at dawn", k=10)
+    assert doc_id in {h["document_id"] for h in hits}
+    async with as_org(db) as s:
+        models = (await s.execute(text("select distinct embed_model from vector_chunks"))).scalars()
+        assert models.all() == [model]
+
+
+async def test_a_document_indexed_during_a_reembed_stays_searchable(db, embedder):
+    svc, _ = await indexed(db, embedder)
+    cid = (await _collection(db)).id
+    real, added = svc.embedder, []
+
+    async def add_one_meanwhile(texts, model, kind):
+        if model == "m2" and not added:
+            added.append(None)
+            async with db.session() as s:
+                added[0] = await svc.add_document(s, ORG, "kb", text_="A heron fishes at dawn.")
+            await svc.ingest(added[0].id)  # the collection still uses m1
+        return await real(texts, model, kind)
+
+    svc.embedder = add_one_meanwhile
+    await svc.reembed(cid, "m2")
+    svc.embedder = real
+    await _searchable_only_as(svc, db, added[0].id, "m2")
+
+
+async def test_a_document_being_indexed_when_the_model_switches_stays_searchable(db, embedder):
+    svc, _ = await indexed(db, embedder)
+    cid = (await _collection(db)).id
+    async with db.session() as s:
+        doc = await svc.add_document(s, ORG, "kb", text_="A heron fishes at dawn.")
+    real = svc.embedder
+
+    async def switch_first(texts, model, kind):
+        if model == "m1" and texts[0].startswith("A heron"):
+            await svc.reembed(cid, "m2")  # finishes before this document is stored
+        return await real(texts, model, kind)
+
+    svc.embedder = switch_first
+    await svc.ingest(doc.id)
+    svc.embedder = real
+    await _searchable_only_as(svc, db, doc.id, "m2")

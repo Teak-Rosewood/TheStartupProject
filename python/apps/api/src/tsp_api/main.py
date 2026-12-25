@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
@@ -16,7 +16,7 @@ from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
 from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
-from tsp.ai import LLMClient
+from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
 from tsp.cms import (
     build_complaints_router,
@@ -63,6 +63,7 @@ from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
 from tsp.growth.admin import GROWTH_VIEWS
+from tsp.growth.compliance import register_with_compliance as growth_compliance
 from tsp.growth.feedback import register_with_compliance as feedback_compliance
 from tsp.jobs import QueueMetrics, worker_lifespan
 from tsp.metering import Rates, RateTable
@@ -304,6 +305,21 @@ def build_rates(env: Mapping[str, str] | None = None) -> Rates | RateTable:
     return RateTable.parse(data, base)
 
 
+def build_moderator(
+    llm: LLMClient, env: Mapping[str, str] | None = None
+) -> Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None:
+    """The gateway's content screen: off unless ``AI_MODERATION_MODEL`` names the model that
+    judges. ``AI_MODERATION_RULES_FILE`` replaces the built-in rules."""
+    env = os.environ if env is None else env
+    model = env.get("AI_MODERATION_MODEL")
+    if not model:
+        return None
+    rules_file = env.get("AI_MODERATION_RULES_FILE")
+    return llm_moderator(
+        llm, model, rules=Path(rules_file).read_text() if rules_file else DEFAULT_RULES
+    )
+
+
 def build_llm() -> LLMClient | None:
     """The model client, if any provider key is configured. TSP_AI_CATALOG points at a `tsp-ai verify` catalog."""
     catalog = os.environ.get("TSP_AI_CATALOG")
@@ -313,11 +329,8 @@ def build_llm() -> LLMClient | None:
         )
     client = LLMClient.from_env(catalog=catalog)
     # Embedding models without a verified catalog: TSP_AI_EMBEDDING_MODELS="openai:text-embedding-3-small:1536,..."
-    by_platform: dict[str, dict[str, int | None]] = {}
-    for entry in filter(None, os.environ.get("TSP_AI_EMBEDDING_MODELS", "").split(",")):
-        platform, model, *dims = entry.strip().split(":")
-        by_platform.setdefault(platform, {})[model] = int(dims[0]) if dims else None
-    for platform, models in by_platform.items():
+    spec = os.environ.get("TSP_AI_EMBEDDING_MODELS", "")
+    for platform, models in parse_embedding_models(spec).items():
         if platform in client._router._providers:
             client._router.set_embedding_models(platform, models)
     return client if client._router._providers else None
@@ -538,6 +551,7 @@ def build_admin_settings(env: dict[str, str] | None = None) -> AdminSettings | N
         domain=e["ADMIN_DOMAIN"],
         external_url=e["ADMIN_EXTERNAL_URL"],
         allowed_cidrs=[c.strip() for c in e.get("ADMIN_ALLOWED_CIDRS", "").split(",") if c.strip()],
+        provider_prices=e.get("AI_PROVIDER_PRICES", ""),
     )
 
 
@@ -577,6 +591,8 @@ def build_app(
     accounts.register_with_compliance(compliance)
     webhooks.on_disabled = webhook_disabled_notice(accounts, notify_user)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
+    if payments:  # an account deletion that closes an organization also stops its billing
+        accounts.org_closed_hook = payments.close_org
     llm = build_llm()
     registry = build_registry(notifier, compliance=compliance, payments=payments)
     if llm is not None:
@@ -697,6 +713,7 @@ def build_app(
     notify_register(compliance, email_of)
     register_complaints_with_compliance(compliance, email_of)
     feedback_compliance(compliance)
+    growth_compliance(compliance, email_of)
     leads, captcha = build_leads(notifier)
     consent, active = make_guards(compliance, current_user, db_session)
     app.include_router(
@@ -707,9 +724,11 @@ def build_app(
         cache = getattr(app.state, "cache", None)
         return cache is None or await cache.allow(f"sso-route:{client}", 30, 60)
 
+    # ``active`` rather than ``current_user``: an account awaiting deletion is refused on every route
+    # that acts for a signed-in account (the compliance routes above stay open, to cancel).
     api = accounts_api.build(
         accounts,
-        current_user,
+        active,
         db_session,
         sso=sso,
         sso_route_allow=sso_route_allow,
@@ -766,6 +785,7 @@ def build_app(
             payments,
             rates=build_rates(),
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
+            moderate=build_moderator(llm),
             vector=vector,
             low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
             # In-app always; email too with AI_CREDIT_EMAILS=1 (links to the organization's
@@ -802,6 +822,7 @@ def build_app(
                 db_session,
                 cms.settings.public_org,
                 base_url=notifier.base_url,
+                timezone=cms.settings.timezone,
                 service_factory=cms.service,
                 access=(
                     story_access(

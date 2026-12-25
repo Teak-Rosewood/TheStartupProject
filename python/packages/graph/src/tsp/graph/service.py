@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any, Literal
 
-from sqlalchemy import and_, delete, or_, select, text, update
+from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import rescope_org
@@ -79,7 +79,9 @@ class GraphService:
     ) -> Entity:
         """Find the entity by external id, else by an alias equal to ``name``, else create it.
 
-        Attributes and external ids are merged into an existing entity; aliases are added.
+        An entity of the same name that holds a different value for one of ``external_ids`` is a
+        namesake, not a match. Attributes and external ids are merged into an existing entity;
+        aliases are added.
         """
         await rescope_org(self.s, org_id)
         entity = await self._find_entity(org_id, kind, name, external_ids or {})
@@ -114,16 +116,17 @@ class GraphService:
             ).scalar_one_or_none()
             if found:
                 return found
-        return (
-            await self.s.execute(
-                select(Entity)
-                .join(Alias, Alias.entity_id == Entity.id)
-                .where(Entity.org_id == org_id, Entity.kind == kind)
-                .where(Alias.normalised == normalise(name))
-                .order_by(Entity.created_at)
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        named = await self.s.execute(
+            select(Entity)
+            .join(Alias, Alias.entity_id == Entity.id)
+            .where(Entity.org_id == org_id, Entity.kind == kind)
+            .where(Alias.normalised == normalise(name))
+            .order_by(Entity.created_at)
+        )
+        for candidate in named.scalars():
+            if all(candidate.external_ids.get(k, v) == v for k, v in external_ids.items()):
+                return candidate
+        return None
 
     async def add_aliases(
         self, org_id: str, entity_id: uuid.UUID, aliases: Iterable[AliasInput]
@@ -187,6 +190,7 @@ class GraphService:
                 await self.s.execute(select(Entity).where(Entity.id.in_([r.id for r in rows])))
             ).scalars()
         }
+        other_lang = {r.id for r in rows if lang is not None and r.lang != lang}
         found = [
             Candidate(
                 entities[r.id],
@@ -196,7 +200,7 @@ class GraphService:
             )
             for r in rows
         ]
-        found.sort(key=lambda c: (-c.score, c.entity.created_at))
+        found.sort(key=lambda c: (-c.score, c.entity.id in other_lang, c.entity.created_at))
         return found[:limit]
 
     # -- documents, claims, stances ----------------------------------------------------------------
@@ -305,7 +309,8 @@ class GraphService:
         """Add an edge valid from ``valid_from`` up to, not including, ``valid_to``.
 
         For relations listed in ``exclusive``, links that are still open on ``valid_from`` and share
-        the exclusive end are closed on that date.
+        the exclusive end are closed on that date, including one that starts that same day. A link
+        added for an earlier date than one already there ends where the later one starts.
         """
         await rescope_org(self.s, org_id)
         s_kind, s_id = as_node(src)
@@ -315,18 +320,28 @@ class GraphService:
         side = self.exclusive.get(rel)
         if side and valid_from:
             kind, id_ = (s_kind, s_id) if side == "src" else (d_kind, d_id)
+            same_end = (
+                Link.org_id == org_id,
+                Link.rel == rel,
+                getattr(Link, f"{side}_kind") == kind,
+                getattr(Link, f"{side}_id") == id_,
+            )
+            later = (
+                await self.s.execute(
+                    select(func.min(Link.valid_from)).where(*same_end, Link.valid_from > valid_from)
+                )
+            ).scalar_one()
             await self.s.execute(
                 update(Link)
                 .where(
-                    Link.org_id == org_id,
-                    Link.rel == rel,
-                    getattr(Link, f"{side}_kind") == kind,
-                    getattr(Link, f"{side}_id") == id_,
+                    *same_end,
                     or_(Link.valid_to.is_(None), Link.valid_to > valid_from),
-                    or_(Link.valid_from.is_(None), Link.valid_from < valid_from),
+                    or_(Link.valid_from.is_(None), Link.valid_from <= valid_from),
                 )
                 .values(valid_to=valid_from)
             )
+            if later and (valid_to is None or valid_to > later):
+                valid_to = later
         row = Link(
             org_id=org_id,
             src_kind=s_kind,

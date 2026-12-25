@@ -5,6 +5,7 @@ Everything a technical founder needs around the code. Written for an India-based
 | Guide | Read when |
 |---|---|
 | [gaps.md](gaps.md) | you want to know what this kit covers and what it does not yet |
+| [Start a new product](new-product.md) | before the first line of a product built on the kit |
 | [01 Company setup](01-company-setup.md) | before you take money or sign anything |
 | [02 Launch checklist](02-launch-checklist.md) | two weeks before launch, and again the day before |
 | [03 Metrics](03-metrics.md) | before you add analytics |

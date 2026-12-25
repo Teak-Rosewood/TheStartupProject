@@ -15,6 +15,7 @@ Tick each item or write down why not. Items link to where this kit helps.
 ## Security
 - [ ] Everything in [04 Security baseline](04-security-baseline.md)
 - [ ] `SECURITY.md` and `/.well-known/security.txt` name a monitored address
+- [ ] Firewall rules on, and the web ACL's ARN in `cloudfront_web_acl_arn` ([rules](../aws/03-edge-and-domain.md#firewall-rules-aws-waf))
 - [ ] Log retention raised for production ([retention schedule](../legal/data-retention.md))
 
 ## Reliability

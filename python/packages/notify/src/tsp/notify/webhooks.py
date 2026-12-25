@@ -447,7 +447,7 @@ class Webhooks:
             connect,
             content=body,
             headers={**headers, "Host": host},
-            extensions={"sni_hostname": target.host},
+            extensions={"sni_hostname": target.host, "tsp_hide_url_path": True},
         ) as resp:
             head = b""
             async for chunk in resp.aiter_bytes():  # read a little of the answer, never all of it

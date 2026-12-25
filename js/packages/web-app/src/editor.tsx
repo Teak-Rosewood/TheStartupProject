@@ -4,6 +4,7 @@ import { fromText, slugify, toText } from "./blocks";
 import { rich, useI18n } from "./i18n";
 import type { Block, ItemDetail } from "./cms";
 import { StateBadge, useAsync, useCms } from "./stories";
+import { Topics } from "./topics";
 import { AddLanguage, Variants } from "./variants";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -114,18 +115,22 @@ export function StoryEditor() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const savedHere = useRef(new Set<string>()); // versions this form saved: it already holds them
+  const saved = useRef<string | null>(null); // the version this form saved last, while it still holds its text
+  const edits = useRef(0);
+  // True while the form still holds another language's or version's text.
+  const stale = loadedFor !== formKey && !(versionId !== null && saved.current === versionId);
 
   // Load the current version into the form once per version the form has not seen yet.
   useEffect(() => {
     if (!item.data || loadedFor === formKey) return;
-    if (versionId && savedHere.current.has(versionId)) {
+    if (versionId && saved.current === versionId) {
       setLoadedFor(formKey);
       return;
     }
     let live = true;
     const fresh = (title: string): Draft => ({ title, summary: "", text: "", authorKind: "human", aiNote: "", changeNote: "" });
     if (!sourceId) {
+      saved.current = null;
       setDraft(fresh(translating ? "" : ((location.state as { title?: string } | null)?.title ?? "")));
       setKept([]);
       setDisclosures([]);
@@ -138,6 +143,7 @@ export function StoryEditor() {
         if (!live) return;
         const { text, kept } = toText(v.body as Block[]);
         const ai = (v.disclosures as Block[]).find((d) => d.type === "ai_assistance");
+        saved.current = null;
         setDraft({
           title: v.title,
           summary: v.summary,
@@ -160,6 +166,7 @@ export function StoryEditor() {
   }, [cms, itemId, item.data, versionId, sourceId, translating, formKey, lang, loadedFor, location.state, t]);
 
   const edit = (patch: Partial<Draft>) => {
+    edits.current += 1;
     setDraft((d) => (d ? { ...d, ...patch } : d));
     setDirty(true);
     setStatus(null);
@@ -170,6 +177,7 @@ export function StoryEditor() {
     const d = draft!;
     const others = disclosures.filter((x) => x.type !== "ai_assistance");
     const ai = d.authorKind !== "human" && d.aiNote.trim() ? [{ type: "ai_assistance", text: d.aiNote.trim() }] : [];
+    const sent = edits.current;
     const ref = await cms.save(itemId, {
       lang: lang ?? it.lang,
       title: d.title,
@@ -180,9 +188,12 @@ export function StoryEditor() {
       change_note: d.changeNote,
     });
     setDisclosures([...others, ...ai]);
-    savedHere.current.add(ref.id);
-    setDirty(false);
-    setDraft((x) => (x ? { ...x, changeNote: "" } : x));
+    saved.current = ref.id;
+    // Anything typed while the save was on its way is still unsaved.
+    if (edits.current === sent) {
+      setDirty(false);
+      setDraft((x) => (x ? { ...x, changeNote: "" } : x));
+    }
     return ref;
   };
 
@@ -208,7 +219,7 @@ export function StoryEditor() {
 
   if (item.error) return <p role="alert">{item.error}</p>;
   const it = item.data;
-  if (!it || !draft) return err ? <p role="alert">{err}</p> : <p>{t("common.loading")}</p>;
+  if (!it || !draft || stale) return err ? <p role="alert">{err}</p> : <p>{t("common.loading")}</p>;
   return (
     <section>
       <p>
@@ -279,6 +290,7 @@ export function StoryEditor() {
           )}
         </p>
       </form>
+      <Topics key={it.id} cms={cms} item={it} onChange={item.reload} />
       <Variants item={it} onChange={item.reload} current={lang} busy={busy || dirty} />
       <AddLanguage item={it} onChange={item.reload} />
     </section>

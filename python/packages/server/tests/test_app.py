@@ -333,3 +333,16 @@ def test_the_body_cap_defaults_to_one_mebibyte_and_can_be_turned_off():
     _echo(app)
     with TestClient(app) as c:
         assert c.post("/api/raw", content=b"x" * 2_000_000).json() == {"n": 2_000_000}
+
+
+def test_an_unhandled_error_still_names_the_request():
+    app = create_app(Settings())
+
+    @app.get("/api/boom")
+    async def boom():
+        raise RuntimeError("secret detail")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    r = client.get("/api/boom", headers={"x-request-id": "r500"})
+    assert r.status_code == 500 and r.headers["x-request-id"] == "r500"
+    assert r.json()["error"]["request_id"] == "r500" and "secret" not in r.text

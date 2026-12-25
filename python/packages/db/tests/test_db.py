@@ -78,3 +78,10 @@ async def test_concurrent_migrations_are_serialized(db):
     async with db.session() as s:
         v = (await s.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     assert v == "0001"
+
+
+async def test_errors_do_not_carry_row_values(db):
+    with pytest.raises(Exception) as failed:
+        async with db.session() as s:
+            await s.execute(text("select :email from no_such_table"), {"email": "a@example.com"})
+    assert "a@example.com" not in str(failed.value)

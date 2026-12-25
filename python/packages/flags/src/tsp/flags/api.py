@@ -34,10 +34,19 @@ def build_router(
 def require_enabled(
     flags: Flags, key: str, session: Callable[..., Any], ctx_of: Callable[..., Any] | None = None
 ) -> Callable[..., Any]:
-    """Dependency: 404 unless the flag is on (hides unreleased features instead of advertising them)."""
+    """Dependency: 404 unless the flag is on (hides unreleased features instead of advertising them).
 
-    async def dep(s: AsyncSession = Depends(session)) -> None:
-        if not await flags.enabled(s, key):
+    ``ctx_of`` is a dependency returning the caller's ``FlagContext``. Without it only a flag that
+    is on for everyone passes: there is nobody to match against users, orgs, plans or a rollout.
+    """
+
+    async def anyone() -> FlagContext:
+        return FlagContext()
+
+    async def dep(
+        s: AsyncSession = Depends(session), ctx: FlagContext = Depends(ctx_of or anyone)
+    ) -> None:
+        if not await flags.enabled(s, key, ctx):
             raise HTTPException(404, "not found")
 
     return dep

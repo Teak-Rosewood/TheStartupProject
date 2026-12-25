@@ -265,6 +265,12 @@ class Uploads:
             raise LookupError("file")
         if f.status == "ready":
             return f
+        # Only a pending upload can become ready. The signed link may still work after a delete or
+        # a rejection, so a new object under the same key proves nothing.
+        if f.status == "deleted":
+            raise LookupError("file")
+        if f.status != "pending":
+            raise UploadRejected("this upload was refused or expired; request a new upload")
         head = await self.store.head(f.key)
         if head is None:
             raise UploadRejected("the upload has not arrived yet")

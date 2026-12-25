@@ -131,3 +131,21 @@ async def test_cancel_posts_to_the_cancel_path():
     st = await client.batches.cancel("msgbatch_1")
     assert (seen[0].method, seen[0].url.path) == ("POST", "/v1/messages/batches/msgbatch_1/cancel")
     assert st.status == "canceling" and not st.done and st.counts["processing"] == 3
+
+
+async def test_a_batch_result_keeps_the_tool_calls():
+    line = {"custom_id": "t", "result": {"type": "succeeded", "message": {
+        "id": "m2", "model": "claude-x", "stop_reason": "tool_use",
+        "content": [{"type": "tool_use", "id": "tu_1", "name": "look_up", "input": {"q": "cats"}}],
+        "usage": {"input_tokens": 3, "output_tokens": 4}}}}  # fmt: skip
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/results"):
+            return httpx.Response(200, text=json.dumps(line))
+        return httpx.Response(200, json={"id": "b", "processing_status": "ended"})
+
+    client, _ = client_with(handler)
+    (got,) = await client.batches.results("b")
+    choice = got.response.choices[0]
+    assert choice.finish_reason == "tool_calls"
+    assert choice.message.tool_calls[0].function.name == "look_up"

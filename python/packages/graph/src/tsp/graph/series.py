@@ -99,7 +99,7 @@ class SeriesService:
         as_of: date | None = None,
     ) -> list[Observation]:
         """One observation per period. ``estimate_type="latest"`` takes the newest vintage of any
-        type; a named type (``estimate``, ``actual``...) takes the newest vintage of that type.
+        type (an ``actual`` wins over other types of the same day); a named type (``estimate``, ``actual``...) takes the newest vintage of that type.
         ``as_of`` ignores vintages after that date: what was known then."""
         await rescope_org(self.s, org_id)
         rows = await self.s.execute(
@@ -112,7 +112,8 @@ class SeriesService:
                   AND (CAST(:end AS date) IS NULL OR o.period_start <= :end)
                   AND (:etype = 'latest' OR o.estimate_type = :etype)
                   AND (CAST(:as_of AS date) IS NULL OR o.vintage <= :as_of)
-                ORDER BY o.period_start, o.vintage DESC
+                ORDER BY o.period_start, o.vintage DESC,
+                         (o.estimate_type = 'actual') DESC, o.estimate_type
                 """
             ),
             {

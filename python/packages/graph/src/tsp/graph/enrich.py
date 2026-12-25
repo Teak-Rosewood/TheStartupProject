@@ -40,8 +40,8 @@ async def enrich_on_demand(
     """Run ``enricher`` on ``target`` once per (target, enricher name, version).
 
     Returns True if it ran now, False if an earlier run already covers it (or is running). The claim on
-    the work is a unique row, so two workers racing never both run it. If the enricher raises, the row
-    is marked ``failed`` and the next call runs it again.
+    the work is a unique row, so two workers racing never both run it. If the enricher raises, what it
+    wrote is rolled back, the row is marked ``failed`` and the next call runs it again.
     """
     kind, id_ = as_node(target)
     await rescope_org(session, org_id)
@@ -68,14 +68,20 @@ async def enrich_on_demand(
     if claimed is None:
         return False
     mark = text("UPDATE g_enrichments SET status = :status, ran_at = now() WHERE id = :id")
+    # A savepoint, so that a database error inside the enricher can still be recorded and reported.
+    attempt = await session.begin_nested()
     try:
         await enricher.run(
             EnrichContext(org_id, session, graph or GraphService(session)), (kind, id_)
         )
     except BaseException:
+        if attempt.is_active:
+            await attempt.rollback()
         await rescope_org(session, org_id)  # the enricher may have scoped elsewhere
         await session.execute(mark, {"status": "failed", "id": claimed.id})
         raise
+    if attempt.is_active:
+        await attempt.commit()
     await rescope_org(session, org_id)
     await session.execute(mark, {"status": "done", "id": claimed.id})
     return True

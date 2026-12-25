@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, unwrap, type ApiClient, type Schemas } from "@tsp/api-client";
 import { useSession } from "./session";
@@ -171,15 +171,21 @@ function Pages({ api, source }: { api: Api; source: Source }) {
   const [more, setMore] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  const latest = useRef(0); // an answer that a newer request has overtaken is dropped
   const fetchFrom = useCallback(
-    (offset: number) =>
-      api.pages(source.id, status, offset).then(
+    (offset: number) => {
+      const mine = ++latest.current;
+      return api.pages(source.id, status, offset).then(
         (got) => {
+          if (mine !== latest.current) return;
           setRows((prev) => (offset === 0 ? got : [...(prev ?? []), ...got]));
           setMore(got.length === PAGE_SIZE);
         },
-        (e) => setErr((e as Error).message),
-      ),
+        (e) => {
+          if (mine === latest.current) setErr((e as Error).message);
+        },
+      );
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [source.id, status],
   );

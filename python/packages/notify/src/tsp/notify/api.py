@@ -125,7 +125,7 @@ def build_router(
     @r.get("/me/notifications", response_model=NotificationsOut)
     async def notifications(
         unread: bool = False,
-        limit: int = Query(30, le=100),
+        limit: int = Query(30, ge=1, le=100),
         u: Any = Depends(account),
         s: AsyncSession = Depends(session),
     ) -> NotificationsOut:

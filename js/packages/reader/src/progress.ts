@@ -43,6 +43,8 @@ export interface ReadingProgressOptions {
   intervalMs?: number;
   /** Set false to stop tracking, e.g. for a paywalled preview, which never counts as read. */
   enabled?: boolean;
+  /** What is being read. When it changes, counting starts again from nothing. */
+  contentKey?: string;
 }
 
 /**
@@ -52,7 +54,7 @@ export interface ReadingProgressOptions {
 export function useReadingProgress(
   ref: RefObject<HTMLElement | null>,
   onProgress: ((p: ReadingProgress) => void) | undefined,
-  { intervalMs = 15000, enabled = true }: ReadingProgressOptions = {},
+  { intervalMs = 15000, enabled = true, contentKey }: ReadingProgressOptions = {},
 ): void {
   const callback = useRef(onProgress);
   callback.current = onProgress;
@@ -91,5 +93,5 @@ export function useReadingProgress(
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(timer);
     };
-  }, [ref, intervalMs, enabled]);
+  }, [ref, intervalMs, enabled, contentKey]);
 }

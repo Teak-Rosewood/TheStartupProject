@@ -119,7 +119,7 @@ def provision_app_role(owner_url: str, app_url: str) -> str:
     Returns the role name. Raises :class:`AppRoleError` when the two URLs name the same user or the
     role ends up a superuser or ``BYPASSRLS`` (which only a superuser could have given it)."""
     role, password = role_of(app_url)
-    engine = create_async_engine(normalize_url(owner_url), poolclass=NullPool)
+    engine = create_async_engine(normalize_url(owner_url), poolclass=NullPool, hide_parameters=True)
 
     async def go() -> None:
         try:

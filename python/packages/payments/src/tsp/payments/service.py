@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,18 @@ from .providers import InvalidSignature, PaymentEvent, PaymentProvider, Provider
 log = logging.getLogger("tsp.payments")
 
 ENTITLED_STATUSES = {"active", "authenticated"}
+# Subscriptions a gateway goes on charging until it is told to stop.
+BILLING_STATUSES = ("active", "authenticated", "pending", "halted", "paused")
+SETTLED_STATUSES = ("captured", "refunded", "partially_refunded")  # the money arrived
+
+
+def _already_ended(e: ProviderError) -> bool:
+    """A cancel refused because there is nothing left to cancel (Stripe: 404, Razorpay: 400)."""
+    return e.status == 404 or (
+        e.status == 400
+        and re.search(r"(cancelled|completed|expired) status|already cancell?ed", str(e), re.I)
+        is not None
+    )
 
 
 class PaymentsError(Exception):
@@ -197,8 +210,15 @@ class Payments:
         prov = self.provider(provider)
         notes = {"org_id": org_id, "plan": plan.code, "user": user_sub}
         if plan.kind == "subscription":
+            current = await self._current_subscription(session, org_id)
+            if current and current.status in BILLING_STATUSES and not current.cancel_at_period_end:
+                # Both would be charged every cycle, and only one of them decides what they get.
+                raise NotAllowed("cancel the current plan before choosing another")
             if not plan.provider_plan_id:
                 raise PaymentsError(f"plan {plan.code} has no provider_plan_id for {prov.name}")
+            # One that stopped being paid is still open at the gateway, and would charge again
+            # beside the new one once the card works.
+            await self._end_now(session, org_id, user_sub, skip_cancelling=True)
             customer_id = await self._customer(session, prov, org_id, email)
             sub = await prov.create_subscription(
                 plan_id=plan.provider_plan_id,
@@ -266,6 +286,41 @@ class Payments:
         )
         session.add(Customer(org_id=org_id, provider=prov.name, provider_customer_id=pid))
         return pid
+
+    async def close_org(self, session: AsyncSession, org_id: str, actor_sub: str) -> None:
+        """Cancel, at once, whatever would still charge an organization that is being closed.
+        Safe to run again: a gateway saying the subscription has already ended counts as done."""
+        async with org_scope(session, org_id):
+            await self._end_now(session, org_id, actor_sub)
+
+    async def _end_now(
+        self, session: AsyncSession, org_id: str, actor_sub: str, *, skip_cancelling: bool = False
+    ) -> None:
+        """Cancel every subscription of the organization that can still charge it.
+        ``skip_cancelling`` leaves those already set to stop at the end of their period."""
+        query = select(Subscription).where(
+            Subscription.org_id == org_id, Subscription.status.in_(BILLING_STATUSES)
+        )
+        if skip_cancelling:
+            query = query.where(Subscription.cancel_at_period_end.isnot(True))
+        for sub in (await session.execute(query)).scalars().all():
+            try:
+                await self.provider(sub.provider).cancel_subscription(
+                    sub.provider_subscription_id, at_cycle_end=False
+                )
+            except ProviderError as e:
+                if not _already_ended(e):
+                    raise
+            if sub.status == "halted":
+                sub.current_period_end = None  # that period was never paid for
+            sub.status, sub.updated_at = "cancelled", _now()
+            await record(
+                session,
+                "billing.cancel_requested",
+                actor=Actor(actor_sub),
+                target=("org", org_id),
+                at_cycle_end=False,
+            )
 
     async def cancel(
         self,
@@ -453,12 +508,30 @@ class Payments:
         if org_id is None:
             raise PaymentsError(f"cannot tell which organization event {ev.event_id} belongs to")
 
+        if t == "payment.linked":
+            await self._link(session, ev)
         if t.startswith("subscription."):
             await self._subscription_event(session, prov, ev, org_id)
         if t in ("payment.captured", "subscription.charged"):
             await self._captured(session, prov, ev, org_id)
         elif t == "payment.failed":
             await self._failed(session, prov, ev, org_id)
+
+    async def _link(self, session: AsyncSession, ev: PaymentEvent) -> None:
+        """Record which gateway payment settled an order, so that its refunds can be matched."""
+        pay = (
+            (
+                await session.execute(
+                    select(Payment)
+                    .where(Payment.provider_order_id == ev.order_id)
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if pay and not pay.provider_payment_id:
+            pay.provider_payment_id = ev.payment_id
 
     async def _subscription_event(
         self, session: AsyncSession, prov: PaymentProvider, ev: PaymentEvent, org_id: str
@@ -503,6 +576,10 @@ class Payments:
                 session.add(sub)
         if sub is None:
             raise PaymentsError(f"unknown subscription {ev.subscription_id}")
+        # Nothing was paid for the period a halted subscription is in, so ending it grants none.
+        unpaid = sub.status == "halted" or (
+            sub.status == "cancelled" and sub.current_period_end is None
+        )
         status = {
             "subscription.activated": "active",
             "subscription.charged": "active",
@@ -517,15 +594,52 @@ class Payments:
             sub.status = status
         elif ev.type == "subscription.updated" and ev.status:
             sub.status = ev.status
-        if ev.period_end:
+        if unpaid and sub.status == "cancelled":
+            sub.current_period_end = None
+        elif ev.period_end:
             sub.current_period_end = ev.period_end
         sub.updated_at = _now()
+        if sub.status == "active":
+            await self._end_extras(session, sub.org_id)
+
+    async def _end_extras(self, session: AsyncSession, org_id: str) -> None:
+        """Two checkouts left open can both be paid, in either order. Keep the newest, which
+        decides what the organization gets, and set the rest to stop with their paid period; a
+        gateway failure is logged and tried again at the next renewal."""
+        await session.flush()
+        live = (
+            select(Subscription)
+            .where(
+                Subscription.org_id == org_id,
+                Subscription.status.in_(ENTITLED_STATUSES),
+                Subscription.cancel_at_period_end.isnot(True),
+            )
+            .order_by(Subscription.created_at.desc())
+        )
+        for sub in (await session.execute(live)).scalars().all()[1:]:
+            try:
+                await self.provider(sub.provider).cancel_subscription(
+                    sub.provider_subscription_id, at_cycle_end=True
+                )
+            except ProviderError as e:
+                if not _already_ended(e):
+                    log.exception("could not end the replaced subscription %s", sub.id)
+                    continue
+            sub.cancel_at_period_end, sub.updated_at = True, _now()
+            await record(
+                session,
+                "billing.cancel_requested",
+                actor=Actor(None, "system"),
+                target=("org", sub.org_id),
+                at_cycle_end=True,
+                reason="replaced by a newer subscription",
+            )
 
     async def _failed(
         self, session: AsyncSession, prov: PaymentProvider, ev: PaymentEvent, org_id: str
     ) -> None:
         pay = await self._payment_for(session, prov, ev, org_id)
-        if pay.status not in ("captured", "refunded", "partially_refunded", "failed"):
+        if pay.status not in (*SETTLED_STATUSES, "failed", "amount_mismatch"):
             pay.status, pay.failure_reason = "failed", ev.failure_reason
             if self.on_payment_failed:
                 try:
@@ -541,7 +655,9 @@ class Payments:
         if ev.payment_id:
             pay = (
                 await session.execute(
-                    select(Payment).where(Payment.provider_payment_id == ev.payment_id)
+                    select(Payment)
+                    .where(Payment.provider_payment_id == ev.payment_id)
+                    .with_for_update()
                 )
             ).scalar_one_or_none()
         if pay is None and ev.order_id:
@@ -563,8 +679,10 @@ class Payments:
                 plan_code=ev.notes.get("plan"),
             )
             session.add(pay)
-        pay.provider_payment_id = ev.payment_id or pay.provider_payment_id
-        pay.method = ev.method or pay.method
+        # A late event for another attempt on the same order must not replace the one that paid.
+        if pay.status not in SETTLED_STATUSES:
+            pay.provider_payment_id = ev.payment_id or pay.provider_payment_id
+            pay.method = ev.method or pay.method
         await session.flush()
         return pay
 
@@ -574,13 +692,33 @@ class Payments:
         if ev.amount is None:
             raise PaymentsError(f"captured event {ev.event_id} has no amount")
         pay = await self._payment_for(session, prov, ev, org_id)
-        if pay.status in ("captured", "refunded", "partially_refunded"):
+        if pay.status in SETTLED_STATUSES:
+            if (
+                ev.payment_id
+                and pay.provider_payment_id
+                and ev.payment_id != pay.provider_payment_id
+            ):
+                # The order was paid twice: a person must refund one of them at the gateway.
+                await record(
+                    session,
+                    "billing.extra_payment",
+                    actor=Actor(None, "system"),
+                    target=("payment", pay.id),
+                    provider_payment_id=ev.payment_id,
+                    amount=ev.amount,
+                )
             return  # payment.captured and subscription.charged both announce the same payment
-        if pay.amount and pay.status == "created" and pay.amount != ev.amount:
+        # Subscription renewals set their own amount; a checkout order must be paid as asked.
+        wrong_currency = (ev.currency or pay.currency).upper() != pay.currency.upper()
+        if (
+            ev.subscription_id is None
+            and pay.amount
+            and (pay.amount != ev.amount or wrong_currency)
+        ):
             # Money arrived but not what we asked for: do not grant anything; a person must look.
             pay.status, pay.failure_reason = (
                 "amount_mismatch",
-                f"expected {pay.amount}, received {ev.amount}",
+                f"expected {pay.amount} {pay.currency}, received {ev.amount} {ev.currency}",
             )
             await record(
                 session,
@@ -681,12 +819,17 @@ class Payments:
             raise PaymentsError(f"refund for unknown payment {ev.payment_id}")
         if ev.type == "refund.failed":
             return
+        amount = ev.amount or 0
+        if ev.refunded_total is not None:
+            amount = ev.refunded_total - pay.refunded_amount
+            if amount <= 0:
+                return  # already counted, or an older total arriving late
         fresh = await session.execute(
             insert(Refund)
             .values(
                 payment_id=pay.id,
                 provider_refund_id=ev.refund_id,
-                amount=ev.amount or 0,
+                amount=amount,
                 status="processed",
             )
             .on_conflict_do_nothing()
@@ -694,7 +837,7 @@ class Payments:
         )
         if fresh.first() is None:
             return
-        pay.refunded_amount += ev.amount or 0
+        pay.refunded_amount += amount
         pay.status = "refunded" if pay.refunded_amount >= pay.amount else "partially_refunded"
         plan = await session.get(Plan, pay.plan_code) if pay.plan_code else None
         if plan and plan.credits and pay.status == "refunded":
@@ -713,7 +856,7 @@ class Payments:
             "billing.refund_processed",
             actor=Actor(None, "system"),
             target=("payment", pay.id),
-            amount=ev.amount,
+            amount=amount,
             status=pay.status,
         )
         if self.invoicer:
@@ -722,10 +865,10 @@ class Payments:
                     select(Invoice).where(Invoice.payment_id == pay.id, Invoice.kind == "invoice")
                 )
             ).scalar_one_or_none()
-            if original and ev.amount:
+            if original and amount:
                 try:
                     async with session.begin_nested():
-                        await self.invoicer.issue_credit_note(session, original, ev.amount)
+                        await self.invoicer.issue_credit_note(session, original, amount)
                 except Exception:
                     log.exception("credit note failed for refund %s", ev.refund_id)
 
@@ -812,7 +955,8 @@ class Payments:
     ) -> Transfer:
         """Send part of a captured payment to a seller's linked account through the licensed gateway."""
         await rescope_all_orgs(session)
-        pay = await session.get(Payment, payment_id)
+        # Locked, so that two transfers started at once cannot both fit under the cap.
+        pay = await session.get(Payment, payment_id, with_for_update=True)
         if pay is None or pay.status != "captured":
             raise NotAllowed("only captured payments can be split")
         sent = int(

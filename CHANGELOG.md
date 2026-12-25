@@ -3,8 +3,102 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ## Unreleased
 
+### Breaking
+Upgrading from 0.3.0:
+- Run the new migrations: `cms_0006`, `paywall_0004` and `vector_0005`.
+- Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
+- A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
+- Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
+- Choosing another subscription plan is refused until the current one is cancelled (#222). A product with its own billing screen needs a way to cancel, including while a renewal is failing.
+- Accounts awaiting deletion are refused on payments, uploads, AI, search, reader posts and notifications too (#221).
+- If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
+
 ### Added
+- The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
+- Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
 - `@tsp/api-client` and `@tsp/reader` can be installed in a product from a release: the release workflow attaches a tarball of each, compiled with type declarations, at the kit's version. Neither is published to npm. Relative imports in their sources now end in `.js`, so a bundler that compiles the sources itself has to resolve `./x.js` to `x.ts` (Vite and Vitest do).
+- Finding published stories: `GET /api/public/cms/stories` takes `q`, `topic` and `month`, and there are new public routes for topics, months, related stories and an RSS feed of stories ([details](docs/modules/cms.md#search-topics-months-and-related-stories)). Editors set a story's topics with `PUT /api/cms/items/{item_id}/topics`, or in the sample web app. With the paywall on, search matches only titles, summaries and the preview. `CMS_TIMEZONE` (default UTC) sets the time zone of the month archive. Upgrading: migration `cms_0006` adds a column and an index to `cms_items`.
+- A content screen for the AI gateway: `tsp.ai.llm_moderator` has a small model judge each request
+  against written rules. Off until `AI_MODERATION_MODEL` is set; requests it cannot judge are not
+  passed on ([docs](docs/modules/product-ops.md#content-screen)).
+- A guide to [starting a new product on the kit](docs/startup/new-product.md).
+- Releases carry a software bill of materials (CycloneDX) for the Python and the JavaScript lock
+  files, built by `scripts/sbom.py`.
+- `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
+
+### Fixed
+- Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
+- Web app: the "could not load your account" screen has a Sign out button (#236).
+- Phone app starter: the account can be deleted from inside the app, as the app stores require, and a scheduled deletion can be cancelled (#237). Not yet run on a device.
+- Phone app starter: it now builds. It moves from Expo SDK 52, where bundling failed, to SDK 58, lists every package it needs, and CI type-checks and bundles it for iOS and Android (#242). A product that copied the old starter takes the new `package.json` and `tsconfig.json` together.
+- Web app: a subscription whose renewal failed can be cancelled from the billing page, which also says that switching plans needs that first (#233).
+- Restarting the backup sidecar no longer takes another backup, so Sunday restarts can't expire older weekly fulls (#231).
+- A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).
+- Staff metrics no longer add different currencies together as INR (#229).
+- Row values quoted in database errors no longer reach the error tracker, and the admin console hides query parameters (#228).
+- Phone app starter: sign-in uses the callback the stack registers, sessions outlive the first hour, and being offline no longer signs people out (#227).
+- Deletion request records no longer keep the deleted user's id (#226).
+- Paying two open checkouts no longer leaves both subscriptions renewing (#225), in whichever order they are paid (#238).
+- Embedding model ids with a colon, like AWS Titan's `amazon.titan-embed-text-v2:0`, can be listed in `TSP_AI_EMBEDDING_MODELS`, and `tsp-vector` keeps every entry (#239).
+- A deploy with `BEDROCK_KEY` set now allows the API to call Bedrock's embedding models (#240).
+- On AWS, completing an upload that never arrived says so instead of failing with a server error (#241).
+- Starting a new subscription ends an unpaid one, and cancelling a halted subscription no longer grants its unpaid period (#224).
+- A reader take whose automatic check failed or never finished now goes to the review queue instead of staying pending for good (#223).
+- Choosing another plan no longer starts a second subscription billed alongside the first: the current one has to be cancelled first (#222).
+- An account awaiting deletion is now refused on payments, uploads, AI, search, reader posts and notifications too, not only on account and webhook routes (#221).
+- Deleting an account that has no email address no longer fails every time (#220).
+- Deleting an account now cancels the subscription of an organization that goes with it; before, the gateway kept charging (#219). Check your gateway for subscriptions of already deleted accounts.
+- A reader take sent twice at once is refused instead of failing with a server error (#218).
+- The API and worker refuse to start with `SES_FROM` set and no `NOTIFY_SECRET` (#217); they signed email links with a public development value. A deployment run by hand must set it. The cloud stack already does.
+- The landing site counts one page view per page load, also when cookies are accepted again (#216).
+- The web app's sign-in callback no longer runs twice in development, which could bounce back to sign-in (#215).
+- A 500 response carries the request id, in the header, the body and the logged traceback (#214).
+- Two reviewers deciding the same reader take at once no longer both succeed (#213).
+- The plan's passage limit applies with S3 Vectors too and no longer counts a document twice when it is indexed again (#212). Run the migrations (`vector_0005`). Documents already in S3 Vectors count from when they are next indexed.
+- A crawl source whose delete job failed for good is purged by the next refresh run (#211); before, its documents stayed searchable.
+- Crawling no longer stores text from another site that a page redirects to (#210). Content already stored that way stays until the source is deleted and added again.
+- The sample recipes connector (#209) encodes its API query; the `+` in the sync time arrived as a space. A connector copied from it needs the same change.
+- A provider error in the middle of a stream (#208) is raised instead of ending the answer early as if it were complete. Anthropic also accepts a single `stop` string.
+- `require_enabled` (#207) checks the flag for the caller given by `ctx_of`; it ignored it, so a targeted feature was a 404 for everyone.
+- A refused streaming call to an OpenAI-compatible provider (#206) keeps its status and Retry-After instead of becoming a 500.
+- Cohere chat (#205) sends the conversation (it sent an empty message), uses the v2 API, streams, and passes the key per request.
+- Gemini (#204): system prompts are now sent (they were dropped), and streaming returns text, the finish reason and token counts.
+- Secrets no longer reach logs and traces (#203): the Gemini provider sends its API key in a header instead of the URL, httpx request logging is off below WARNING (webhook addresses often carry their secret), traces record no path for webhook calls, and database errors no longer include the row values. Rotate a Gemini key that was used with logging on.
+- Trend counts from news feeds and trending-search pages are no longer lowered or deleted when items roll off the source between hourly collections.
+- The data export and account deletion now cover a person's waitlist signup, linked analytics events and referral code. Apps that build their own wiring register `tsp.growth.compliance.register_with_compliance`.
+- Deleting an account now removes the person's notification preferences, mail log addresses and complaint details. The profile's email address was cleared before those erasers could look it up. Records left by accounts deleted before this stay, and need removing by hand.
+- A failed account deletion is rolled back, keeps the account blocked and is tried again, instead of being left half done; one failure no longer holds up the deletions behind it.
+- Deploys no longer mark pages as cached for a year: only hashed build files are, so new prices, legal pages and web app releases reach returning visitors.
+- Landing site: the waitlist form asks for a fresh captcha after each try, and the pricing page shows paise or cents instead of rounding.
+- Web app: the webhooks and crawl screens no longer let a late answer replace the filter you chose, a rotated secret shows its new ending, assigning a complaint keeps your note, and version comparison stays within one language.
+- Complaints: the monthly report uses `CMS_TIMEZONE` (`ComplaintsConfig(timezone=)`) for its months, not always UTC.
+- Web app editor: text typed during a save stays unsaved, and switching languages can no longer show (and save) one language's text as another's.
+- Web app: the API keys page says why a key could not be created or revoked.
+- Web app: the sign-in is now renewed with its refresh token. Before, every call failed an hour after signing in, and unsaved work was lost on reload. An open tab now stays signed in as long as the refresh token lasts (30 days in the stack's user pool).
+- `@tsp/reader`: reading time, a half-written take and a poll error no longer carry over to the next article, and a slow answer no longer replaces the takes of the side just picked.
+- The worker's sitemaps list the whole archive (up to 50,000 stories a language), not only the newest 5,000, and the news sitemap stops at the 1,000 URLs search engines accept.
+- A correction to a published story keeps its original publication date. It moved the story to the top of lists, into the current month and back into feeds and the weekly digest.
+- The public share card route answers only for the site's languages. Any other code rendered and stored a new image each time.
+- AI batches: a timeout, rate limit or provider error no longer marks a batch failed for good; it is collected on a later run. Tool calls are kept in batch results ([#186](https://github.com/Teak-Rosewood/TheStartupProject/issues/186)).
+- AI gateway: request bodies with `capability`, `abort_signal`, `response_schema` or a bad `cache`/`documents` value are a 400, not a 500; a streamed tool call is charged when the provider sends no usage; and pictures are no longer counted as prompt text ([#185](https://github.com/Teak-Rosewood/TheStartupProject/issues/185)).
+- AI client failover: a bad or unpaid key was retried while the next key and provider waited; one refused request benched its model for ten minutes and came back as a 503; a stream that failed retried the same route without end, or repeated what it had sent; successful calls were never counted, so rate limits were not applied; streamed requests skipped `documents` handling; and `Retry-After` was ignored ([#184](https://github.com/Teak-Rosewood/TheStartupProject/issues/184)).
+- Article search: a document indexed while its collection was re-embedded ended up with no vectors and never matched again; switching back to an earlier model queued nothing; and a document that failed twice stayed `pending` for good. `tsp.jobs` gains `release_key` ([#183](https://github.com/Teak-Rosewood/TheStartupProject/issues/183)).
+- Knowledge graph: two people or bodies with the same name but different external ids were merged into one; loading an earlier holder of a role after a later one, or a second holder from the same day, left two at once; `resolve` ignored the asked language between exact matches; a database error in an enricher was hidden behind a "transaction is aborted" one; and which of two figures published the same day counted as latest was not fixed ([#182](https://github.com/Teak-Rosewood/TheStartupProject/issues/182)).
+- Single sign-on through SAML, or an OIDC provider that sends no `email_verified`, was refused, and Google and Apple sign-ins had no email, so they could not accept invites and were not held to required single sign-on. Upgrading: deploy the stack so the user pool maps `email_verified` ([#171](https://github.com/Teak-Rosewood/TheStartupProject/issues/171)).
+- Paywall: the daily limit on gift links counted every link still alive, so it applied to about a week (or a month) instead of a day, and two unlocks of one story at once could answer with an error. Upgrading: run migration `paywall_0004` ([#174](https://github.com/Teak-Rosewood/TheStartupProject/issues/174)).
+- Uploads: within the life of the signed link, a deleted or rejected file could be sent again and marked ready, past the organization's quota ([#175](https://github.com/Teak-Rosewood/TheStartupProject/issues/175)).
+- Pipelines: a step that hit a database error killed its job and left the run `running` for good; it now fails and retries like any other step ([#179](https://github.com/Teak-Rosewood/TheStartupProject/issues/179)).
+- Crawling: an unreachable server raised an error nothing handled, so health checks and source syncs crashed instead of recording it or falling back; one malformed link stopped its whole page or sitemap; images, redirect loops and oversized files were retried as if they might work later ([#180](https://github.com/Teak-Rosewood/TheStartupProject/issues/180)).
+- News sources: items could be skipped for good, after an interrupted run over a newest-first listing, for pages published later on a day already synced, and across time zones; one dead or disallowed link stopped the whole source every run ([#181](https://github.com/Teak-Rosewood/TheStartupProject/issues/181)).
+- Staff console: re-enabling a disabled user left them disabled in Cognito, so they still could not sign in ([#178](https://github.com/Teak-Rosewood/TheStartupProject/issues/178)). Upgrading: deploy the stack (the API role gains `cognito-idp:AdminEnableUser`); an identity provider of your own now needs an `enable` method. Users re-enabled before this must be enabled once more.
+- Reader features: the publisher a ping named got the points and streak, not the one that served the story; reading a story let you post a take on it under another publisher; and an appeal closed at the complaints desk left the take stuck as appealed ([#177](https://github.com/Teak-Rosewood/TheStartupProject/issues/177)).
+- Publishing: one scheduled story whose check raised stopped every scheduled story, in every organization, from going out; and a correction note written for a scheduled republish could be used for a later, different version ([#176](https://github.com/Teak-Rosewood/TheStartupProject/issues/176)).
+- Background jobs: a job that crashed its worker on every attempt was retried for ever, workers starting together could fail on the schedule rows, and a schedule removed from the code kept firing ([#173](https://github.com/Teak-Rosewood/TheStartupProject/issues/173)).
+- An email address that bounced or complained after unsubscribing still got transactional mail, and a push message FCM refused as invalid deleted the person's device tokens ([#172](https://github.com/Teak-Rosewood/TheStartupProject/issues/172)).
+- Two owners demoting or removing each other at once could leave an organization without one, and a name set with `PATCH /api/me` was overwritten by the token's `name` on the next request.
+- Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
+- Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
+- A payment event arriving late could replace the gateway payment id of a captured order, so its refunds could not be matched; an order paid twice is now written to the audit log. The amount and currency of a checkout order are checked even after a failed attempt, and two marketplace transfers started at once can no longer exceed the payment.
 
 ## 0.3.0 — 2026-12-23
 

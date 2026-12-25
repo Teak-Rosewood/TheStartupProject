@@ -9,6 +9,7 @@ import aws_cdk.aws_certificatemanager as acm
 import aws_cdk.aws_ecr as ecr
 import aws_cdk.aws_ecs as ecs
 import aws_cdk.aws_iam as iam
+import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
 from .auth import AdminPool, UserPool
@@ -34,6 +35,24 @@ from .worker import WORKER_MODULES, Worker
 APP_CONTEXT = {
     "@aws-cdk/aws-autoscaling:generateLaunchTemplateInsteadOfLaunchConfig": True,
 }
+
+
+def _add_app_settings(
+    config: EnvConfig,
+    app_secrets: dict[str, ecs.Secret],
+    environment: dict[str, str],
+    secrets: dict[str, ecs.Secret],
+) -> None:
+    """Add ``app_env`` and ``app_secrets`` to one container's settings. A name the stack already
+    sets is refused: replacing DATABASE settings or the origin secret would break the deploy."""
+    if taken := sorted(
+        (set(config.app_env) | set(app_secrets)) & (set(environment) | set(secrets))
+    ):
+        raise ValueError(
+            f"app_env and app_secrets cannot replace what the stack sets: {', '.join(taken)}"
+        )
+    environment.update(config.app_env)
+    secrets.update(app_secrets)
 
 
 def new_app() -> cdk.App:
@@ -226,6 +245,15 @@ class BackendStack(cdk.Stack):
                 self.admin_pool.client_secret
             )
 
+        app_secrets: dict[str, ecs.Secret] = {}
+        if config.app_secrets:
+            # Created by hand so the values never pass through CloudFormation.
+            sec = secretsmanager.Secret.from_secret_name_v2(
+                self, "AppSecrets", f"/{config.prefix}/app"
+            )
+            app_secrets = {n: ecs.Secret.from_secrets_manager(sec, n) for n in config.app_secrets}
+        _add_app_settings(config, app_secrets, environment, secrets)
+
         self.api = AppService(
             self,
             "Api",
@@ -248,6 +276,9 @@ class BackendStack(cdk.Stack):
         if self.mail:
             self.mail.grant(self.api.task_definition.task_role)
         self.vector.grant(self.api.task_definition.task_role)
+        in_app = {*config.app_env, *config.app_secrets}
+        if "BEDROCK_KEY" in in_app | set(config.ai.provider_keys):
+            self.ai.grant_bedrock(self.api.task_definition.task_role)
         if config.jobs.metrics:
             self.api.task_definition.task_role.add_to_principal_policy(
                 iam.PolicyStatement(
@@ -260,13 +291,15 @@ class BackendStack(cdk.Stack):
             self.crawl.grant(self.api.task_definition.task_role)
         if self.uploads:
             self.uploads.grant(self.api.task_definition.task_role)
-        # Account deletion: end sessions, disable and delete users of this pool only.
+        # Account deletion and the staff console: end sessions, disable, re-enable and delete users
+        # of this pool only.
         self.api.task_definition.task_role.add_to_principal_policy(
             iam.PolicyStatement(
                 actions=[
                     "cognito-idp:ListUsers",
                     "cognito-idp:AdminUserGlobalSignOut",
                     "cognito-idp:AdminDisableUser",
+                    "cognito-idp:AdminEnableUser",
                     "cognito-idp:AdminDeleteUser",
                 ],
                 resources=[self.auth.pool.user_pool_arn],
@@ -292,7 +325,7 @@ class BackendStack(cdk.Stack):
         self.worker: Worker | None = None
         if config.worker.enabled:
             assert registry.worker
-            self.worker = self._add_worker(config, registry.worker, telemetry)
+            self.worker = self._add_worker(config, registry.worker, telemetry, app_secrets)
 
         self.alarms = Alarms(
             self,
@@ -330,7 +363,11 @@ class BackendStack(cdk.Stack):
             cdk.CfnOutput(self, "BackupBucket", value=self.postgres.backup_bucket.bucket_name)
 
     def _add_worker(
-        self, config: EnvConfig, repository: ecr.IRepository, telemetry: Telemetry | None
+        self,
+        config: EnvConfig,
+        repository: ecr.IRepository,
+        telemetry: Telemetry | None,
+        app_secrets: dict[str, ecs.Secret],
     ) -> Worker:
         environment = {
             "TSP_ENV": config.name,
@@ -351,6 +388,7 @@ class BackendStack(cdk.Stack):
         if telemetry:
             environment.update(telemetry.environment)
             secrets.update(telemetry.secrets)
+        _add_app_settings(config, app_secrets, environment, secrets)
         worker = Worker(
             self,
             "Worker",
@@ -362,6 +400,8 @@ class BackendStack(cdk.Stack):
         )
         if self.mail:
             self.mail.grant_send(worker.service.task_definition.task_role)
+        if "BEDROCK_KEY" in {*config.app_env, *config.app_secrets}:  # not the gateway's keys
+            self.ai.grant_bedrock(worker.service.task_definition.task_role)
         # The API creates the worker's tables when it starts, so it goes first.
         worker.service.service.node.add_dependency(self.api.service)
         return worker

@@ -3044,6 +3044,13 @@
             "title": "State",
             "type": "string"
           },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -3076,6 +3083,7 @@
           "review_due_at",
           "frozen_at",
           "frozen_reason",
+          "topics",
           "versions",
           "variants"
         ],
@@ -3200,6 +3208,13 @@
             "title": "State",
             "type": "string"
           },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -3217,7 +3232,8 @@
           "lifecycle",
           "review_due_at",
           "frozen_at",
-          "frozen_reason"
+          "frozen_reason",
+          "topics"
         ],
         "title": "ItemOut",
         "type": "object"
@@ -3339,6 +3355,13 @@
             "title": "Title",
             "type": "string"
           },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -3369,6 +3392,7 @@
           "review_due_at",
           "frozen_at",
           "frozen_reason",
+          "topics",
           "title",
           "updated_at"
         ],
@@ -3913,6 +3937,25 @@
           "credits"
         ],
         "title": "ModelUsage",
+        "type": "object"
+      },
+      "MonthCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "month": {
+            "description": "as 2026-12, in the publication's time zone",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "count"
+        ],
+        "title": "MonthCount",
         "type": "object"
       },
       "MySubmission": {
@@ -5017,6 +5060,23 @@
         "title": "PublicCorrection",
         "type": "object"
       },
+      "PublicMonths": {
+        "properties": {
+          "months": {
+            "description": "newest first",
+            "items": {
+              "$ref": "#/components/schemas/MonthCount"
+            },
+            "title": "Months",
+            "type": "array"
+          }
+        },
+        "required": [
+          "months"
+        ],
+        "title": "PublicMonths",
+        "type": "object"
+      },
       "PublicStory": {
         "description": "A published story as readers see it: never a draft, the internal notes or who saved it.",
         "properties": {
@@ -5102,6 +5162,13 @@
             "title": "Title",
             "type": "string"
           },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -5126,6 +5193,7 @@
           "summary",
           "published_at",
           "reading_seconds",
+          "topics",
           "version_id",
           "langs",
           "updated_at",
@@ -5134,6 +5202,22 @@
           "body"
         ],
         "title": "PublicStory",
+        "type": "object"
+      },
+      "PublicStoryList": {
+        "properties": {
+          "stories": {
+            "items": {
+              "$ref": "#/components/schemas/PublicStorySummary"
+            },
+            "title": "Stories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stories"
+        ],
+        "title": "PublicStoryList",
         "type": "object"
       },
       "PublicStoryPage": {
@@ -5196,6 +5280,13 @@
             "title": "Title",
             "type": "string"
           },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -5209,7 +5300,8 @@
           "title",
           "summary",
           "published_at",
-          "reading_seconds"
+          "reading_seconds",
+          "topics"
         ],
         "title": "PublicStorySummary",
         "type": "object"
@@ -5279,6 +5371,23 @@
           "items"
         ],
         "title": "PublicTakes",
+        "type": "object"
+      },
+      "PublicTopics": {
+        "properties": {
+          "topics": {
+            "description": "the most used first",
+            "items": {
+              "$ref": "#/components/schemas/TopicCount"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics"
+        ],
+        "title": "PublicTopics",
         "type": "object"
       },
       "Queued": {
@@ -6411,6 +6520,41 @@
           "new"
         ],
         "title": "TextChange",
+        "type": "object"
+      },
+      "TopicCount": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "count"
+        ],
+        "title": "TopicCount",
+        "type": "object"
+      },
+      "TopicsBody": {
+        "properties": {
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics"
+        ],
+        "title": "TopicsBody",
         "type": "object"
       },
       "TranslatedOut": {
@@ -8701,6 +8845,73 @@
           }
         },
         "summary": "Submit"
+      }
+    },
+    "/api/cms/items/{item_id}/topics": {
+      "put": {
+        "description": "Replace the story's topics: at most 10, each at most 40 characters, kept in lowercase.\nReaders see the change at once, without review.",
+        "operationId": "topics_api_cms_items__item_id__topics_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Topics"
       }
     },
     "/api/cms/items/{item_id}/unfreeze": {
@@ -11095,6 +11306,7 @@
             "schema": {
               "default": 30,
               "maximum": 100,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -14216,6 +14428,56 @@
         "summary": "Item Rss"
       }
     },
+    "/api/public/cms/months": {
+      "get": {
+        "operationId": "months_api_public_cms_months_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMonths"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Months"
+      }
+    },
     "/api/public/cms/stories": {
       "get": {
         "operationId": "stories_api_public_cms_stories_get",
@@ -14237,6 +14499,62 @@
                 }
               ],
               "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "words that must all appear, in the primary language",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "words that must all appear, in the primary language",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(19|20|21)\\d{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
             }
           },
           {
@@ -14286,6 +14604,56 @@
           }
         },
         "summary": "Stories"
+      }
+    },
+    "/api/public/cms/stories.rss": {
+      "get": {
+        "operationId": "stories_rss_api_public_cms_stories_rss_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Rss"
       }
     },
     "/api/public/cms/stories/{slug}": {
@@ -14341,6 +14709,75 @@
           }
         },
         "summary": "Story"
+      }
+    },
+    "/api/public/cms/stories/{slug}/related": {
+      "get": {
+        "operationId": "related_api_public_cms_stories__slug__related_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoryList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Related"
+      }
+    },
+    "/api/public/cms/topics": {
+      "get": {
+        "operationId": "topics_api_public_cms_topics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTopics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Topics"
       }
     },
     "/api/public/sso/route": {

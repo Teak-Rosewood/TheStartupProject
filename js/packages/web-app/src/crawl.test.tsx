@@ -183,4 +183,26 @@ describe("crawl", () => {
     expect(screen.queryByText(/acme\.test\/docs\/99 /)).toBeNull();
     expect(queries).toEqual(["?limit=100&offset=0", "?limit=100&offset=100", "?status=error&limit=100&offset=0"]);
   });
+
+  it("keeps the latest filter's pages when an earlier answer arrives late", async () => {
+    let answer: () => void = () => {};
+    withSession((req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith("/pages")) {
+        const status = url.searchParams.get("status");
+        if (status === "ok") return new Promise<Response>((done) => (answer = () => done(json([page(1)]))));
+        return json(status === "error" ? [page(2, { status: "error" })] : []);
+      }
+      return json(url.pathname.endsWith("/collections") ? collections : [source()]);
+    }, "member");
+    show();
+    fireEvent.click(await screen.findByText("Pages"));
+    const filter = await screen.findByLabelText("Pages of https://acme.test/docs");
+    fireEvent.change(filter, { target: { value: "ok" } });
+    fireEvent.change(filter, { target: { value: "error" } });
+    expect(await screen.findByText(/acme\.test\/docs\/2 /)).toBeTruthy();
+    answer();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/acme\.test\/docs\/1 /)).toBeNull();
+  });
 });

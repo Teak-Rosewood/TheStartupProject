@@ -2,6 +2,7 @@
 and export and erasure of complainant data."""
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -239,6 +240,16 @@ async def test_other_organizations_cannot_see_a_complaint(desk):
 
 
 # -- the monthly report --------------------------------------------------------------------------------
+
+
+async def test_report_months_are_those_of_the_configured_time_zone(session, clock):
+    india = ComplaintsDesk(
+        session, config=replace(CFG, timezone="Asia/Kolkata"), clock=clock, mailer=Mail()
+    )
+    clock.at = datetime(2026, 3, 31, 20, 0, tzinfo=UTC)  # 01:30 on 1 April in India
+    await make_complaint(india)
+    assert (await india.report(ORG, "2026-04"))["total"] == 1
+    assert (await india.report(ORG, "2026-03"))["total"] == 0
 
 
 async def test_monthly_report_and_csv(desk, clock):

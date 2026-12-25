@@ -10,6 +10,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 from .items import Item
 
+NEWS_SITEMAP_URLS = 1000  # search engines reject a news sitemap with more
+
 
 def _iso(d: datetime) -> str:
     return (d if d.tzinfo else d.replace(tzinfo=UTC)).isoformat()
@@ -94,7 +96,8 @@ def news_sitemap(
     now: datetime | None = None,
     max_age: timedelta = timedelta(days=2),
 ) -> str:
-    """Google News sitemap: only items published in the last two days, one entry per language."""
+    """Google News sitemap: only items published in the last two days, one entry per language,
+    newest first and at most :data:`NEWS_SITEMAP_URLS`."""
     now = now or datetime.now(UTC)
     rows = []
     for item in sorted(items, key=lambda i: i.published_at, reverse=True):
@@ -112,7 +115,9 @@ def news_sitemap(
             )
     return _xml(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
-        'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">' + "".join(rows) + "</urlset>"
+        'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">'
+        + "".join(rows[:NEWS_SITEMAP_URLS])
+        + "</urlset>"
     )
 
 

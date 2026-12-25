@@ -13,9 +13,10 @@ from tsp.accounts import (
     OwnershipError,
     has_role,
 )
-from tsp.accounts.models import ApiKey, Invite, Membership
+from tsp.accounts.models import ApiKey, Invite, Membership, User
 from tsp.accounts.service import InviteError
 from tsp.audit import Actor, AuditLog
+from tsp.compliance import Compliance
 from tsp.db import all_orgs_scope, scope_all_orgs, scope_org
 
 A, B, C = "sub-a", "sub-b", "sub-c"
@@ -36,6 +37,27 @@ def test_role_order():
         and has_role("admin", "admin")
         and not has_role("member", "admin")
     )
+
+
+async def test_two_owners_cannot_remove_each_other_at_once(db, acc):
+    async with db.session() as s:
+        await user(acc, s, A, "a@example.com")
+        await user(acc, s, B, "b@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, token = await acc.invite(s, org.id, A, "b@example.com")
+        await acc.accept_invite(s, token, B, "b@example.com")
+        await acc.set_role(s, org.id, A, B, "owner")
+
+    async def remove(actor: str, target: str) -> None:
+        async with db.session() as s:
+            await acc.remove_member(s, org.id, actor, target)
+            await asyncio.sleep(0.2)  # hold the transaction open while the other one runs
+
+    results = await asyncio.gather(remove(A, B), remove(B, A), return_exceptions=True)
+    assert sum(r is None for r in results) == 1
+    async with db.session() as s:
+        await scope_org(s, org.id)
+        assert [m.role for m, _ in await acc.members(s, org.id)] == ["owner"]
 
 
 async def test_ensure_user_is_idempotent_and_stores_only_verified_email(db, acc):
@@ -226,7 +248,7 @@ async def test_mutations_are_audited(db, acc):
 async def test_compliance_export_and_erase(db, acc):
     registry = SimpleNamespace(exporters={}, erasers={}, evidence={})
     registry.register_exporter = lambda n, f: registry.exporters.__setitem__(n, f)
-    registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
     registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
     acc.register_with_compliance(registry)
     async with db.session() as s:
@@ -240,8 +262,9 @@ async def test_compliance_export_and_erase(db, acc):
         data = await registry.exporters["accounts"](s, A)
         assert {o["name"] for o in data["organizations"]} == {"Solo", "Shared"}
         await registry.erasers["accounts"](s, A)
+        await registry.erasers["profile"](s, A)
     async with db.session() as s:
-        u = await s.get(__import__("tsp.accounts", fromlist=["User"]).User, A)
+        u = await s.get(User, A)
         assert u.email is None and u.deleted_at is not None
         assert (
             await s.execute(
@@ -253,10 +276,32 @@ async def test_compliance_export_and_erase(db, acc):
         ]
 
 
+async def test_erasers_added_after_accounts_still_find_the_email(db, acc):
+    compliance = Compliance(None)
+    acc.register_with_compliance(compliance)
+    seen = []
+
+    async def mail_records(session, sub):
+        user = await session.get(User, sub)
+        seen.append(user.email)
+
+    compliance.register_eraser("mail", mail_records)
+    async with db.session() as s:
+        await user(acc, s, A, "a@example.com")
+    async with db.session() as s:
+        for name, erase in compliance.erasers():
+            if name != "compliance":  # its own tables aren't in this schema
+                await erase(s, A)
+    assert seen == ["a@example.com"]
+    async with db.session() as s:
+        gone = await s.get(User, A)
+        assert gone.email is None and gone.deleted_at is not None
+
+
 async def test_access_review_evidence_lists_roles_and_keys_without_personal_data(db, acc):
     registry = SimpleNamespace(evidence={})
     registry.register_exporter = lambda n, f: None
-    registry.register_eraser = lambda n, f: None
+    registry.register_eraser = lambda n, f, **_: None
     registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
     acc.register_with_compliance(registry)
     async with db.session() as s:
@@ -282,7 +327,7 @@ async def test_access_review_evidence_lists_roles_and_keys_without_personal_data
 async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
     registry = SimpleNamespace(exporters={}, erasers={})
     registry.register_exporter = lambda n, f: None
-    registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
     registry.register_evidence = lambda n, f: None
     acc.register_with_compliance(registry)
     async with db.session() as s:
@@ -295,6 +340,38 @@ async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
     async with db.session() as s:
         with pytest.raises(OwnershipError, match="transfer ownership"):
             await registry.erasers["accounts"](s, A)
+
+
+async def test_deleting_an_account_reports_each_organization_that_closes_with_it(db):
+    closed, fail = [], False
+
+    async def close(session, org_id, sub):
+        if fail:
+            raise RuntimeError("gateway down")
+        closed.append((org_id, sub))
+
+    acc = Accounts(org_closed_hook=close)
+    registry = SimpleNamespace(erasers={})
+    registry.register_exporter = lambda n, f: None
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
+    registry.register_evidence = lambda n, f: None
+    acc.register_with_compliance(registry)
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B, "b@example.com")
+        shared = await acc.create_org(s, B, "Shared")
+        _, tok = await acc.invite(s, shared.id, B, "a@example.com")
+        own = [(await acc.create_org(s, A, "Solo")).id]
+    async with db.session() as s:
+        await acc.accept_invite(s, tok, A, "a@example.com")
+    fail = True
+    with pytest.raises(RuntimeError):
+        async with db.session() as s:
+            await registry.erasers["accounts"](s, A)
+    fail = False
+    async with db.session() as s:
+        await registry.erasers["accounts"](s, A)
+    assert closed == [(org_id, A) for org_id in own]  # not the one with another member
 
 
 async def test_memberships_invites_and_keys_are_isolated_by_organization(db):

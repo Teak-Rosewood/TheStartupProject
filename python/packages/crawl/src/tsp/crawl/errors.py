@@ -17,6 +17,10 @@ class FetchError(CrawlError):
         self.status = status
 
 
+class NetworkError(FetchError):
+    """The server could not be reached or the connection broke. Worth another attempt."""
+
+
 class TooLarge(FetchError):
     """The response body exceeded ``max_bytes``."""
 

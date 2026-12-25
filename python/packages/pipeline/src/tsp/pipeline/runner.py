@@ -11,6 +11,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.ai.structured import structured
 from tsp.db import adopt_org, rescope_org, scope_org
@@ -565,10 +566,22 @@ class Runner:
         await trace.emit(s, run_id, "step.started", name, attempt=attempt)
         error: Exception | None = None
         output: Any = None
+        # A savepoint, so a database error inside the step leaves a transaction that can still
+        # record the failure; otherwise the job dies and the run stays "running" for good.
+        sp = await s.begin_nested()
         try:
             output = to_json(await sd.fn(ctx, coerce_input(sd.fn, raw)))
         except Exception as e:
             error = e
+        try:
+            if isinstance(error, SQLAlchemyError):
+                await sp.rollback()
+            else:
+                await s.execute(text("SELECT 1"))  # raises if the transaction is already broken
+                await sp.commit()  # what the step wrote is kept, also when it failed
+        except SQLAlchemyError as e:  # the step swallowed a database error, or left a bad write
+            await sp.rollback()
+            error, output = error or e, None
         await self._finish(s, run_id, step, sd, ctx, output, error)
 
     async def _finish(

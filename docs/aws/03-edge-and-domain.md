@@ -11,6 +11,22 @@ CloudFront is also your edge layer. There are no separate edge compute nodes. Ad
 
 CloudFront pricing has a free plan and paid flat-rate plans in addition to pay-as-you-go. Check the current options and their request/transfer limits when you deploy, and pick the cheapest that covers your traffic. Plan choice is a config value.
 
+## Firewall rules (AWS WAF)
+The stack creates no web ACL. A flat-rate CloudFront plan requires one on the distribution and lets you edit its rules in the console. After you subscribe, copy the web ACL's ARN into `cloudfront_web_acl_arn` in your environment config and deploy. Without that line the next deploy tries to remove the web ACL.
+
+On a paid plan, turn these on (the Free plan has room for them too, since each counts as one of its rules):
+
+| Rule | What to change |
+|---|---|
+| `AWSManagedRulesAmazonIpReputationList` | nothing |
+| `AWSManagedRulesCommonRuleSet` (core rule set) | set `SizeRestrictions_BODY` and `CrossSiteScripting_BODY` to **Count** |
+| `AWSManagedRulesKnownBadInputsRuleSet` | nothing |
+| Rate-based rule, per IP, for paths that start with `/api/` | block above about 2,000 requests in 5 minutes, then tune from your logs |
+
+Why the two overrides: the core rule set blocks any request body over 8 KB, and bodies that look like markup. This API accepts up to 1 MiB (`TSP_MAX_BODY_BYTES`), so long stories, AI prompts and large payment webhooks would be refused. The API validates and caps bodies itself.
+
+Set every rule to **Count** for a few days first, read what it would have blocked, then switch to Block. Keep the per-IP limit generous: many mobile users can share one address.
+
 ## Certificates
 CloudFront requires its certificate in **us-east-1**. `tsp.infra` creates an ACM certificate there for your domain (`app.example.com`, optionally `api` and `auth` names) using DNS validation.
 
@@ -25,4 +41,4 @@ Your DNS is not in Route 53, so CDK cannot create records for you. The deploy pr
 If you would rather automate this, delegate a sub-domain to Route 53 ($0.50/month per hosted zone) and set `domain.route53_zone` in config; CDK then manages every record. Nothing else changes.
 
 ## Frontend deploys
-CI runs `aws s3 sync` of your build output followed by a CloudFront invalidation of `/index.html`. Hashed asset files are cached for a year.
+CI runs `aws s3 sync` of your build output followed by a CloudFront invalidation of `/*`. Files with a content hash in their name (`_astro/`, `assets/`, `app/assets/`, `_expo/static/`) are cached for a year; pages, `config.json`, the sitemap and the rest are sent with `no-cache`, so a deploy shows at once. If your build puts hashed files somewhere else, add that folder to the workflow.

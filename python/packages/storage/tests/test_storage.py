@@ -162,6 +162,32 @@ async def test_complete_checks_what_actually_arrived(db, store):
         assert (await up.complete(s, "org1", r2["file_id"])).status == "ready"  # idempotent
 
 
+async def test_a_finished_upload_cannot_be_brought_back(db, store):
+    """The signed upload link outlives a delete or a rejection, so the client can send the object
+    again; ``complete`` must not turn such a file ready."""
+    up = uploads(store)
+    async with db.session() as s:
+        gone = await up.request_upload(s, "org1", "u1", "a.png", "image/png", 100)
+        key = gone["upload"]["fields"]["key"]
+        store.put(key, png(100))
+        await up.complete(s, "org1", gone["file_id"])
+        await up.delete(s, "org1", gone["file_id"], "admin")
+        store.put(key, png(100))
+        with pytest.raises(LookupError):
+            await up.complete(s, "org1", gone["file_id"])
+        assert (await s.get(StoredFile, gone["file_id"])).status == "deleted"
+
+        bad = await up.request_upload(s, "org1", "u1", "b.png", "image/png", 100)
+        key = bad["upload"]["fields"]["key"]
+        store.put(key, png(150))
+        with pytest.raises(UploadRejected):
+            await up.complete(s, "org1", bad["file_id"])
+        store.put(key, png(100))  # its share of the quota has been given back
+        with pytest.raises(UploadRejected, match="request a new upload"):
+            await up.complete(s, "org1", bad["file_id"])
+        assert (await s.get(StoredFile, bad["file_id"])).status == "rejected"
+
+
 async def test_other_organizations_cannot_touch_a_file(db, store):
     up = uploads(store)
     async with db.session() as s:

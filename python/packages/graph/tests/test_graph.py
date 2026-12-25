@@ -279,3 +279,40 @@ async def test_supersede_refuses_loops_itself_and_other_organizations(g):
         await g.supersede(ORG, a, elsewhere.id)
     with pytest.raises(LookupError):
         await g.current(OTHER_ORG, a)
+
+
+async def test_backfilling_an_earlier_holder_does_not_leave_two(g):
+    role = await g.upsert_entity(ORG, "role", "Speaker")
+    ann, bo, cy = await make(g, "person", "Ann", "Bo", "Cy")
+    await g.link(ORG, bo, "holds_role", role, valid_from=D(2022, 1, 1))
+    await g.link(ORG, ann, "holds_role", role, valid_from=D(2018, 1, 1))
+    await g.link(ORG, cy, "holds_role", role, valid_from=D(2020, 1, 1))
+
+    async def who(at):
+        return [e.name for e in await g.holders(ORG, role, at)]
+
+    assert [await who(D(y, 6, 1)) for y in (2019, 2021, 2023)] == [["Ann"], ["Cy"], ["Bo"]]
+
+
+async def test_a_second_holder_from_the_same_day_replaces_the_first(g):
+    role = await g.upsert_entity(ORG, "role", "Chair")
+    ann, bo = await make(g, "person", "Ann", "Bo")
+    await g.link(ORG, ann, "holds_role", role, valid_from=D(2020, 1, 1))
+    await g.link(ORG, bo, "holds_role", role, valid_from=D(2020, 1, 1))
+    assert [e.name for e in await g.holders(ORG, role, D(2021, 1, 1))] == ["Bo"]
+
+
+async def test_namesakes_with_different_external_ids_stay_apart(g):
+    first = await g.upsert_entity(ORG, "person", "Ram Kumar", external_ids={"mp": "1"})
+    second = await g.upsert_entity(ORG, "person", "Ram Kumar", external_ids={"mp": "2"})
+    assert first.id != second.id and first.external_ids == {"mp": "1"}
+    again = await g.upsert_entity(ORG, "person", "Ram Kumar", external_ids={"mp": "2"})
+    assert again.id == second.id
+    third = await g.upsert_entity(ORG, "person", "Ram Kumar", external_ids={"mp": "3"})
+    assert third.id not in (first.id, second.id)
+
+
+async def test_resolve_ranks_the_asked_language_first(g):
+    await g.upsert_entity(ORG, "paper", "Daily One", aliases=[("Samachar", "en")])
+    hindi = await g.upsert_entity(ORG, "paper", "Daily Two", aliases=[("Samachar", "hi")])
+    assert (await g.resolve(ORG, "Samachar", lang="hi"))[0].entity.id == hindi.id

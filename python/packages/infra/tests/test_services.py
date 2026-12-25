@@ -399,6 +399,10 @@ def test_social_providers_and_custom_domain_modes_synthesize():
     )
     blob = json.dumps(t.to_json())
     assert "resolve:secretsmanager:/tsp-prod/auth/google" in blob
+    idps = t.find_resources("AWS::Cognito::UserPoolIdentityProvider").values()
+    mappings = [i["Properties"]["AttributeMapping"] for i in idps]
+    assert len(mappings) == 2
+    assert all(m["email_verified"] == "email_verified" for m in mappings)
 
 
 @pytest.mark.parametrize(
@@ -436,7 +440,13 @@ def test_exports_bucket_is_private_short_lived_and_retained():
 
 def test_api_role_can_manage_only_this_pools_users_and_only_export_objects():
     blob = json.dumps(backend().find_resources("AWS::IAM::Policy"))
-    for action in ("AdminDeleteUser", "AdminDisableUser", "AdminUserGlobalSignOut", "ListUsers"):
+    for action in (
+        "AdminDeleteUser",
+        "AdminDisableUser",
+        "AdminEnableUser",
+        "AdminUserGlobalSignOut",
+        "ListUsers",
+    ):
         assert f"cognito-idp:{action}" in blob
     assert "cognito-idp:*" not in blob and "exports/*" in blob
 
@@ -1144,3 +1154,63 @@ def test_vector_metrics_are_opt_in_with_their_alarms_and_a_namespace_scoped_gran
         == "TSP/Vector"
     ]
     assert len(grants) == 1 and grants[0]["Resource"] == "*"
+
+
+# -- the product's own settings --------------------------------------------------------------
+
+
+def variables(c: dict) -> dict[str, str]:
+    return {e["Name"]: e["Value"] for e in c["Environment"]}
+
+
+def secret_names(c: dict) -> set[str]:
+    return {s["Name"] for s in c["Secrets"]}
+
+
+def test_app_env_and_app_secrets_reach_the_api_and_the_worker():
+    s = worker_env(
+        app_env={"CMS_PUBLIC_ORG": "org-1", "SITE_LANGUAGES": "en,hi"},
+        app_secrets=["PAYWALL_SECRET"],
+    )
+    t = Template.from_stack(s.backend)
+    for family in ("tsp-prod-api", "tsp-prod-worker"):
+        c = container(t, family)
+        env = variables(c)
+        assert env["CMS_PUBLIC_ORG"] == "org-1" and env["SITE_LANGUAGES"] == "en,hi"
+        assert "PAYWALL_SECRET" in secret_names(c) and "PAYWALL_SECRET" not in env
+    assert "secret:/tsp-prod/app" in json.dumps(container(t, "tsp-prod-api")["Secrets"])
+
+
+def test_no_app_secret_is_looked_up_unless_one_is_listed():
+    assert "/tsp-prod/app" not in json.dumps(backend(app_env={"CMS_PUBLIC_ORG": "o"}).to_json())
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"app_env": {"PAYWALL_SECRET": "x" * 32}},  # a secret in plain sight
+        {"app_env": {"cms_public_org": "o"}},
+        {"app_secrets": ["PAYWALL_SECRET", "PAYWALL_SECRET"]},
+        {"app_env": {"SITE_LANGUAGES": "en"}, "app_secrets": ["SITE_LANGUAGES"]},
+    ],
+)
+def test_app_settings_are_checked(overrides):
+    with pytest.raises(ValueError, match="app_"):
+        make_config(**overrides)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"app_env": {"TSP_ENV": "elsewhere"}},
+        {"app_secrets": ["DB_PASSWORD"]},
+    ],
+)
+def test_app_settings_cannot_replace_what_the_stack_sets(overrides):
+    with pytest.raises(ValueError, match="cannot replace"):
+        stage(**overrides)
+
+
+def test_app_env_cannot_replace_the_workers_own_settings():
+    with pytest.raises(ValueError, match="WORKER_ORG_ID"):
+        worker_env(app_env={"WORKER_ORG_ID": "another"})

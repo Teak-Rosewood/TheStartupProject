@@ -7,6 +7,7 @@ from sqlalchemy import select, text
 from tsp.audit import AuditLog
 from tsp.compliance import (
     Compliance,
+    Consent,
     ConsentError,
     DataRequest,
     Document,
@@ -37,6 +38,9 @@ class FakeIdentity:
 
     async def disable(self, sub):
         self.calls.append(("disable", sub))
+
+    async def enable(self, sub):
+        self.calls.append(("enable", sub))
 
     async def delete(self, sub):
         self.calls.append(("delete", sub))
@@ -169,6 +173,9 @@ async def test_deletion_grace_cancel_and_execution(db, tmp_path):
         r.startswith("deleted:") and SUB not in r for r in remaining
     )  # proof kept, person detached
     assert len(done) == 1
+    async with db.session() as s:
+        holders = (await s.execute(text("select user_sub from data_requests"))).scalars().all()
+    assert len(holders) == 2 and all(h.startswith("deleted:") for h in holders)
     assert actions[-1] == "account.deleted" and "account.deletion_cancelled" in actions
 
 
@@ -186,3 +193,36 @@ async def test_failed_erasure_is_recorded_not_lost(db, tmp_path):
         with pytest.raises(RuntimeError):
             await c.execute_deletion(s, got)
         assert got.status == "failed" and "disk on fire" in got.error
+
+
+async def test_a_failed_erasure_changes_nothing_and_is_tried_again(db, tmp_path):
+    c = make(tmp_path)
+    broken = True
+    erased: list[str] = []
+
+    async def flaky(session, sub):
+        if broken and sub == SUB:
+            await session.execute(text("SELECT * FROM no_such_table"))  # aborts the transaction
+        erased.append(sub)
+
+    c.register_eraser("flaky", flaky)
+    other = "22222222-2222-4222-8222-222222222222"
+    async with db.session() as s:
+        await c.accept(s, SUB, {"terms": "v1"})
+        await c.request_delete(s, SUB)
+        await c.request_delete(s, other)
+    later = datetime.now(UTC) + c.grace + timedelta(days=1)
+    async with db.session() as s:
+        assert await c.run_due_deletions(s, now=later) == 1  # the other one is not held up
+    async with db.session() as s:
+        stuck = await c.pending_deletion(s, SUB)  # the account stays blocked
+        assert stuck is not None and stuck.status == "failed" and "no_such_table" in stuck.error
+        kept = (await s.execute(select(Consent).where(Consent.user_sub == SUB))).scalars().all()
+        assert kept  # the eraser that ran before the failure was rolled back
+
+    broken = False
+    async with db.session() as s:
+        assert await c.run_due_deletions(s, now=later) == 1
+    async with db.session() as s:
+        assert await c.pending_deletion(s, SUB) is None
+    assert erased == [other, SUB]

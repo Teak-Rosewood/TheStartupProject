@@ -15,6 +15,8 @@ class IdentityProvider(Protocol):
 
     async def disable(self, sub: str) -> None: ...
 
+    async def enable(self, sub: str) -> None: ...
+
     async def delete(self, sub: str) -> None: ...
 
 
@@ -45,6 +47,9 @@ class CognitoIdentity:
 
     async def disable(self, sub: str) -> None:
         await self._call("admin_disable_user", sub)
+
+    async def enable(self, sub: str) -> None:
+        await self._call("admin_enable_user", sub)
 
     async def delete(self, sub: str) -> None:
         await self._call("admin_delete_user", sub)

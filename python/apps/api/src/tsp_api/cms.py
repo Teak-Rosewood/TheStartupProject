@@ -53,6 +53,7 @@ class CmsSettings:
         default_factory=list
     )  # who gets review reminders and complaint notices
     lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
+    timezone: str = "UTC"  # the months of the public archive
     complaints: ComplaintsConfig = field(default_factory=ComplaintsConfig)
 
 
@@ -88,11 +89,13 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
             if e.get("CMS_COMPLAINT_CATEGORIES")
             else base.categories
         ),
+        timezone=e.get("CMS_TIMEZONE") or "UTC",
     )
     return CmsSettings(
         public_org=e.get("CMS_PUBLIC_ORG") or None,
         editors=[x.strip() for x in e.get("CMS_EDITOR_EMAILS", "").split(",") if x.strip()],
         lifecycle=lifecycle,
+        timezone=e.get("CMS_TIMEZONE") or "UTC",
         complaints=complaints,
     )
 

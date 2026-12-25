@@ -32,7 +32,7 @@ class RecipesConnector(Connector):
 A complete version with saved-fixture tests is in `python/packages/sources/examples/recipes_connector.py`. The strategies you can build from:
 
 - `HttpListStrategy(start_url, parse)`: a paginated HTML listing. You supply the start URL and a function from a `Page` to the entries and the next-page link; each entry's page is fetched as Markdown.
-- `SitemapStrategy`: every URL in the source's sitemap, index files followed two levels deep.
+- `SitemapStrategy`: every URL in the source's sitemap, index files followed two levels deep, oldest `lastmod` first. A `lastmod` that is a date with no time is read again until a later day has been reached, because more pages may carry the same date.
 - `BulkFileStrategy(manifest_url)`: download the files named in a JSON manifest.
 - `JsonApiStrategy(url_for, parse, auth_key=...)`: a paged JSON API. The key comes from the runner's `config` and is sent only to the API's own host, never to robots.txt or to a redirect target.
 - `PaidApiStrategy(inner, cost_per_item)`: wraps any strategy and bills each item against the source's `paid_cap_monthly`.
@@ -41,9 +41,9 @@ A complete version with saved-fixture tests is in `python/packages/sources/examp
 
 1. Load the source row; a disabled source is refused (`SourceDisabled`).
 2. For each stream, start from the stored cursor (or `--since`).
-3. Walk the row's `strategies` in order. A strategy the connector does not provide, or whose `available()` is false (missing key, robots disallow recorded, paid cap spent), is skipped. If one raises `StrategyFailed` (blocked, HTTP error, robots.txt disallows the page, a rate-limit wait longer than `max_wait_seconds`), the runner tries the next.
+3. Walk the row's `strategies` in order. A strategy the connector does not provide, or whose `available()` is false (missing key, robots disallow recorded, paid cap spent), is skipped. If one raises `StrategyFailed` (blocked, HTTP error, unreachable after retries, robots.txt disallows the listing, a rate-limit wait longer than `max_wait_seconds`), the runner tries the next. A single page that is gone (404, 410), disallowed by robots.txt or not readable raises `PageUnavailable`; the built-in strategies pass over it and name it in the run's `error_summary`.
 4. Items are processed in batches (`SourcesConfig.batch_size`, default 50). In one transaction a batch stores each changed item's raw bytes at `sources/<key>/<year>/<external_id>.<ext>`, upserts `src_items` by `(source_id, external_id)`, and advances the cursor. An item whose checksum has not changed is not rewritten.
-5. The cursor moves only when a batch commits. A crash repeats at most one batch, and the repeat is harmless because writes are upserts. A fallback strategy starts from the cursor the failed one left, so a connector's strategies must agree on what its cursor means.
+5. The cursor moves only when a batch commits. A crash repeats at most one batch, and the repeat is harmless because writes are upserts. A strategy that delivers newest first moves the cursor only when it finishes, so an interrupted run starts again instead of skipping the older items. A fallback strategy starts from the cursor the failed one left, so a connector's strategies must agree on what its cursor means.
 6. The run row records `strategy_used`, counts, cost and error summary, and a `manifest.jsonl` (one line per item: new, updated or unchanged) is written next to the raw files.
 
 Run status: `ok` when a strategy finished the stream (even after a fallback; the fallback shows in `errors` and `error_summary`), `partial` when it stopped after committing some items, `failed` when it produced nothing.
@@ -52,7 +52,7 @@ Run status: `ok` when a strategy finished the stream (even after a fallback; the
 
 ## Politeness and safety
 
-Every network call goes through the connector context: robots.txt is checked (and its Crawl-delay honoured), the per-domain limiter in `tsp.cache` paces requests at the source's `rate_limit_rps`, 429 and 5xx are retried with the limiter's backoff, and `tsp.crawl.safe_url` blocks private and metadata addresses, including after redirects. Strategies cannot skip these by accident.
+Every network call goes through the connector context: robots.txt is checked (and its Crawl-delay honoured), the per-domain limiter in `tsp.cache` paces requests at the source's `rate_limit_rps`, 429, 5xx and dropped connections are retried, with the limiter's backoff after 429 and 503, and `tsp.crawl.safe_url` blocks private and metadata addresses, including after redirects. Strategies cannot skip these by accident.
 
 ## Health checks
 

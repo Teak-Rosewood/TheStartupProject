@@ -30,6 +30,7 @@ class Database:
             max_overflow=2,
             pool_pre_ping=True,  # survives Postgres restarts and host replacement
             echo=echo,
+            hide_parameters=True,  # row values stay out of errors, logs and traces
         )
         self._sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 

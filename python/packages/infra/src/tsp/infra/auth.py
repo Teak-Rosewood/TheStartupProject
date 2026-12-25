@@ -80,6 +80,9 @@ class UserPool(Construct):
         )
 
         providers = [cognito.UserPoolClientIdentityProvider.COGNITO]
+        # The pool leaves a mapped address unverified unless the provider's own flag is mapped
+        # too, and the accounts module stores only verified addresses.
+        verified = {"email_verified": cognito.ProviderAttribute.other("email_verified")}
         if a.google:
             google = cognito.UserPoolIdentityProviderGoogle(
                 self,
@@ -89,7 +92,7 @@ class UserPool(Construct):
                 client_secret_value=_secret_ref(f"/{config.prefix}/auth/google", "client_secret"),
                 scopes=["openid", "email", "profile"],
                 attribute_mapping=cognito.AttributeMapping(
-                    email=cognito.ProviderAttribute.GOOGLE_EMAIL
+                    email=cognito.ProviderAttribute.GOOGLE_EMAIL, custom=verified
                 ),
             )
             providers.append(cognito.UserPoolClientIdentityProvider.GOOGLE)
@@ -105,7 +108,7 @@ class UserPool(Construct):
                 private_key_value=_secret_ref(apple_secret, "private_key"),
                 scopes=["email", "name"],
                 attribute_mapping=cognito.AttributeMapping(
-                    email=cognito.ProviderAttribute.APPLE_EMAIL
+                    email=cognito.ProviderAttribute.APPLE_EMAIL, custom=verified
                 ),
             )
             providers.append(cognito.UserPoolClientIdentityProvider.APPLE)

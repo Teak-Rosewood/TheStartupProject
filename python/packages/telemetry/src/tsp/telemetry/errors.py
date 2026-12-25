@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -59,6 +60,17 @@ def _privacy_options(sdk_version: str) -> dict[str, Any]:
     return {"include_local_variables": False, "send_default_pii": False}
 
 
+# PostgreSQL names the offending values here, such as "Key (email)=(a@b.c) already exists."
+_ROW_VALUES = re.compile(r"^(DETAIL:).*$", re.MULTILINE)
+
+
+def _hide_row_values(event: Any, hint: Any) -> Any:
+    for value in (event.get("exception") or {}).get("values") or []:
+        if value.get("value"):
+            value["value"] = _ROW_VALUES.sub(r"\1 [hidden]", value["value"])
+    return event
+
+
 def sentry_reporter(
     dsn: str, environment: str | None = None
 ) -> tuple[ErrorReporter, Callable[[], None]]:
@@ -68,7 +80,8 @@ def sentry_reporter(
     (no duplicate events from its own FastAPI or logging hooks) and no request data is attached;
     the event carries the exception, its stack and the context passed to ``report_error``. The
     stack frames carry no local variables (the SDK attaches them by default, and they can hold
-    tokens, keys or request bodies), and personal data stays off.
+    tokens, keys or request bodies), personal data stays off and the ``DETAIL:`` line of a database
+    error, which quotes row values, is blanked.
     """
     try:
         import sentry_sdk
@@ -81,6 +94,7 @@ def sentry_reporter(
         environment=environment,
         default_integrations=False,
         auto_enabling_integrations=False,
+        before_send=_hide_row_values,
         **_privacy_options(str(getattr(sentry_sdk, "VERSION", "2"))),
     )
 

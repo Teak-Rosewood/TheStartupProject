@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 158 routes, 200 schemas.
+TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -23,7 +23,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (32)
+- [/api/cms](#apicms) (33)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (16)
 - [/api/events](#apievents) (2)
@@ -39,7 +39,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (8)
+- [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -81,6 +81,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items/{item_id}/review](#post-apicmsitemsitem_idreview)
 - [POST /api/cms/items/{item_id}/schedule](#post-apicmsitemsitem_idschedule)
 - [POST /api/cms/items/{item_id}/submit](#post-apicmsitemsitem_idsubmit)
+- [PUT /api/cms/items/{item_id}/topics](#put-apicmsitemsitem_idtopics)
 - [POST /api/cms/items/{item_id}/unfreeze](#post-apicmsitemsitem_idunfreeze)
 - [POST /api/cms/items/{item_id}/unpublish](#post-apicmsitemsitem_idunpublish)
 - [POST /api/cms/items/{item_id}/unschedule](#post-apicmsitemsitem_idunschedule)
@@ -436,6 +437,25 @@ Request body (required): `application/json`: [ScheduleBody](#schedulebody)
 |---|---|---|---|---|
 | `item_id` | path | string (uuid) | yes |  |
 | `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ItemOut](#itemout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/items/{item_id}/topics
+
+**Topics**
+
+Replace the story's topics: at most 10, each at most 40 characters, kept in lowercase.
+Readers see the change at once, without review.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [TopicsBody](#topicsbody)
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -1260,7 +1280,7 @@ Request body (required): `application/json`: [LanguageIn](#languagein)
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `unread` | query | boolean | no | default `false` |
-| `limit` | query | integer | no | at most 100; default `30` |
+| `limit` | query | integer | no | at least 1; at most 100; default `30` |
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -2218,8 +2238,12 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/corrections.rss](#get-apipubliccmscorrectionsrss)
 - [GET /api/public/cms/items/{slug}/corrections](#get-apipubliccmsitemsslugcorrections)
 - [GET /api/public/cms/items/{slug}/corrections.rss](#get-apipubliccmsitemsslugcorrectionsrss)
+- [GET /api/public/cms/months](#get-apipubliccmsmonths)
 - [GET /api/public/cms/stories](#get-apipubliccmsstories)
+- [GET /api/public/cms/stories.rss](#get-apipubliccmsstoriesrss)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
+- [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
+- [GET /api/public/cms/topics](#get-apipubliccmstopics)
 - [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
@@ -2275,6 +2299,19 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | 200 | Successful Response | `application/rss+xml`: string |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/public/cms/months
+
+**Months**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `topic` | query | array of string or null | no | at most 20 items |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PublicMonths](#publicmonths) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/public/cms/stories
 
 **Stories**
@@ -2282,12 +2319,28 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `type` | query | array of string or null | no |  |
+| `topic` | query | array of string or null | no | at most 20 items |
+| `q` | query | string or null | no | words that must all appear, in the primary language; at most 200 characters |
+| `month` | query | string or null | no | matches `^(19\|20\|21)\d{2}-(0[1-9]\|1[0-2])$` |
 | `limit` | query | integer | no | at least 1; at most 50; default `20` |
 | `offset` | query | integer | no | at least 0; default `0` |
 
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicStoryPage](#publicstorypage) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/stories.rss
+
+**Stories Rss**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `topic` | query | array of string or null | no | at most 20 items |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/rss+xml`: string |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/stories/{slug}
@@ -2303,6 +2356,28 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicStory](#publicstory) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/stories/{slug}/related
+
+**Related**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `slug` | path | string | yes |  |
+| `limit` | query | integer | no | at least 1; at most 12; default `3` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PublicStoryList](#publicstorylist) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/topics
+
+**Topics**
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PublicTopics](#publictopics) |
 
 ### GET /api/public/sso/route
 
@@ -3167,6 +3242,7 @@ Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``re
 | `review_due_at` | string (date-time) or null | yes |  |
 | `slug` | string | yes |  |
 | `state` | string | yes |  |
+| `topics` | array of string | yes |  |
 | `type` | string | yes |  |
 | `variants` | array of [VariantOut](#variantout) | yes |  |
 | `versions` | array of [VersionSummary](#versionsummary) | yes |  |
@@ -3196,6 +3272,7 @@ An item as the editor API returns it.
 | `review_due_at` | string (date-time) or null | yes |  |
 | `slug` | string | yes |  |
 | `state` | string | yes |  |
+| `topics` | array of string | yes |  |
 | `type` | string | yes |  |
 
 ### ItemPage
@@ -3223,6 +3300,7 @@ A row of the items list: the item plus its current version's title and when it w
 | `slug` | string | yes |  |
 | `state` | string | yes |  |
 | `title` | string | yes |  |
+| `topics` | array of string | yes |  |
 | `type` | string | yes |  |
 | `updated_at` | string (date-time) or null | yes |  |
 
@@ -3383,6 +3461,13 @@ Answer of ``GET /v1/models``, in the OpenAI shape.
 | `requests` | integer | yes |  |
 | `tokens_in` | integer | no | default `0` |
 | `tokens_out` | integer | no | default `0` |
+
+### MonthCount
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `count` | integer | yes |  |
+| `month` | string | yes | as 2026-12, in the publication's time zone |
 
 ### MySubmission
 
@@ -3651,6 +3736,12 @@ One entry of the public corrections and updates log. Never carries the internal 
 | `to_version` | string or null | yes |  |
 | `type` | string | yes |  |
 
+### PublicMonths
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `months` | array of [MonthCount](#monthcount) | yes | newest first |
+
 ### PublicStory
 
 A published story as readers see it: never a draft, the internal notes or who saved it.
@@ -3670,9 +3761,16 @@ A published story as readers see it: never a draft, the internal notes or who sa
 | `slug` | string | yes |  |
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
+| `topics` | array of string | yes |  |
 | `type` | string | yes |  |
 | `updated_at` | string (date-time) | yes | when the published version was saved |
 | `version_id` | string | yes |  |
+
+### PublicStoryList
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `stories` | array of [PublicStorySummary](#publicstorysummary) | yes |  |
 
 ### PublicStoryPage
 
@@ -3694,6 +3792,7 @@ A published story in a list, in its primary language.
 | `slug` | string | yes |  |
 | `summary` | string | yes |  |
 | `title` | string | yes |  |
+| `topics` | array of string | yes |  |
 | `type` | string | yes |  |
 
 ### PublicTake
@@ -3713,6 +3812,12 @@ A published story in a list, in its primary language.
 |---|---|---|---|
 | `items` | array of [PublicTake](#publictake) | yes |  |
 | `total` | integer | yes |  |
+
+### PublicTopics
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `topics` | array of [TopicCount](#topiccount) | yes | the most used first |
 
 ### Queued
 
@@ -4021,6 +4126,19 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 |---|---|---|---|
 | `new` | string | yes |  |
 | `old` | string | yes |  |
+
+### TopicCount
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `count` | integer | yes |  |
+| `topic` | string | yes |  |
+
+### TopicsBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `topics` | array of string | yes | at most 50 items |
 
 ### TranslatedOut
 

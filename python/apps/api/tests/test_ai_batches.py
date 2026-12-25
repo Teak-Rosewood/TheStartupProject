@@ -19,12 +19,15 @@ MIGRATIONS = Path(__file__).parents[1] / "migrations"
 class FakeBatches:
     def __init__(self):
         self.ended, self.unknown = set(), set()
+        self.down: ProviderHttpError | None = None  # raised by every call while set
         self.counts = {"processing": 1}
 
     async def submit(self, requests):
         return f"batch_{len(requests)}_{requests[0].custom_id}"
 
     async def poll(self, batch_id):
+        if self.down:
+            raise self.down
         if batch_id in self.unknown:
             raise ProviderHttpError("not found", status=404)
         done = batch_id in self.ended
@@ -128,3 +131,17 @@ def test_the_collect_job_is_scheduled_every_five_minutes(llm):
     reg = JobRegistry()
     register_batch_jobs(reg, llm)
     assert "ai.batch.collect" in reg.handlers and reg.schedules["ai-batch-collect"][0] == "every 5m"
+
+
+@pytest.mark.parametrize("status", [None, 408, 429, 500, 529])
+async def test_a_batch_is_collected_after_the_provider_recovers(db, llm, status):
+    async with db.session() as s:
+        bid = await submit_batch(s, llm, "org-1", [BatchRequest("a", "m", [])])
+    llm.batches.ended.add(bid)
+    llm.batches.down = ProviderHttpError("try later", status=status)
+    async with db.session() as s:
+        assert await collect_batches(s, llm) == 0
+        assert (await batch_results(s, "org-1", bid))["status"] == "submitted"
+    llm.batches.down = None
+    async with db.session() as s:
+        assert await collect_batches(s, llm) == 1

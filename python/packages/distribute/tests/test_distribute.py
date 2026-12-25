@@ -1,4 +1,5 @@
 import base64
+import dataclasses
 import hashlib
 import io
 import json
@@ -109,6 +110,12 @@ def test_news_sitemap_has_only_the_last_two_days():
     langs = {u.find("n:news/n:publication/n:language", NS).text for u in urls}
     assert langs == {"en", "hi"}
     assert urls[0].find("n:news/n:publication/n:name", NS).text == "Food & Co"
+
+
+def test_news_sitemap_stops_at_the_thousand_urls_search_engines_accept():
+    items = [dataclasses.replace(PANCAKES, id=str(n), slug=f"s{n}") for n in range(600)]
+    root = ET.fromstring(news_sitemap(items, BASE, ["en", "hi"], "Food & Co", now=NOW))
+    assert len(root.findall("s:url", NS)) == 1000
 
 
 def test_robots():
@@ -348,3 +355,7 @@ async def test_public_routes():
         assert (await c.get("/distribute/social-copy/nope/hi")).status_code == 404
         key = (await c.get("/distribute/card/r1/hi")).json()["key"]
         assert key in store.objs
+        # a language the site does not have draws and stores nothing
+        before = set(store.objs)
+        assert (await c.get("/distribute/card/r1/zz")).status_code == 404
+        assert set(store.objs) == before

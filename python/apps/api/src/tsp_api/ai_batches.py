@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.ai import BatchRequest, LLMClient
+from tsp.ai import BatchRequest, LLMClient, ProviderHttpError
 from tsp.db import rescope_all_orgs, rescope_org
 
 log = logging.getLogger("tsp_api.ai_batches")
@@ -47,10 +47,18 @@ async def batch_results(session: AsyncSession, org_id: str, batch_id: str) -> di
     return dict(row._mapping) if row else None
 
 
+def _worth_retrying(error: Exception) -> bool:
+    """No answer, too busy or broken at the provider's end: the batch is still there."""
+    if not isinstance(error, ProviderHttpError):
+        return False
+    return error.status is None or error.status in (408, 409, 429) or error.status >= 500
+
+
 async def collect_batches(session: AsyncSession, client: LLMClient, limit: int = 20) -> int:
     """Poll batches that are still open; store the results of the ones that ended. Returns how many ended.
 
-    A batch the provider no longer knows is marked ``failed`` rather than polled forever.
+    A batch the provider no longer knows is marked ``failed`` rather than polled forever; one the
+    provider could not answer about just now is left for the next run.
     """
     await rescope_all_orgs(session)  # the collector serves every organization's batches
     rows = (
@@ -80,8 +88,11 @@ async def collect_batches(session: AsyncSession, client: LLMClient, limit: int =
                 }
                 for r in await client.batches.results(batch_id)
             ]
-        except Exception as e:  # unknown batch, expired key...: stop polling it, keep the reason
+        except Exception as e:
             log.warning("batch %s could not be collected: %s", batch_id, e)
+            if _worth_retrying(e):
+                continue
+            # unknown batch, expired key...: stop polling it, keep the reason
             await session.execute(
                 text(
                     "UPDATE ai_batches SET status = 'failed', results = CAST(:r AS jsonb) WHERE id = :i"

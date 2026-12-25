@@ -8,6 +8,13 @@
       <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary">{{ label }}</div><div class="h2">{{ value }}</div></div></div></div>
       {% endfor %}
     </div>
+    <h4 class="mt-4">AI use by organization, last 30 days</h4>
+    {% if prices_error %}<div class="alert alert-warning">{{ prices_error }}</div>{% endif %}
+    <table class="table table-sm"><thead><tr><th>Organization</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Credits</th><th>AI cost (estimate)</th><th>Revenue</th></tr></thead><tbody>
+    {% for u in usage %}<tr><td>{{ u.name }}</td><td>{{ u.calls }}</td><td>{{ u.tokens_in }}</td><td>{{ u.tokens_out }}</td><td>{{ u.credits }}</td><td>{{ u.cost }}{% if u.partial %} + unpriced models{% endif %}</td><td>{{ u.revenue }}</td></tr>
+    {% else %}<tr><td colspan="7">No AI calls in this period</td></tr>{% endfor %}
+    </tbody></table>
+    <p class="text-secondary">The 25 organizations with the highest cost. Cost is tokens times the prices in AI_PROVIDER_PRICES (US dollars) and is not converted into the billing currency.</p>
     <h4 class="mt-4">Sign-ups, last 30 days</h4>
     <table class="table table-sm"><thead><tr><th>Day</th><th>Sign-ups</th></tr></thead><tbody>
     {% for day, n in signups %}<tr><td>{{ day }}</td><td>{{ n }}</td></tr>{% endfor %}

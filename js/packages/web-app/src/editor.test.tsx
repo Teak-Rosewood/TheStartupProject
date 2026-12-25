@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fromText, slugify, toText } from "./blocks";
@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) =>
 const item = (over: Record<string, unknown> = {}) => ({
   id: "i1", type: "article", slug: "budget-vote", state: "draft", lang: "en",
   current_version_id: "v1", published_version_id: null, publish_at: null, lifecycle: "open",
-  review_due_at: null, frozen_at: null, frozen_reason: null, versions: [], ...over,
+  review_due_at: null, frozen_at: null, frozen_reason: null, topics: [], versions: [], ...over,
 });
 const poll = { type: "poll", poll_id: "p1" };
 const version = {
@@ -235,5 +235,103 @@ describe("story editor", () => {
     fireEvent.change(await screen.findByLabelText("Summary"), { target: { value: "Longer." } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toContain("author_kind must be human, ai or mixed");
+  });
+
+  it("saves topics on their own, without a new version", async () => {
+    const sent: unknown[] = [];
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "PUT") {
+        sent.push([path, await req.json()]);
+        return json(item({ topics: ["city hall", "money"] }));
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json(item({ topics: ["money"] }));
+    });
+    routes("/orgs/o1/stories/i1");
+    const topics = (await screen.findByLabelText("Topics")) as HTMLInputElement;
+    expect(topics.value).toBe("money");
+    fireEvent.change(topics, { target: { value: "City Hall, money, " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save topics" }));
+    await waitFor(() => expect(screen.getByText("Topics saved.")).toBeTruthy());
+    expect(sent).toEqual([["/api/cms/items/i1/topics", { topics: ["City Hall", "money"] }]]);
+    expect(topics.value).toBe("city hall, money");
+  });
+});
+
+describe("story editor while the network is slow", () => {
+  it("keeps what was typed during a save as unsaved", async () => {
+    let answer: (r: Response) => void = () => {};
+    let asked = false;
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST")
+        return new Promise<Response>((done) => {
+          answer = done;
+          asked = true;
+        });
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json(item());
+    });
+    routes("/orgs/o1/stories/i1");
+    const story = await screen.findByLabelText("Story");
+    fireEvent.change(story, { target: { value: "First edit." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(story, { target: { value: "First edit. And one more line." } });
+    fireEvent.change(screen.getByLabelText(/Change note/), { target: { value: "one more line" } });
+    await waitFor(() => expect(asked).toBe(true));
+    await act(async () => answer(json({ id: "v2", number: 2 }, 201)));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByLabelText(/Change note/) as HTMLInputElement).value).toBe("one more line");
+  });
+
+  it("never offers one language's text to be saved as another's", async () => {
+    const hindi = new Promise<Response>(() => {});
+    const variants = [
+      { lang: "en", state: "draft", version_id: "v1" },
+      { lang: "hi", state: "draft", version_id: "vh" },
+    ];
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (path.endsWith("/versions/vh")) return hindi;
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json(item({ variants }));
+    });
+    routes("/orgs/o1/stories/i1");
+    fireEvent.change(await screen.findByLabelText("Story"), { target: { value: "English, not saved." } });
+    fireEvent.click(screen.getByRole("link", { name: "Edit hi" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+  });
+
+  it("shows each language its own text after a save and a switch there and back", async () => {
+    let current = "v1";
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "POST") {
+        current = "v2";
+        return json({ id: "v2", number: 2 }, 201);
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      if (path.endsWith("/versions/v2")) return json({ ...version, id: "v2", body: [{ type: "paragraph", text: "English, saved." }] });
+      if (path.endsWith("/versions/vh")) return json({ ...version, id: "vh", lang: "hi", body: [{ type: "paragraph", text: "Hindi." }] });
+      return json(
+        item({
+          current_version_id: current,
+          variants: [
+            { lang: "en", state: "draft", version_id: current },
+            { lang: "hi", state: "draft", version_id: "vh" },
+          ],
+        }),
+      );
+    });
+    routes("/orgs/o1/stories/i1");
+    const story = async () => (await screen.findByLabelText("Story")) as HTMLTextAreaElement;
+    fireEvent.change(await story(), { target: { value: "English, saved." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved as version 2.");
+    fireEvent.click(await screen.findByRole("link", { name: "Edit hi" }));
+    await waitFor(async () => expect((await story()).value).toBe("Hindi."));
+    fireEvent.click(screen.getByRole("link", { name: "Edit en" }));
+    await waitFor(async () => expect((await story()).value).toBe("English, saved."));
   });
 });

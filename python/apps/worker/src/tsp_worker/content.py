@@ -40,14 +40,20 @@ async def published_items(
     if not rows:
         return []
     others: dict[uuid.UUID, dict[str, Variant]] = {}
-    found = await session.execute(
+    # by join, not by a list of ids: a long archive has more ids than one query takes parameters
+    variants_of = (
         select(CmsVariant.item_id, CmsVariant.lang, Version.title, Version.summary)
         .join(Version, Version.id == CmsVariant.version_id)
+        .join(CmsItem, CmsItem.id == CmsVariant.item_id)
         .where(
-            CmsVariant.item_id.in_([item.id for item, _ in rows]),
+            CmsItem.org_id == org_id,
+            CmsItem.state == "published",
             CmsVariant.state == "published",
         )
     )
+    if since is not None:
+        variants_of = variants_of.where(CmsItem.published_at >= since)
+    found = await session.execute(variants_of)
     for item_id, lang, title, summary in found.all():
         others.setdefault(item_id, {})[lang] = Variant(title=title, summary=summary or "")
     out = []
@@ -62,6 +68,8 @@ async def published_items(
                 id=str(item.id),
                 slug=item.slug,
                 published_at=item.published_at,
+                # a correction keeps published_at; the sitemap and structured data say it changed
+                updated_at=version.created_at if version.created_at > item.published_at else None,
                 variants=variants,
                 free=item.type not in paywalled_types,
                 section=item.type,

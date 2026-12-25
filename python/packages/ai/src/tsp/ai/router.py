@@ -10,6 +10,7 @@ This module is responsible for:
 
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -228,7 +229,7 @@ class LLMRouter:
         base_url: str | None = None,
     ) -> KeyEntry:
         """Add an API key for a provider."""
-        key_id = f"{platform}_{int(time.time() * 1000)}_{id(api_key) % 10000}"
+        key_id = f"{platform}_{uuid.uuid4().hex[:12]}"
         key = KeyEntry(
             key_id=key_id,
             platform=platform,
@@ -280,6 +281,8 @@ class LLMRouter:
         messages: list[dict[str, Any]],
         options: dict[str, Any] | None = None,
         capability: str = "chat",
+        exclude_keys: frozenset[str] | set[str] = frozenset(),
+        exclude_models: frozenset[tuple[str, str]] | set[tuple[str, str]] = frozenset(),
     ) -> RouteResult | None:
         """
         Select the best provider/model/key for a request.
@@ -288,12 +291,16 @@ class LLMRouter:
             model: Model ID or routing strategy (e.g., "auto", "auto:smart")
             messages: Chat messages
             options: Additional options (temperature, max_tokens, etc.)
+            exclude_keys: Key ids not to use
+            exclude_models: ``(platform, model id)`` pairs not to use
 
         Returns:
             RouteResult if a route is found, None otherwise
         """
         with self._lock:
-            return self._route_request_internal(model, messages, options, capability)
+            return self._route_request_internal(
+                model, messages, options, capability, exclude_keys, exclude_models
+            )
 
     def _route_request_internal(
         self,
@@ -301,6 +308,8 @@ class LLMRouter:
         messages: list[dict[str, Any]],
         options: dict[str, Any] | None = None,
         capability: str = "chat",
+        exclude_keys: frozenset[str] | set[str] = frozenset(),
+        exclude_models: frozenset[tuple[str, str]] | set[tuple[str, str]] = frozenset(),
     ) -> RouteResult | None:
         """Internal routing logic."""
         options = options or {}
@@ -340,7 +349,7 @@ class LLMRouter:
         scored = []
         for idx, candidate in enumerate(filtered):
             # Skip disabled/benched models
-            if candidate.disabled:
+            if candidate.disabled or (candidate.platform, candidate.model_id) in exclude_models:
                 continue
             if candidate.benched > 0 and candidate.benched > time.time():
                 continue
@@ -359,7 +368,7 @@ class LLMRouter:
 
         # Try to find a usable key for each candidate
         for score, candidate in scored:
-            key = self._select_key(candidate.platform, candidate.model_id, options)
+            key = self._select_key(candidate.platform, candidate.model_id, options, exclude_keys)
             if key:
                 provider = self._providers.get(candidate.platform)
                 if provider:
@@ -391,12 +400,15 @@ class LLMRouter:
         if model_lower.startswith("auto:"):
             return self._get_all_candidates()
 
-        # Try exact model match
+        # Try exact model match, on every provider that serves it
+        exact = []
         for platform, models in self._models.items():
             for m in models:
                 if m.model_id.lower() == model_lower or m.display_name.lower() == model_lower:
                     m.platform = platform
-                    return [m]
+                    exact.append(m)
+        if exact:
+            return exact
 
         # Try partial match
         for platform, models in self._models.items():
@@ -490,7 +502,9 @@ class LLMRouter:
                         platform,
                         model_id,
                         key_id,
-                        expires_at=time.time() * 1000 + (2 * 60 * 1000),
+                        # As long as the provider asks for, else two minutes.
+                        expires_at=time.time() * 1000
+                        + (getattr(error, "retry_after_ms", None) or 2 * 60 * 1000),
                         source="heuristic",
                     )
                 elif error_status in (401, 403):

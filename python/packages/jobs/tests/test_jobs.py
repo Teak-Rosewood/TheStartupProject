@@ -12,6 +12,7 @@ from tsp.jobs import (
     enqueue,
     next_run,
     parse_schedule,
+    release_key,
     worker_lifespan,
 )
 
@@ -82,6 +83,19 @@ async def test_unique_key_dedupes(db):
         a = await enqueue(s, "ok", unique_key="welcome:u1")
         b = await enqueue(s, "ok", unique_key="welcome:u1")
     assert a is not None and b is None and len(await rows(db)) == 1
+
+
+async def test_a_key_is_released_only_once_its_job_has_finished(db):
+    reg, w, calls = make(db)
+    async with db.session() as s:
+        await enqueue(s, "ok", unique_key="rebuild")
+        await release_key(s, "rebuild")  # still queued: stays taken
+        assert await enqueue(s, "ok", unique_key="rebuild") is None
+    assert await w.run_once() == 1
+    async with db.session() as s:
+        assert await enqueue(s, "ok", unique_key="rebuild") is None  # done, but not released
+        await release_key(s, "rebuild")
+        assert await enqueue(s, "ok", unique_key="rebuild") is not None
 
 
 async def test_future_jobs_wait(db):
@@ -441,3 +455,40 @@ async def test_the_worker_command_stops_cleanly_on_sigterm(db, tmp_path):
         proc.kill()
     (job,) = await rows(db)
     assert (job.status, job.attempts, job.locked_by) == ("queued", 0, None)
+
+
+async def test_a_job_that_stops_its_worker_is_given_up_on(db):
+    reg, w, calls = make(db, lease=timedelta(seconds=1))
+    async with db.session() as s:
+        await enqueue(s, "ok", max_attempts=2)
+        await s.execute(
+            text(  # the worker died during the last attempt, so nothing recorded the failure
+                "UPDATE jobs SET status = 'running', locked_at = now() - interval '5 seconds', "
+                "locked_by = 'dead', attempts = 2"
+            )
+        )
+    assert await w.run_once() == 0 and calls == []
+    (job,) = await rows(db)
+    assert (job.status, job.attempts, job.locked_by) == ("dead", 2, None)
+    assert "worker stopped" in job.last_error and job.finished_at is not None
+
+
+async def test_workers_starting_together_share_the_schedules(db):
+    reg, _, _ = make(db)
+    for i in range(20):
+        reg.schedule(f"tick-{i}", "every 1m", "ok")
+    await asyncio.gather(*(Worker(reg, db, worker_id=f"w{i}").sync_schedules() for i in range(4)))
+    async with db.session() as s:
+        assert len((await s.execute(select(CronJob))).scalars().all()) == 20
+
+
+async def test_a_schedule_removed_from_the_code_stops_firing(db):
+    reg, w, calls = make(db)
+    reg.schedule("old", "every 1m", "ok")
+    await w.sync_schedules()
+    async with db.session() as s:
+        await s.execute(text("UPDATE cron_jobs SET next_run_at = now() - interval '1 second'"))
+    newer, after, _ = make(db)  # the next release no longer registers it
+    await after.sync_schedules()
+    assert await after.enqueue_due_cron() == 0
+    assert await w.enqueue_due_cron() == 1  # a worker that still has it goes on running it

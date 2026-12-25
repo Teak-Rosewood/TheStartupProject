@@ -1,9 +1,20 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
-from tsp.crawl import HttpFetcher, NotModified, TooLarge, TooManyRedirects, UnsafeURL, canonical
-from tsp.crawl.errors import FetchError, UnsupportedContentType
+from crawl_fakes import MemCache
+from tsp.crawl import (
+    HttpFetcher,
+    NotModified,
+    RobotsCache,
+    TooLarge,
+    TooManyRedirects,
+    UnsafeURL,
+    canonical,
+)
+from tsp.crawl.errors import FetchError, NetworkError, UnsupportedContentType
+from tsp.crawl.service import CrawlService
 
 FIX = Path(__file__).parent / "fixtures"
 HTML = {
@@ -158,3 +169,67 @@ async def test_custom_headers_not_leaked_to_redirect_target():
 
     await make(handler).fetch_raw("https://help.example.com/", headers={"x-api-key": "k"})
     assert seen == {"help.example.com": "k", "evil.test": None}
+
+
+async def test_network_failure_is_a_crawl_error():
+    def handler(req):
+        raise httpx.ConnectTimeout("timed out", request=req)
+
+    with pytest.raises(NetworkError) as e:
+        await make(handler).fetch("https://help.example.com/")
+    assert e.value.status is None and "ConnectTimeout" in str(e.value)
+
+
+async def test_a_malformed_link_does_not_lose_the_page():
+    body = (
+        b"<!doctype html><html><head><link rel='canonical' href='https://help.example.com:x/a'>"
+        b"</head><body><p>Hello there</p><a href='http://[object Object]'>a</a>"
+        b"<a href='https://help.example.com:abc/b'>b</a><a href='/ok'>ok</a></body></html>"
+    )
+
+    def handler(req):
+        return httpx.Response(200, headers=HTML, content=body)
+
+    page = await make(handler).fetch("https://help.example.com/")
+    assert page.links == ["https://help.example.com/ok"]
+    assert canonical(page) == "https://help.example.com/"
+
+
+@pytest.mark.parametrize(
+    ("path", "transient"),
+    [("/image", False), ("/loop", False), ("/big", False), ("/down", True), ("/busy", True)],
+)
+async def test_only_failures_that_can_pass_are_retried(path, transient):
+    def handler(req):
+        if req.url.path == "/image":
+            return httpx.Response(200, headers={"content-type": "image/png"}, content=b"png")
+        if req.url.path == "/loop":
+            return httpx.Response(302, headers={"location": "/loop"})
+        if req.url.path == "/big":
+            return httpx.Response(200, headers=HTML, content=b"x" * 5000)
+        if req.url.path == "/down":
+            raise httpx.ConnectError("refused", request=req)
+        return httpx.Response(503)
+
+    http = make(handler, max_bytes=1000)
+
+    async def no_robots(url):
+        return 404, ""
+
+    cache = MemCache()
+    svc = CrawlService(None, http, http, RobotsCache(cache, no_robots), cache)
+    job = SimpleNamespace(
+        url=f"https://help.example.com{path}", render="never", etag=None, last_modified=None
+    )
+    kind, (_, _, retry) = await svc._fetch(job)
+    assert kind == "error" and retry is transient
+
+
+def test_a_redirect_between_www_forms_stays_on_the_site():
+    from tsp.crawl.service import _same_site
+
+    assert _same_site("https://example.com/", "https://www.example.com/x")
+    assert _same_site("https://www.example.com/", "https://example.com/")
+    assert not _same_site("https://example.com/", "https://example.com.evil.test/")
+    assert not _same_site("https://example.com/", "https://other.test/")
+    assert _same_site("https://xn--mnchen-3ya.de/", "https://M\u00fcnchen.de./x")

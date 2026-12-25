@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
@@ -8,8 +9,9 @@ from fastapi import Depends, Request
 from fastapi.testclient import TestClient
 from growth_support import APP_URL, CACHE
 from sqlalchemy import func, select, text
-from tsp.growth import Captcha, Event, Lead, Leads, events, metrics, referrals
+from tsp.growth import Captcha, Event, Lead, Leads, compliance, events, metrics, referrals
 from tsp.growth.api import build_router
+from tsp.growth.models import Referral, ReferralCode
 from tsp.server import Settings, create_app, db_session, get_cache
 
 ANON = "anon-12345678"
@@ -413,22 +415,69 @@ async def test_feedback_keeps_only_the_path_and_goes_with_the_account(db):
         assert [r.user_sub for r in await feedback.recent(s)] == ["u2"]
 
 
+async def test_account_data_is_exported_and_erased(db):
+    reg = SimpleNamespace(ex={}, er={})
+    reg.register_exporter = lambda n, f: reg.ex.__setitem__(n, f)
+    reg.register_eraser = lambda n, f: reg.er.__setitem__(n, f)
+
+    async def email_of(session, sub):
+        return {"u1": "Asha@Example.com", "u2": "ravi@example.com"}.get(sub)
+
+    compliance.register_with_compliance(reg, email_of)
+    leads = Leads("secret", consent_text="yes")
+    async with db.session() as s:
+        for email in ("asha@example.com", "ravi@example.com"):
+            await leads.join(s, email, source="hero", attribution={}, ip=None)
+        for n, sub in enumerate(("u1", "u2")):
+            await events.store(
+                s, [{"name": "opened", "anonymous_id": f"visitor-{n}"}], user_sub=sub
+            )
+        mine = await referrals.code_for(s, "u1")
+        theirs = await referrals.code_for(s, "u2")
+        assert await referrals.record(s, theirs, "u1")
+        assert await referrals.record(s, mine, "u3")
+    async with db.session() as s:
+        out = await reg.ex["growth"](s, "u1")
+        assert out["waitlist"]["email"] == "asha@example.com"
+        assert [e["name"] for e in out["events"]] == ["opened"]
+        assert out["referrals"] == {
+            "your_code": mine,
+            "people_you_referred": 1,
+            "code_you_joined_with": theirs,
+        }
+        await reg.er["growth"](s, "u1")
+    async with db.session() as s:
+        assert (await s.execute(select(Lead.email))).scalars().all() == ["ravi@example.com"]
+        assert (await s.execute(select(Event.user_sub))).scalars().all() == ["u2"]
+        assert (await s.execute(select(ReferralCode.owner_sub))).scalars().all() == ["u2"]
+        assert (await s.execute(select(Referral.referred_sub))).scalars().all() == ["u3"]
+        assert await referrals.record(s, mine, "u4") is False  # the code went with the account
+
+
 # -- metrics ------------------------------------------------------------------------------------
+
+
+def test_provider_prices_are_read_strictly():
+    assert metrics.parse_prices("") == {}
+    assert metrics.parse_prices('{"m": [0.5, 2]}') == {"m": (Decimal("0.5"), Decimal("2"))}
+    for bad in ("nonsense", "[1]", '{"m": 2}', '{"m": [1]}', '{"m": [-1, 1]}', '{"m": ["x", 1]}'):
+        with pytest.raises(ValueError):
+            metrics.parse_prices(bad)
 
 
 async def test_metrics_report_revenue_and_funnel(db, owner):
     async with owner.session() as s:  # the accounts and payments tables, which growth only reads
         for stmt in (
             "CREATE TABLE users (sub text primary key, created_at timestamptz default now(), deleted_at timestamptz)",
-            "CREATE TABLE plans (code text primary key, amount bigint, interval text)",
+            "CREATE TABLE plans (code text primary key, amount bigint, interval text, currency text default 'INR')",
             "CREATE TABLE subscriptions (id text primary key, plan_code text, status text, created_at timestamptz default now(), updated_at timestamptz default now())",
-            "CREATE TABLE payments (id text primary key, amount bigint, refunded_amount bigint default 0, status text, captured_at timestamptz)",
-            "CREATE TABLE refunds (id text primary key, amount bigint, created_at timestamptz default now())",
+            "CREATE TABLE payments (id text primary key, amount bigint, refunded_amount bigint default 0, status text, captured_at timestamptz, currency text default 'INR')",
+            "CREATE TABLE refunds (id text primary key, payment_id text, amount bigint, created_at timestamptz default now())",
             "INSERT INTO users (sub) VALUES ('a'), ('b'), ('c')",
-            "INSERT INTO plans VALUES ('m', 99900, 'month'), ('y', 1198800, 'year')",
-            "INSERT INTO subscriptions (id, plan_code, status) VALUES ('1','m','active'), ('2','y','active'), ('3','m','cancelled'), ('4','m','created')",
-            "INSERT INTO payments VALUES ('p1', 99900, 0, 'captured', now()), ('p2', 50000, 10000, 'partially_refunded', now())",
-            "INSERT INTO refunds VALUES ('r1', 10000)",
+            "INSERT INTO plans VALUES ('m', 99900, 'month', 'INR'), ('y', 1198800, 'year', 'INR'), ('usd', 900, 'month', 'USD')",
+            "INSERT INTO subscriptions (id, plan_code, status) VALUES ('1','m','active'), ('2','y','active'), ('3','m','cancelled'), ('4','m','created'), ('5','usd','active')",
+            "INSERT INTO payments VALUES ('p1', 99900, 0, 'captured', now(), 'INR'), ('p2', 50000, 10000, 'partially_refunded', now(), 'INR'), ('p3', 900, 0, 'captured', now(), 'USD')",
+            "INSERT INTO refunds VALUES ('r1', 'p2', 10000)",
         ):
             await s.execute(text(stmt))
     async with db.session() as s:
@@ -453,13 +502,16 @@ async def test_metrics_report_revenue_and_funnel(db, owner):
             and o["leads_confirmed"] == 1
         )
         assert (o["active_subscriptions"], o["mrr"], o["arr"], o["arpu"]) == (
-            2,
+            3,
             99900 + 99900,
             (99900 + 99900) * 12,
             99900,
         )
-        assert (o["cancelled_30d"], o["churn_30d_percent"]) == (1, 33.3)
+        assert (o["cancelled_30d"], o["churn_30d_percent"]) == (1, 25.0)
         assert (o["revenue_30d"], o["refunded_30d"]) == (99900 + 40000, 10000)
+        assert o["other_currencies"] == {
+            "USD": {"mrr": 900, "arr": 10800, "arpu": 900, "revenue_30d": 900, "refunded_30d": 0}
+        }
         assert sum(c for _, c in await metrics.signups_by_day(s, 7)) == 3
         assert (await metrics.top_events(s))[0] == ("landing_viewed", 3, 2)
         assert await metrics.funnel(

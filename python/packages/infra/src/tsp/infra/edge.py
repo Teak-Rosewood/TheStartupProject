@@ -134,6 +134,7 @@ class Site(Construct):
             certificate=self.certificate,
             default_root_object="index.html",
             price_class=_PRICE_CLASS[env.cloudfront_price_class],
+            web_acl_id=env.cloudfront_web_acl_arn or None,
             http_version=cloudfront.HttpVersion.HTTP2_AND_3,
             minimum_protocol_version=cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
             default_behavior=cloudfront.BehaviorOptions(

@@ -214,10 +214,14 @@ def create_app(
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception) -> JSONResponse:
-        log.exception("unhandled error")
+        request_id = getattr(request.state, "request_id", None)
+        log.exception("unhandled error", extra={"fields": {"request_id": request_id}})
         if not getattr(request.state, "error_reported", False):
             report_error(exc, method=request.method, path=request.url.path)
-        return _error(500, "internal_error", "internal server error")
+        resp = _error(500, "internal_error", "internal server error", request_id)
+        if request_id:
+            resp.headers["x-request-id"] = request_id
+        return resp
 
     router = APIRouter()
 

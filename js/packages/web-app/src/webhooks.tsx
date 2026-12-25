@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "./session";
 import { rich, useI18n } from "./i18n";
@@ -86,16 +86,19 @@ function DeliveryLog({ api, endpoints, version }: { api: WebhooksApi; endpoints:
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const { t, label } = useI18n();
+  const latest = useRef(0); // an answer that a newer request has overtaken is dropped
 
   const load = useCallback(
     async (before?: string) => {
       setError(null);
+      const mine = ++latest.current;
       try {
         const page = await api.deliveries({ endpointId, status, before }, PAGE);
+        if (mine !== latest.current) return;
         setRows((old) => (before ? [...(old ?? []), ...page] : page));
         setMore(page.length === PAGE);
       } catch (e) {
-        setError(message(e));
+        if (mine === latest.current) setError(message(e));
       }
     },
     [api, endpointId, status],
@@ -204,7 +207,9 @@ function EndpointRow({
         <button onClick={run(async () => { await api.test(ep.id); setNote(t("webhooks.testQueued")); onChanged(); })}>
           {t("webhooks.sendTest")}
         </button>{" "}
-        <button onClick={run(async () => onSecret({ url: ep.url, secret: await api.rotate(ep.id) }))}>{t("webhooks.rotate")}</button>{" "}
+        <button onClick={run(async () => { onSecret({ url: ep.url, secret: await api.rotate(ep.id) }); onChanged(); })}>
+          {t("webhooks.rotate")}
+        </button>{" "}
         <button onClick={run(async () => { await api.setEnabled(ep.id, !!ep.disabled_at); onChanged(); })}>
           {ep.disabled_at ? t("webhooks.turnOn") : t("webhooks.turnOff")}
         </button>{" "}

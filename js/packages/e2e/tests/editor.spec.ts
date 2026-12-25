@@ -22,11 +22,11 @@ test("a writer drafts a story, and a second editor approves and publishes it", a
 
   await expect(w.getByRole("heading", { name: title })).toBeVisible();
   await expect(badge(w)).toHaveText("Draft");
-  await expect(w.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(w.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await w.getByLabel("Summary").fill("Rain reached the coast a week ahead of the forecast.");
   await w.getByRole("textbox", { name: /^Story\b/ }).fill("The first showers came on Monday.\n\n## What comes next\n\nFarmers are sowing early.");
   await expect(w.getByText("unsaved changes")).toBeVisible();
-  await w.getByRole("button", { name: "Save" }).click();
+  await w.getByRole("button", { name: "Save", exact: true }).click();
   await expect(w.getByRole("status")).toHaveText("Saved as version 1.");
   await expect(w.getByText("1 saved version")).toBeVisible();
 

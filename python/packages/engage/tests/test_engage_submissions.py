@@ -1,8 +1,9 @@
 """K6-B: submissions, preconditions, moderation workflow (recorded model replies), appeals."""
 
+import asyncio
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -638,3 +639,105 @@ async def test_staff_create_a_poll_over_http(db):
     async with db.session() as s:
         polls = await Polls(s).for_item(ORG, "pancakes")
         assert [p.kind for p in polls] == ["scale1d"]
+
+
+async def test_reading_one_publisher_does_not_let_you_post_under_another(env, db, clock):
+    await make_eligible(db, clock)
+    async with db.session() as s:
+        for step in CFG.required_onboarding:
+            await Engage(s, CFG, clock=clock).complete_onboarding("u1", "pub2", step)
+        assert (await env.subs(s, clock).can_submit("u1", "pub2", "pancakes")).reasons == [
+            "not_read"
+        ]
+
+
+async def test_an_appeal_closed_at_the_complaints_desk_can_still_be_decided(env, db, clock):
+    await make_eligible(db, clock)
+    rej = await send(
+        env, clock, body="Only an idiot would bake this, I made it twice and it was awful."
+    )
+    async with db.session() as s:
+        await env.subs(s, clock).appeal(
+            "u1", rej.id, name="Asha", email="asha@example.com", message="I was quoting my aunt."
+        )
+    async with db.session() as s:
+        sub = await env.subs(s, clock).get(rej.id)
+        desk = ComplaintsDesk(s, config=DESK_CFG, clock=clock)
+        await desk.resolve(ORG, sub.appeal_complaint_id, STAFF, "Looked at it here.")
+    async with db.session() as s:
+        done = await env.subs(s, clock).resolve_appeal(
+            ORG, rej.id, STAFF, upheld=True, resolution="Reinstated."
+        )
+        assert done.status == "accepted"
+        assert await env.subs(s, clock).open_appeals(ORG) == []
+
+
+async def test_two_reviewers_cannot_both_decide_a_take(env, db, clock):
+    await make_eligible(db, clock)
+    sent = await send(env, clock, body="borderline: I made it twice and it browned both times.")
+    async with db.session() as s:
+        await env.subs(s, clock).get(sent.id)
+    async with db.session() as first:
+        await env.subs(first, clock).review(ORG, sent.id, STAFF, accept=True)
+
+        async def reject():
+            async with db.session() as second:
+                await env.subs(second, clock).review(ORG, sent.id, STAFF, accept=False, note="no")
+
+        late = asyncio.create_task(reject())
+        await asyncio.sleep(0.5)  # it must wait for the first decision, not act on the old row
+    with pytest.raises(SubmissionError, match="not waiting for review"):
+        await late
+    async with db.session() as s:
+        assert (await env.subs(s, clock).get(sent.id)).status == "accepted"
+
+
+async def test_a_take_sent_twice_at_once_is_refused_not_a_server_error(env, db, clock):
+    await make_eligible(db, clock)
+
+    async def submit(s):
+        return await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+
+    async def again():
+        async with db.session() as second:
+            await submit(second)
+
+    async with db.session() as first:
+        await submit(first)
+        late = asyncio.create_task(again())
+        await asyncio.sleep(0.5)  # it now waits on the first one's row
+    with pytest.raises(SubmissionError, match="just sent"):
+        await late
+
+
+async def test_a_take_the_check_never_finished_goes_to_a_person(env, db, clock):
+    from tsp.engage.jobs import queue_unchecked
+
+    await make_eligible(db, clock)
+    async with db.session() as s:
+        await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+
+    async def queued(**kw):
+        async with db.session() as s:
+            moved = await queue_unchecked(s, **kw)
+        async with db.session() as s:
+            waiting = await env.subs(s, clock).review_queue(ORG)
+            return moved, [t.reasons for t in waiting]
+
+    assert await queued() == (0, [])  # the check may still be running
+    later = datetime.now(UTC) + timedelta(hours=7)
+    assert await queued(now=later) == (1, [["the automatic check did not finish"]])
+    assert (await queued(now=later))[0] == 0
+
+
+async def test_a_take_whose_check_failed_is_queued_at_once(env, db, clock):
+    from tsp.engage.jobs import queue_unchecked
+
+    await make_eligible(db, clock)
+    async with db.session() as s:
+        take = await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+        await s.execute(
+            text("update pl_runs set status = 'failed' where id = :id"), {"id": take.run_id}
+        )
+    async with db.session() as s:
+        assert await queue_unchecked(s) == 1

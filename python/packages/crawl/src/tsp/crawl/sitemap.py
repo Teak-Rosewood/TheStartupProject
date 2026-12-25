@@ -21,7 +21,10 @@ class SitemapEntry:
 
 def _gunzip(data: bytes) -> bytes:
     d = zlib.decompressobj(31)
-    out = d.decompress(data, MAX_XML_BYTES + 1)
+    try:
+        out = d.decompress(data, MAX_XML_BYTES + 1)
+    except zlib.error as e:
+        raise FetchError(f"damaged gzip sitemap: {e}") from e
     if len(out) > MAX_XML_BYTES or d.unconsumed_tail:
         raise FetchError("sitemap too large when decompressed")
     return out

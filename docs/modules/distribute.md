@@ -15,7 +15,7 @@ Consent is not decided here: the notifier sends marketing mail only to people wh
 ## Search engines
 - `jsonld_article(item, lang, base_url, publisher=)`: `NewsArticle` with language, dates, authors and, for gated items, `isAccessibleForFree: false` and `hasPart.cssSelector` (the same markup `tsp.paywall` describes).
 - `sitemap(items, base_url, languages, lang=)`: one sitemap per language, every entry pointing at its translations with `xhtml:link`. `news_sitemap` lists items from the last two days. `sitemap_index` and `robots_txt` (with an option to ask AI training crawlers to stay out; robots.txt is a request, not enforcement).
-- Routes: `build_router(items, ...)` serves `/robots.txt`, `/sitemap.xml`, `/sitemap-<lang>.xml`, `/sitemap-news.xml`, plus social copy and card keys.
+- Routes: `build_router(items, ...)` serves `/robots.txt`, `/sitemap.xml`, `/sitemap-<lang>.xml`, `/sitemap-news.xml`, plus social copy and card keys (the card route answers only for the site's languages).
 
 ## Social posting
 Posting stays manual. `social_copy(item, lang, url, catalog)` returns ready-to-paste text for X (within 280 characters counting the link as 23), LinkedIn, Facebook and WhatsApp.

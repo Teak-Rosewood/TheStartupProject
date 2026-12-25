@@ -8,12 +8,14 @@ from cms_support import ORG, OTHER
 from sqlalchemy import select, text
 from tsp.audit import Actor, AuditLog
 from tsp.cms import (
+    CheckResult,
     CmsError,
     CmsService,
     Item,
     LifecycleConfig,
     Review,
     build_public_router,
+    default_registry,
     is_refreshable,
     register_jobs,
 )
@@ -86,6 +88,24 @@ async def test_the_first_publish_needs_no_note_but_a_republish_does(svc):
     )
     assert c["from_version"] == str(first) and c["to_version"] == str(done.published_version_id)
     assert "internal" not in str(c) and "typo" not in str(c)  # the internal note never leaves
+
+
+async def test_a_correction_keeps_the_original_publication_date(svc, clock):
+    item = await published(svc)
+    first = (await svc.get(ORG, item.id)).published_at
+    clock.at += timedelta(days=90)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes, fixed", body=BODY)
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    again = await svc.publish(ORG, item.id, BO, kind="correction", public_note="Less flour.")
+    assert again.published_at == first  # not news again
+    assert again.review_due_at > clock()  # but the review clock restarts from the correction
+    # taken down and published anew, it is a new publication
+    await svc.unpublish(ORG, item.id, "rewriting it", BO)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes, rewritten", body=BODY)
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    assert (await svc.publish(ORG, item.id, BO)).published_at == clock()
 
 
 async def test_a_scheduled_republish_carries_its_note(svc, session, clock):
@@ -451,3 +471,51 @@ async def test_editor_api_publish_needs_the_note_and_review_decisions(db, clock)
         assert (
             await c.post(f"/api/cms/items/{iid}/review", json={"decision": "living"})
         ).status_code == 403
+
+
+async def test_a_dropped_schedule_takes_its_correction_note_with_it(svc, clock):
+    item = await published(svc)
+    later = clock() + timedelta(hours=1)
+
+    async def scheduled():
+        await svc.submit(ORG, item.id, ANN)
+        await svc.approve(ORG, item.id, BO)
+        await svc.schedule(ORG, item.id, later, BO, kind="update", public_note="New photos.")
+
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")
+    await scheduled()
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v3", body=BODY, created_by="ann")
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    with pytest.raises(CmsError, match="needs a kind"):  # the note described v2
+        await svc.publish(ORG, item.id, BO)
+    await svc.schedule(ORG, item.id, later, BO, kind="update", public_note="New photos.")
+    await svc.unpublish(ORG, item.id, "withdrawn", BO)
+    assert "pending_correction" not in (await svc.get(ORG, item.id)).attrs
+
+
+async def test_one_item_that_cannot_publish_does_not_hold_back_the_others(session, clock):
+    class Broken:
+        name, blocking = "outside_service", True
+
+        async def run(self, ctx, item, version):
+            if item.slug == "waffles":
+                raise RuntimeError("the service is down")
+            return CheckResult(True)
+
+    checks = default_registry()
+    checks.register("*", Broken())
+    svc = CmsService(session, clock=clock, checks=checks)
+    ids = []
+    for n, slug in enumerate(("waffles", "pancakes")):
+        item = await svc.create(ORG, "recipe", slug, "ann")
+        await svc.save_version(ORG, item.id, "en", title=slug, body=BODY, created_by="ann")
+        await svc.submit(ORG, item.id, ANN)
+        await svc.approve(ORG, item.id, BO)
+        await svc.schedule(ORG, item.id, clock() + timedelta(minutes=n + 1), BO)
+        ids.append(item.id)
+    clock.at += timedelta(hours=1)
+    assert await svc.publish_due() == [ids[1]]
+    await scope_org(session, ORG)
+    assert (await svc.get(ORG, ids[0])).state == "scheduled"  # tried again next time
+    assert (await svc.get(ORG, ids[1])).state == "published"

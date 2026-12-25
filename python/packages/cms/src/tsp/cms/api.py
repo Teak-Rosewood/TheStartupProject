@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import math
+import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -30,6 +32,10 @@ class ItemBody(BaseModel):
     type: str
     slug: str = Field(min_length=1, max_length=200, pattern=r"^[a-z0-9][a-z0-9-]*$")
     primary_lang: str = "en"
+
+
+class TopicsBody(BaseModel):
+    topics: list[str] = Field(max_length=50)
 
 
 class VersionBody(BaseModel):
@@ -103,6 +109,7 @@ class ItemOut(BaseModel):
     review_due_at: datetime | None
     frozen_at: datetime | None
     frozen_reason: str | None
+    topics: list[str]
 
 
 class VersionSummary(BaseModel):
@@ -235,11 +242,34 @@ class PublicStorySummary(BaseModel):
     summary: str
     published_at: datetime | None
     reading_seconds: int
+    topics: list[str]
 
 
 class PublicStoryPage(BaseModel):
     stories: list[PublicStorySummary]
     total: int
+
+
+class PublicStoryList(BaseModel):
+    stories: list[PublicStorySummary]
+
+
+class TopicCount(BaseModel):
+    topic: str
+    count: int
+
+
+class PublicTopics(BaseModel):
+    topics: list[TopicCount] = Field(description="the most used first")
+
+
+class MonthCount(BaseModel):
+    month: str = Field(description="as 2026-12, in the publication's time zone")
+    count: int
+
+
+class PublicMonths(BaseModel):
+    months: list[MonthCount] = Field(description="newest first")
 
 
 class PublicStory(PublicStorySummary):
@@ -302,7 +332,7 @@ def _item(i: Item) -> ItemOut:
         current_version_id=str(i.current_version_id) if i.current_version_id else None,
         published_version_id=str(i.published_version_id) if i.published_version_id else None,
         publish_at=i.publish_at, lifecycle=i.lifecycle, review_due_at=i.review_due_at,
-        frozen_at=i.frozen_at, frozen_reason=i.frozen_reason,
+        frozen_at=i.frozen_at, frozen_reason=i.frozen_reason, topics=list(i.topics),
     )  # fmt: skip
 
 
@@ -431,6 +461,20 @@ def build_router(
             **_item(item).model_dump(),
             versions=[_summary(v) for v in vs],
             variants=[_variant(v) for v in variants],
+        )
+
+    @r.put("/items/{item_id}/topics")
+    async def topics(
+        item_id: uuid.UUID,
+        body: TopicsBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> ItemOut:
+        """Replace the story's topics: at most 10, each at most 40 characters, kept in lowercase.
+        Readers see the change at once, without review."""
+        actor = need(p, "editor")
+        return _item(
+            await call(service_factory(s).set_topics(p.org_id, item_id, body.topics, actor))
         )
 
     @r.post("/items/{item_id}/variants/{lang}/ready")
@@ -719,6 +763,38 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
     )
 
 
+# Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
+_NOT_XML = dict.fromkeys(
+    [c for c in range(0x20) if chr(c) not in "\t\n\r"] + [*range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
+)
+
+
+def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
+    from email.utils import format_datetime
+    from xml.sax.saxutils import escape
+
+    def clean(value: str) -> str:
+        return escape(value.translate(_NOT_XML))
+
+    base = base_url.rstrip("/")
+    items = "".join(
+        f"<item><title>{clean(v.title)}</title><link>{clean(f'{base}/{i.slug}')}</link>"
+        f'<guid isPermaLink="false">{i.id}</guid>'
+        + (f"<pubDate>{format_datetime(i.published_at)}</pubDate>" if i.published_at else "")
+        + "".join(f"<category>{clean(t)}</category>" for t in i.topics)
+        + f"<description>{clean(v.summary)}</description></item>"
+        for i, v in stories
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<rss version="2.0"><channel><title>{clean(title)}</title><link>{clean(base_url)}</link>'
+        f"<description>{clean(title)}</description>{items}</channel></rss>"
+    )
+
+
+# A year of 1900 to 2199, so that the end of the month is still a date.
+_MONTH = r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$"
+
 _RSS: dict[int | str, dict[str, Any]] = {
     200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}}
 }
@@ -730,17 +806,23 @@ def build_public_router(
     *,
     base_url: str,
     title: str = "Corrections and updates",
+    stories_title: str = "Latest stories",
     service_factory: Callable[[AsyncSession], CmsService] = CmsService,
     access: Callable[..., Any] | None = None,
     preview_blocks: int = 2,
+    timezone: str = "UTC",
 ) -> APIRouter:
     """Unauthenticated routes for readers: published stories and the corrections log (with RSS).
     ``org`` is the publishing organization (a fixed id, or a function of the request such as the
     Host header). Only published items appear, and never a draft, an internal note or who saved it.
 
-    ``GET /public/cms/stories`` lists published stories, newest first; ``GET
+    ``GET /public/cms/stories`` lists published stories, newest first, and searches them (``q``)
+    or narrows them by ``type``, ``topic`` and ``month``; ``GET
     /public/cms/stories/{slug}?lang=`` returns one (its published variant in ``lang`` when there is
-    one, else the primary language). Nothing here writes content.
+    one, else the primary language), and ``.../related`` the stories that share its topics.
+    ``GET /public/cms/stories.rss?topic=`` is the newest 30 as a feed (titles and summaries only,
+    linking to ``base_url/slug``). ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
+    ``timezone`` (an IANA name). Nothing here writes content.
 
     ``access`` is an optional FastAPI dependency that returns a :data:`StoryCheck`: given the story
     about to be served, it says whether this reader gets all of it (a paywall), and may record the
@@ -749,6 +831,18 @@ def build_public_router(
     one they are cacheable for a minute."""
     r = APIRouter(prefix="/public/cms")
     check_dependency = access or _no_check
+    zone = ZoneInfo(timezone)  # an unknown name fails at startup, not on a reader's request
+    # With a paywall, search only what every reader is sent anyway.
+    search_blocks = None if access is None else max(0, preview_blocks)
+
+    def month_range(month: str) -> tuple[datetime, datetime]:
+        year, number = int(month[:4]), int(month[5:])
+        start = datetime(year, number, 1, tzinfo=zone)
+        end = datetime(year + number // 12, number % 12 + 1, 1, tzinfo=zone)
+        return start, end
+
+    def browse_cache(resp: Response) -> None:
+        resp.headers["Cache-Control"] = "public, max-age=60"
 
     def org_of(request: Request) -> str:
         return org(request) if callable(org) else org
@@ -775,6 +869,7 @@ def build_public_router(
             "summary": v.summary,
             "published_at": item.published_at,
             "reading_seconds": reading_seconds(v.body or []),
+            "topics": list(item.topics),
         }
 
     @r.get("/stories")
@@ -782,16 +877,49 @@ def build_public_router(
         request: Request,
         response: Response,
         type: Annotated[list[str] | None, Query()] = None,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        q: Annotated[
+            str | None,
+            Query(
+                max_length=200, description="words that must all appear, in the primary language"
+            ),
+        ] = None,
+        month: Annotated[str | None, Query(pattern=_MONTH)] = None,
         limit: Annotated[int, Query(ge=1, le=50)] = 20,
         offset: Annotated[int, Query(ge=0)] = 0,
         s: AsyncSession = Depends(session),
     ) -> PublicStoryPage:
+        start, end = month_range(month) if month else (None, None)
         rows, total = await service_factory(s).list_published(
-            org_of(request), types=type or (), limit=limit, offset=offset
+            org_of(request),
+            types=type or (),
+            topics=topic or (),
+            words=unicodedata.normalize("NFC", q or "").split()[:8],
+            search_blocks=search_blocks,
+            published_from=start,
+            published_before=end,
+            limit=limit,
+            offset=offset,
         )
-        response.headers["Cache-Control"] = "public, max-age=60"
+        browse_cache(response)
         return PublicStoryPage.model_validate(
             {"stories": [summary(i, v) for i, v in rows], "total": total}
+        )
+
+    @r.get("/stories.rss", response_class=Response, responses=_RSS)
+    async def stories_rss(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        rows, _ = await service_factory(s).list_published(
+            org_of(request), topics=topic or (), limit=30
+        )
+        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
+        return Response(
+            _stories_rss(name, base_url, rows),
+            media_type="application/rss+xml",
+            headers={"Cache-Control": "public, max-age=300"},
         )
 
     @r.get("/stories/{slug}")
@@ -838,6 +966,46 @@ def build_public_router(
             "public, max-age=60" if access is None else "private, no-store"
         )
         return PublicStory.model_validate(out)
+
+    @r.get("/stories/{slug}/related")
+    async def related(
+        slug: str,
+        request: Request,
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=12)] = 3,
+        s: AsyncSession = Depends(session),
+    ) -> PublicStoryList:
+        cms, org_id = service_factory(s), org_of(request)
+        try:
+            item = await cms.by_slug(org_id, slug)
+        except LookupError as e:
+            raise HTTPException(404, "not found") from e
+        if item.state != "published" or item.published_version_id is None:
+            raise HTTPException(404, "not found")
+        rows = await cms.related(item, limit=limit)
+        browse_cache(response)
+        return PublicStoryList.model_validate({"stories": [summary(i, v) for i, v in rows]})
+
+    @r.get("/topics")
+    async def topics(
+        request: Request, response: Response, s: AsyncSession = Depends(session)
+    ) -> PublicTopics:
+        rows = await service_factory(s).published_topics(org_of(request))
+        browse_cache(response)
+        return PublicTopics(topics=[TopicCount(topic=t, count=n) for t, n in rows])
+
+    @r.get("/months")
+    async def months(
+        request: Request,
+        response: Response,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        s: AsyncSession = Depends(session),
+    ) -> PublicMonths:
+        rows = await service_factory(s).published_months(
+            org_of(request), timezone=timezone, topics=topic or ()
+        )
+        browse_cache(response)
+        return PublicMonths(months=[MonthCount(month=m, count=n) for m, n in rows])
 
     @r.get("/corrections")
     async def feed(

@@ -18,6 +18,30 @@ export function createAuth(cfg: AppConfig): UserManager {
   });
 }
 
+const RENEW_BEFORE_SECONDS = 60;
+const renewing = new WeakMap<UserManager, Promise<User | null>>();
+
+/**
+ * The signed-in person, with tokens that are still good. They last an hour and the refresh token far
+ * longer, so ones that have run out (or are about to) are renewed here, without leaving the page.
+ * Null when nobody is signed in or the sign-in can no longer be renewed.
+ */
+export async function currentUser(auth: UserManager): Promise<User | null> {
+  const user = await auth.getUser();
+  if (!user || (!user.expired && (user.expires_in ?? Infinity) > RENEW_BEFORE_SECONDS)) return user;
+  if (!user.refresh_token) return user.expired ? null : user;
+  let pending = renewing.get(auth);
+  if (!pending) {
+    // One renewal however many calls are waiting. If it fails, keep tokens that have not run out yet.
+    pending = auth
+      .signinSilent()
+      .catch(() => (user.expired ? null : user))
+      .finally(() => renewing.delete(auth));
+    renewing.set(auth, pending);
+  }
+  return pending;
+}
+
 export function logoutUrl(cfg: AppConfig): string {
   const q = new URLSearchParams({ client_id: cfg.clientId, logout_uri: `${window.location.origin}/app/` });
   return `${cfg.hostedLoginUrl}/logout?${q}`;

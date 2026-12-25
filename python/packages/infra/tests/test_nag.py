@@ -24,6 +24,15 @@ def test_unacknowledged_resource_fails_synth():
         app.synth()
 
 
+def test_aws_solutions_checks_pass_with_bedrock():
+    from tsp.infra.config import AiConfig
+
+    app = new_app()
+    AppStage(app, "t", config=make_config(ai=AiConfig(provider_keys=["BEDROCK_KEY"])))
+    enable_checks(app)
+    app.synth()
+
+
 def test_aws_solutions_checks_pass_with_dr():
     from tsp.infra import DrConfig
 

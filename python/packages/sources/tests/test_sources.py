@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import AuditLog
+from tsp.crawl import HttpFetcher
 from tsp.db import scope_org
 from tsp.sources import (
     ApiPage,
@@ -15,6 +16,7 @@ from tsp.sources import (
     Item,
     JsonApiStrategy,
     PaidApiStrategy,
+    SitemapStrategy,
     SourceChecks,
     SourceRunner,
     Strategy,
@@ -413,3 +415,148 @@ async def test_operator_routes_cover_every_organizations_sources(db, owner):
         listed = (await c.get("/api/sources")).json()
         assert {x["key"] for x in listed} == {"shared", "ours", "theirs"}
         assert (await c.get("/api/sources/theirs/runs")).json() == []
+
+
+async def stored_cursor(owner):
+    async with owner.session() as s:
+        row = await s.get(Cursor, (1, "things"))
+        return row.value if row else None
+
+
+async def test_newest_first_crash_does_not_skip_older_items(db, owner, store, cache, http):
+    await add_source(owner, strategies=["scrape"])
+    crashing = Scripted(items(6)[::-1], crash_after=3)
+    runner = make_runner(db, store, cache, http, {"scrape": crashing}, batch_size=2)
+    with pytest.raises(RuntimeError):
+        await runner.sync("demo")
+    assert await stored_cursor(owner) is None  # id0..id3 are still to come
+
+    runner = make_runner(db, store, cache, http, {"scrape": Scripted(items(6)[::-1])})
+    await runner.sync("demo")
+    async with owner.session() as s:
+        ids = (await s.execute(select(ItemRow.external_id))).scalars().all()
+        assert sorted(ids) == [f"id{i}" for i in range(6)]
+    assert await stored_cursor(owner) == day(6).isoformat()
+
+
+async def test_fallback_after_newest_first_failure_starts_over(db, owner, store, cache, http):
+    await add_source(owner)
+    scrape = Scripted(items(5)[::-1], fail_after=3)
+    api = Scripted(items(5))
+    runner = make_runner(db, store, cache, http, {"scrape": scrape, "api_free": api})
+    await runner.sync("demo")
+    assert api.calls == [None]
+    assert await stored_cursor(owner) == day(5).isoformat()
+
+
+async def test_cursor_compares_instants_not_text(db, owner, store, cache, http):
+    await add_source(owner, strategies=["scrape"])
+    early = datetime.fromisoformat("2026-01-05T15:00:00+00:00")
+    late = datetime.fromisoformat("2026-01-05T10:00:00-08:00")  # 18:00 UTC
+    two = items(2)
+    two[0].updated_at, two[1].updated_at = early, late
+    runner = make_runner(db, store, cache, http, {"scrape": Scripted(two)})
+    await runner.sync("demo")
+    assert await stored_cursor(owner) == late.isoformat()
+
+
+def urlset(*entries):
+    urls = "".join(
+        f"<url><loc>https://demo.test{path}</loc>"
+        + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+        + "</url>"
+        for path, lastmod in entries
+    )
+    return f"<urlset>{urls}</urlset>".encode()
+
+
+def news_page(site, path):
+    body = f"<!doctype html><html><body><article><p>{path} story</p></article></body></html>"
+    site.routes[path] = (200, "text/html", body.encode())
+
+
+def sitemap_runner(db, store, cache, http, **kw):
+    return make_runner(db, store, cache, http, {"scrape": SitemapStrategy()}, **kw)
+
+
+async def stored_urls(owner):
+    async with owner.session() as s:
+        rows = (await s.execute(select(ItemRow.url))).scalars().all()
+    return sorted(u.removeprefix("https://demo.test") for u in rows)
+
+
+async def test_sitemap_picks_up_a_page_published_later_the_same_day(
+    db, owner, store, cache, http, site
+):
+    await add_source(owner, strategies=["scrape"], robots_ok=True, rate_limit_rps=1000)
+    news_page(site, "/a")
+    news_page(site, "/b")
+    site.routes["/sitemap.xml"] = (200, "application/xml", urlset(("/a", "2026-01-05")))
+    runner = sitemap_runner(db, store, cache, http)
+    await runner.sync("demo")
+    site.routes["/sitemap.xml"] = (
+        200,
+        "application/xml",
+        urlset(("/b", "2026-01-05"), ("/a", "2026-01-05"), ("/old", "2026-01-04")),
+    )
+    await runner.sync("demo")
+    assert await stored_urls(owner) == ["/a", "/b"]
+    assert "/old" not in site.log
+
+
+async def test_sitemap_reads_oldest_first_and_passes_over_dead_pages(
+    db, owner, store, cache, http, site
+):
+    await add_source(owner, strategies=["scrape"], robots_ok=True, rate_limit_rps=1000)
+    site.routes["/robots.txt"] = (200, "text/plain", b"User-agent: *\nDisallow: /private\n")
+    news_page(site, "/new")
+    news_page(site, "/old")
+    site.routes["/sitemap.xml"] = (
+        200,
+        "application/xml",
+        urlset(
+            ("/new", "2026-01-09T00:00:00Z"),
+            ("/private/x", "2026-01-03T00:00:00Z"),
+            ("/deleted", "2026-01-02T00:00:00Z"),
+            ("/old", "2026-01-01T00:00:00Z"),
+        ),
+    )
+    res = await sitemap_runner(db, store, cache, http).sync("demo")
+    assert res.streams[0].status == "ok"
+    assert await stored_urls(owner) == ["/new", "/old"]
+    pages = [p for p in site.log if p not in ("/robots.txt", "/sitemap.xml")]
+    assert pages == ["/old", "/deleted", "/new"]
+
+
+async def test_a_dropped_connection_is_retried_then_falls_back(db, owner, store, cache):
+    calls = []
+
+    def handler(request):
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, content=b"User-agent: *\nAllow: /\n")
+        calls.append(request.url.path)
+        if request.url.path == "/down" or calls.count("/flaky") < 2:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, content=b"ok")
+
+    async def resolve(host):
+        return ["93.184.216.34"]
+
+    class Reads:
+        def __init__(self, path):
+            self.path = path
+
+        async def available(self, ctx):
+            return True
+
+        async def fetch(self, ctx, stream, since):
+            raw = await ctx.get_raw(f"https://demo.test{self.path}")
+            yield Item(external_id=self.path, content=raw.body)
+
+    http = HttpFetcher(httpx.AsyncClient(transport=httpx.MockTransport(handler)), resolver=resolve)
+    await add_source(owner, rate_limit_rps=1000)
+    runner = make_runner(
+        db, store, cache, http, {"scrape": Reads("/down"), "api_free": Reads("/flaky")}
+    )
+    result = (await runner.sync("demo")).streams[0]
+    assert (result.strategy_used, result.status, result.items_new) == ("api_free", "ok", 1)

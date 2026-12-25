@@ -65,6 +65,10 @@ class Uploads(Construct):
                 resources=[self.bucket.arn_for_objects("uploads/*")],
             )
         )
+        # Without it S3 answers 403, not 404, for an upload that has not arrived.
+        role.add_to_principal_policy(
+            iam.PolicyStatement(actions=["s3:ListBucket"], resources=[self.bucket.bucket_arn])
+        )
 
 
 class AiGateway(Construct):
@@ -85,6 +89,23 @@ class AiGateway(Construct):
             )
             for name in a.provider_keys:
                 self.secrets[name] = ecs.Secret.from_secrets_manager(sec, name)
+        self.bedrock_models = [
+            cdk.Stack.of(self).format_arn(
+                service="bedrock",
+                account="",
+                resource="foundation-model",
+                resource_name=family,
+                arn_format=cdk.ArnFormat.SLASH_RESOURCE_NAME,
+            )
+            # The families the Bedrock provider can call.
+            for family in ("amazon.titan-embed-*", "cohere.embed-*")
+        ]
+
+    def grant_bedrock(self, role: iam.IRole) -> None:
+        """``BEDROCK_KEY`` switches AWS Bedrock on, and it signs in as the task role."""
+        role.add_to_principal_policy(
+            iam.PolicyStatement(actions=["bedrock:InvokeModel"], resources=self.bedrock_models)
+        )
 
 
 class Vector(Construct):

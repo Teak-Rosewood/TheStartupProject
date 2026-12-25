@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { formatDate } from "./format.js";
 import type { Eligibility, Take, TakeActions } from "./types.js";
 
@@ -70,19 +70,26 @@ export function Takes({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
+  const latest = useRef(0);
 
   const load = useCallback(
     async (offset: number) => {
+      // Only the newest request may draw: an older, slower answer is for another side or article.
+      const request = ++latest.current;
       setLoading(true);
       setError(null);
+      if (!offset) setItems([]);
       try {
         const page = await actions.takes(itemId, { side, limit: pageSize, offset });
+        if (request !== latest.current) return;
         setItems((prev) => (offset ? [...prev, ...page.items] : page.items));
         setTotal(page.total);
       } catch (e) {
+        if (request !== latest.current) return;
+        setTotal(0);
         setError((e as Error).message || l.failed);
       } finally {
-        setLoading(false);
+        if (request === latest.current) setLoading(false);
       }
     },
     [actions, itemId, side, pageSize],
@@ -135,7 +142,7 @@ export function Takes({
         </button>
       )}
       {signedIn ? (
-        <TakeForm itemId={itemId} actions={actions} sides={sides} eligibilityKey={eligibilityKey} labels={l} />
+        <TakeForm key={itemId} itemId={itemId} actions={actions} sides={sides} eligibilityKey={eligibilityKey} labels={l} />
       ) : (
         <div className="tsp-reader-signin">{signInPrompt ?? <p>{l.signIn}</p>}</div>
       )}

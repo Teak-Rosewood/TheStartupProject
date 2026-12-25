@@ -23,6 +23,8 @@ Collects interest signals for a set of topics, scores them against a 28-day base
 
 Write your own by implementing `name` and `collect`. A signal that raises is logged and skipped; the others still run.
 
+Each run re-reads the last day and replaces what it had stored for that period. A source that only lists its latest items (the feed, emerging-term and search-trend signals) keeps the larger of the stored and the new reading for each hour instead, so items that have left a feed are still counted. Set `rolls_off = True` on a signal of your own that reads such a source.
+
 ## Scoring
 
 For each topic, signal and region (the `region` of each point; `""` when a signal has none), the value for a day is the sum of its points in the 24 hours ending at the end of that UTC day, each halved for every 12 hours of age, so a burst this morning outweighs the same burst last night. The z-score compares that with the same measure for each of the previous 28 days. Details that matter:

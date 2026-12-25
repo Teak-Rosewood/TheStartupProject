@@ -52,7 +52,11 @@ export function ArticlePage({
 }: ArticlePageProps) {
   const l = { ...ARTICLE_LABELS, ...labels };
   const body = useRef<HTMLDivElement>(null);
-  useReadingProgress(body, onProgress, { enabled: !!onProgress && !preview, intervalMs: progressIntervalMs });
+  useReadingProgress(body, onProgress, {
+    enabled: !!onProgress && !preview,
+    intervalMs: progressIntervalMs,
+    contentKey: article.title, // a router keeps this component for the next article
+  });
   const disclosures = (article.disclosures ?? []).filter((d) => str(d.text));
   const updatedAt = article.updatedAt ?? corrections[0]?.at;
 

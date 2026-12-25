@@ -14,7 +14,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from tsp.accounts import Accounts
 from tsp.audit import Actor, record
-from tsp.compliance import Compliance, DataRequest
+from tsp.compliance import OPEN_DELETION, Compliance, DataRequest
 from tsp.flags import Flags, FlagUpdate
 from tsp.flags import service as flag_service
 from tsp.payments import Payments, export_csv
@@ -56,7 +56,9 @@ def make_view(
                     (
                         await s.execute(
                             select(DataRequest)
-                            .where(DataRequest.kind == "delete", DataRequest.status == "pending")
+                            .where(
+                                DataRequest.kind == "delete", DataRequest.status.in_(OPEN_DELETION)
+                            )
                             .order_by(DataRequest.scheduled_for)
                             .limit(50)
                         )
@@ -181,8 +183,11 @@ def make_view(
                             reason=reason,
                             request=request,
                         )
-                        if compliance and compliance.identity and action == "disable_user":
-                            await compliance.identity.disable(sub)
+                        if compliance and compliance.identity:
+                            if action == "disable_user":
+                                await compliance.identity.disable(sub)
+                            else:
+                                await compliance.identity.enable(sub)
                     elif action == "sign_out_user":
                         if compliance and compliance.identity:
                             await compliance.identity.sign_out(sub)
@@ -203,7 +208,7 @@ def make_view(
                                     select(DataRequest).where(
                                         DataRequest.user_sub == sub,
                                         DataRequest.kind == "delete",
-                                        DataRequest.status == "pending",
+                                        DataRequest.status.in_(OPEN_DELETION),
                                     )
                                 )
                             )
@@ -213,7 +218,11 @@ def make_view(
                         if req is None:
                             return "no pending deletion for that user", False
                         if action == "execute_deletion":
-                            await compliance.execute_deletion(s, req, actor=actor)
+                            try:
+                                await compliance.execute_deletion(s, req, actor=actor)
+                            except Exception:
+                                await s.commit()  # keep the record of the failed attempt
+                                raise
                         else:
                             await compliance.cancel_delete(s, sub, request=request)
                         await record(
@@ -268,11 +277,11 @@ def make_finance_view(engine: AsyncEngine) -> type[BaseView]:
     return FinanceToolsView
 
 
-def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
+def make_metrics_view(engine: AsyncEngine, provider_prices: str = "") -> type[BaseView]:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
 
-    def inr(minor: int) -> str:
-        return f"INR {minor / 100:,.0f}"
+    def money(currency: str, minor: int) -> str:
+        return f"{currency} {minor / 100:,.0f}"
 
     class MetricsView(BaseView):
         name = "Metrics"
@@ -286,24 +295,56 @@ def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
                 return Response("forbidden", status_code=403)
             from tsp.growth import metrics
 
+            prices_error = ""
+            try:
+                prices = metrics.parse_prices(provider_prices)
+            except ValueError as exc:
+                prices, prices_error = {}, f"AI_PROVIDER_PRICES is not usable: {exc}"
             async with sessions() as s:
+                usage = await metrics.usage_by_org(s, prices)
                 o = await metrics.overview(s)
                 signups = await metrics.signups_by_day(s, 30)
                 events = await metrics.top_events(s, 7)
+            totals = {"INR": o, **o["other_currencies"]}
+
+            def card(label: str, key: str) -> tuple[str, str]:
+                return label, " + ".join(money(c, v[key]) for c, v in totals.items())
+
             cards = [
-                ("MRR", inr(o["mrr"])),
-                ("ARR", inr(o["arr"])),
-                ("ARPU", inr(o["arpu"])),
+                card("MRR", "mrr"),
+                card("ARR", "arr"),
+                card("ARPU", "arpu"),
                 ("Active subscriptions", o["active_subscriptions"]),
                 ("Churn (30 days)", f"{o['churn_30d_percent']}%"),
-                ("Revenue (30 days)", inr(o["revenue_30d"])),
-                ("Refunded (30 days)", inr(o["refunded_30d"])),
+                card("Revenue (30 days)", "revenue_30d"),
+                card("Refunded (30 days)", "refunded_30d"),
                 ("Users", o["users_total"]),
                 ("Sign-ups (7 / 30 days)", f"{o['signups_7d']} / {o['signups_30d']}"),
                 ("Waitlist (confirmed / total)", f"{o['leads_confirmed']} / {o['leads_total']}"),
             ]
             return await self.templates.TemplateResponse(
-                request, "metrics.html", {"cards": cards, "signups": signups, "events": events}
+                request,
+                "metrics.html",
+                {
+                    "cards": cards,
+                    "signups": signups,
+                    "events": events,
+                    "prices_error": prices_error,
+                    "usage": [
+                        {
+                            "name": u.name,
+                            "calls": u.calls,
+                            "tokens_in": u.tokens_in,
+                            "tokens_out": u.tokens_out,
+                            "credits": u.credits,
+                            "cost": f"USD {u.cost_usd:,.2f}" if prices else "no prices set",
+                            "partial": bool(prices and u.unpriced_tokens),
+                            "revenue": " + ".join(money(c, v) for c, v in sorted(u.revenue.items()))
+                            or "none",
+                        }
+                        for u in usage
+                    ],
+                },
             )
 
     return MetricsView

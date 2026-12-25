@@ -13,13 +13,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cache import Cache
 from tsp.db import Database, adopt_org, rescope_all_orgs, rescope_org, scope_org
-from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
+from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job, release_key
 from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
 
 from .chain import needs_render
 from .config import MAX_PAGES_HARD_CAP, MAX_PATTERNS, CrawlSettings
-from .errors import CrawlError, FetchError, RateLimited, UnsafeURL
+from .errors import (
+    CrawlError,
+    FetchError,
+    RateLimited,
+    TooLarge,
+    TooManyRedirects,
+    UnsafeURL,
+    UnsupportedContentType,
+)
 from .fetch_http import HttpFetcher
 from .models import CrawlPage, CrawlSource
 from .page import Fetcher, NotModified, Page, content_hash
@@ -27,7 +35,7 @@ from .politeness import DomainLimiter
 from .render_api import RenderResult
 from .robots import RobotsCache
 from .sitemap import parse_sitemap
-from .urls import normalise
+from .urls import normalise, try_normalise
 
 PLAN_JOB, FETCH_JOB, REFRESH_JOB, PURGE_JOB = (
     "crawl.plan",
@@ -53,6 +61,16 @@ def in_scope(seed_url: str, include: list[str], exclude: list[str], url: str) ->
     if include and not any(fnmatch.fnmatchcase(url, g) for g in include):
         return False
     return not any(fnmatch.fnmatchcase(url, g) for g in exclude)
+
+
+def _same_site(seed_url: str, final_url: str) -> bool:
+    """Whether a redirect stayed on the seed's host. ``www.`` is ignored: sites move between the
+    two forms."""
+    # normalise() first: a redirect may name the same host in Unicode or with a trailing dot.
+    seed, final = (urlsplit(try_normalise(u) or "").hostname for u in (seed_url, final_url))
+    if not seed or not final:
+        return False
+    return seed.removeprefix("www.") == final.removeprefix("www.")
 
 
 def _patterns(name: str, value: list[str] | None) -> list[str]:
@@ -143,7 +161,9 @@ class CrawlService:
             raise BadRequest("render must be never, auto or always")
         if not (0 <= max_depth <= 10) or not (1 <= max_pages <= MAX_PAGES_HARD_CAP):
             raise BadRequest(f"max_depth 0-10 and max_pages 1-{MAX_PAGES_HARD_CAP}")
-        seed_url = normalise(seed_url)
+        if (seed := try_normalise(seed_url)) is None:
+            raise BadRequest("seed_url: malformed URL")
+        seed_url = seed
         for label, url in (("seed_url", seed_url), ("sitemap_url", sitemap_url)):
             if url is None:
                 continue
@@ -255,6 +275,9 @@ class CrawlService:
             target=("crawl_source", source_id),
             request=request,
         )
+        await self._enqueue_purge(session, source_id)
+
+    async def _enqueue_purge(self, session: AsyncSession, source_id: str) -> None:
         await enqueue(
             session, PURGE_JOB, {"source_id": source_id}, unique_key=f"crawl.purge:{source_id}"
         )
@@ -267,7 +290,8 @@ class CrawlService:
     # -- jobs --------------------------------------------------------------------------------
 
     async def refresh_due(self) -> int:
-        """Queue a plan for each active source whose refresh interval has passed."""
+        """Queue a plan for each active source whose refresh interval has passed, and a purge for
+        each deleted source that is still here."""
         now = datetime.now(UTC)
         n = 0
         async with self._session() as s:
@@ -283,6 +307,11 @@ class CrawlService:
                 if due:
                     await self._enqueue_plan(s, src.id, f"refresh-{_slot(now, 3600)}")
                     n += 1
+            # A purge that used up its attempts would leave the source's documents searchable.
+            unpurged = select(CrawlSource.id).where(CrawlSource.status == "deleting")
+            for source_id in (await s.execute(unpurged)).scalars().all():
+                await release_key(s, f"crawl.purge:{source_id}")
+                await self._enqueue_purge(s, source_id)
         return n
 
     async def _sitemap_urls(self, src: CrawlSource) -> list[str]:
@@ -298,11 +327,13 @@ class CrawlService:
                 if raw.status >= 400:
                     continue
                 for e in parse_sitemap(raw.body):
+                    if (loc := try_normalise(e.loc)) is None:
+                        continue
                     if e.is_sitemap:
                         if depth < 2:
-                            queue.append((e.loc, depth + 1))
+                            queue.append((loc, depth + 1))
                     else:
-                        out.append(normalise(e.loc))
+                        out.append(loc)
             except CrawlError:
                 continue  # a broken sitemap must not stop the crawl from the seed
         return out
@@ -465,7 +496,9 @@ class CrawlService:
                 return "gone", e.status
             if e.status is not None:
                 await limiter.report(host, e.status)
-            transient = e.status is None or e.status == 429 or e.status >= 500
+            # An image, a redirect loop or an oversized file will be the same next time.
+            permanent = isinstance(e, TooLarge | TooManyRedirects | UnsupportedContentType)
+            transient = not permanent and (e.status is None or e.status == 429 or e.status >= 500)
             return "error", (str(e), e.status, transient)
         except CrawlError as e:
             return "error", (str(e), None, False)
@@ -520,6 +553,11 @@ class CrawlService:
         await record_usage(
             s, org_id=job.org_id, kind="crawl.page", units_in=1, source_id=job.source_id
         )
+        if not _same_site(job.seed_url, got.final_url):
+            page.status, page.error = "error", "redirected off the source's host"
+            page.etag = page.last_modified = None  # or a 304 would later pass for a good copy
+            await self._release_document(s, page)
+            return
         if not got.markdown.strip():
             page.status, page.error = "error", "no extractable text"
             return

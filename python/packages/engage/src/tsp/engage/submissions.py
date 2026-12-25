@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cms import CmsError, Complaint, ComplaintsDesk
@@ -88,7 +89,7 @@ class Submissions:
         remaining = await self.onboarding.remaining(user_id, org_id)
         if remaining:
             reasons.append("onboarding_incomplete")
-        if not await self.receipts.is_read(user_id, item_id, self.cfg.read_policy):
+        if not await self.receipts.is_read(user_id, item_id, self.cfg.read_policy, org_id=org_id):
             reasons.append("not_read")
         return Eligibility(not reasons, reasons, remaining)
 
@@ -134,7 +135,11 @@ class Submissions:
                 body=body,
                 author_name=author_name[:80],
             )
-            self.s.add(sub)
+            try:
+                async with self.s.begin_nested():
+                    self.s.add(sub)
+            except IntegrityError as e:  # the same take, sent a moment ago and saved first
+                raise SubmissionError("this take was just sent; reload to see it") from e
         elif sub.status in ("accepted", "appealed"):
             raise SubmissionError(f"this take is {sub.status} and can no longer be edited")
         else:
@@ -165,6 +170,12 @@ class Submissions:
             raise LookupError("no such submission")
         return sub
 
+    async def _locked(self, submission_id: uuid.UUID) -> Submission:
+        """:meth:`get`, holding the row: a second decision waits and then sees the first."""
+        sub = await self.get(submission_id)
+        await self.s.refresh(sub, with_for_update=True)
+        return sub
+
     # -- human review of flagged takes -----------------------------------------------------------------
 
     async def review_queue(self, org_id: str, limit: int = 100) -> list[Submission]:
@@ -184,7 +195,7 @@ class Submissions:
     async def review(
         self, org_id: str, submission_id: uuid.UUID, actor: Actor, accept: bool, note: str = ""
     ) -> Submission:
-        sub = await self.get(submission_id)
+        sub = await self._locked(submission_id)
         if sub.org_id != org_id or sub.status != "pending" or not sub.needs_review:
             raise SubmissionError("this take is not waiting for review")
         if not accept and not note.strip():
@@ -213,7 +224,7 @@ class Submissions:
         """Open a complaint about a rejection. One appeal per take."""
         if self.desk is None:
             raise SubmissionError("appeals are not configured")
-        sub = await self.get(submission_id)
+        sub = await self._locked(submission_id)
         if sub.user_id != user_id:
             raise LookupError("no such submission")
         if sub.status != "rejected":
@@ -247,8 +258,9 @@ class Submissions:
         self, org_id: str, submission_id: uuid.UUID, actor: Actor, *, upheld: bool, resolution: str
     ) -> Submission:
         """Decide an appeal: ``upheld`` accepts the take (and pays its points), otherwise it stays rejected.
-        The linked complaint is closed with the same resolution text."""
-        sub = await self.get(submission_id)
+        The linked complaint is closed with the same resolution text, unless the complaints desk
+        already closed it."""
+        sub = await self._locked(submission_id)
         if (
             sub.org_id != org_id
             or sub.status != "appealed"
@@ -256,8 +268,12 @@ class Submissions:
             or self.desk is None
         ):
             raise SubmissionError("this take has no open appeal")
+        if not resolution.strip():
+            raise SubmissionError("say what was decided")
         try:
-            await self.desk.resolve(org_id, sub.appeal_complaint_id, actor, resolution)
+            complaint = await self.desk.get(org_id, sub.appeal_complaint_id)
+            if complaint.closed_at is None:
+                await self.desk.resolve(org_id, complaint.id, actor, resolution)
         except (CmsError, LookupError) as e:
             raise SubmissionError(str(e)) from e
         sub.decided_at = self.now()

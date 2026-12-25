@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from .page import Page
 
@@ -31,13 +31,21 @@ def normalise(url: str) -> str:
     return urlunsplit((scheme, netloc, p.path or "/", urlencode(query), ""))
 
 
+def try_normalise(url: str, base: str = "") -> str | None:
+    """``normalise`` for a link found on a page: ``None`` if it is too malformed to be a URL."""
+    try:
+        return normalise(urljoin(base, url) if base else url)
+    except ValueError:
+        return None
+
+
 def canonical(page: Page) -> str:
     """The page's own ``rel=canonical`` if it names the same host, else its final URL.
 
     A cross-host canonical is ignored so a page cannot redirect our identity for it elsewhere."""
     final = normalise(page.final_url)
     if page.canonical_url:
-        cand = normalise(page.canonical_url)
-        if urlsplit(cand).netloc == urlsplit(final).netloc:
+        cand = try_normalise(page.canonical_url)
+        if cand and urlsplit(cand).netloc == urlsplit(final).netloc:
             return cand
     return final

@@ -28,3 +28,6 @@ def configure_logging(level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    # httpx logs every request URL at INFO, query string included, and some URLs are secrets
+    # (webhook addresses). Failures still show through the caller's own logging.
+    logging.getLogger("httpx").setLevel(max(level, logging.WARNING))

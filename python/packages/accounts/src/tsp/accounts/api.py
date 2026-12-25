@@ -241,12 +241,16 @@ def build(
 
     async def account(claims: Any = Depends(user), s: AsyncSession = Depends(session)) -> User:
         raw = getattr(claims, "raw", {}) or {}
+        email = claims.email or raw.get("email")
+        verified = raw.get("email_verified") in (True, "true")
+        provider = provider_of(raw, getattr(claims, "username", None))
+        if sso is not None and provider is not None and email and not verified:
+            # The user pool marks a connection's address unverified unless the identity provider
+            # says otherwise (SAML never does here). On a domain the organization has proved it
+            # owns, its own provider is believed.
+            verified = await sso.covers(s, provider, email)
         u = await accounts.ensure_user(
-            s,
-            claims.sub,
-            email=claims.email or raw.get("email"),
-            email_verified=raw.get("email_verified") in (True, "true"),
-            name=raw.get("name"),
+            s, claims.sub, email=email, email_verified=verified, name=raw.get("name")
         )
         if u.deleted_at or u.disabled_at:
             raise HTTPException(
@@ -254,9 +258,7 @@ def build(
             )
         if sso is not None:
             try:
-                await sso.sign_in(
-                    s, u.sub, u.email, provider_of(raw, getattr(claims, "username", None))
-                )
+                await sso.sign_in(s, u.sub, u.email, provider)
             except AccountsError as e:
                 raise to_http(e) from e
         return u

@@ -107,13 +107,14 @@ export function ComplaintPage() {
   const [kind, setKind] = useState<string>(CORRECTION_KINDS[0]);
   const [correction, setCorrection] = useState("");
 
-  const run = async (fn: () => Promise<unknown>, after: string) => {
+  // `sentNote`: the action sent what was in the note box, so it can be emptied.
+  const run = async (fn: () => Promise<unknown>, after: string, sentNote = false) => {
     setBusy(true);
     setErr(null);
     setDone(null);
     try {
       await fn();
-      setText("");
+      if (sentNote) setText("");
       setDone(after);
       reload();
     } catch (e) {
@@ -124,7 +125,7 @@ export function ComplaintPage() {
   };
   const needText = (missing: string, fn: () => Promise<unknown>, after: string) => () => {
     if (!text.trim()) return setErr(missing);
-    void run(fn, after);
+    void run(fn, after, true);
   };
   const assign = (e: FormEvent) => {
     e.preventDefault();
@@ -213,7 +214,7 @@ export function ComplaintPage() {
           <h2>{t("complaints.next")}</h2>
           <p>
             {!c.acknowledged_at && (
-              <button disabled={busy} onClick={() => void run(() => api.acknowledge(complaintId, text), t("complaints.acknowledged"))}>
+              <button disabled={busy} onClick={() => void run(() => api.acknowledge(complaintId, text), t("complaints.acknowledged"), true)}>
                 {t("complaints.acknowledge")}
               </button>
             )}{" "}
@@ -300,7 +301,11 @@ export function ComplaintPage() {
   );
 }
 
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+/** The current month where the reader is, not in UTC. */
+const thisMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+};
 
 /** Complaints received in one month, by category and status, with the CSV the regulator asks for. */
 export function ComplaintsReport() {

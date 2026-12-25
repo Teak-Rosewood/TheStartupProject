@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { ApiClient } from "@tsp/api-client";
 import { accountApi, type AccountApi, type Me } from "./account";
 import { apiClient, ClientError } from "./client";
-import { bearerToken, logoutUrl } from "./auth";
+import { bearerToken, currentUser, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 import { StatusLink } from "./status";
 import { signInThrough } from "./companySignIn";
@@ -38,13 +38,16 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
-  const { t } = useI18n();
-  const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
+  /** Set when the account is scheduled for deletion: the date it happens, or "" if unknown. */
+  const [deletionOn, setDeletionOn] = useState<string | null>(null);
+  const { t, date } = useI18n();
+  // Read the token at each call: it is renewed while the page is open.
+  const client = useMemo(() => apiClient(async () => bearerToken(await currentUser(auth))), [auth]);
   const api = useMemo(() => accountApi(client), [client]);
 
   useEffect(() => {
-    auth.getUser().then((u) => {
-      if (u && !u.expired) setUser(u);
+    currentUser(auth).then((u) => {
+      if (u) setUser(u);
       else {
         setUser(null);
         // Keep the query string: an invite link carries its token there.
@@ -60,6 +63,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       if (e instanceof ClientError && e.status === 401) await auth.removeUser();
       // The address is on a domain whose organization requires its own sign-in.
       if (e instanceof ClientError && e.type === "sso_required") return setSsoRequired(true);
+      // Every account call is refused until the deletion is cancelled, so offer that here.
+      if (e instanceof ClientError && e.type === "account_pending_deletion") {
+        const status = await api.deletionStatus().catch(() => null);
+        return setDeletionOn(status?.scheduled_for ?? "");
+      }
       setError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -68,6 +76,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  const signOut = async () => {
+    await auth.removeUser();
+    window.location.assign(logoutUrl(cfg));
+  };
+  const signOutButton = <button onClick={() => void signOut()}>{t("app.signOut")}</button>;
   if (ssoRequired) {
     const viaCompany = async () => {
       const email = typeof user?.profile.email === "string" ? user.profile.email : "";
@@ -82,6 +95,23 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       </p>
     );
   }
+  if (deletionOn !== null && !error) {
+    const keepAccount = async () => {
+      try {
+        await api.cancelDelete();
+        setDeletionOn(null);
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    return (
+      <p role="alert">
+        {t("settings.deletionScheduled", { date: deletionOn ? date(deletionOn) : "" })}{" "}
+        <button onClick={() => void keepAccount()}>{t("settings.cancelDeletion")}</button> {signOutButton}
+      </p>
+    );
+  }
   if (error)
     return (
       <p role="alert">
@@ -93,14 +123,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
               link: <StatusLink url={cfg.statusUrl}>{t("session.statusPage")}</StatusLink>,
             })}
           </>
-        )}
+        )}{" "}
+        {signOutButton}
       </p>
     );
   if (!user || !me) return <p>{t("common.loading")}</p>;
-  const signOut = async () => {
-    await auth.removeUser();
-    window.location.assign(logoutUrl(cfg));
-  };
   return (
     <Ctx.Provider value={{ cfg, api, client, me, reload, signOut }}>
       <I18nProvider lang={pickLang(me.language)}>{children}</I18nProvider>

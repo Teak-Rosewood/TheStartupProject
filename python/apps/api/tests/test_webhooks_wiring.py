@@ -109,3 +109,19 @@ def test_admins_register_endpoints_and_deliveries_are_signed(app):
         assert req.headers["host"] == "hooks.example.com"
         assert verify_signature(secret, req.headers["webhook-signature"], req.content)
         assert c.get(f"/api/orgs/{org}/webhook-deliveries").json()[0]["status"] == "delivered"
+
+
+def test_an_account_awaiting_deletion_cannot_use_organization_routes(app):
+    with TestClient(app) as c:
+        org = c.post("/api/orgs", json={"name": "Food Co"}).json()["id"]
+        hooks = f"/api/orgs/{org}/webhooks"
+        assert c.get(hooks).status_code == 200
+        assert c.get("/api/me/notifications").status_code == 200
+        assert c.post("/api/me/delete").status_code == 202
+        for path in (hooks, "/api/me/notifications", f"/api/orgs/{org}/files"):
+            r = c.get(path)
+            assert r.status_code == 403, path
+            assert r.json()["error"]["type"] == "account_pending_deletion", path
+        # the way back stays open
+        assert c.post("/api/me/delete/cancel").json() == {"cancelled": True}
+        assert c.get("/api/me/notifications").status_code == 200

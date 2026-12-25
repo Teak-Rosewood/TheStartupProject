@@ -46,7 +46,10 @@ export function track(name: string, properties: Record<string, string | number |
 }
 
 export function initTracking(): void {
+  let started = false; // one view per page load, however often consent is given again
   const start = () => {
+    if (started || !analyticsAllowed()) return;
+    started = true;
     firstTouch();
     track(document.body.dataset.event ?? "page_viewed");
   };

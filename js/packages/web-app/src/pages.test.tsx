@@ -31,6 +31,21 @@ describe("pages", () => {
     expect(screen.queryByText("old")).toBeNull();
   });
 
+  it("says why an API key could not be created or revoked", async () => {
+    withSession({
+      apiKeys: async () => [{ id: "1", name: "live", prefix: "tsp_ab", scopes: [], last_used_at: null, revoked_at: null }],
+      createKey: vi.fn().mockRejectedValue(new Error("needs the admin role")),
+      revokeKey: vi.fn().mockRejectedValue(new Error("no such key")),
+    });
+    render(<MemoryRouter initialEntries={["/orgs/o1/keys"]}><Keys /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("no such key");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "ci" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("needs the admin role"));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("ci");
+  });
+
   it("opens an invoice's PDF from the signed link the API returns", async () => {
     const invoicePdfUrl = vi.fn().mockResolvedValue("https://files.example/inv-1.pdf?sig=1");
     withSession({
@@ -98,6 +113,24 @@ describe("pages", () => {
     expect(saveBillingProfile).toHaveBeenLastCalledWith("o1", {
       legal_name: "Acme Pvt Ltd", email: "bills@acme.in", address: "1 MG Road, Bengaluru", gstin: "29ABCDE1234F1Z5", country: "IN", city: "Bengaluru", pincode: null,
     });
+  });
+
+  it("lets a subscription with a failed renewal be cancelled so another plan can be chosen", async () => {
+    withSession({
+      plans: async () => [],
+      billing: async () => ({
+        plan: "pro_monthly", features: {}, subscription_status: "pending", valid_until: "2027-01-31T00:00:00Z", credits: 0, cancel_at_period_end: false,
+      }),
+      invoices: async () => [],
+      billingProfile: async () => null,
+    });
+    render(
+      <MemoryRouter initialEntries={["/orgs/o1/billing"]}>
+        <Routes><Route path="/orgs/:orgId/billing" element={<BillingPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeTruthy();
+    expect(screen.getByText("To switch to another plan, cancel the current one first.")).toBeTruthy();
   });
 
   it("cancels a live subscription after a confirm and says when the plan ends", async () => {

@@ -17,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from tsp.db import Base
 
@@ -60,10 +60,13 @@ class Item(Base):
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    # What the item is about, lowercase. See CmsService.set_topics.
+    topics: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}", default=list)
 
     __table_args__ = (
         UniqueConstraint("org_id", "slug", name="uq_cms_items_org_slug"),
         Index("ix_cms_items_due", "state", "publish_at"),
+        Index("ix_cms_items_topics", "topics", postgresql_using="gin"),
     )
 
 

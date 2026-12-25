@@ -393,3 +393,14 @@ async def test_export_and_erasure(session, clock):
     assert len((await c.ex["engage"](session, "u2"))["poll_responses"]) == 1
     n = (await session.execute(select(Response))).scalars().all()
     assert [r.user_id for r in n] == ["u2"]
+
+
+async def test_a_ping_cannot_move_a_read_to_another_publisher(session, clock):
+    e = Engage(session, EngageConfig(timezone="UTC"), clock=clock)
+    await e.receipts.start("u1", ORG, "a", "v1", expected_seconds=60)
+    clock.at += timedelta(seconds=60)
+    await e.receipts.ping("u1", "a", 60, 1.0, True)
+    out = await e.record_read("u1", "somebody-else", "a")  # the org the page sent with the ping
+    assert out.newly_read and out.points > 0
+    assert await e.points.balance("u1", "somebody-else") == 0
+    assert await e.points.balance("u1", ORG) == out.points

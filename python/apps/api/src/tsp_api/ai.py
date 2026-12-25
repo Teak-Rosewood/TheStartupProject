@@ -4,6 +4,7 @@ rate limited per plan, and billed in credits per request."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -17,9 +18,14 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Accounts, ApiKeyInfo
-from tsp.ai import EmbeddingDimensionError, LLMClient, ProviderHttpError
+from tsp.ai import (
+    EmbeddingDimensionError,
+    LLMClient,
+    ModerationUnavailable,
+    ProviderHttpError,
+)
 from tsp.ai.models import ChatCompletionChunk, ChatCompletionResponse
-from tsp.ai.server import ChatRequest, error_body, http_status, sse_frame
+from tsp.ai.server import ChatRequest, create_from_request, error_body, http_status, sse_frame
 from tsp.cache import Cache
 from tsp.db import rescope_org
 from tsp.flags import Flags
@@ -148,6 +154,15 @@ def _text_of(message: dict[str, Any]) -> str:
             if isinstance(p, dict) and p.get("type") == "text"
         )
     return ""
+
+
+def _calls_text(tool_calls: Any) -> str:
+    """What a model wrote in tool calls, for estimating the tokens of an answer."""
+    return "".join(
+        (c.function.name or "") + (c.function.arguments or "")
+        for c in tool_calls or []
+        if c.function
+    )
 
 
 def with_sources(
@@ -303,6 +318,17 @@ class AiGateway:
     on_balance: OnBalance | None = None
 
 
+def _screened(messages: list[dict[str, Any]], extra: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the screen judges: the messages, and any other text passed on to the model (tool
+    definitions, documents and whatever else the request carries)."""
+    text = {
+        k: v for k, v in extra.items() if k != "tool_choice" and isinstance(v, str | list | dict)
+    }
+    if not text:
+        return messages
+    return [*messages, {"role": "system", "content": json.dumps(text, ensure_ascii=False)}]
+
+
 def _err(status: int, kind: str, message: str) -> HTTPException:
     return HTTPException(status, detail={"type": kind, "message": message})
 
@@ -358,7 +384,16 @@ def build_router(gw: AiGateway) -> APIRouter:
         request: Request, key: ApiKeyInfo, messages: list[dict[str, Any]], kind: str
     ) -> None:
         """The moderation hook; a refusal is recorded and answered with 400."""
-        if gw.moderate and (reason := await gw.moderate(messages)):
+        if gw.moderate is None:
+            return
+        try:
+            reason = await gw.moderate(messages)
+        except ModerationUnavailable as e:
+            log.warning("request %s could not be screened: %s", request.state.request_id, e)
+            raise _err(
+                503, "moderation_unavailable", "requests cannot be checked just now; try again"
+            ) from e
+        if reason:
             async with request.app.state.db.session() as s:
                 await record_usage(
                     s,
@@ -443,7 +478,10 @@ def build_router(gw: AiGateway) -> APIRouter:
         rag = body.retrieval
         if rag is not None and "retrieve" not in key.scopes:
             raise _err(403, "insufficient_scope", "this API key does not have the 'retrieve' scope")
-        await preflight(request, key, body.messages, screen_now=rag is None)
+        params = body.model_dump(
+            exclude={"model", "messages", "stream", "retrieval"}, exclude_none=True
+        )
+        await preflight(request, key, _screened(body.messages, params), screen_now=rag is None)
         messages = body.messages
         sources: list[dict[str, Any]] | None = None
         if rag is not None:
@@ -453,22 +491,26 @@ def build_router(gw: AiGateway) -> APIRouter:
             hits = await search(request, key, rag.collection, query, rag.k, rag.filter)
             messages, cites = with_sources(messages, rag.collection, hits)
             sources = [c.model_dump() for c in cites]
-            await screen(request, key, messages, KIND)  # the hook sees the sources too
-        params = body.model_dump(
-            exclude={"model", "messages", "stream", "retrieval"}, exclude_none=True
-        )
-        prompt_text = " ".join(str(m.get("content") or "") for m in messages)
+            # the hook sees the sources too
+            await screen(request, key, _screened(messages, params), KIND)
+        # text only: a picture's bytes are not tokens of text
+        prompt_text = " ".join(_text_of(m) for m in messages)
         started = time.perf_counter()
         try:
-            if not body.stream:
-                resp = await cast(
-                    "Awaitable[ChatCompletionResponse]",
-                    gw.client.chat.create(
-                        model=body.model, messages=messages, stream=False, **params
-                    ),
+            try:
+                call = create_from_request(
+                    gw.client.chat.create,
+                    params | {"model": body.model, "messages": messages, "stream": body.stream},
                 )
+            except ValueError as e:
+                raise _err(400, "invalid_request_error", str(e)) from e
+            if not body.stream:
+                resp = await cast("Awaitable[ChatCompletionResponse]", call)
                 usage = resp.usage
-                out_text = " ".join((c.message.content or "") for c in resp.choices)
+                out_text = " ".join(
+                    (c.message.content or "") + _calls_text(c.message.tool_calls)
+                    for c in resp.choices
+                )
                 tin = (
                     usage.prompt_tokens
                     if usage and usage.prompt_tokens
@@ -494,10 +536,7 @@ def build_router(gw: AiGateway) -> APIRouter:
                     answer["sources"] = sources
                 return JSONResponse(answer, headers={"x-credits-charged": str(charged)})
 
-            stream = cast(
-                "AsyncGenerator[ChatCompletionChunk]",
-                gw.client.chat.create(model=body.model, messages=messages, stream=True, **params),
-            )
+            stream = cast("AsyncGenerator[ChatCompletionChunk]", call)
             first = (
                 await stream.__anext__()
             )  # surface routing errors as a real status code before streaming starts
@@ -527,7 +566,10 @@ def build_router(gw: AiGateway) -> APIRouter:
                 async for chunk in chunks:
                     routed = chunk.routed_via or routed
                     reported = chunk.usage or reported
-                    out.extend(c.delta.content or "" for c in chunk.choices)
+                    out.extend(
+                        (c.delta.content or "") + _calls_text(c.delta.tool_calls)
+                        for c in chunk.choices
+                    )
                     frame = chunk.model_dump(exclude_none=True)
                     if not cited:
                         frame["sources"], cited = sources, True

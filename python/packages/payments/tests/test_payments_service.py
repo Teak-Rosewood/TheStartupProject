@@ -14,6 +14,7 @@ from tsp.payments import (
     Invoice,
     NotAllowed,
     Payment,
+    ProviderError,
     Refund,
     Subscription,
     Transfer,
@@ -216,6 +217,10 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
             await pay.entitlements(s, ORG)
         ).plan_code == "pro_monthly"  # paid-for time is honoured
     await deliver(pay, db, sub_event("subscription.halted", "halted", end), "e5")
+    async with db.session() as s:
+        assert (await pay.entitlements(s, ORG)).plan_code == "free"
+    # cancelling a halted subscription does not bring back the period it never paid for
+    await deliver(pay, db, sub_event("subscription.cancelled", "cancelled", end), "e6")
     async with db.session() as s:
         assert (await pay.entitlements(s, ORG)).plan_code == "free"
 
@@ -573,3 +578,137 @@ async def test_entitlements_give_the_caller_back_its_scope(db, pay):
         assert await pay.credit_balance(s, "org1") == 0
         org = (await s.execute(text("SELECT current_setting('app.org_id', true)"))).scalar_one()
         assert org == "org2"
+
+
+async def test_closing_an_organization_cancels_what_would_still_charge_it(db, pay, gateway):
+    async with staff(db) as s:
+        await pay.sync_plans(s, PLANS)
+        for org, sid, status in [
+            ("o1", "sub_live", "active"),
+            ("o1", "sub_halted", "halted"),
+            ("o1", "sub_new", "created"),
+            ("o1", "sub_old", "cancelled"),
+            ("o2", "sub_other", "active"),
+        ]:
+            s.add(
+                Subscription(
+                    org_id=org,
+                    plan_code="pro_monthly",
+                    provider="razorpay",
+                    provider_subscription_id=sid,
+                    status=status,
+                )
+            )
+    async with db.session() as s:
+        await scope_org(s, "o2")
+        await pay.close_org(s, "o1", "u1")
+        # the caller's own scope is put back
+        assert (await s.execute(select(Subscription.org_id))).scalars().all() == ["o2"]
+    cancels = [(path, body) for _, path, body in gateway.calls if path.endswith("/cancel")]
+    assert sorted(cancels) == [
+        ("/v1/subscriptions/sub_halted/cancel", {"cancel_at_cycle_end": 0}),
+        ("/v1/subscriptions/sub_live/cancel", {"cancel_at_cycle_end": 0}),
+    ]
+    async with staff(db) as s:
+        rows = await s.execute(select(Subscription.provider_subscription_id, Subscription.status))
+        assert dict(rows.tuples().all()) == {
+            "sub_live": "cancelled",
+            "sub_halted": "cancelled",
+            "sub_new": "created",
+            "sub_old": "cancelled",
+            "sub_other": "active",
+        }
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "ended"),
+    [
+        (400, "Subscription is not cancellable in cancelled status.", True),
+        (404, "No such subscription: 'sub_x'", True),
+        (401, "Authentication failed", False),
+        (500, "server error", False),
+    ],
+)
+async def test_closing_again_accepts_only_an_already_ended_subscription(
+    db, pay, gateway, status, message, ended
+):
+    async with staff(db) as s:
+        await pay.sync_plans(s, PLANS)
+        s.add(
+            Subscription(
+                org_id="o1",
+                plan_code="pro_monthly",
+                provider="razorpay",
+                provider_subscription_id="sub_x",
+                status="active",
+            )
+        )
+
+    async def refuse(subscription_id, *, at_cycle_end=True):
+        raise ProviderError(message, status)
+
+    pay.provider("razorpay").cancel_subscription = refuse
+    if ended:
+        async with db.session() as s:
+            await pay.close_org(s, "o1", "u1")
+    else:
+        with pytest.raises(ProviderError):
+            async with db.session() as s:
+                await pay.close_org(s, "o1", "u1")
+
+
+async def test_a_second_subscription_is_refused_while_the_first_still_bills(db, pay, gateway):
+    await checkout(pay, db, "pro_monthly")
+    await checkout(pay, db, "pro_monthly")  # abandoned checkouts charge nothing
+    async with staff(db) as s:
+        row = (await s.execute(select(Subscription).limit(1))).scalar_one()
+        row.status = "active"
+    with pytest.raises(NotAllowed, match="cancel the current plan"):
+        await checkout(pay, db, "pro_monthly")
+    await checkout(pay, db, "credits_100")  # one-off purchases are unaffected
+    async with db.session() as s:
+        await pay.cancel(s, ORG, USER)
+    await checkout(pay, db, "pro_monthly")
+
+
+async def test_a_new_subscription_ends_the_unpaid_one(db, pay, gateway):
+    await checkout(pay, db, "pro_monthly")
+    later = datetime.now(UTC) + timedelta(days=30)
+    async with staff(db) as s:
+        row = (await s.execute(select(Subscription))).scalar_one()
+        row.status, row.current_period_end = "halted", later
+        old = row.provider_subscription_id
+    await checkout(pay, db, "pro_monthly")
+    assert [path for _, path, _ in gateway.calls if path.endswith("/cancel")] == [
+        f"/v1/subscriptions/{old}/cancel"
+    ]
+    async with db.session() as s:
+        # the period it never paid for is not handed out as paid-for time
+        assert (await pay.entitlements(s, ORG)).plan_code == "free"
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+async def test_paying_two_open_checkouts_leaves_one_renewing(db, pay, gateway, newest_first):
+    first = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
+    second = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
+
+    def activated(sub_id):
+        entity = {"id": sub_id, "status": "active", "notes": {"org_id": ORG, "plan": "pro_monthly"}}
+        return {"event": "subscription.activated", "payload": {"subscription": {"entity": entity}}}
+
+    def cancels():
+        return [(path, body) for _, path, body in gateway.calls if path.endswith("/cancel")]
+
+    paid = [second, first] if newest_first else [first, second]
+    await deliver(pay, db, activated(paid[0]), "two1")
+    assert cancels() == []
+    await deliver(pay, db, activated(paid[1]), "two2")
+    assert cancels() == [(f"/v1/subscriptions/{first}/cancel", {"cancel_at_cycle_end": 1})]
+    async with staff(db) as s:
+        rows = await s.execute(
+            select(Subscription.provider_subscription_id, Subscription.cancel_at_period_end)
+        )
+        assert dict(rows.tuples().all()) == {first: True, second: False}
+    # a late event for the older one does not end the newer
+    await deliver(pay, db, activated(first), "two3")
+    assert len(cancels()) == 1

@@ -5,6 +5,7 @@ import pytest
 from tsp.ai import EmbeddingDimensionError, LLMClient, SyncLLMClient
 from tsp.ai.catalog import ModelCatalog, ModelResult, ProviderResult, Status
 from tsp.ai.discovery import verify_provider
+from tsp.ai.providers.anthropic import AnthropicProvider
 from tsp.ai.providers.base import ProviderHttpError
 from tsp.ai.providers.bedrock import COHERE, TITAN, BedrockProvider
 from tsp.ai.providers.cohere import CohereProvider
@@ -367,3 +368,206 @@ def test_configured_embedding_models_accept_a_list_or_a_dict():
     )
     assert client._router.route_embedding("a-embed")[1] is None
     assert client._router.route_embedding("text-embedding-3-small")[1] == 1536
+
+
+async def test_google_never_puts_the_api_key_in_the_url():
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append((str(req.url), req.headers.get("x-goog-api-key")))
+        if req.url.path.endswith(":streamGenerateContent"):
+            return httpx.Response(200, content=b"")
+        return httpx.Response(200, json={"candidates": [], "models": []})
+
+    p = GoogleProvider()
+    p._http = httpx.AsyncClient(
+        base_url="https://generativelanguage.googleapis.com/v1beta", transport=mock(handler)
+    )
+    messages = [{"role": "user", "content": "hi"}]
+    await p.chat_completion("secret-key", messages, "gemini-test")
+    async for _ in p.stream_chat_completion("secret-key", messages, "gemini-test"):
+        pass
+    await p.validate_key("secret-key")
+    await p.list_models("secret-key")
+    assert len(seen) == 4
+    assert all("secret-key" not in url and key == "secret-key" for url, key in seen)
+    await p.close()
+
+
+def _google(handler) -> GoogleProvider:
+    p = GoogleProvider()
+    p._http = httpx.AsyncClient(
+        base_url="https://generativelanguage.googleapis.com/v1beta", transport=mock(handler)
+    )
+    return p
+
+
+async def test_google_sends_the_system_prompt():
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+        )
+
+    p = _google(handler)
+    out = await p.chat_completion(
+        "gk",
+        [{"role": "system", "content": "Answer in Hindi."}, {"role": "user", "content": "hi"}],
+        "gemini-test",
+    )
+    assert seen["systemInstruction"] == {"parts": [{"text": "Answer in Hindi."}]}
+    assert seen["contents"] == [{"role": "user", "parts": [{"text": "hi"}]}]
+    assert out["choices"][0]["finish_reason"] == "stop"
+    await p.close()
+
+
+async def test_google_streams_text_with_usage_at_the_end():
+    seen = {}
+    replies = [
+        {"candidates": [{"content": {"parts": [{"text": "Hel"}]}}]},
+        {
+            "candidates": [{"content": {"parts": [{"text": "lo"}]}, "finishReason": "MAX_TOKENS"}],
+            "usageMetadata": {
+                "promptTokenCount": 3,
+                "candidatesTokenCount": 2,
+                "totalTokenCount": 5,
+            },
+        },
+    ]
+
+    def handler(req):
+        seen.update(alt=req.url.params.get("alt"), body=json.loads(req.content))
+        sse = "".join(f"data: {json.dumps(r)}\r\n\r\n" for r in replies)
+        return httpx.Response(200, content=sse.encode())
+
+    p = _google(handler)
+    chunks = [
+        c
+        async for c in p.stream_chat_completion(
+            "gk", [{"role": "user", "content": "hi"}], "gemini-test"
+        )
+    ]
+    assert seen["alt"] == "sse" and "stream" not in seen["body"]["generationConfig"]
+    assert [c["choices"][0]["delta"]["content"] for c in chunks] == ["Hel", "lo"]
+    assert chunks[-1]["choices"][0]["finish_reason"] == "length"
+    assert chunks[-1]["usage"]["total_tokens"] == 5 and "usage" not in chunks[0]
+    await p.close()
+
+
+def _cohere(handler) -> CohereProvider:
+    p = CohereProvider()
+    p._http = httpx.AsyncClient(base_url="https://api.cohere.com/v1", transport=mock(handler))
+    return p
+
+
+async def test_cohere_chat_sends_the_conversation():
+    seen = {}
+
+    def handler(req):
+        seen.update(path=req.url.path, auth=req.headers["authorization"])
+        seen.update(body=json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={
+                "finish_reason": "COMPLETE",
+                "message": {"content": [{"type": "text", "text": "namaste"}]},
+                "usage": {"tokens": {"input_tokens": 7, "output_tokens": 2}},
+            },
+        )
+
+    p = _cohere(handler)
+    messages = [{"role": "system", "content": "Hindi."}, {"role": "user", "content": "hello"}]
+    out = await p.chat_completion("ck", messages, "command-r", {"top_p": 0.9, "stop": "END"})
+    assert seen["path"] == "/v2/chat" and seen["auth"] == "Bearer ck"
+    assert seen["body"] == {
+        "model": "command-r",
+        "messages": messages,
+        "p": 0.9,
+        "stop_sequences": ["END"],
+    }
+    assert out["choices"][0]["message"]["content"] == "namaste"
+    assert out["usage"]["total_tokens"] == 9
+    await p.close()
+
+
+async def test_cohere_streams_text_with_usage_at_the_end():
+    events = [
+        {"type": "message-start"},
+        {"type": "content-delta", "delta": {"message": {"content": {"text": "nama"}}}},
+        {"type": "content-delta", "delta": {"message": {"content": {"text": "ste"}}}},
+        {
+            "type": "message-end",
+            "delta": {
+                "finish_reason": "MAX_TOKENS",
+                "usage": {"tokens": {"input_tokens": 7, "output_tokens": 2}},
+            },
+        },
+    ]
+
+    def handler(req):
+        assert json.loads(req.content)["stream"] is True
+        sse = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+        return httpx.Response(200, content=sse.encode())
+
+    p = _cohere(handler)
+    chunks = [
+        c
+        async for c in p.stream_chat_completion(
+            "ck", [{"role": "user", "content": "hi"}], "command-r"
+        )
+    ]
+    assert "".join(c["choices"][0]["delta"]["content"] for c in chunks) == "namaste"
+    assert chunks[-1]["choices"][0]["finish_reason"] == "length"
+    assert chunks[-1]["usage"]["total_tokens"] == 9
+    await p.close()
+
+
+async def test_openai_compat_keeps_the_status_of_a_refused_stream():
+    async def body():
+        yield b'{"error": {"message": "slow down"}}'
+
+    def handler(req):
+        return httpx.Response(429, content=body(), headers={"Retry-After": "7"})
+
+    p = OpenAICompatProvider("openai", "OpenAI", "https://api.example.com/v1")
+    p._client = httpx.AsyncClient(transport=mock(handler))
+    with pytest.raises(ProviderHttpError, match="slow down") as e:
+        async for _ in p.stream_chat_completion("k", [{"role": "user", "content": "x"}], "m"):
+            pass
+    assert e.value.status == 429 and e.value.retry_after_ms == 7000
+    await p.close()
+
+
+@pytest.mark.parametrize(
+    ("provider", "events", "status"),
+    [
+        (
+            "anthropic",
+            [{"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}],
+            529,
+        ),
+        ("openai", [{"error": {"code": 429, "message": "busy"}}], 429),
+        ("google", [{"error": {"code": 500, "message": "busy"}}], 500),
+    ],
+)
+async def test_an_error_in_the_middle_of_a_stream_is_raised(provider, events, status):
+    def handler(req):
+        sse = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+        return httpx.Response(200, content=sse.encode())
+
+    if provider == "anthropic":
+        p = AnthropicProvider()
+        p._http = httpx.AsyncClient(base_url="https://api.anthropic.com", transport=mock(handler))
+    elif provider == "openai":
+        p = OpenAICompatProvider("openai", "OpenAI", "https://api.example.com/v1")
+        p._client = httpx.AsyncClient(transport=mock(handler))
+    else:
+        p = _google(handler)
+    with pytest.raises(ProviderHttpError, match="busy") as e:
+        async for _ in p.stream_chat_completion("k", [{"role": "user", "content": "x"}], "m"):
+            pass
+    assert e.value.status == status
+    await p.close()

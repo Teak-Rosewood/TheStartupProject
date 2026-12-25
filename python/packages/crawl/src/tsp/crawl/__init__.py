@@ -13,6 +13,7 @@ from .config import CrawlSettings
 from .errors import (
     CrawlError,
     FetchError,
+    NetworkError,
     RateLimited,
     RenderUnavailable,
     TooLarge,
@@ -71,6 +72,7 @@ __all__ = [
     "Fetcher",
     "FetchError",
     "HttpFetcher",
+    "NetworkError",
     "NotModified",
     "Page",
     "PdfFetcher",
