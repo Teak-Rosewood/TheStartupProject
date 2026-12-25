@@ -12,6 +12,7 @@ from tsp.jobs import (
     enqueue,
     next_run,
     parse_schedule,
+    release_key,
     worker_lifespan,
 )
 
@@ -82,6 +83,19 @@ async def test_unique_key_dedupes(db):
         a = await enqueue(s, "ok", unique_key="welcome:u1")
         b = await enqueue(s, "ok", unique_key="welcome:u1")
     assert a is not None and b is None and len(await rows(db)) == 1
+
+
+async def test_a_key_is_released_only_once_its_job_has_finished(db):
+    reg, w, calls = make(db)
+    async with db.session() as s:
+        await enqueue(s, "ok", unique_key="rebuild")
+        await release_key(s, "rebuild")  # still queued: stays taken
+        assert await enqueue(s, "ok", unique_key="rebuild") is None
+    assert await w.run_once() == 1
+    async with db.session() as s:
+        assert await enqueue(s, "ok", unique_key="rebuild") is None  # done, but not released
+        await release_key(s, "rebuild")
+        assert await enqueue(s, "ok", unique_key="rebuild") is not None
 
 
 async def test_future_jobs_wait(db):

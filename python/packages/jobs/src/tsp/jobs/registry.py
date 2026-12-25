@@ -86,3 +86,16 @@ async def enqueue(
     )
     found = row.first()
     return int(found[0]) if found else None
+
+
+async def release_key(session: AsyncSession, unique_key: str) -> None:
+    """Let ``unique_key`` be used again once the job that holds it has finished (done or dead).
+    A key held by a queued or running job stays taken, so the same work is never queued twice.
+
+    For work that can rightly be asked for again: call it before ``enqueue``."""
+    await session.execute(
+        text(
+            "UPDATE jobs SET unique_key = NULL WHERE unique_key = :u AND status IN ('done', 'dead')"
+        ),
+        {"u": unique_key},
+    )

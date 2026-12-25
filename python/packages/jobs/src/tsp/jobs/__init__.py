@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .metrics import QueueMetrics, QueueStats, queue_stats
 from .models import CronJob, Job
-from .registry import JobContext, JobRegistry, enqueue
+from .registry import JobContext, JobRegistry, enqueue, release_key
 from .schedule import next_run, parse_schedule
 from .worker import (
     Worker,
@@ -26,6 +26,7 @@ __all__ = [
     "Worker",
     "claim_jobs",
     "enqueue",
+    "release_key",
     "fail_job",
     "finish_job",
     "release_job",

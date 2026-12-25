@@ -9,7 +9,7 @@ Search an organization's documents by meaning and by keyword, with the building 
 - **Isolation:** every store method takes `org_id`; queries always filter on it. In Postgres, row-level security on the chunk table adds a second lock, but it binds only a database role that is neither superuser nor `BYPASSRLS`; run the app as such a role in production. The default container user is a superuser, so there RLS does nothing and the `org_id` filter is the only lock. Tests prove both.
 - **Money and limits:** every indexing and search call writes `usage_records` rows (`ai.embed` with token counts, `vector.search`). A `limits` callback can cap documents and passages per plan (`vector_docs`, `vector_chunks`); the HTTP routes accept a kill switch callback (use flag `kill:vector`).
 - **Compliance:** documents a user added are exported with their data and deleted (vectors included) when they delete their account. `VectorService.delete_org` removes everything an organization owns in every backend.
-- **Changing the embedding model:** `request_reembed` queues a job that writes new vectors beside the old ones, switches the collection when all documents are done, then deletes the old vectors. Searches use the old model until the switch.
+- **Changing the embedding model:** `request_reembed` queues a job that writes new vectors beside the old ones, switches the collection when all documents are done, then deletes the old vectors. Searches use the old model until the switch. Documents indexed while the job runs are embedded with the new model too (they can be missing from results for the moment between the switch and that catch-up), and a failed job can run again: it skips documents that already have the new vectors.
 
 ## Wire it up
 ```python
