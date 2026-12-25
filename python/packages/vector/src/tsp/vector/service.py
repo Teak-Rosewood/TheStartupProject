@@ -19,6 +19,7 @@ from tsp.storage.models import StoredFile
 from .chunker import chunk
 from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
+from .filters import FilterError, validate
 from .hinglish import RewriteQuery
 from .models import Collection, Document
 from .search import Reranker, hybrid_search
@@ -428,6 +429,10 @@ class VectorService:
     ) -> list[dict[str, Any]]:
         if not query.strip():
             raise BadRequest("the query is empty")
+        try:
+            validate(filter)
+        except FilterError as e:
+            raise BadRequest(f"bad filter: {e}") from e
         k = max(1, min(k, 50))
         started = time.perf_counter()
         col = await self.collection(session, org_id, collection)

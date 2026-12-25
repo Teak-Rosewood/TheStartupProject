@@ -78,6 +78,10 @@ Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents an
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
 
+## Metadata filters
+
+The `filter` of a search (and of `POST /search` and `/v1/retrieve`) is one small language, the same on Postgres and S3 Vectors: `{"lang": "en"}` is equals, several keys must all hold, `{"year": {"$gte": 2020, "$lt": 2024}}` compares, `{"tier": {"$in": ["act", "rule"]}}` lists, `{"repealed": {"$exists": false}}` tests presence, and `$and` / `$or` take lists of filters. Operators are `$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or`; values are strings, numbers or booleans; field names are plain words (no nested paths) and there is no `$not`. Comparisons match only a field of the same type (a string `"2024"` is not above the number 2019), and `$ne` and `$nin` match only chunks that have the field. A bad filter is refused with a 422 (`FilterError` from `tsp.vector.validate_filter`). The contract suite runs one table of filters against both stores and the reference `tsp.vector.matches`.
+
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
 

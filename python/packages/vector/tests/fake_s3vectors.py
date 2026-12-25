@@ -11,12 +11,48 @@ class ConflictException(Exception):
     pass
 
 
+def _cond(meta, field, op, arg):
+    """The documented s3vectors metadata operators on flat metadata."""
+    present = field in meta
+    v = meta.get(field)
+
+    def same(a):
+        num = (int, float)
+        if isinstance(a, bool) or isinstance(v, bool):
+            return type(a) is type(v)
+        return type(a) is type(v) or (isinstance(a, num) and isinstance(v, num))
+
+    if op == "$exists":
+        return present == arg
+    if not present:
+        return False
+    if op == "$eq":
+        return same(arg) and v == arg
+    if op == "$ne":
+        return not (same(arg) and v == arg)
+    if op == "$in":
+        return any(same(a) and v == a for a in arg)
+    if op == "$nin":
+        return not any(same(a) and v == a for a in arg)
+    if not same(arg) or isinstance(v, bool):
+        return False
+    return {"$gt": v > arg, "$gte": v >= arg, "$lt": v < arg, "$lte": v <= arg}[op]
+
+
 def _match(meta, flt):
     if not flt:
         return True
-    if "$and" in flt:
-        return all(_match(meta, f) for f in flt["$and"])
-    return all(meta.get(k) == v["$eq"] for k, v in flt.items())
+    ok = True
+    for k, v in flt.items():
+        if k == "$and":
+            ok = ok and all(_match(meta, f) for f in v)
+        elif k == "$or":
+            ok = ok and any(_match(meta, f) for f in v)
+        else:
+            assert len(v) == 1, "s3vectors takes one operator per field"
+            ((op, arg),) = v.items()
+            ok = ok and _cond(meta, k, op, arg)
+    return ok
 
 
 class FakeS3Vectors:

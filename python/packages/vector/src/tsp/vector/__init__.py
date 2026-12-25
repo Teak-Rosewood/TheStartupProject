@@ -7,6 +7,8 @@ from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
 from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
+from .filters import FilterError, matches
+from .filters import validate as validate_filter
 from .hinglish import HINGLISH_WORDS, QueryRewrite, RewriteQuery, hinglish_rewriter, looks_hinglish
 from .jobs import register_jobs
 from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_devanagari
@@ -61,7 +63,18 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
+<<<<<<< Updated upstream
+=======
+    "CrossEncoder",
+    "CrossEncoderReranker",
+    "HttpCrossEncoder",
+    "OverlapCrossEncoder",
+    "RerankError",
+    "FilterError",
+>>>>>>> Stashed changes
     "hybrid_search",
+    "matches",
+    "validate_filter",
     "normalize_devanagari",
     "migrations_path",
     "register_jobs",
