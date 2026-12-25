@@ -18,6 +18,7 @@ from tsp.storage.models import StoredFile
 
 from .chunker import chunk
 from .config import VectorConfig
+from .dedupe import LshIndex, signature
 from .extract import UnsupportedDocument, extract
 from .filters import FilterError, validate
 from .hinglish import RewriteQuery
@@ -312,6 +313,15 @@ class VectorService:
                     meta.get("content_type", ""),
                     meta.get("filename", ""),
                 )
+            sig = signature(body)
+            if self.config.near_duplicate is not None and sig:
+                twin = await self._near_twin(org_id, col_id, document_id, sig)
+                if twin is not None:
+                    await self._set_signature(document_id, sig)
+                    await self._mark(
+                        document_id, "duplicate", f"near-duplicate of {twin[0]} ({twin[1]:.2f})"
+                    )
+                    return
             cut = chunk_legal if meta.get("chunking") == "legal" else chunk
             pieces = cut(
                 body, target_tokens=self.config.chunk_tokens, overlap=self.config.chunk_overlap
@@ -356,6 +366,7 @@ class VectorService:
             )
             switched = current != model
             doc.chunk_count = len(items)
+            doc.signature = sig
             if not switched:
                 doc.status, doc.error, doc.body = "ready", None, None
             await record_usage(
@@ -370,6 +381,30 @@ class VectorService:
                 await self._status_changed(s, doc)
         if switched:  # the collection changed models under us: index again with the new one
             await self.ingest(document_id)
+
+    async def _near_twin(
+        self, org_id: str, collection_id: str, document_id: str, sig: str
+    ) -> tuple[str, float] | None:
+        """The indexed document of this collection most like ``sig``, if any reaches the threshold."""
+        assert self.config.near_duplicate is not None
+        async with self._session() as s:
+            await scope_org(s, org_id)
+            rows = await s.execute(
+                select(Document.id, Document.signature).where(
+                    Document.collection_id == collection_id,
+                    Document.id != document_id,
+                    Document.status == "ready",
+                    Document.signature.is_not(None),
+                )
+            )
+            found = LshIndex((i, g) for i, g in rows if g).query(sig, self.config.near_duplicate)
+        return found[0] if found else None
+
+    async def _set_signature(self, document_id: str, sig: str) -> None:
+        async with self._session() as s:
+            doc = await adopt_org(s, Document, document_id)
+            if doc is not None:
+                doc.signature = sig
 
     async def _status_changed(self, session: AsyncSession, doc: Document) -> None:
         """Run ``on_status``; a failure is logged and never undoes the document's new status."""

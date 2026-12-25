@@ -13,6 +13,7 @@ from tsp.storage import LocalObjectStore
 from tsp.storage.models import StoredFile
 from tsp.vector import (
     BadRequest,
+    Document,
     LimitExceeded,
     NotFound,
     PgVectorStore,
@@ -103,6 +104,32 @@ async def test_legal_documents_are_chunked_by_section_and_filterable_by_it(db, e
         hits = await svc.search(s, ORG, "law", "qualifications citizen", filter={"section": "4"})
     assert hits and all("Section 4" in h["content"] for h in hits)
     assert hits[0]["content"].startswith("Chapter II — APPOINTMENTS > Section 4")
+
+
+async def test_near_duplicates_are_skipped_when_a_threshold_is_set(db, embedder):
+    text = " ".join(f"The committee met on day {i} and reviewed item {i * 7}." for i in range(80))
+    svc = VectorService(
+        PgVectorStore(db),
+        embedder,
+        db,
+        VectorConfig(dims=DIMS, embed_model="m1", near_duplicate=0.8),
+    )
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "kb")
+        first = await svc.add_document(s, ORG, "kb", text_=text, title="One")
+    await svc.ingest(first.id)
+    calls = len(embedder.calls)
+    async with db.session() as s:
+        copy = await svc.add_document(s, ORG, "kb", text_=text + " Reprinted.", title="Two")
+        other = await svc.add_document(s, ORG, "kb", text_=DOC, title="Three")
+    await svc.ingest(copy.id)
+    assert len(embedder.calls) == calls  # nothing was embedded for the copy
+    await svc.ingest(other.id)
+    async with as_org(db) as s:
+        one, two, three = [await s.get(Document, i) for i in (first.id, copy.id, other.id)]
+    assert (one.status, two.status, three.status) == ("ready", "duplicate", "ready")
+    assert two.error.startswith(f"near-duplicate of {first.id} (") and one.signature
+    assert two.chunk_count == 0
 
 
 async def test_same_content_is_one_document_and_ingest_is_idempotent(db, embedder):

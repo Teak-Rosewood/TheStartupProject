@@ -6,6 +6,7 @@ from .api import build_router
 from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
 from .config import VectorConfig
+from .dedupe import LshIndex, signature, similarity
 from .extract import UnsupportedDocument, extract
 from .filters import FilterError, matches
 from .filters import validate as validate_filter
@@ -81,6 +82,11 @@ __all__ = [
 
     "LegalChunk",
     "chunk_legal",
+
+
+    "LshIndex",
+    "signature",
+    "similarity",
     "hybrid_search",
     "lexical_reranker",
     "FilterError",
