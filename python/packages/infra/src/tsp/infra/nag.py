@@ -58,18 +58,26 @@ _WILDCARD_STATIC = {
 
 def _wildcards(env: EnvConfig) -> dict[str, str]:
     a, r, p = env.account, env.region, env.prefix
-    return {
-        f"IAM5[Resource::arn:aws:iam::{a}:role/cdk-*-{k}-role-{a}-*]": f"CI may assume only the CDK bootstrap {k} role."
-        for k in ("lookup", "deploy", "file-publishing", "image-publishing")
-    } | {
-        f"IAM5[Resource::arn:aws:ecr:{r}:{a}:repository/{p}-*]": "Push images to this environment's repositories only.",
-        f"IAM5[Resource::arn:aws:iam::{a}:role/{p}-*]": "PassRole limited to ECS tasks of this environment.",
-        f"IAM5[Resource::arn:aws:s3:::{p}-frontend-{a}/*]": "Sync objects into the frontend bucket only.",
-        f"IAM5[Resource::arn:<AWS::Partition>:s3:::{p}-dr-backups-{a}/*]": "Replicate backup files into "
-        "this environment's own bucket in the second region.",
-        f"IAM5[Resource::arn:<AWS::Partition>:ecs:{r}:{a}:task-definition/{p}-crawl-render:*]": "The API starts "
-        "the render task by family, which RunTask resolves to the newest revision; limited to this task definition and cluster.",
-    }
+    return (
+        {
+            f"IAM5[Resource::arn:aws:iam::{a}:role/cdk-*-{k}-role-{a}-*]": f"CI may assume only the CDK bootstrap {k} role."
+            for k in ("lookup", "deploy", "file-publishing", "image-publishing")
+        }
+        | {
+            f"IAM5[Resource::arn:aws:ecr:{r}:{a}:repository/{p}-*]": "Push images to this environment's repositories only.",
+            f"IAM5[Resource::arn:aws:iam::{a}:role/{p}-*]": "PassRole limited to ECS tasks of this environment.",
+            f"IAM5[Resource::arn:aws:s3:::{p}-frontend-{a}/*]": "Sync objects into the frontend bucket only.",
+            f"IAM5[Resource::arn:<AWS::Partition>:s3:::{p}-dr-backups-{a}/*]": "Replicate backup files into "
+            "this environment's own bucket in the second region.",
+            f"IAM5[Resource::arn:<AWS::Partition>:ecs:{r}:{a}:task-definition/{p}-crawl-render:*]": "The API starts "
+            "the render task by family, which RunTask resolves to the newest revision; limited to this task definition and cluster.",
+        }
+        | {
+            f"IAM5[Resource::arn:<AWS::Partition>:bedrock:{r}::foundation-model/{family}]": "Call the "
+            "embedding models the Bedrock provider supports, in this region only."
+            for family in ("amazon.titan-embed-*", "cohere.embed-*")
+        }
+    )
 
 
 def acknowledge_known(

@@ -1,6 +1,7 @@
 import pytest
 from aws_cdk.assertions import Match, Template
 from tsp.infra import AppStage, DomainConfig, EnvConfig, GithubConfig, new_app
+from tsp.infra.config import AiConfig
 
 
 def make_config(**overrides) -> EnvConfig:
@@ -504,3 +505,20 @@ def test_dr_region_must_differ_from_the_primary():
 
     with pytest.raises(ValueError, match="dr.region must differ"):
         make_config(dr=DrConfig(region="ap-south-1"))
+
+
+def test_bedrock_permission_follows_its_key(backend):
+    def statements(template):
+        return [
+            s
+            for policy in template.find_resources("AWS::IAM::Policy").values()
+            for s in policy["Properties"]["PolicyDocument"]["Statement"]
+            if s["Action"] == "bedrock:InvokeModel"
+        ]
+
+    assert statements(backend) == []
+    config = make_config(ai=AiConfig(provider_keys=["BEDROCK_KEY"]))
+    on = Template.from_stack(AppStage(new_app(), "b", config=config).backend)
+    [statement] = statements(on)
+    text = str(statement["Resource"])
+    assert "foundation-model/amazon.titan-embed-*" in text and "cohere.embed-*" in text

@@ -276,6 +276,9 @@ class BackendStack(cdk.Stack):
         if self.mail:
             self.mail.grant(self.api.task_definition.task_role)
         self.vector.grant(self.api.task_definition.task_role)
+        in_app = {*config.app_env, *config.app_secrets}
+        if "BEDROCK_KEY" in in_app | set(config.ai.provider_keys):
+            self.ai.grant_bedrock(self.api.task_definition.task_role)
         if config.jobs.metrics:
             self.api.task_definition.task_role.add_to_principal_policy(
                 iam.PolicyStatement(
@@ -397,6 +400,8 @@ class BackendStack(cdk.Stack):
         )
         if self.mail:
             self.mail.grant_send(worker.service.task_definition.task_role)
+        if "BEDROCK_KEY" in {*config.app_env, *config.app_secrets}:  # not the gateway's keys
+            self.ai.grant_bedrock(worker.service.task_definition.task_role)
         # The API creates the worker's tables when it starts, so it goes first.
         worker.service.service.node.add_dependency(self.api.service)
         return worker

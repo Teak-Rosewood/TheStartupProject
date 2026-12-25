@@ -39,6 +39,7 @@ Upgrading from 0.3.0:
 - Deletion request records no longer keep the deleted user's id (#226).
 - Paying two open checkouts no longer leaves both subscriptions renewing (#225), in whichever order they are paid (#238).
 - Embedding model ids with a colon, like AWS Titan's `amazon.titan-embed-text-v2:0`, can be listed in `TSP_AI_EMBEDDING_MODELS`, and `tsp-vector` keeps every entry (#239).
+- A deploy with `BEDROCK_KEY` set now allows the API to call Bedrock's embedding models (#240).
 - Starting a new subscription ends an unpaid one, and cancelling a halted subscription no longer grants its unpaid period (#224).
 - A reader take whose automatic check failed or never finished now goes to the review queue instead of staying pending for good (#223).
 - Choosing another plan no longer starts a second subscription billed alongside the first: the current one has to be cancelled first (#222).
