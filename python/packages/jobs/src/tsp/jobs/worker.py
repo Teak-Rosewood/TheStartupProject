@@ -239,6 +239,10 @@ class Worker:
                 .all()
             )
             for c in due:
+                grace = self.registry.grace.get(c.name)
+                if grace is not None and now - c.next_run_at > grace:
+                    c.last_run_at, c.next_run_at = c.last_run_at, next_run(c.schedule, now)
+                    continue  # missed while no worker ran, and this one is only worth running on time
                 if await enqueue(
                     s,
                     c.job_name,

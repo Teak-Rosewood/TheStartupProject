@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -32,6 +32,9 @@ class JobRegistry:
     schedules: dict[str, tuple[str, str, dict[str, Any]]] = field(
         default_factory=dict
     )  # cron name -> (spec, job, payload)
+    # cron name -> how long after its due time a run may still start; absent = always run
+    # (a schedule missed while no worker was running then runs once when one is back)
+    grace: dict[str, timedelta] = field(default_factory=dict)
 
     def job(self, name: str) -> Callable[[Handler], Handler]:
         def deco(fn: Handler) -> Handler:
@@ -43,10 +46,28 @@ class JobRegistry:
         return deco
 
     def schedule(
-        self, cron_name: str, spec: str, job_name: str, payload: dict[str, Any] | None = None
+        self,
+        cron_name: str,
+        spec: str,
+        job_name: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        missed: str = "run_once",
+        grace: timedelta = timedelta(minutes=5),
     ) -> None:
-        """Run ``job_name`` on a schedule. Cron names are unique; re-registering replaces the schedule."""
+        """Run ``job_name`` on a schedule. Cron names are unique; re-registering replaces the schedule.
+
+        ``missed`` is what happens when no worker was running at the due time: ``run_once`` (the
+        default) runs it once as soon as a worker is back, however late; ``skip`` drops the run if it
+        is more than ``grace`` late and waits for the next one (for work that is only useful on time,
+        such as a morning digest)."""
+        if missed not in ("run_once", "skip"):
+            raise ValueError("missed must be 'run_once' or 'skip'")
         self.schedules[cron_name] = (parse_schedule(spec), job_name, payload or {})
+        if missed == "skip":
+            self.grace[cron_name] = grace
+        else:
+            self.grace.pop(cron_name, None)
 
 
 async def enqueue(
