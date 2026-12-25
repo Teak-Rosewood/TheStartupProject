@@ -165,6 +165,12 @@ class Submissions:
             raise LookupError("no such submission")
         return sub
 
+    async def _locked(self, submission_id: uuid.UUID) -> Submission:
+        """:meth:`get`, holding the row: a second decision waits and then sees the first."""
+        sub = await self.get(submission_id)
+        await self.s.refresh(sub, with_for_update=True)
+        return sub
+
     # -- human review of flagged takes -----------------------------------------------------------------
 
     async def review_queue(self, org_id: str, limit: int = 100) -> list[Submission]:
@@ -184,7 +190,7 @@ class Submissions:
     async def review(
         self, org_id: str, submission_id: uuid.UUID, actor: Actor, accept: bool, note: str = ""
     ) -> Submission:
-        sub = await self.get(submission_id)
+        sub = await self._locked(submission_id)
         if sub.org_id != org_id or sub.status != "pending" or not sub.needs_review:
             raise SubmissionError("this take is not waiting for review")
         if not accept and not note.strip():
@@ -213,7 +219,7 @@ class Submissions:
         """Open a complaint about a rejection. One appeal per take."""
         if self.desk is None:
             raise SubmissionError("appeals are not configured")
-        sub = await self.get(submission_id)
+        sub = await self._locked(submission_id)
         if sub.user_id != user_id:
             raise LookupError("no such submission")
         if sub.status != "rejected":
@@ -249,7 +255,7 @@ class Submissions:
         """Decide an appeal: ``upheld`` accepts the take (and pays its points), otherwise it stays rejected.
         The linked complaint is closed with the same resolution text, unless the complaints desk
         already closed it."""
-        sub = await self.get(submission_id)
+        sub = await self._locked(submission_id)
         if (
             sub.org_id != org_id
             or sub.status != "appealed"

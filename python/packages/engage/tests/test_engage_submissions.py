@@ -1,5 +1,6 @@
 """K6-B: submissions, preconditions, moderation workflow (recorded model replies), appeals."""
 
+import asyncio
 import json
 import uuid
 from datetime import timedelta
@@ -669,3 +670,23 @@ async def test_an_appeal_closed_at_the_complaints_desk_can_still_be_decided(env,
         )
         assert done.status == "accepted"
         assert await env.subs(s, clock).open_appeals(ORG) == []
+
+
+async def test_two_reviewers_cannot_both_decide_a_take(env, db, clock):
+    await make_eligible(db, clock)
+    sent = await send(env, clock, body="borderline: I made it twice and it browned both times.")
+    async with db.session() as s:
+        await env.subs(s, clock).get(sent.id)
+    async with db.session() as first:
+        await env.subs(first, clock).review(ORG, sent.id, STAFF, accept=True)
+
+        async def reject():
+            async with db.session() as second:
+                await env.subs(second, clock).review(ORG, sent.id, STAFF, accept=False, note="no")
+
+        late = asyncio.create_task(reject())
+        await asyncio.sleep(0.5)  # it must wait for the first decision, not act on the old row
+    with pytest.raises(SubmissionError, match="not waiting for review"):
+        await late
+    async with db.session() as s:
+        assert (await env.subs(s, clock).get(sent.id)).status == "accepted"
