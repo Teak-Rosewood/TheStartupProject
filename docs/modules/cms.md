@@ -7,6 +7,9 @@ Install `tsp-cms`, add `tsp.cms` to `TSP_MIGRATE_MODULES` (it needs `tsp.audit` 
 ## Series
 
 A series (`cms_series`, migration `cms_0007`) is an ordered group of stories, such as the parts of an explainer. `create_series(org, slug, title, actor, description=)` (slug unique per organization), `set_series_items(org, series_id, item_ids, actor)` replaces the members and their order (a story is in one series at most; one already elsewhere is refused), `list_series`, `series_items` (drafts included, for the editor), `published_series(org, slug)` (published stories only, in order) and `series_of(item)`. Editors use `GET/POST /cms/series` and `PUT /cms/series/{id}/items`; readers get `GET /public/cms/series/{slug}` (title, description and the published stories as summaries). Topics already serve as tags: `GET /public/cms/stories?topic=`. Both series tables have row-level security.
+## Editorial calendar
+
+`tsp.cms.calendar` (`calendar_entries`, `set_assignee`, `to_csv`, `to_ics`, `build_calendar_router`) lists the organization's stories by date for the editors. A story sits at its scheduled time, else when it was published, else when it was created, so drafts show too. `GET /cms/calendar?start=&end=` (timezone-aware times, at most a year apart; repeat `state`; `assignee=` narrows) returns the entries, earliest first (at most 1000); `/cms/calendar.csv` and `/cms/calendar.ics` are the same list as a spreadsheet (cells that start with `=`, `+`, `-` or `@` are quoted so a spreadsheet does not run them) and an iCalendar file with one 30-minute event per story. `PUT /cms/items/{id}/assignee` (editor role) sets or clears who is responsible, kept in the item's `attrs` and audited as `cms.item.assign`. Editors and reviewers read; the sample API mounts the routes. Items now take `created_at` from the service clock.
 
 ## Items, versions, variants
 

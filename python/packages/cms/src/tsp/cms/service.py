@@ -401,6 +401,7 @@ class CmsService:
             slug=slug,
             primary_lang=primary_lang,
             created_by=created_by,
+            created_at=self.now(),
             attrs=attrs or {},
         )
         self.s.add(item)

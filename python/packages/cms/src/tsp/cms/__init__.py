@@ -17,6 +17,14 @@ from .api import (
     build_router,
     reading_seconds,
 )
+from .calendar import (
+    CalendarEntry,
+    build_calendar_router,
+    calendar_entries,
+    set_assignee,
+    to_csv,
+    to_ics,
+)
 from .checks import (
     AiImagesLabelled,
     AllVariantsReady,
@@ -56,9 +64,17 @@ __all__ = [
     "CheckResult",
     "CheckResultRow",
     "CmsError",
+    "CalendarEntry",
     "CmsService",
     "Series",
     "SeriesItem",
+
+
+    "build_calendar_router",
+    "calendar_entries",
+    "set_assignee",
+    "to_csv",
+    "to_ics",
     "Translator",
     "Complaint",
     "ComplaintEvent",

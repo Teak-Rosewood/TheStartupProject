@@ -23,6 +23,7 @@ Upgrading from 0.3.0:
 - AI router circuit breaker per provider with half-open probes; the AI server's `GET /health` reports each provider's state (`tsp.ai.CircuitBreakers`).
 - CMS series: ordered groups of stories (`cms_0007`, `GET/POST /cms/series`, `PUT /cms/series/{id}/items`, public `GET /public/cms/series/{slug}`).
 - AI gateway response cache for `temperature: 0` requests, per organization behind the `ai_cache` flag, with a configurable charge for hits (`AiGateway.cache_ttl`, `cache_hit_percent`).
+- CMS editorial calendar: stories by date and state with an assignee, as JSON, CSV and ICS (`/cms/calendar`, `PUT /cms/items/{id}/assignee`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
