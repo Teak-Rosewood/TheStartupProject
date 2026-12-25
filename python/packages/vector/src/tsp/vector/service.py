@@ -24,6 +24,7 @@ from .filters import FilterError, validate
 from .hinglish import RewriteQuery
 from .legal_chunker import chunk_legal
 from .models import Collection, Document
+from .multiquery import ExpandQuery
 from .search import Reranker, hybrid_search
 from .store import VectorItem
 
@@ -97,6 +98,9 @@ class VectorService:
     on_status: OnStatus | None = None  # e.g. to send ``document.indexed`` to webhooks
     rewrite_query: RewriteQuery | None = (
         None  # e.g. ``hinglish_rewriter(llm)``: more full-text queries
+    )
+    expand_query: ExpandQuery | None = (
+        None  # e.g. ``llm_expander(llm)``: rewrites searched by vector and text, then fused
     )
 
     def bind(self, db: Database) -> None:
@@ -480,6 +484,18 @@ class VectorService:
                 rewrite = await self.rewrite_query(query)
             except Exception:  # a rewrite only adds results: never fail the search for it
                 log.warning("query rewrite failed; searching the query as typed", exc_info=True)
+        expansion = None
+        if self.expand_query is not None:
+            try:
+                expansion = await self.expand_query(query)
+            except Exception:  # extra queries only add results: never fail the search for them
+                log.warning("query expansion failed; searching the query as typed", exc_info=True)
+        more = expansion.queries if expansion else []
+        if more:
+            extra, more_tokens = await self._embed(more, col.embed_model, "query")
+            tokens += more_tokens
+        else:
+            extra = []
         hits = await hybrid_search(
             self.store,
             org_id,
@@ -491,7 +507,8 @@ class VectorService:
             model=col.embed_model,
             candidates=self.config.candidates,
             rerank=self.reranker,
-            also=rewrite.texts if rewrite else (),
+            also=[*(rewrite.texts if rewrite else ()), *more],
+            also_vectors=extra,
         )
         if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
             self.metrics.observe(time.perf_counter() - started)
@@ -505,6 +522,18 @@ class VectorService:
             request_id=request_id,
             purpose="query",
         )
+        if expansion is not None and (expansion.units_in or expansion.units_out):
+            await record_usage(
+                session,
+                org_id=org_id,
+                kind="ai.chat",
+                model=expansion.model,
+                units_in=expansion.units_in,
+                units_out=expansion.units_out,
+                api_key_id=api_key_id,
+                request_id=request_id,
+                purpose="query_expand",
+            )
         if rewrite is not None and (rewrite.units_in or rewrite.units_out):
             await record_usage(
                 session,
