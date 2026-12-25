@@ -11,9 +11,9 @@ spec.loader.exec_module(lint)
 
 
 def site(tmp_path, page: str):
-    (tmp_path / "docs/modules").mkdir(parents=True)
+    (tmp_path / "docs/modules").mkdir(parents=True, exist_ok=True)
     (tmp_path / "docs/modules/x.md").write_text(page)
-    (tmp_path / "docs/README.md").write_text("[x](modules/x.md)")
+    (tmp_path / "docs/README.md").write_text("see modules/x.md")
     (tmp_path / "README.md").write_text("")
     return lint.problems(tmp_path)
 
