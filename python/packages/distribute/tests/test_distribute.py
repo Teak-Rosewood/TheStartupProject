@@ -359,3 +359,77 @@ async def test_public_routes():
         before = set(store.objs)
         assert (await c.get("/distribute/card/r1/zz")).status_code == 404
         assert set(store.objs) == before
+
+
+# -- news structured data and sitemap, hardened --------------------------------------------------
+
+
+def test_the_script_tag_cannot_be_closed_early_by_a_headline():
+    from tsp.distribute import jsonld_script
+
+    evil = dataclasses.replace(
+        PANCAKES,
+        variants={"en": Variant(title="Hi </script><script>alert(1)</script> & \u2028 more")},
+    )
+    tag = jsonld_script(jsonld_article(evil, "en", BASE, publisher="Food Co"))
+    inner = tag.removeprefix('<script type="application/ld+json">').removesuffix("</script>")
+    assert "<" not in inner and ">" not in inner and "&" not in inner and "\u2028" not in inner
+    data = json.loads(inner)  # still the same data after the escapes
+    assert data["headline"].startswith("Hi </script><script>alert(1)")
+    assert tag.count("</script>") == 1
+
+
+def test_jsonld_names_the_section_and_the_page():
+    data = jsonld_article(PANCAKES, "en", BASE, publisher="Food Co")
+    assert data["articleSection"] == PANCAKES.section and data["url"] == f"{BASE}/en/pancakes"
+    jsonschema.validate(data, SCHEMA)
+
+
+def test_a_title_with_a_character_xml_cannot_hold_does_not_break_the_news_sitemap():
+    odd = dataclasses.replace(
+        PANCAKES, variants={"en": Variant(title="Salt\x0b &\ud800 pepper", summary="")}
+    )
+    root = ET.fromstring(news_sitemap([odd], BASE, ["en"], "Food\x00 Co", now=NOW))
+    assert root.find("s:url/n:news/n:title", NS).text == "Salt & pepper"
+    assert root.find("s:url/n:news/n:publication/n:name", NS).text == "Food Co"
+
+
+def test_the_news_sitemap_can_be_limited_to_news_sections():
+    mixed = [PANCAKES, dataclasses.replace(PANCAKES, id="g", slug="guide", section="guides")]
+    all_ = ET.fromstring(news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW))
+    only = ET.fromstring(
+        news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW, sections={PANCAKES.section})
+    )
+    assert len(all_.findall("s:url", NS)) == 2 and len(only.findall("s:url", NS)) == 1
+    nothing = ET.fromstring(news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW, sections=set()))
+    assert nothing.findall("s:url", NS) == []
+
+
+async def test_the_jsonld_route_serves_one_languages_structured_data():
+    import httpx
+    from fastapi import FastAPI
+    from tsp.distribute import build_router
+
+    async def items():
+        return [PANCAKES, PANEER]
+
+    app = FastAPI()
+    app.include_router(
+        build_router(
+            items,
+            base_url=BASE,
+            languages=["en", "hi"],
+            publication="Food Co",
+            catalog=CAT,
+            publisher_logo="https://x/logo.png",
+        )
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        r = await c.get("/distribute/jsonld/r1/hi")
+        assert r.status_code == 200
+        jsonschema.validate(r.json(), SCHEMA)
+        assert r.json()["inLanguage"] == "hi" and r.json()["publisher"]["logo"]["url"].endswith(
+            "png"
+        )
+        assert (await c.get("/distribute/jsonld/r1/zz")).status_code == 404  # not a site language
+        assert (await c.get("/distribute/jsonld/nope/en")).status_code == 404
