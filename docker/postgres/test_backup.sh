@@ -22,13 +22,15 @@ ENVS=(-e PGBACKREST_STANZA=main -e PGBACKREST_PG1_PATH=/var/lib/postgresql/data 
   -e PGBACKREST_REPO1_S3_KEY=test -e PGBACKREST_REPO1_S3_KEY_SECRET=test -e PGBACKREST_REPO1_STORAGE_VERIFY_TLS=n
   -e PGBACKREST_REPO1_RETENTION_FULL=4 -e PGBACKREST_START_FAST=y)
 VOLS=(-v $N-data:/var/lib/postgresql/data -v $N-run:/var/run/postgresql)
+# As a deploy runs it: the only superuser is "app", while the sidecar runs as the OS user "postgres".
+OWNER=(-e POSTGRES_USER=app -e POSTGRES_DB=app)
 
-docker run -d --name $N-pg --network $N "${ENVS[@]}" "${VOLS[@]}" -e POSTGRES_PASSWORD=pw "$IMG" postgres \
+docker run -d --name $N-pg --network $N "${ENVS[@]}" "${VOLS[@]}" "${OWNER[@]}" -e POSTGRES_PASSWORD=pw "$IMG" postgres \
   -c listen_addresses=127.0.0.1 -c unix_socket_directories=/var/run/postgresql \
   -c wal_level=replica -c archive_mode=on -c "archive_command=pgbackrest archive-push %p" >/dev/null
-docker run -d --name $N-bk --network $N --user postgres "${ENVS[@]}" "${VOLS[@]}" "$IMG" tsp-pg-backup.sh >/dev/null
+docker run -d --name $N-bk --network $N --user postgres "${ENVS[@]}" -e PGBACKREST_PG1_USER=app "${VOLS[@]}" "$IMG" tsp-pg-backup.sh >/dev/null
 
-psql() { docker exec -u postgres $N-pg psql -qAt -h /var/run/postgresql "$@"; }
+psql() { docker exec -u postgres $N-pg psql -qAt -h /var/run/postgresql -U app -d app "$@"; }
 for i in $(seq 1 60); do psql -c "select 1" >/dev/null 2>&1 && break; sleep 1; done
 
 echo "== waiting for first full backup"
@@ -59,11 +61,11 @@ docker run --rm --network $N --user postgres "${ENVS[@]}" "${VOLS[@]}" "$IMG" \
 docker run -d --name $N-restore --network $N "${ENVS[@]}" "${VOLS[@]}" "$IMG" postgres \
   -c listen_addresses=127.0.0.1 -c unix_socket_directories=/var/run/postgresql \
   -c archive_mode=off >/dev/null
-for i in $(seq 1 60); do docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -c "select 1" >/dev/null 2>&1 && break; sleep 1; done
+for i in $(seq 1 60); do docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -U app -d app -c "select 1" >/dev/null 2>&1 && break; sleep 1; done
 sleep 3
-COUNT=$(docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -c "select count(*) from t")
+COUNT=$(docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -U app -d app -c "select count(*) from t")
 echo "rows after restore: $COUNT"
-NEAR=$(docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -c "select i from t order by v <=> '[7,0,1]' limit 1")
+NEAR=$(docker exec -u postgres $N-restore psql -qAt -h /var/run/postgresql -U app -d app -c "select i from t order by v <=> '[7,0,1]' limit 1")
 echo "nearest vector to [7,0,1] after restore: $NEAR"
 [ "$NEAR" = 7 ] || { echo "FAIL: vector column did not survive the restore"; exit 1; }
 [ "$COUNT" = 100 ] && echo "PASS: restored to the target time (100 rows; later 50 excluded) and the vector column is searchable" || { echo "FAIL: expected 100"; docker logs $N-restore | tail -20; exit 1; }

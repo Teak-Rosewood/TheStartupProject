@@ -207,6 +207,9 @@ class Postgres(Construct):
                 "TSP_METRIC_DIMENSION": config.name,
                 "AWS_DEFAULT_REGION": region,
             },
+            # Without it pgBackRest signs in under its OS user, "postgres", and the database's only
+            # superuser is database.username.
+            secrets={"PGBACKREST_PG1_USER": ecs.Secret.from_secrets_manager(secret, "username")},
             logging=ecs.LogDrivers.aws_logs(
                 stream_prefix="backup", log_retention=host.log_retention
             ),
