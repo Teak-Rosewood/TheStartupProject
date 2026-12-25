@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -25,7 +25,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/billing](#apibilling) (1)
 - [/api/cms](#apicms) (33)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (16)
+- [/api/engage](#apiengage) (18)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -39,7 +39,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (12)
+- [/api/public](#apipublic) (13)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -672,6 +672,8 @@ Also the RFC 8058 one-click target mail clients POST to.
 - [GET /api/engage/polls/{poll_id}/aggregate](#get-apiengagepollspoll_idaggregate)
 - [POST /api/engage/polls/{poll_id}/answers](#post-apiengagepollspoll_idanswers)
 - [GET /api/engage/public/items/{item_id}/submissions](#get-apiengagepublicitemsitem_idsubmissions)
+- [GET /api/engage/reactions/{item_id}](#get-apiengagereactionsitem_id)
+- [PUT /api/engage/reactions/{item_id}](#put-apiengagereactionsitem_id)
 - [POST /api/engage/receipts/{item_id}/ping](#post-apiengagereceiptsitem_idping)
 - [GET /api/engage/staff/appeals](#get-apiengagestaffappeals)
 - [POST /api/engage/staff/polls](#post-apiengagestaffpolls)
@@ -801,6 +803,35 @@ Request body (required): `application/json`: [AnswerBody](#answerbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicTakes](#publictakes) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/engage/reactions/{item_id}
+
+**Mine**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/engage/reactions/{item_id}
+
+**React**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [ReactionBody](#reactionbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### POST /api/engage/receipts/{item_id}/ping
@@ -2244,6 +2275,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
 - [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
 - [GET /api/public/cms/topics](#get-apipubliccmstopics)
+- [GET /api/public/engage/reactions/{item_id}](#get-apipublicengagereactionsitem_id)
 - [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
@@ -2378,6 +2410,20 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicTopics](#publictopics) |
+
+### GET /api/public/engage/reactions/{item_id}
+
+**Public Counts**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/sso/route
 
@@ -3837,6 +3883,20 @@ A published story in a list, in its primary language.
 | `reasons` | array | yes | Why moderation held it for review |
 | `scores` | object | yes | The moderation scores, by category |
 | `side` | string | yes |  |
+
+### ReactionBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes | at least 1 characters; at most 40 characters |
+| `org_id` | string | yes |  |
+
+### ReactionCounts
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `counts` | object of integer | yes | Every configured kind, with how many readers chose it |
+| `mine` | string or null | no | The signed-in reader's own reaction |
 
 ### ReadIn
 

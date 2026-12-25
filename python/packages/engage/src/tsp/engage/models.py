@@ -157,3 +157,17 @@ class Submission(Base):
     __table_args__ = (
         UniqueConstraint("item_id", "user_id", "side", name="uq_en_submissions_take"),
     )
+
+
+class Reaction(Base):
+    """A reader's one reaction to an item (a kind from the configured list)."""
+
+    __tablename__ = "en_reactions"
+
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    item_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+    __table_args__ = (Index("ix_en_reactions_item", "org_id", "item_id", "kind"),)

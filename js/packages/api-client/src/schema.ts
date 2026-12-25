@@ -770,6 +770,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/engage/reactions/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mine */
+        get: operations["mine_api_engage_reactions__item_id__get"];
+        /** React */
+        put: operations["react_api_engage_reactions__item_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/engage/receipts/{item_id}/ping": {
         parameters: {
             query?: never;
@@ -2330,6 +2348,23 @@ export interface paths {
         };
         /** Topics */
         get: operations["topics_api_public_cms_topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/engage/reactions/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Counts */
+        get: operations["public_counts_api_public_engage_reactions__item_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4562,6 +4597,28 @@ export interface components {
             };
             /** Side */
             side: string;
+        };
+        /** ReactionBody */
+        ReactionBody: {
+            /** Kind */
+            kind: string;
+            /** Org Id */
+            org_id: string;
+        };
+        /** ReactionCounts */
+        ReactionCounts: {
+            /**
+             * Counts
+             * @description Every configured kind, with how many readers chose it
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Mine
+             * @description The signed-in reader's own reaction
+             */
+            mine?: string | null;
         };
         /** ReadIn */
         ReadIn: {
@@ -6928,6 +6985,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTakes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mine_api_engage_reactions__item_id__get: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    react_api_engage_reactions__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
                 };
             };
             /** @description Validation Error */
@@ -10346,6 +10471,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTopics"];
+                };
+            };
+        };
+    };
+    public_counts_api_public_engage_reactions__item_id__get: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

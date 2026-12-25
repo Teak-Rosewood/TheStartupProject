@@ -162,6 +162,7 @@ See [reader engagement](modules/engage.md).
 | `ENGAGE_BLOCKLIST` | none | Comma separated words; a take that uses one (whole word, any case) is refused. |
 | `ENGAGE_SUBMITS_PER_HOUR` | `10` | Takes one reader may submit per hour; `0` for no limit. |
 | `ENGAGE_PINGS_PER_MINUTE` | `30` | Reading pings per reader per minute (the reader components ping every 15 seconds); `0` for no limit. |
+| `ENGAGE_REACTIONS_PER_MINUTE` | `20` | Story reactions per reader per minute; `0` for no limit. |
 | `ENGAGE_EMAIL_NOTICES` | off | `1` emails moderation decisions as well. |
 
 ## Growth and crawling
