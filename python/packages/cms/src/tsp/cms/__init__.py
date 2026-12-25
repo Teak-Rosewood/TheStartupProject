@@ -69,15 +69,11 @@ __all__ = [
     "CmsService",
     "Series",
     "SeriesItem",
-
-
     "build_calendar_router",
     "calendar_entries",
     "set_assignee",
     "to_csv",
     "to_ics",
-
-
     "is_embargoed",
     "not_embargoed",
     "Translator",

@@ -71,8 +71,6 @@ __all__ = [
     "hinglish_rewriter",
     "looks_hinglish",
     "cap_per_document",
-
-
     "CrossEncoder",
     "CrossEncoderReranker",
     "HttpCrossEncoder",
@@ -80,8 +78,6 @@ __all__ = [
     "RerankError",
     "hybrid_search",
     "lexical_reranker",
-
-
     "FilterError",
     "hybrid_search",
     "matches",
