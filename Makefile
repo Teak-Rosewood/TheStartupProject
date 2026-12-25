@@ -35,6 +35,7 @@ docs-check:  ## doc links resolve, every package and setting is listed in the do
 	python3 scripts/check_makefile.py
 	python3 scripts/docs_graph.py --check
 	python3 scripts/adr_index.py --check
+	python3 scripts/check_module_pages.py
 
 docs-graph:  ## rewrite docs/architecture.md from the packages' dependencies
 	python3 scripts/docs_graph.py

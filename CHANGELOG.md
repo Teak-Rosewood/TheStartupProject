@@ -92,6 +92,7 @@ Upgrading from 0.3.0:
 - Trends: a weekly "what moved" report (`weekly_report`, JSON and Markdown) and the `trends.weekly_report` job; the sample worker saves it under `reports/trends/`.
 - Sources cursor rewind and replay (GV-22): `tsp-sources rewind` and `replay` with dry run by default and an audit row for each applied change.
 - `make docs-adr` writes an index of the architecture decision records (docs/adr/README.md); `make docs-check` fails when it is stale or a record lacks its status or date.
+- A module page template (docs/templates/module-page.md) and a lint (`scripts/check_module_pages.py`, part of `make docs-check`) for docs/modules.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

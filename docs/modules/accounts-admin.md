@@ -1,5 +1,7 @@
 # `tsp.accounts` and `tsp.admin`
 
+Users, organizations, roles, invites and customer API keys (`tsp.accounts`, `python/packages/accounts`), and the staff console (`tsp.admin`, `python/packages/admin`).
+
 ## `tsp.accounts` — users, teams, keys
 Cognito proves *who someone is*. `tsp.accounts` keeps what your product needs to know about them.
 
