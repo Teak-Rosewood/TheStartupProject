@@ -685,3 +685,28 @@ async def test_a_new_subscription_ends_the_unpaid_one(db, pay, gateway):
     async with db.session() as s:
         # the period it never paid for is not handed out as paid-for time
         assert (await pay.entitlements(s, ORG)).plan_code == "free"
+
+
+async def test_paying_two_open_checkouts_leaves_one_renewing(db, pay, gateway):
+    first = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
+    second = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
+
+    def activated(sub_id):
+        entity = {"id": sub_id, "status": "active", "notes": {"org_id": ORG, "plan": "pro_monthly"}}
+        return {"event": "subscription.activated", "payload": {"subscription": {"entity": entity}}}
+
+    def cancels():
+        return [(path, body) for _, path, body in gateway.calls if path.endswith("/cancel")]
+
+    await deliver(pay, db, activated(first), "two1")
+    assert cancels() == []
+    await deliver(pay, db, activated(second), "two2")
+    assert cancels() == [(f"/v1/subscriptions/{first}/cancel", {"cancel_at_cycle_end": 1})]
+    async with staff(db) as s:
+        rows = await s.execute(
+            select(Subscription.provider_subscription_id, Subscription.cancel_at_period_end)
+        )
+        assert dict(rows.tuples().all()) == {first: True, second: False}
+    # a late event for the older one does not end the newer
+    await deliver(pay, db, activated(first), "two3")
+    assert len(cancels()) == 1

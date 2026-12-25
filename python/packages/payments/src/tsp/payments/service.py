@@ -599,6 +599,38 @@ class Payments:
         elif ev.period_end:
             sub.current_period_end = ev.period_end
         sub.updated_at = _now()
+        if sub.status == "active":
+            await self._end_older(session, sub)
+
+    async def _end_older(self, session: AsyncSession, newest: Subscription) -> None:
+        """Two checkouts left open can both be paid. Set the older subscription to stop with its
+        paid period; a gateway failure is logged and tried again at the next renewal."""
+        await session.flush()
+        await session.refresh(newest, ["created_at"])
+        older = select(Subscription).where(
+            Subscription.org_id == newest.org_id,
+            Subscription.status.in_(ENTITLED_STATUSES),
+            Subscription.cancel_at_period_end.isnot(True),
+            Subscription.created_at < newest.created_at,
+        )
+        for sub in (await session.execute(older)).scalars().all():
+            try:
+                await self.provider(sub.provider).cancel_subscription(
+                    sub.provider_subscription_id, at_cycle_end=True
+                )
+            except ProviderError as e:
+                if not _already_ended(e):
+                    log.exception("could not end the replaced subscription %s", sub.id)
+                    continue
+            sub.cancel_at_period_end, sub.updated_at = True, _now()
+            await record(
+                session,
+                "billing.cancel_requested",
+                actor=Actor(None, "system"),
+                target=("org", sub.org_id),
+                at_cycle_end=True,
+                reason="replaced by a newer subscription",
+            )
 
     async def _failed(
         self, session: AsyncSession, prov: PaymentProvider, ev: PaymentEvent, org_id: str
