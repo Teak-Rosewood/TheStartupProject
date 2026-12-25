@@ -414,3 +414,39 @@ async def test_runs_of_other_organizations_stay_separate(db, make):
         await scope_org(s, "org-a")
         orgs = (await s.execute(text("SELECT org_id FROM pl_runs"))).scalars().all()
     assert orgs == ["org-a"] and (await run_of(db, a)).org_id == "org-a"
+
+
+async def test_a_step_that_breaks_its_transaction_still_fails_the_run(db, make):
+    wf = Workflow("clash")
+
+    @wf.step("save", retries=1)
+    async def save(ctx, inp):
+        for _ in range(2):  # the second insert breaks a unique constraint
+            await ctx.session.execute(
+                text("INSERT INTO pl_prompt_active (key, version) VALUES ('clash', 1)")
+            )
+        return {}
+
+    h = make([wf])
+    run_id = await h.runner.start(ORG, wf, {})
+    await h.drain()
+    run = await run_of(db, run_id)
+    assert run.status == "failed" and "IntegrityError" in run.error
+    assert [s.status for s in (await steps_of(db, run_id)).values()] == ["failed", "failed"]
+
+
+async def test_a_step_that_swallows_a_database_error_fails_too(db, make):
+    wf = Workflow("swallow")
+
+    @wf.step("save")
+    async def save(ctx, inp):
+        try:
+            await ctx.session.execute(text("SELECT 1 / 0"))
+        except Exception:
+            pass
+        return {}
+
+    h = make([wf])
+    run_id = await h.runner.start(ORG, wf, {})
+    await h.drain()
+    assert (await run_of(db, run_id)).status == "failed"
