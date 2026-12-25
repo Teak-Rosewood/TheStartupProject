@@ -263,6 +263,29 @@ async def test_page_redirecting_inside_is_refused_at_fetch(db, make_service, sit
     assert page.status == "error" and page.error.startswith("blocked:")
 
 
+async def test_page_redirecting_off_the_seed_host_is_not_stored(db, make_service, site):
+    svc, registry = make_service()
+    async with db.session() as s:
+        await svc.vector.create_collection(s, ORG, "docs")
+    orig = site.handler
+
+    def redirect(request):
+        import httpx
+
+        if request.headers["host"] == "elsewhere.test":
+            return httpx.Response(200, headers={"content-type": "text/plain"}, content=b"not ours")
+        if request.url.path == "/recipes":
+            return httpx.Response(302, headers={"location": "https://elsewhere.test/page"})
+        return orig(request)
+
+    svc.http._client._transport = __import__("httpx").MockTransport(redirect)
+    sid = await add(db, svc, max_depth=0)
+    await drain(db, registry)
+    page = (await pages(db, sid))["/recipes"]
+    assert page.status == "error" and page.error == "redirected off the source's host"
+    assert page.vector_document_id is None
+
+
 async def test_missing_collection_and_foreign_org(db, make_service, site):
     svc, _ = await setup(db, make_service, site)
     async with db.session() as s:

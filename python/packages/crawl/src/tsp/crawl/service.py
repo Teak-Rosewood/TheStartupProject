@@ -63,6 +63,13 @@ def in_scope(seed_url: str, include: list[str], exclude: list[str], url: str) ->
     return not any(fnmatch.fnmatchcase(url, g) for g in exclude)
 
 
+def _same_site(seed_url: str, final_url: str) -> bool:
+    """Whether a redirect stayed on the seed's host. ``www.`` is ignored: sites move between the
+    two forms."""
+    seed, final = (urlsplit(u).hostname or "" for u in (seed_url, final_url))
+    return seed.removeprefix("www.") == final.removeprefix("www.")
+
+
 def _patterns(name: str, value: list[str] | None) -> list[str]:
     value = list(value or [])
     if len(value) > MAX_PATTERNS or any(
@@ -534,6 +541,11 @@ class CrawlService:
         await record_usage(
             s, org_id=job.org_id, kind="crawl.page", units_in=1, source_id=job.source_id
         )
+        if not _same_site(job.seed_url, got.final_url):
+            page.status, page.error = "error", "redirected off the source's host"
+            page.etag = page.last_modified = None  # or a 304 would later pass for a good copy
+            await self._release_document(s, page)
+            return
         if not got.markdown.strip():
             page.status, page.error = "error", "no extractable text"
             return

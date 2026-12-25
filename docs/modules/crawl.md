@@ -11,7 +11,7 @@ Keeps a customer's website indexed in [`tsp.vector`](vector.md): safe fetching, 
 
 ## Sources, pages and jobs
 
-An organization adds a **source** (seed URL, optional sitemap, include/exclude glob patterns, depth, page cap, `render` mode, refresh interval) bound to a `tsp.vector` collection. Crawling never leaves the seed's host.
+An organization adds a **source** (seed URL, optional sitemap, include/exclude glob patterns, depth, page cap, `render` mode, refresh interval) bound to a `tsp.vector` collection. Crawling never leaves the seed's host: a page that redirects to another host is recorded as an error and not stored (a host and its `www.` form count as the same).
 
 | Job | What it does |
 |---|---|
