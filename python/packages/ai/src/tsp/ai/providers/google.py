@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from .base import BaseProvider, ProviderHttpError, build_error
+from .base import BaseProvider, ProviderHttpError, build_error, stream_error
 
 
 def _finish_reason(reason: str | None) -> str:
@@ -144,6 +144,8 @@ class GoogleProvider(BaseProvider):
                         data = json.loads(line[5:])
                     except json.JSONDecodeError:
                         continue
+                    if data.get("error"):
+                        raise stream_error(data["error"])
                     chunk = self._to_chunk(data, model_id)
                     if chunk:
                         yield chunk

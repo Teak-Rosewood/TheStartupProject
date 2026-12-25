@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from .base import BaseProvider, ProviderHttpError, build_error
+from .base import BaseProvider, ProviderHttpError, build_error, stream_error
 
 
 class AnthropicProvider(BaseProvider):
@@ -204,7 +204,8 @@ class AnthropicProvider(BaseProvider):
         if "top_p" in options:
             payload["top_p"] = options["top_p"]
         if "stop" in options and options["stop"] is not None:
-            payload["stop_sequences"] = options["stop"]
+            stop = options["stop"]
+            payload["stop_sequences"] = [stop] if isinstance(stop, str) else stop
         if options.get("tools"):
             payload["tools"] = self._convert_tools(options["tools"])
         if options.get("tool_choice"):
@@ -451,6 +452,8 @@ class AnthropicProvider(BaseProvider):
                 state["output"] = u["output_tokens"]
             state["stop_reason"] = (event.get("delta") or {}).get("stop_reason")
             return {}
+        if kind == "error":  # otherwise a cut-off answer would pass for a finished one
+            raise stream_error(event.get("error"))
         if kind == "message_stop":
             out = chunk({}, self._finish_reason(state.get("stop_reason")))
             if "input" in state:

@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- A provider error in the middle of a stream (#208) is raised instead of ending the answer early as if it were complete. Anthropic also accepts a single `stop` string.
 - `require_enabled` (#207) checks the flag for the caller given by `ctx_of`; it ignored it, so a targeted feature was a 404 for everyone.
 - A refused streaming call to an OpenAI-compatible provider (#206) keeps its status and Retry-After instead of becoming a 500.
 - Cohere chat (#205) sends the conversation (it sent an empty message), uses the v2 API, streams, and passes the key per request.

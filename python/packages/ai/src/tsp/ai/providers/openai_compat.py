@@ -10,7 +10,13 @@ from typing import Any
 
 import httpx
 
-from .base import BaseProvider, ProviderHttpError, parse_prose_retry, parse_retry_after_ms
+from .base import (
+    BaseProvider,
+    ProviderHttpError,
+    parse_prose_retry,
+    parse_retry_after_ms,
+    stream_error,
+)
 
 
 class OpenAICompatProvider(BaseProvider):
@@ -201,15 +207,17 @@ class OpenAICompatProvider(BaseProvider):
                     line = line.strip()
                     if not line:
                         continue
-                    if line.startswith("data: "):
-                        data = line[6:]
+                    if line.startswith("data:"):
+                        data = line[5:].strip()
                         if data == "[DONE]":
                             break
                         try:
                             chunk = json.loads(data)
-                            yield chunk
                         except json.JSONDecodeError:
                             continue
+                        if isinstance(chunk, dict) and chunk.get("error"):
+                            raise stream_error(chunk["error"])
+                        yield chunk
         except httpx.TimeoutException as e:
             raise ProviderHttpError(f"Stream timeout: {e}", status=408)
         except httpx.RequestError as e:

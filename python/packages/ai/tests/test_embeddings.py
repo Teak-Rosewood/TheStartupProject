@@ -5,6 +5,7 @@ import pytest
 from tsp.ai import EmbeddingDimensionError, LLMClient, SyncLLMClient
 from tsp.ai.catalog import ModelCatalog, ModelResult, ProviderResult, Status
 from tsp.ai.discovery import verify_provider
+from tsp.ai.providers.anthropic import AnthropicProvider
 from tsp.ai.providers.base import ProviderHttpError
 from tsp.ai.providers.bedrock import COHERE, TITAN, BedrockProvider
 from tsp.ai.providers.cohere import CohereProvider
@@ -537,4 +538,36 @@ async def test_openai_compat_keeps_the_status_of_a_refused_stream():
         async for _ in p.stream_chat_completion("k", [{"role": "user", "content": "x"}], "m"):
             pass
     assert e.value.status == 429 and e.value.retry_after_ms == 7000
+    await p.close()
+
+
+@pytest.mark.parametrize(
+    ("provider", "events", "status"),
+    [
+        (
+            "anthropic",
+            [{"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}],
+            529,
+        ),
+        ("openai", [{"error": {"code": 429, "message": "busy"}}], 429),
+        ("google", [{"error": {"code": 500, "message": "busy"}}], 500),
+    ],
+)
+async def test_an_error_in_the_middle_of_a_stream_is_raised(provider, events, status):
+    def handler(req):
+        sse = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+        return httpx.Response(200, content=sse.encode())
+
+    if provider == "anthropic":
+        p = AnthropicProvider()
+        p._http = httpx.AsyncClient(base_url="https://api.anthropic.com", transport=mock(handler))
+    elif provider == "openai":
+        p = OpenAICompatProvider("openai", "OpenAI", "https://api.example.com/v1")
+        p._client = httpx.AsyncClient(transport=mock(handler))
+    else:
+        p = _google(handler)
+    with pytest.raises(ProviderHttpError, match="busy") as e:
+        async for _ in p.stream_chat_completion("k", [{"role": "user", "content": "x"}], "m"):
+            pass
+    assert e.value.status == status
     await p.close()

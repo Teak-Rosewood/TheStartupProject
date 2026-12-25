@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 
-from .base import BaseProvider, ProviderHttpError, build_error
+from .base import BaseProvider, ProviderHttpError, build_error, stream_error
 
 
 def _finish_reason(reason: str | None) -> str:
@@ -137,6 +137,11 @@ class CohereProvider(BaseProvider):
     def _to_chunk(self, event: dict[str, Any], model_id: str) -> dict[str, Any] | None:
         """``content-delta`` carries text, ``message-end`` the finish reason and token counts."""
         delta = event.get("delta") or {}
+        if (
+            event.get("type") == "message-end"
+            and str(delta.get("finish_reason")).upper() == "ERROR"
+        ):
+            raise stream_error({"message": delta.get("error") or "the model reported an error"})
         if event.get("type") == "content-delta":
             text = ((delta.get("message") or {}).get("content") or {}).get("text", "")
             finish = None
