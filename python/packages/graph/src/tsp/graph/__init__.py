@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .api import build_router
 from .enrich import EnrichContext, Enricher, enrich_on_demand
+from .export import Subgraph, export_subgraph, to_graphml, to_jsonld
 from .models import (
     Alias,
     Claim,
@@ -41,6 +42,10 @@ __all__ = [
     "Series",
     "SeriesService",
     "Stance",
+    "Subgraph",
+    "export_subgraph",
+    "to_graphml",
+    "to_jsonld",
     "as_node",
     "build_router",
     "enrich_on_demand",
