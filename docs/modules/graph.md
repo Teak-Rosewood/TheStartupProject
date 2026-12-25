@@ -86,6 +86,10 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 ## Not built yet
 
+## Checked at scale
+
+`tests/test_graph_scale.py` generates a graph of 10,000 nodes and 50,000 edges (a ring plus four chords per node, every fifth edge ended in 2023) and compares `neighbours` (depth 2) and `paths` (three hops) with a plain breadth-first search over the same rows, with and without a relationship filter and an `at` date. The tests assert the answers, not the time.
+
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
 ## In the sample worker
