@@ -15,6 +15,7 @@ from .connector import (
     Strategy,
     StrategyFailed,
 )
+from .health import SourceHealth, source_health
 from .jobs import register_jobs
 from .models import Check, Cursor, Run, Source
 from .registry import connectors, get_connector, register_connector
@@ -58,6 +59,8 @@ __all__ = [
     "SitemapStrategy",
     "Source",
     "SourceChecks",
+    "SourceHealth",
+    "source_health",
     "SourceDisabled",
     "SourceInfo",
     "SourceRunner",

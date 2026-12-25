@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqladmin import ModelView
 
 from .models import Check, Run, Source
@@ -71,3 +73,29 @@ SOURCE_VIEWS = [SourceView, RunView, CheckView]
 # set in the class body, so set it afterwards. The identity is also what the staff roles grant on.
 for _view, _identity in zip(SOURCE_VIEWS, ("source", "source-run", "source-check"), strict=True):
     _view.identity = _identity
+
+
+def make_health_page(db: Any) -> Any:
+    """A staff console page, "Source health", with one row per source (see ``tsp.sources.health``).
+    ``db`` is the app's ``Database``. Add it with ``admin.add_view(make_health_page(db))``. It is
+    read-only and uses the identity ``source-health`` for staff roles to grant on."""
+    from sqladmin import BaseView, expose
+    from starlette.requests import Request
+    from starlette.responses import HTMLResponse
+
+    from .health import render_html, source_health
+
+    class SourceHealthPage(BaseView):
+        name, icon = "Source health", "fa-solid fa-heart-pulse"
+
+        @expose("/source-health", identity="source-health")
+        async def page(self, request: Request) -> HTMLResponse:
+            async with db.session() as s:
+                rows = await source_health(s)
+            return HTMLResponse(
+                "<html><body class='p-3'><h2>Source health</h2>"
+                + render_html(rows)
+                + "</body></html>"
+            )
+
+    return SourceHealthPage

@@ -90,7 +90,8 @@ CSV columns: `key,name,url` (required), `tier,country,languages,licence,terms_ur
 
 - `register_jobs(registry, runner, checks)` adds `sources.sync`, `sources.check`, `sources.reconcile` and `sources.dispatch`. Dispatch runs every five minutes and enqueues a sync for each enabled source whose `schedule` (`every 6h`, `daily 02:00`) is due, once per slot. Checks fan out per source once a week; reconcile runs on Mondays for sources with two or more strategies and logs differences.
 - `build_router(account, session, admin)`: `GET /api/sources`, `GET /api/sources/{key}/runs`, `POST /api/sources/{key}/sync` (queues a job). All three require your `admin` dependency.
-- `tsp.sources.admin` (extra `admin`) has read-only `SourceView`, `RunView` and `CheckView` for sqladmin.
+- `tsp.sources.admin` (extra `admin`) has read-only `SourceView`, `RunView` and `CheckView` for sqladmin, and `make_health_page(db)`, a "Source health" page (`admin.add_view(make_health_page(db))`, identity `source-health`) with one row per source.
+- `GET /api/sources/health?window_days=7` (operator routes) and `tsp.sources.source_health(session)` give one record per source: `status`, last run, last success and the lag since it, consecutive failures, runs and error rate in the window, new items, the last error and the latest check's `reachable` and `robots_ok`. `status` is the first that fits of `disabled`, `never_run`, `failing` (last two runs failed), `stale` (a scheduled source more than one schedule interval overdue), `degraded` (last run failed or partial, or over 30% of the window's runs had errors) and `healthy`; rows come worst first.
 
 ## Setup
 
