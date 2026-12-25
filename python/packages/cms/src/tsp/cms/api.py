@@ -332,6 +332,7 @@ class ServedStory:
     version_id: str
     lang: str
     reading_seconds: int
+    topic: str = ""  # the story's first topic, for a paywall that meters per topic
 
 
 StoryCheck = Callable[[ServedStory], Awaitable[StoryAccess | None]]
@@ -1058,7 +1059,13 @@ def build_public_router(
         if check is not None:
             decided = await check(
                 ServedStory(
-                    str(item.id), org_id, item.type, str(v.id), v.lang, out["reading_seconds"]
+                    str(item.id),
+                    org_id,
+                    item.type,
+                    str(v.id),
+                    v.lang,
+                    out["reading_seconds"],
+                    item.topics[0] if item.topics else "",
                 )
             )
         if decided is not None and not decided.full:

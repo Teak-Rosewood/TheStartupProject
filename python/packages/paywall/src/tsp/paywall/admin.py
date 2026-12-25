@@ -22,6 +22,7 @@ class PolicyView(_ReadOnly, model=Policy):
         Policy.wall,
         Policy.applies_to,
         Policy.require_account_after,
+        Policy.per_topic,
         Policy.active,
         Policy.created_at,
     ]

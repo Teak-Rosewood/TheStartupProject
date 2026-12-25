@@ -25,6 +25,8 @@ class Policy(Base):
         JSONB, server_default="[]"
     )  # item types; empty = all
     require_account_after: Mapped[int | None] = mapped_column(Integer)
+    # count free items separately for each topic (the item's first topic), not across all of them
+    per_topic: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     active: Mapped[bool] = mapped_column(Boolean, server_default="true")
     # clock_timestamp, not now(): two policies made in one transaction still keep their order
     created_at: Mapped[datetime] = mapped_column(
@@ -40,6 +42,7 @@ class Read(Base):
     user_id: Mapped[str | None] = mapped_column(Text)
     meter_id: Mapped[str | None] = mapped_column(Text)
     item_id: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(Text, server_default="", default="")
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

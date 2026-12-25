@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ### Breaking
 Upgrading from 0.3.0:
 - Run the new migrations: `cms_0006`, `cms_0007`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `cms_0006`, `paywall_0004`, `paywall_0005`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
 - Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
@@ -35,6 +36,7 @@ Upgrading from 0.3.0:
 - Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), each with a test.
 - `tsp.vector`: `CrossEncoderReranker` with an HTTP rerank client and an offline stand-in, for `VectorService(reranker=...)`.
 - Dead-letter queue for background jobs: list, summarize, retry and purge dead jobs through `tsp.jobs.build_admin_router`, audited. `tsp-jobs` now depends on `tsp-audit` and `fastapi`.
+- Paywall: a policy can meter free stories per topic (`per_topic`, migration `paywall_0005`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

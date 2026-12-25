@@ -260,7 +260,7 @@ def story_access(
     ) -> StoryCheck:
         async def check(story: ServedStory) -> StoryAccess:
             visitor = visitor_from_request(request, uid)
-            item = PaywallItem(str(story.item_id), story.org_id, story.type)
+            item = PaywallItem(str(story.item_id), story.org_id, story.type, story.topic)
             d = await pw.check(s, visitor, item)
             await pw.record_read(s, visitor, item, d)
             started = False

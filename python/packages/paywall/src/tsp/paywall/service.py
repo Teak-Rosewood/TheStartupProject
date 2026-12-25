@@ -34,6 +34,7 @@ class Item:
     id: str
     org_id: str
     type: str = "article"
+    topic: str = ""  # the item's main topic; what a ``per_topic`` policy counts under
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class Paywall:
         wall: Literal["hard", "soft"] = "hard",
         applies_to: list[str] | None = None,
         require_account_after: int | None = None,
+        per_topic: bool = False,
         replace: bool = False,
     ) -> Policy:
         """Add a policy. With ``replace``, every other active policy of the organization is
@@ -124,6 +126,7 @@ class Paywall:
             wall=wall,
             applies_to=applies_to or [],
             require_account_after=require_account_after,
+            per_topic=per_topic,
         )
         session.add(p)
         await session.flush()
@@ -221,16 +224,11 @@ class Paywall:
         meters = [mid, *aliases]
         since = _now() - timedelta(days=policy.window_days)
         who = [Read.meter_id.in_(meters)] + ([Read.user_id == v.user_id] if v.user_id else [])
+        counted = [Read.org_id == item.org_id, Read.at > since, or_(*who)]
+        if policy.per_topic:
+            counted.append(Read.topic == item.topic)  # only this topic's reads use up its quota
         read = (
-            (
-                await session.execute(
-                    select(Read.item_id)
-                    .where(Read.org_id == item.org_id, Read.at > since, or_(*who))
-                    .distinct()
-                )
-            )
-            .scalars()
-            .all()
+            (await session.execute(select(Read.item_id).where(*counted).distinct())).scalars().all()
         )
         if (
             v.user_id is None
@@ -282,7 +280,13 @@ class Paywall:
         ):
             return  # already counted in this window
         session.add(
-            Read(org_id=item.org_id, user_id=v.user_id, meter_id=d.meter_id, item_id=item.id)
+            Read(
+                org_id=item.org_id,
+                user_id=v.user_id,
+                meter_id=d.meter_id,
+                item_id=item.id,
+                topic=item.topic if policy.per_topic else "",
+            )
         )
 
     async def purge(self, session: AsyncSession, *, keep_days: int = 400) -> int:

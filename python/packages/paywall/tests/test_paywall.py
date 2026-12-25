@@ -350,3 +350,27 @@ async def test_switching_and_retiring_policies(pw, db):
         assert await pw.deactivate_policy(s, ORG, new) is False  # already retired
         assert await pw.deactivate_policy(s, "someone-else", old) is False
     assert (await read(pw, db, browser(), item(2))).reason == "open"  # no active policy left
+
+
+async def test_a_per_topic_policy_counts_each_topic_on_its_own(pw, db):
+    await one_free_per_week(pw, db, per_topic=True)
+    tax = lambda n: Item(f"tax-{n}", ORG, "article", "tax")  # noqa: E731
+    law = lambda n: Item(f"law-{n}", ORG, "article", "law")  # noqa: E731
+    first = await read(pw, db, browser(), tax(1))
+    assert first.allowed and first.remaining == 0
+    c = first.set_cookie
+    assert (await read(pw, db, browser(cookie=c), law(1))).allowed  # another topic: its own quota
+    assert not (await read(pw, db, browser(cookie=c), tax(2))).allowed  # this topic is used up
+    assert not (await read(pw, db, browser(cookie=c), law(2))).allowed
+    assert (await read(pw, db, browser(cookie=c), tax(1))).allowed  # reopening is free
+    assert (await read(pw, db, browser(cookie=c), Item("any", ORG, "article", "health"))).allowed
+    no_topic = lambda n: Item(f"x-{n}", ORG, "article")  # noqa: E731
+    assert (await read(pw, db, browser(cookie=c), no_topic(1))).allowed  # a bucket for no topic
+    assert not (await read(pw, db, browser(cookie=c), no_topic(2))).allowed
+
+
+async def test_a_policy_without_per_topic_ignores_topics(pw, db):
+    await one_free_per_week(pw, db)
+    d = await read(pw, db, browser(), Item("a", ORG, "article", "tax"))
+    other = await read(pw, db, browser(cookie=d.set_cookie), Item("b", ORG, "article", "law"))
+    assert d.allowed and not other.allowed
