@@ -62,6 +62,8 @@ async def published_items(
                 id=str(item.id),
                 slug=item.slug,
                 published_at=item.published_at,
+                # a correction keeps published_at; the sitemap and structured data say it changed
+                updated_at=version.created_at if version.created_at > item.published_at else None,
                 variants=variants,
                 free=item.type not in paywalled_types,
                 section=item.type,

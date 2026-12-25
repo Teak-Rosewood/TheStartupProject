@@ -36,7 +36,7 @@ Blocks of type `ai_assistance`, `methodology` or `conflict` in `version.disclosu
 
 ## Corrections and updates log
 
-Replacing a published version needs a `kind` (`correction`, `clarification` or `update`) and a `public_note`; `publish(..., kind=, public_note=, internal_note=)` refuses without them and leaves the old version live. A scheduled republish takes the same fields at `schedule` time and applies them when the job publishes. `add_note` adds a log entry without a new version (a clarification, or the outcome of a complaint). The internal note stays in the CMS.
+Replacing a published version needs a `kind` (`correction`, `clarification` or `update`) and a `public_note`; `publish(..., kind=, public_note=, internal_note=)` refuses without them and leaves the old version live. A scheduled republish takes the same fields at `schedule` time and applies them when the job publishes. A republish keeps the story's original `published_at`, so a correction does not move it to the top of lists, the month archive, feeds or the digest; `updated_at` says when the live version was saved. `add_note` adds a log entry without a new version (a clarification, or the outcome of a complaint). The internal note stays in the CMS.
 
 `build_public_router(session, org, base_url=)` serves the log without sign-in, cached for five minutes: `GET /public/cms/corrections` (all items), `GET /public/cms/items/{slug}/corrections`, and the same as RSS at `…/corrections.rss`. `org` is a fixed organization id or a function of the request (for example the Host header). Only entries of published items appear.
 

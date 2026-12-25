@@ -90,6 +90,24 @@ async def test_the_first_publish_needs_no_note_but_a_republish_does(svc):
     assert "internal" not in str(c) and "typo" not in str(c)  # the internal note never leaves
 
 
+async def test_a_correction_keeps_the_original_publication_date(svc, clock):
+    item = await published(svc)
+    first = (await svc.get(ORG, item.id)).published_at
+    clock.at += timedelta(days=90)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes, fixed", body=BODY)
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    again = await svc.publish(ORG, item.id, BO, kind="correction", public_note="Less flour.")
+    assert again.published_at == first  # not news again
+    assert again.review_due_at > clock()  # but the review clock restarts from the correction
+    # taken down and published anew, it is a new publication
+    await svc.unpublish(ORG, item.id, "rewriting it", BO)
+    await svc.save_version(ORG, item.id, "en", title="Pancakes, rewritten", body=BODY)
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    assert (await svc.publish(ORG, item.id, BO)).published_at == clock()
+
+
 async def test_a_scheduled_republish_carries_its_note(svc, session, clock):
     item = await published(svc)
     await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")

@@ -780,7 +780,11 @@ class CmsService:
         for var in (await self.variants(item.id)).values():
             var.state = "published"
         item.state, item.publish_at = "published", None
-        item.published_version_id, item.published_at = version.id, self.now()
+        item.published_version_id = version.id
+        # A correction to a live story keeps its date: feeds, archives, sitemaps and the weekly
+        # digest would otherwise take it for news. ``published_at`` of a new publication is now.
+        if previous is None or item.published_at is None:
+            item.published_at = self.now()
         if previous is not None and previous != version.id:
             self.s.add(
                 Correction(
@@ -791,7 +795,7 @@ class CmsService:
             )  # fmt: skip
             self._drop_pending_correction(item)
         if item.lifecycle != "frozen":  # a correction to a frozen item does not restart reviews
-            item.review_due_at = self.lifecycle.review_due(item.type, item.published_at)
+            item.review_due_at = self.lifecycle.review_due(item.type, self.now())
         warnings = [n for blocking, n, r in results if not blocking and not r.passed]
         await self._audit(
             item,

@@ -283,6 +283,29 @@ async def test_site_files_list_every_published_language(parts, db, files):
     assert "Sample Kitchen" in news and "/en/toast" in news
 
 
+async def test_a_corrected_story_keeps_its_date_and_says_when_it_changed(parts, db, files):
+    from tsp_worker.content import published_items
+
+    async with db.session() as s:
+        item = await publish(s, "toast", "Toast")
+    first = item.published_at
+    async with db.session() as s:
+        await scope_org(s, ORG)
+        (before,) = await published_items(s, ORG)
+    assert before.updated_at is None
+    async with db.session() as s:
+        await scope_org(s, ORG)
+        cms = CmsService(s)
+        await cms.save_version(ORG, item.id, "en", title="Toast, fixed", body=BODY)
+        await cms.submit(ORG, item.id, ANN)
+        await cms.approve(ORG, item.id, BO)
+        await cms.publish(ORG, item.id, BO, kind="correction", public_note="Fixed the time.")
+    async with db.session() as s:
+        (after,) = await published_items(s, ORG)
+    assert after.published_at == first and after.updated_at is not None
+    assert after.updated_at > first
+
+
 async def test_share_cards_are_drawn_once_per_item_and_language(parts, db, files):
     reg = build_registry(parts)
     async with db.session() as s:
