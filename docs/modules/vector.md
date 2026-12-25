@@ -78,6 +78,10 @@ Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents an
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
 
+## Re-ranking with a cross-encoder
+
+`VectorService(reranker=CrossEncoderReranker(encoder))` re-orders the fused candidates with a model that reads the query and each passage together. An encoder is any object with `async score(query, passages) -> list[float]`. `HttpCrossEncoder(url, documents_key="texts", api_key=...)` calls a rerank server that answers a list of `{index, score}` or `{results: [{index, relevance_score}]}` (a self-hosted text-embeddings-inference or Infinity server, or a hosted service; use `documents_key="documents"` for the latter), and `OverlapCrossEncoder` is a deterministic stand-in for tests. `top_n` and `min_score` cut the result; ties keep the fused order; and by default (`fail_open=True`) a failing encoder is logged and search keeps the fused order, so a rerank outage does not take search down.
+
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
 

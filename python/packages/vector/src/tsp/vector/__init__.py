@@ -13,6 +13,13 @@ from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_deva
 from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
+from .rerank import (
+    CrossEncoder,
+    CrossEncoderReranker,
+    HttpCrossEncoder,
+    OverlapCrossEncoder,
+    RerankError,
+)
 from .s3 import S3VectorStore
 from .search import hybrid_search, rrf
 from .service import (
@@ -61,6 +68,11 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
+    "CrossEncoder",
+    "CrossEncoderReranker",
+    "HttpCrossEncoder",
+    "OverlapCrossEncoder",
+    "RerankError",
     "hybrid_search",
     "normalize_devanagari",
     "migrations_path",
