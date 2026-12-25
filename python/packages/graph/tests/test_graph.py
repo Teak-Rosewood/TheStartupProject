@@ -54,6 +54,44 @@ async def test_resolve_matches_aliases_in_two_languages(g):
     assert other.id not in {c.entity.id for c in hi}
 
 
+async def test_resolve_matches_hindi_and_latin_spellings_of_a_name(g):
+    modi = await g.upsert_entity(ORG, "person", "Narendra Modi", aliases=[("नरेंद्र मोदी", "hi")])
+    gandhi = await g.upsert_entity(ORG, "person", "राहुल गांधी", lang="hi")
+    assert (await g.resolve(ORG, "Narendr Modi"))[0].entity.id == modi.id  # Latin spelling of it
+    assert (await g.resolve(ORG, "narendra modi"))[0].how == "exact"
+    assert (await g.resolve(ORG, "Rahul Gandhi"))[0].entity.id == gandhi.id
+    assert (await g.resolve(ORG, "नरेन्द्र मोदी"))[0].entity.id == modi.id  # spelling variant
+    assert (await g.resolve(ORG, "Narender Modi"))[0].entity.id == modi.id  # trigram, Latin only
+    assert await g.resolve(ORG, "सोनिया") == []
+
+
+async def test_alias_csv_round_trips_and_import_is_repeatable(g):
+    data = (
+        "kind,name,alias,lang\n"
+        "person,Narendra Modi,नरेंद्र मोदी,hi\n"
+        'person,Narendra Modi,"Modi, N.",en\n'
+        "place,Delhi,Dilli,hi\n"
+    )
+    assert await g.import_aliases(ORG, data) == {"rows": 3, "entities": 2}
+    assert await g.import_aliases(ORG, data) == {"rows": 3, "entities": 0}
+    assert (await g.resolve(ORG, "modi n"))[0].entity.name == "Narendra Modi"
+    out = await g.export_aliases(ORG)
+    assert (
+        "person,Narendra Modi,नरेंद्र मोदी,hi" in out and 'person,Narendra Modi,"Modi, N.",en' in out
+    )
+    assert "und-Latn" not in out and "narendr modi" not in out
+    assert "Dilli" not in await g.export_aliases(ORG, kind="person")
+    assert await g.import_aliases(OTHER_ORG, out) == {"rows": out.count("\n") - 1, "entities": 2}
+    assert await g.export_aliases(OTHER_ORG) == out
+
+
+async def test_alias_csv_import_rejects_bad_files(g):
+    with pytest.raises(ValueError, match="columns"):
+        await g.import_aliases(ORG, "name,alias\nA,B\n")
+    with pytest.raises(ValueError, match="line 2"):
+        await g.import_aliases(ORG, "kind,name,alias\nperson,,x\n")
+
+
 async def test_resolve_falls_back_to_trigram_and_respects_kind_and_org(g):
     prod = await g.upsert_entity(ORG, "product", "Widget Pro Max")
     await g.upsert_entity(ORG, "company", "Widget Pro Max Ltd")
