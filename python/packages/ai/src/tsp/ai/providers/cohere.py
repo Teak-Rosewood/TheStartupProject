@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from typing import Any
 
@@ -6,16 +7,32 @@ import httpx
 from .base import BaseProvider, ProviderHttpError, build_error
 
 
+def _finish_reason(reason: str | None) -> str:
+    return "length" if (reason or "").upper() == "MAX_TOKENS" else "stop"
+
+
+def _usage(usage: dict[str, Any] | None) -> dict[str, int]:
+    usage = usage or {}
+    counts = usage.get("tokens") or usage.get("billed_units") or {}
+    prompt, completion = int(counts.get("input_tokens", 0)), int(counts.get("output_tokens", 0))
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+    }
+
+
 class CohereProvider(BaseProvider):
-    """Cohere API adapter (Command models)."""
+    """Cohere API adapter (Command models). Chat uses the v2 API; embeddings and the model list v1."""
 
     PLATFORM = "cohere"
     API_VERSION = "2023-03-24"
+    CHAT_URL = "https://api.cohere.com/v2/chat"
 
     def __init__(self):
         self._http = httpx.AsyncClient(
             base_url="https://api.cohere.com/v1",
-            headers={"Authorization": "Bearer placeholder", "Cohere-Version": self.API_VERSION},
+            headers={"Cohere-Version": self.API_VERSION},
             timeout=60.0,
         )
 
@@ -30,13 +47,22 @@ class CohereProvider(BaseProvider):
     def _build_payload(
         self, messages: list[dict[str, Any]], model_id: str, options: dict[str, Any]
     ) -> dict[str, Any]:
-        payload = {"message": "", "model": model_id}
-        if options.get("temperature"):
-            payload["temperature"] = options["temperature"]
-        if options.get("max_tokens"):
-            payload["max_tokens"] = options["max_tokens"]
-        if options.get("p"):
-            payload["p"] = options["p"]
+        turns = []
+        for msg in messages:
+            content = msg.get("content") or ""
+            if isinstance(content, list):  # text parts only
+                content = "".join(p.get("text", "") for p in content if p.get("type") == "text")
+            turns.append({"role": msg.get("role", "user"), "content": content})
+        payload: dict[str, Any] = {"model": model_id, "messages": turns}
+        for key in ("temperature", "max_tokens"):
+            if options.get(key) is not None:
+                payload[key] = options[key]
+        top_p = options.get("top_p", options.get("p"))
+        if top_p is not None:
+            payload["p"] = top_p
+        stop = options.get("stop")
+        if stop:
+            payload["stop_sequences"] = [stop] if isinstance(stop, str) else list(stop)
         return payload
 
     async def chat_completion(
@@ -46,31 +72,22 @@ class CohereProvider(BaseProvider):
         model_id: str,
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        options = options or {}
-        last_user_msg = ""
-        for msg in reversed(messages):
-            if msg.get("role") == "user":
-                last_user_msg = msg.get("content", "")
-                break
-
-        payload = self._build_payload(messages, model_id, options)
-        self._http.headers["Authorization"] = f"Bearer {api_key}"
-
+        payload = self._build_payload(messages, model_id, options or {})
         try:
-            resp = await self._http.post("/generate", json=payload)
+            resp = await self._http.post(
+                self.CHAT_URL, json=payload, headers={"Authorization": f"Bearer {api_key}"}
+            )
         except httpx.RequestError as e:
             raise ProviderHttpError(f"Request failed: {e}")
 
         if resp.status_code >= 400:
-            raise build_error(resp.status_code, resp.text, resp.json())
+            raise build_error(resp.status_code, resp.text[:300])
 
-        data = resp.json()
-        return self._to_openai_format(data, model_id, last_user_msg)
+        return self._to_openai_format(resp.json(), model_id)
 
-    def _to_openai_format(
-        self, data: dict[str, Any], model_id: str, user_msg: str
-    ) -> dict[str, Any]:
-        text = data.get("text", "")
+    def _to_openai_format(self, data: dict[str, Any], model_id: str) -> dict[str, Any]:
+        parts = (data.get("message") or {}).get("content") or []
+        text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
         return {
             "id": f"chatcmpl-{model_id}",
             "object": "chat.completion",
@@ -79,15 +96,63 @@ class CohereProvider(BaseProvider):
                 {
                     "index": 0,
                     "message": {"role": "assistant", "content": text},
-                    "finish_reason": "stop",
+                    "finish_reason": _finish_reason(data.get("finish_reason")),
                 }
             ],
-            "usage": {
-                "prompt_tokens": data.get("prompt_tokens", 0),
-                "completion_tokens": data.get("token_count", 0),
-                "total_tokens": data.get("token_count", 0),
-            },
+            "usage": _usage(data.get("usage")),
         }
+
+    async def stream_chat_completion(
+        self,
+        api_key: str,
+        messages: list[dict[str, Any]],
+        model_id: str,
+        options: dict[str, Any] | None = None,
+    ) -> AsyncGenerator[dict[str, Any]]:
+        payload = self._build_payload(messages, model_id, options or {})
+        payload["stream"] = True
+        try:
+            async with self._http.stream(
+                "POST",
+                self.CHAT_URL,
+                json=payload,
+                headers={"Authorization": f"Bearer {api_key}"},
+            ) as resp:
+                if resp.status_code >= 400:
+                    body = await resp.aread()
+                    raise build_error(resp.status_code, body.decode()[:300])
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    try:
+                        event = json.loads(line[5:])
+                    except json.JSONDecodeError:
+                        continue
+                    chunk = self._to_chunk(event, model_id)
+                    if chunk:
+                        yield chunk
+        except httpx.RequestError as e:
+            raise ProviderHttpError(f"Request failed: {e}")
+
+    def _to_chunk(self, event: dict[str, Any], model_id: str) -> dict[str, Any] | None:
+        """``content-delta`` carries text, ``message-end`` the finish reason and token counts."""
+        delta = event.get("delta") or {}
+        if event.get("type") == "content-delta":
+            text = ((delta.get("message") or {}).get("content") or {}).get("text", "")
+            finish = None
+        elif event.get("type") == "message-end":
+            text, finish = "", _finish_reason(delta.get("finish_reason"))
+        else:
+            return None
+        chunk: dict[str, Any] = {
+            "id": f"chatcmpl-{model_id}",
+            "object": "chat.completion.chunk",
+            "model": model_id,
+            "choices": [{"index": 0, "delta": {"content": text}, "finish_reason": finish}],
+        }
+        if finish:
+            chunk["usage"] = _usage(delta.get("usage"))
+        return chunk
 
     async def embedding(
         self,
@@ -124,16 +189,6 @@ class CohereProvider(BaseProvider):
             "data": [{"index": i, "embedding": v} for i, v in enumerate(vectors)],
             "usage": {"prompt_tokens": tokens, "total_tokens": tokens},
         }
-
-    def stream_chat_completion(
-        self,
-        api_key: str,
-        messages: list[dict[str, Any]],
-        model_id: str,
-        options: dict[str, Any] | None = None,
-    ) -> AsyncGenerator[dict[str, Any]]:
-        # Cohere streaming not fully implemented
-        raise NotImplementedError("Cohere streaming not yet supported")
 
     async def validate_key(self, api_key: str) -> bool | dict[str, Any]:
         try:

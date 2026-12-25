@@ -454,3 +454,71 @@ async def test_google_streams_text_with_usage_at_the_end():
     assert chunks[-1]["choices"][0]["finish_reason"] == "length"
     assert chunks[-1]["usage"]["total_tokens"] == 5 and "usage" not in chunks[0]
     await p.close()
+
+
+def _cohere(handler) -> CohereProvider:
+    p = CohereProvider()
+    p._http = httpx.AsyncClient(base_url="https://api.cohere.com/v1", transport=mock(handler))
+    return p
+
+
+async def test_cohere_chat_sends_the_conversation():
+    seen = {}
+
+    def handler(req):
+        seen.update(path=req.url.path, auth=req.headers["authorization"])
+        seen.update(body=json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={
+                "finish_reason": "COMPLETE",
+                "message": {"content": [{"type": "text", "text": "namaste"}]},
+                "usage": {"tokens": {"input_tokens": 7, "output_tokens": 2}},
+            },
+        )
+
+    p = _cohere(handler)
+    messages = [{"role": "system", "content": "Hindi."}, {"role": "user", "content": "hello"}]
+    out = await p.chat_completion("ck", messages, "command-r", {"top_p": 0.9, "stop": "END"})
+    assert seen["path"] == "/v2/chat" and seen["auth"] == "Bearer ck"
+    assert seen["body"] == {
+        "model": "command-r",
+        "messages": messages,
+        "p": 0.9,
+        "stop_sequences": ["END"],
+    }
+    assert out["choices"][0]["message"]["content"] == "namaste"
+    assert out["usage"]["total_tokens"] == 9
+    await p.close()
+
+
+async def test_cohere_streams_text_with_usage_at_the_end():
+    events = [
+        {"type": "message-start"},
+        {"type": "content-delta", "delta": {"message": {"content": {"text": "nama"}}}},
+        {"type": "content-delta", "delta": {"message": {"content": {"text": "ste"}}}},
+        {
+            "type": "message-end",
+            "delta": {
+                "finish_reason": "MAX_TOKENS",
+                "usage": {"tokens": {"input_tokens": 7, "output_tokens": 2}},
+            },
+        },
+    ]
+
+    def handler(req):
+        assert json.loads(req.content)["stream"] is True
+        sse = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+        return httpx.Response(200, content=sse.encode())
+
+    p = _cohere(handler)
+    chunks = [
+        c
+        async for c in p.stream_chat_completion(
+            "ck", [{"role": "user", "content": "hi"}], "command-r"
+        )
+    ]
+    assert "".join(c["choices"][0]["delta"]["content"] for c in chunks) == "namaste"
+    assert chunks[-1]["choices"][0]["finish_reason"] == "length"
+    assert chunks[-1]["usage"]["total_tokens"] == 9
+    await p.close()
