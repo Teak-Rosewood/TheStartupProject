@@ -45,6 +45,7 @@ members = [
     "tsp-sources",
     "tsp-storage",
     "tsp-telemetry",
+    "tsp-testing",
     "tsp-trends",
     "tsp-vector",
     "tsp-worker-app",
@@ -6241,6 +6242,25 @@ requires-dist = [
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2" },
 ]
 provides-extras = ["otel", "sentry"]
+
+[[package]]
+name = "tsp-testing"
+version = "0.3.0"
+source = { editable = "packages/testing" }
+dependencies = [
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tsp-accounts" },
+    { name = "tsp-cms" },
+    { name = "tsp-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
+    { name = "tsp-accounts", editable = "packages/accounts" },
+    { name = "tsp-cms", editable = "packages/cms" },
+    { name = "tsp-db", editable = "packages/db" },
+]
 
 [[package]]
 name = "tsp-trends"
