@@ -36,12 +36,16 @@ async def hybrid_search(
     candidates: int = 4,
     rerank: Reranker | None = None,
     also: Sequence[str] = (),
+    also_vectors: Sequence[list[float]] = (),
 ) -> list[Hit]:
     """Vector top ``k*candidates`` plus full-text top ``k*candidates`` (when the store has full-text
     search), fused with RRF, optionally re-ranked, cut to ``k``. ``also``: more texts to search by
-    full text, each its own ranking in the fusion (e.g. the query rewritten in Devanagari)."""
+    full text, each its own ranking in the fusion (e.g. the query rewritten in Devanagari).
+    ``also_vectors``: embeddings of rewritten queries, each searched by vector and fused the same way."""
     n = k * candidates
     rankings = [await store.query(org_id, collection_id, vector, n, filter, model)]
+    for v in also_vectors:
+        rankings.append(await store.query(org_id, collection_id, v, n, filter, model))
     if hasattr(store, "text_query"):
         for q in [query, *also]:
             if q.strip():

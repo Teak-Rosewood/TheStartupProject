@@ -12,6 +12,7 @@ from .jobs import register_jobs
 from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_devanagari
 from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
+from .multiquery import ExpandQuery, Expansion, fake_expander, llm_expander
 from .pg import PgVectorStore
 from .s3 import S3VectorStore
 from .search import hybrid_search, rrf
@@ -57,7 +58,11 @@ __all__ = [
     "HINDI_STOPWORDS",
     "hindi_query_text",
     "HINGLISH_WORDS",
+    "ExpandQuery",
+    "Expansion",
     "QueryRewrite",
+    "fake_expander",
+    "llm_expander",
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
