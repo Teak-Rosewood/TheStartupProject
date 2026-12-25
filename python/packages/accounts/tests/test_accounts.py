@@ -11,6 +11,7 @@ from tsp.accounts import (
     InviteLimitError,
     NotFoundError,
     OwnershipError,
+    SeatLimitError,
     has_role,
 )
 from tsp.accounts.models import ApiKey, Invite, Membership, User
@@ -433,3 +434,39 @@ async def test_pending_invites_leave_out_accepted_revoked_and_expired(db, acc):
         ]
         with pytest.raises(ForbiddenError):
             await acc.pending_invites(s, org.id, B)  # a plain member
+
+
+async def test_seat_limit_counts_members_and_open_invites(db):
+    limits: dict[str, int | None] = {}
+
+    async def hook(session, org_id):
+        return limits.get(org_id)
+
+    acc = Accounts(seat_limit_hook=hook)
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B, "b@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        for n in range(5):  # no limit yet
+            await acc.invite(s, org.id, A, f"x{n}@example.com")
+        limits[org.id] = 3
+    async with db.session() as s:
+        with pytest.raises(SeatLimitError, match="3 seats"):
+            await acc.invite(s, org.id, A, "late@example.com")
+    async with db.session() as s:
+        for inv in await acc.pending_invites(s, org.id, A):
+            await acc.revoke_invite(s, org.id, A, inv.id)
+        _, tok = await acc.invite(s, org.id, A, "b@example.com")
+        await acc.invite(s, org.id, A, "c@example.com")  # owner + two open invites = 3
+        assert await acc.seats(s, org.id) == (3, 3)
+        with pytest.raises(SeatLimitError):
+            await acc.invite(s, org.id, A, "d@example.com")
+        await acc.accept_invite(s, tok, B, "b@example.com")  # the invite held its seat
+        assert await acc.seats(s, org.id) == (3, 3)
+        limits[org.id] = 1  # plan downgraded after the invite went out
+        limits[org.id] = 5
+        _, tok3 = await acc.invite(s, org.id, A, "d@example.com")
+        limits[org.id] = 3  # plan downgraded after the invite went out: 4 seats in use
+        await user(acc, s, C, "d@example.com")
+        with pytest.raises(SeatLimitError):
+            await acc.accept_invite(s, tok3, C, "d@example.com")

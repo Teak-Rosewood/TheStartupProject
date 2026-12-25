@@ -179,6 +179,7 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
 
     async with db.session() as s:
         assert (await pay.entitlements(s, ORG)).plan_code == "free"  # created is not paid
+        assert await pay.seat_limit(s, ORG) == 1  # the free plan's seats
     await deliver(pay, db, sub_event("subscription.activated", "active"), "e1")
     async with db.session() as s:
         e = await pay.entitlements(s, ORG)
@@ -188,6 +189,7 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
             "active",
         )
         assert e.cancel_at_period_end is False
+        assert await pay.seat_limit(s, ORG) == 10
         await pay.cancel(s, ORG, "owner", at_cycle_end=True)
     async with db.session() as s:
         e = await pay.entitlements(s, ORG)

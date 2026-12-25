@@ -20,6 +20,12 @@ from .models import EmailPreference, Notification
 
 class PrefsIn(BaseModel):
     marketing: bool
+    lang: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+        max_length=16,
+        description="Language for marketing mail; left out, the stored choice stays",
+    )
 
 
 class DeviceIn(BaseModel):
@@ -34,6 +40,7 @@ class ReadIn(BaseModel):
 class EmailPreferencesOut(BaseModel):
     email: str | None = Field(description="The account's verified email, if it has one")
     marketing: bool
+    lang: str | None = Field(default=None, description="Language chosen for marketing mail")
 
 
 class NotificationOut(BaseModel):
@@ -92,7 +99,11 @@ def build_router(
         u: Any = Depends(account), s: AsyncSession = Depends(session)
     ) -> EmailPreferencesOut:
         pref = await s.get(EmailPreference, (u.email or "").lower()) if u.email else None
-        return EmailPreferencesOut(email=u.email, marketing=bool(pref and pref.marketing))
+        return EmailPreferencesOut(
+            email=u.email,
+            marketing=bool(pref and pref.marketing),
+            lang=pref.lang if pref else None,
+        )
 
     @r.put("/me/email-preferences", response_model=EmailPreferencesOut)
     async def put_prefs(
@@ -103,8 +114,11 @@ def build_router(
                 400,
                 detail={"type": "email_unknown", "message": "no verified email on this account"},
             )
-        await notifier.set_marketing(s, u.email, body.marketing)
-        return EmailPreferencesOut(email=u.email, marketing=body.marketing)
+        await notifier.set_marketing(s, u.email, body.marketing, lang=body.lang)
+        pref = await s.get(EmailPreference, u.email.lower())
+        return EmailPreferencesOut(
+            email=u.email, marketing=body.marketing, lang=pref.lang if pref else None
+        )
 
     @r.put("/me/devices", status_code=204)
     async def add_device(
