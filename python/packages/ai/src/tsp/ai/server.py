@@ -52,7 +52,8 @@ def _create_from_request(create: Callable[..., Any], params: dict[str, Any]) -> 
     try:
         return create(**params)
     except TypeError as e:  # a field of the wrong type, or one that names an argument twice
-        raise ValueError(str(e)) from e
+        # Python's own message names the gateway's internals, so it is not sent back.
+        raise ValueError("a field has the wrong type, or a parameter is given twice") from e
 
 
 def create_app(client: LLMClient, api_key: str | None = None) -> FastAPI:

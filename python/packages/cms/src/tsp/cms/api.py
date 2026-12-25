@@ -765,7 +765,7 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
 
 
 # Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
-_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
