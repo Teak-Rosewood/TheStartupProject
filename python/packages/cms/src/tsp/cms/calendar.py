@@ -28,6 +28,12 @@ from .service import CmsService
 
 States = Annotated[list[str] | None, Query(max_length=10)]
 MAX_ENTRIES = 1000
+_CSV: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"text/csv": {"schema": {"type": "string"}}}}
+}
+_ICS: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"text/calendar": {"schema": {"type": "string"}}}}
+}
 MAX_ASSIGNEE = 100
 
 
@@ -267,7 +273,7 @@ def build_calendar_router(
             entries=[CalendarEntryOut(**{**e.__dict__, "id": str(e.id)}) for e in rows]
         )
 
-    @r.get("/calendar.csv")
+    @r.get("/calendar.csv", response_class=Response, responses=_CSV)
     async def calendar_csv(
         start: datetime,
         end: datetime,
@@ -283,7 +289,7 @@ def build_calendar_router(
             headers={"Content-Disposition": 'attachment; filename="calendar.csv"'},
         )
 
-    @r.get("/calendar.ics")
+    @r.get("/calendar.ics", response_class=Response, responses=_ICS)
     async def calendar_ics(
         start: datetime,
         end: datetime,

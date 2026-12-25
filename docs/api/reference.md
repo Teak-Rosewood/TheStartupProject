@@ -128,7 +128,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 | Status | Meaning | Body |
 |---|---|---|
-| 200 | Successful Response | `application/json` |
+| 200 | Successful Response | `text/csv`: string |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/calendar.ics
@@ -145,7 +145,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 | Status | Meaning | Body |
 |---|---|---|
-| 200 | Successful Response | `application/json` |
+| 200 | Successful Response | `text/calendar`: string |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/complaints
