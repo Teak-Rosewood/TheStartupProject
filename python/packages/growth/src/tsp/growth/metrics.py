@@ -4,6 +4,10 @@ never added together."""
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import text
@@ -78,6 +82,79 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
         if (active + cancelled)
         else 0.0,
     }
+
+
+Prices = Mapping[str, tuple[Decimal, Decimal]]  # model -> (in, out), USD per million tokens
+
+
+def parse_prices(raw: str) -> dict[str, tuple[Decimal, Decimal]]:
+    """``AI_PROVIDER_PRICES``: ``{"model-id": [in, out]}``, US dollars per million tokens."""
+    if not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+        prices = {str(m): (Decimal(str(i)), Decimal(str(o))) for m, (i, o) in data.items()}
+    except (ValueError, TypeError, AttributeError, InvalidOperation) as exc:
+        raise ValueError('expected JSON like {"model-id": [0.5, 1.5]}') from exc
+    if any(not p.is_finite() or p < 0 for pair in prices.values() for p in pair):
+        raise ValueError("prices must be zero or more")
+    return prices
+
+
+@dataclass
+class OrgUsage:
+    org_id: str
+    name: str
+    calls: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    credits: int = 0
+    cost_usd: Decimal = Decimal(0)  # an estimate, from the priced models only
+    unpriced_tokens: int = 0
+    revenue: dict[str, int] = field(default_factory=dict)  # currency -> minor units
+
+
+async def usage_by_org(
+    session: AsyncSession, prices: Prices, days: int = 30, limit: int = 25
+) -> list[OrgUsage]:
+    """The organizations that used the most AI in the last ``days``: what each cost and paid."""
+    if (await session.execute(text("SELECT to_regclass('usage_records')"))).scalar_one() is None:
+        return []
+    rows = await session.execute(
+        text(
+            "SELECT u.org_id, COALESCE(o.name, u.org_id), u.model, count(*), SUM(u.units_in), "
+            "SUM(u.units_out), SUM(u.credits) FROM usage_records u LEFT JOIN orgs o ON o.id = u.org_id "
+            "WHERE u.ts > now() - make_interval(days => :days) GROUP BY u.org_id, o.name, u.model"
+        ),
+        {"days": days},
+    )
+    orgs: dict[str, OrgUsage] = {}
+    for org_id, name, model, calls, tin, tout, credits in rows:
+        o = orgs.setdefault(org_id, OrgUsage(org_id, name))
+        o.calls += int(calls)
+        o.tokens_in += int(tin or 0)
+        o.tokens_out += int(tout or 0)
+        o.credits += int(credits or 0)
+        price = prices.get(model or "")
+        if price is None:
+            o.unpriced_tokens += int(tin or 0) + int(tout or 0)
+        else:
+            o.cost_usd += (price[0] * int(tin or 0) + price[1] * int(tout or 0)) / 1_000_000
+    top = sorted(
+        orgs.values(), key=lambda o: (o.cost_usd, o.tokens_in + o.tokens_out), reverse=True
+    )[:limit]
+    if top:
+        paid = await session.execute(
+            text(
+                "SELECT org_id, currency, SUM(amount - refunded_amount) FROM payments "
+                "WHERE status IN ('captured','partially_refunded') AND org_id = ANY(:ids) "
+                "AND captured_at > now() - make_interval(days => :days) GROUP BY org_id, currency"
+            ),
+            {"ids": [o.org_id for o in top], "days": days},
+        )
+        for org_id, currency, total in paid:
+            orgs[org_id].revenue[str(currency).upper()] = int(total or 0)
+    return top
 
 
 async def signups_by_day(session: AsyncSession, days: int = 30) -> list[tuple[str, int]]:

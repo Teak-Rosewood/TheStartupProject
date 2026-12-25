@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
@@ -454,6 +455,14 @@ async def test_account_data_is_exported_and_erased(db):
 
 
 # -- metrics ------------------------------------------------------------------------------------
+
+
+def test_provider_prices_are_read_strictly():
+    assert metrics.parse_prices("") == {}
+    assert metrics.parse_prices('{"m": [0.5, 2]}') == {"m": (Decimal("0.5"), Decimal("2"))}
+    for bad in ("nonsense", "[1]", '{"m": 2}', '{"m": [1]}', '{"m": [-1, 1]}', '{"m": ["x", 1]}'):
+        with pytest.raises(ValueError):
+            metrics.parse_prices(bad)
 
 
 async def test_metrics_report_revenue_and_funnel(db, owner):

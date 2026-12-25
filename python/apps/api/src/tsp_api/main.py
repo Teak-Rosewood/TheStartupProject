@@ -554,6 +554,7 @@ def build_admin_settings(env: dict[str, str] | None = None) -> AdminSettings | N
         domain=e["ADMIN_DOMAIN"],
         external_url=e["ADMIN_EXTERNAL_URL"],
         allowed_cidrs=[c.strip() for c in e.get("ADMIN_ALLOWED_CIDRS", "").split(",") if c.strip()],
+        provider_prices=e.get("AI_PROVIDER_PRICES", ""),
     )
 
 

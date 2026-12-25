@@ -277,7 +277,7 @@ def make_finance_view(engine: AsyncEngine) -> type[BaseView]:
     return FinanceToolsView
 
 
-def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
+def make_metrics_view(engine: AsyncEngine, provider_prices: str = "") -> type[BaseView]:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
 
     def money(currency: str, minor: int) -> str:
@@ -295,7 +295,13 @@ def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
                 return Response("forbidden", status_code=403)
             from tsp.growth import metrics
 
+            prices_error = ""
+            try:
+                prices = metrics.parse_prices(provider_prices)
+            except ValueError as exc:
+                prices, prices_error = {}, f"AI_PROVIDER_PRICES is not usable: {exc}"
             async with sessions() as s:
+                usage = await metrics.usage_by_org(s, prices)
                 o = await metrics.overview(s)
                 signups = await metrics.signups_by_day(s, 30)
                 events = await metrics.top_events(s, 7)
@@ -317,7 +323,28 @@ def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
                 ("Waitlist (confirmed / total)", f"{o['leads_confirmed']} / {o['leads_total']}"),
             ]
             return await self.templates.TemplateResponse(
-                request, "metrics.html", {"cards": cards, "signups": signups, "events": events}
+                request,
+                "metrics.html",
+                {
+                    "cards": cards,
+                    "signups": signups,
+                    "events": events,
+                    "prices_error": prices_error,
+                    "usage": [
+                        {
+                            "name": u.name,
+                            "calls": u.calls,
+                            "tokens_in": u.tokens_in,
+                            "tokens_out": u.tokens_out,
+                            "credits": u.credits,
+                            "cost": f"USD {u.cost_usd:,.2f}" if prices else "no prices set",
+                            "partial": bool(prices and u.unpriced_tokens),
+                            "revenue": " + ".join(money(c, v) for c, v in sorted(u.revenue.items()))
+                            or "none",
+                        }
+                        for u in usage
+                    ],
+                },
             )
 
     return MetricsView

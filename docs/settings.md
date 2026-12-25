@@ -121,6 +121,7 @@ See [AI](modules/ai.md), [product operations](modules/product-ops.md) and [the A
 | `AI_LOW_CREDITS_AT` | `100` | Balance that triggers a low-credit notice. |
 | `AI_CREDIT_EMAILS` | off | `1` emails low-credit notices as well as showing them in the app. |
 | `AI_VERIFY_FREE_ONLY` | `1` | `0` lets the catalog check probe paid models too. |
+| `AI_PROVIDER_PRICES` | none | What your AI provider charges, as JSON `{"model-id": [in, out]}` in US dollars per million tokens. The staff console's Metrics page uses it to estimate cost per organization. |
 | `AI_MODERATION_MODEL` | off | Model that screens each gateway request before it is sent on ([content screen](modules/product-ops.md#content-screen)). |
 | `AI_MODERATION_RULES_FILE` | built in | A file of rules to judge against instead of `tsp.ai.DEFAULT_RULES`. |
 

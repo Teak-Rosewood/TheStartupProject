@@ -170,6 +170,7 @@ def env(tmp_path, staff):
         client_secret="s" * 40,
         domain=DOMAIN,
         external_url="https://app.example.com",
+        provider_prices='{"m-priced": [2, 4]}',
     )
     http = httpx.AsyncClient(transport=httpx.MockTransport(staff.handler))
     mount_admin(

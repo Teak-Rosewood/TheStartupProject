@@ -38,6 +38,8 @@ class AdminSettings:
     allowed_cidrs: list[str] = field(default_factory=list)
     session_hours: int = 8
     base_path: str = "/api/admin"
+    # AI_PROVIDER_PRICES, for the cost estimate on the Metrics page (tsp.growth.metrics.parse_prices).
+    provider_prices: str = ""
 
     @property
     def redirect_uri(self) -> str:
