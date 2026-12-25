@@ -120,6 +120,18 @@ def test_edge_sends_origin_verify_header(stage):
     assert "X-Origin-Verify" in str(edge.to_json())
 
 
+def test_edge_keeps_the_web_acl_it_is_given(stage):
+    def web_acl(s):
+        found = Template.from_stack(s.edge).find_resources("AWS::CloudFront::Distribution")
+        return next(iter(found.values()))["Properties"]["DistributionConfig"].get("WebACLId")
+
+    assert web_acl(stage) is None
+    arn = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/CreatedByCloudFront-1a2b/0f1e-2d3c"
+    assert web_acl(AppStage(new_app(), "w", config=make_config(cloudfront_web_acl_arn=arn))) == arn
+    with pytest.raises(ValueError):
+        make_config(cloudfront_web_acl_arn=arn.replace("global", "regional"))
+
+
 def test_stacks_are_termination_protected(stage):
     assert stage.backend.termination_protection and stage.edge.termination_protection
 

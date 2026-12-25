@@ -27,7 +27,7 @@ _STATIC: dict[str, str] = {
     "is chosen by the CDK version.",
     "S1": "Access logs on the frontend bucket add cost; CloudFront standard logs are the audit trail.",
     "CFR1": "No geo restriction required; the app is global.",
-    "CFR2": "AWS WAF is attached through the CloudFront flat-rate plan or later, not by this stack.",
+    "CFR2": "AWS WAF is attached through the CloudFront flat-rate plan or later; set cloudfront_web_acl_arn.",
     "CFR3": "CloudFront access logs add S3 cost; enable when you need request-level forensics.",
     "SMG4": "The Postgres password is only used on the loopback of one host; rotate it with the "
     "documented runbook, which also restarts the database.",

@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).
 - Staff metrics no longer add different currencies together as INR (#229).
 - Row values quoted in database errors no longer reach the error tracker, and the admin console hides query parameters (#228).
 - Phone app starter: sign-in uses the callback the stack registers, sessions outlive the first hour, and being offline no longer signs people out (#227).

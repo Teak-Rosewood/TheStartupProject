@@ -350,6 +350,9 @@ class EnvConfig(BaseModel):
     # Sent by CloudFront and required by the app: defense in depth beside the prefix-list SG.
     origin_verify_secret: str = Field(min_length=24, repr=False)
     cloudfront_price_class: Literal["100", "200", "All"] = "200"
+    # A WAF web ACL already set up for the distribution, such as the one a CloudFront flat-rate plan
+    # requires. Without it here the next deploy tries to take it off (docs/aws/03-edge-and-domain.md).
+    cloudfront_web_acl_arn: str = ""
     # CloudWatch log retention. 14 days is the cheap default; Indian CERT-In directions expect
     # security-relevant logs for a rolling 180 days (docs/aws/08-observability.md, verify).
     log_retention_days: int = 14
@@ -363,6 +366,15 @@ class EnvConfig(BaseModel):
     # Product secrets for the same containers, such as PAYWALL_SECRET: each name is a field of the
     # Secrets Manager secret /<prefix>/app, created by hand (docs/aws/02-compute.md).
     app_secrets: list[str] = Field(default_factory=list)
+
+    @field_validator("cloudfront_web_acl_arn")
+    @classmethod
+    def _global_web_acl(cls, v: str) -> str:
+        if v and not re.fullmatch(r"arn:aws:wafv2:us-east-1:\d{12}:global/webacl/[\w-]+/[\w-]+", v):
+            raise ValueError(
+                "cloudfront_web_acl_arn must be the ARN of a CloudFront (global) WAFv2 web ACL"
+            )
+        return v
 
     @field_validator("app_env")
     @classmethod
