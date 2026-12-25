@@ -1723,6 +1723,48 @@
         "title": "DeviceIn",
         "type": "object"
       },
+      "DigestPrefs": {
+        "properties": {
+          "send_hour": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local hour the digest should arrive at",
+            "title": "Send Hour"
+          },
+          "topics": {
+            "description": "Digest topics the reader wants; empty means everything",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Topics",
+            "type": "array"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA zone of send_hour",
+            "title": "Tz"
+          }
+        },
+        "title": "DigestPrefs",
+        "type": "object"
+      },
       "DocumentAccepted": {
         "properties": {
           "id": {
@@ -11160,6 +11202,61 @@
           }
         },
         "summary": "Remove Device"
+      }
+    },
+    "/api/me/digest-preferences": {
+      "get": {
+        "operationId": "get_digest_prefs_api_me_digest_preferences_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestPrefs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Digest Prefs"
+      },
+      "put": {
+        "description": "Replaces the reader's digest topics and send time. It is not consent: that is\n``/me/email-preferences``.",
+        "operationId": "put_digest_prefs_api_me_digest_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestPrefs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestPrefs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Digest Prefs"
       }
     },
     "/api/me/email-preferences": {

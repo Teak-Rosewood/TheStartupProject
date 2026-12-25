@@ -55,6 +55,13 @@ class EmailPreference(Base):
     email: Mapped[str] = mapped_column(Text, primary_key=True)
     marketing: Mapped[bool] = mapped_column(Boolean, server_default="false")
     lang: Mapped[str | None] = mapped_column(Text)  # the reader's language, if they chose one
+    topics: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default="{}"
+    )  # digest topics the reader wants; none means everything
+    send_hour: Mapped[int | None] = mapped_column(
+        Integer
+    )  # preferred local hour (0-23) for the digest
+    tz: Mapped[str | None] = mapped_column(Text)  # IANA zone that hour is in
     updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
 
 

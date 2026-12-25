@@ -14,7 +14,15 @@ from .images import (
     unlabelled_ai_images,
 )
 from .items import Item, Variant
-from .newsletter import Recipient, digest_context, in_segment, send_digest, templates_dir
+from .newsletter import (
+    Recipient,
+    digest_context,
+    in_segment,
+    items_for,
+    send_digest,
+    send_time,
+    templates_dir,
+)
 from .seo import (
     NEWS_SITEMAP_URLS,
     jsonld_article,
@@ -48,7 +56,9 @@ __all__ = [
     "news_sitemap",
     "render_card",
     "robots_txt",
+    "items_for",
     "send_digest",
+    "send_time",
     "sitemap",
     "sitemap_index",
     "social_copy",

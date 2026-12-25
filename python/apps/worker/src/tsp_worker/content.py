@@ -74,6 +74,7 @@ async def published_items(
                 free=item.type not in paywalled_types,
                 section=item.type,
                 keywords=tuple(str(k) for k in item.attrs.get("keywords", ())),
+                topics=tuple(item.topics or ()),
             )
         )
     return out
