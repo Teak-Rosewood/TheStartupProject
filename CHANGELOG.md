@@ -63,6 +63,7 @@ Upgrading from 0.3.0:
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- `tsp.vector.chunk` cut a long run of text with no sentence end in the middle of a word; it now cuts at a space when it can. Property tests (hypothesis) cover the chunker and GST money rules.
 - Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
 - Web app: the "could not load your account" screen has a Sign out button (#236).
 - Phone app starter: the account can be deleted from inside the app, as the app stores require, and a scheduled deletion can be cancelled (#237). Not yet run on a device.

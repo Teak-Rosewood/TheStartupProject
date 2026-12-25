@@ -23,7 +23,7 @@ def estimate_tokens(text: str) -> int:
 
 
 def _pieces(text: str, limit: int) -> list[tuple[str, str | None]]:
-    """Paragraphs tagged with the heading they sit under; oversize paragraphs are cut at sentences."""
+    """Paragraphs tagged with the heading they sit under; oversize paragraphs are cut at sentences, then at spaces."""
     out: list[tuple[str, str | None]] = []
     heading: str | None = None
     for para in re.split(r"\n\s*\n", text):
@@ -38,12 +38,14 @@ def _pieces(text: str, limit: int) -> list[tuple[str, str | None]]:
             continue
         buf = ""
         for sent in _SENTENCE.split(para):
-            while len(sent) > limit:  # no sentence boundary: cut hard
+            while len(sent) > limit:  # no sentence boundary: cut at a space, else mid-word
                 if buf:
                     out.append((buf, heading))
                     buf = ""
-                out.append((sent[:limit], heading))
-                sent = sent[limit:]
+                cut = sent.rfind(" ", 0, limit + 1)
+                cut = cut if cut > 0 else limit
+                out.append((sent[:cut].rstrip(), heading))
+                sent = sent[cut:].lstrip()
             if buf and len(buf) + 1 + len(sent) > limit:
                 out.append((buf, heading))
                 buf = sent
