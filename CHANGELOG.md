@@ -37,6 +37,7 @@ Upgrading from 0.3.0:
 - `tsp.vector`: `CrossEncoderReranker` with an HTTP rerank client and an offline stand-in, for `VectorService(reranker=...)`.
 - Dead-letter queue for background jobs: list, summarize, retry and purge dead jobs through `tsp.jobs.build_admin_router`, audited. `tsp-jobs` now depends on `tsp-audit` and `fastapi`.
 - Paywall: a policy can meter free stories per topic (`per_topic`, migration `paywall_0005`).
+- Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), a graph-to-paywall content site flow, each with a test.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
