@@ -6,6 +6,7 @@ from .api import build_router
 from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
 from .config import VectorConfig
+from .dedupe import LshIndex, signature, similarity
 from .extract import UnsupportedDocument, extract
 from .hinglish import HINGLISH_WORDS, QueryRewrite, RewriteQuery, hinglish_rewriter, looks_hinglish
 from .jobs import register_jobs
@@ -61,6 +62,9 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
+    "LshIndex",
+    "signature",
+    "similarity",
     "hybrid_search",
     "normalize_devanagari",
     "migrations_path",

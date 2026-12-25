@@ -78,6 +78,10 @@ Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents an
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
 
+## Near-duplicates
+
+Set `VectorConfig(near_duplicate=0.9)` and a document whose text is at least that similar (estimated Jaccard similarity of its word shingles, by MinHash) to one already indexed in the same collection is not embedded: it gets the status `duplicate` and the error `near-duplicate of <id> (0.93)`, and costs nothing. Exact copies were already one document by checksum; this catches the same text with a new date in the footer or a reprinted heading. Off by default (`None`). Each new document is compared with every indexed signature of its collection (loaded as a list and matched with a banded index), which is fine to tens of thousands of documents; a duplicate is not re-checked if the original is deleted later, so add it again. `tsp.vector.signature`, `similarity` and `LshIndex` are usable on their own. Migration `vector_0006` adds the signature column and the `duplicate` status.
+
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
 

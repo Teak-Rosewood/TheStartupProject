@@ -14,3 +14,6 @@ class VectorConfig:
     embed_batch: int = 96
     candidates: int = 4  # each ranking contributes k * candidates hits to the fusion
     max_document_bytes: int = 20 * 1024 * 1024
+    near_duplicate: float | None = (
+        None  # similarity (0-1) at or above which a new document is skipped
+    )
