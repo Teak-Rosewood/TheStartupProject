@@ -14,4 +14,4 @@ async with db.session() as s:
     story = await make_story(s, org.id, "hello", title="Hello")
 ```
 
-`BASE_URL` is a database URL on a server you may create databases on (`TSP_TEST_DATABASE_URL` in the kit). Each suite should use a database of its own: other suites drop shared tables while they run. See [docs/faq.md](../../../docs/faq.md).
+`BASE_URL` is a database URL on a server you may create databases on (`TSP_TEST_DATABASE_URL` in the kit). Each suite should use a database of its own: other suites drop shared tables while they run. See [status: running things](../../../docs/status.md#running-things).
