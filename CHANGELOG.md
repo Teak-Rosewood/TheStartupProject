@@ -29,7 +29,8 @@ Upgrading from 0.3.0:
 ### Fixed
 - Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
 - Web app: the "could not load your account" screen has a Sign out button (#236).
-- Phone app starter: the account can be deleted from inside the app, as the app stores require, and a scheduled deletion can be cancelled (#237). Source only, not built.
+- Phone app starter: the account can be deleted from inside the app, as the app stores require, and a scheduled deletion can be cancelled (#237). Not yet run on a device.
+- Phone app starter: it now builds. It moves from Expo SDK 52, where bundling failed, to SDK 58, lists every package it needs, and CI type-checks and bundles it for iOS and Android (#242). A product that copied the old starter takes the new `package.json` and `tsconfig.json` together.
 - Web app: a subscription whose renewal failed can be cancelled from the billing page, which also says that switching plans needs that first (#233).
 - Restarting the backup sidecar no longer takes another backup, so Sunday restarts can't expire older weekly fulls (#231).
 - A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).

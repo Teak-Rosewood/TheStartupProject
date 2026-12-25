@@ -25,7 +25,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Reader engagement: polls, read receipts, streaks, points, moderated takes, appeals | tsp-engage | [docs/modules/engage.md](docs/modules/engage.md) |
 | Editorial backend: versions, language variants, review workflow, publish checks, scheduled publishing, disclosures | tsp-cms | [docs/modules/cms.md](docs/modules/cms.md) |
 | Web app (React), landing site (Astro), the generated API client and reader components | `js/packages/web-app`, `js/packages/landing`, `js/packages/api-client`, `js/packages/reader` | [js/README.md](js/README.md) |
-| Mobile starter (Expo, source only) | `js/packages/mobile` | [js/README.md](js/README.md) |
+| Mobile starter (Expo, not yet run on a device) | `js/packages/mobile` | [js/README.md](js/README.md) |
 
 Planned work is in [docs/roadmap.md](docs/roadmap.md); what is built, unverified or known to be broken is in [docs/status.md](docs/status.md).
 

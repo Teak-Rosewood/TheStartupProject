@@ -1,6 +1,11 @@
 # Mobile starter (Expo)
 
-Source only. It has **not** been installed, built or run in this repository's tooling, so treat it as a starting point and expect to adjust versions.
+An iOS and Android starter on Expo SDK 58. CI installs it, type-checks it and bundles its JavaScript for both (`npm run typecheck`, `npm run bundle`). It has **not** been built as a native app or run on a device, so treat it as a starting point.
+
+```bash
+npm install
+npm start   # opens in a simulator or a phone; sign-in needs a development build (see below)
+```
 
 - Sign-in: authorization code with PKCE through the Cognito hosted UI (`expo-auth-session`); the tokens are kept in the device keychain (`expo-secure-store`) and the access token is renewed when it expires (`session.ts`).
 - Shows the signed-in user and organizations from `GET /api/me`.
