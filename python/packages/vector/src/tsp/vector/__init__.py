@@ -63,15 +63,7 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
-<<<<<<< Updated upstream
-=======
-    "CrossEncoder",
-    "CrossEncoderReranker",
-    "HttpCrossEncoder",
-    "OverlapCrossEncoder",
-    "RerankError",
     "FilterError",
->>>>>>> Stashed changes
     "hybrid_search",
     "matches",
     "validate_filter",
