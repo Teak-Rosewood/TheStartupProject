@@ -168,3 +168,17 @@ def test_the_settings_parse(monkeypatch):
         "y",
         "moderation_appeal",
     )
+
+
+def test_the_moderation_price_comes_from_the_environment_then_the_price_list():
+    from tsp.pipeline import Price
+    from tsp_api.engage import moderation_price
+
+    listed = {"AI_PROVIDER_PRICES": '{"small": [0.25, 1.25]}'}
+    assert moderation_price(listed, "small") == Price(0.25, 1.25)
+    assert moderation_price(
+        {**listed, "ENGAGE_PRICE_IN": "2", "ENGAGE_PRICE_OUT": "3"}, "small"
+    ) == Price(2.0, 3.0)
+    assert moderation_price(listed, "other") == Price(1.0, 5.0)  # not listed: the placeholder
+    assert moderation_price({"AI_PROVIDER_PRICES": "nonsense"}, "small") == Price(1.0, 5.0)
+    assert moderation_price({}, "small") == Price(1.0, 5.0)
