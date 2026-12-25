@@ -9,6 +9,7 @@ import os
 import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlencode
 
 from tsp.crawl import Page
 from tsp.sources import (
@@ -44,8 +45,9 @@ def parse_listing(page: Page) -> Listing:
 
 
 def api_url(stream: str, since: str | None, token: str | None) -> str:
-    q = f"?updated_since={since}" if since else "?"
-    return f"{base_url()}/api/{stream}{q}{'&page=' + token if token else ''}"
+    params = {k: v for k, v in (("updated_since", since), ("page", token)) if v}
+    query = f"?{urlencode(params)}" if params else ""  # a "+" left bare reads as a space
+    return f"{base_url()}/api/{stream}{query}"
 
 
 def parse_api(doc: Any) -> ApiPage:
