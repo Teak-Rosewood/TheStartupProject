@@ -351,12 +351,13 @@ class ChatNamespace:
         async def dispatch(route: RouteResult):
             """Dispatch streaming to provider."""
             start = time.time()
+            sent_messages, sent_options = _for_provider(route.provider, messages, options)
             try:
                 async for chunk in route.provider.stream_chat_completion(
                     route.key.api_key,
-                    messages,
+                    sent_messages,
                     route.model_id,
-                    options,
+                    sent_options,
                 ):
                     if abort_signal and abort_signal.is_set():
                         break

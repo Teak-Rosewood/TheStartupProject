@@ -40,6 +40,10 @@ async for chunk in client.chat.create(model="auto:fast", messages=[...], stream=
 await client.close()
 ```
 
+## Failover
+
+A failed call moves to the next key, then to the next provider or model that serves the request. A refused key (401, 403) or one out of credit (402) is rested; a rate-limited one for as long as `Retry-After` says, else two minutes; a model that fails five times in one request is benched for ten minutes. A request the provider refuses as invalid (400, 413, 422) is tried on other models only, holds nothing against this one, and raises with its status. When nothing is left the call raises `ProviderHttpError` with status 503. A stream is moved only before its first chunk; if it breaks later it raises, so an answer is never repeated.
+
 With a catalog, only models that answered are routable and their latency seeds the speed score. A missing or corrupt catalog raises an error. Without a catalog, pass models yourself: `LLMClient(providers={"groq": {"api_key": "...", "models": ["llama-3.3-70b-versatile"]}})`.
 
 ## Embeddings
