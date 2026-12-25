@@ -80,6 +80,7 @@ export const hi: Catalogue = {
   "billing.plans": "प्लान",
   "billing.current": "मौजूदा प्लान",
   "billing.choose": "चुनें",
+  "billing.switchFirst": "किसी दूसरे प्लान पर जाने के लिए पहले मौजूदा प्लान रद्द करें।",
   "billing.invoices": "इनवॉइस",
   "billing.pdf": "PDF",
   "interval.month": "महीना",

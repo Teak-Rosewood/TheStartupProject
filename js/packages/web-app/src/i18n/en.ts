@@ -76,6 +76,7 @@ export const en = {
   "billing.plans": "Plans",
   "billing.current": "Current plan",
   "billing.choose": "Choose",
+  "billing.switchFirst": "To switch to another plan, cancel the current one first.",
   "billing.invoices": "Invoices",
   "billing.pdf": "PDF",
   "interval.month": "month",

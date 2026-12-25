@@ -115,6 +115,24 @@ describe("pages", () => {
     });
   });
 
+  it("lets a subscription with a failed renewal be cancelled so another plan can be chosen", async () => {
+    withSession({
+      plans: async () => [],
+      billing: async () => ({
+        plan: "pro_monthly", features: {}, subscription_status: "pending", valid_until: "2027-01-31T00:00:00Z", credits: 0, cancel_at_period_end: false,
+      }),
+      invoices: async () => [],
+      billingProfile: async () => null,
+    });
+    render(
+      <MemoryRouter initialEntries={["/orgs/o1/billing"]}>
+        <Routes><Route path="/orgs/:orgId/billing" element={<BillingPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("button", { name: "Cancel subscription" })).toBeTruthy();
+    expect(screen.getByText("To switch to another plan, cancel the current one first.")).toBeTruthy();
+  });
+
   it("cancels a live subscription after a confirm and says when the plan ends", async () => {
     const cancelSubscription = vi.fn().mockResolvedValue({ status: "active", cancel_at_period_end: true });
     let ending = false;

@@ -7,7 +7,7 @@ import { canSeeUsage } from "./usage";
 import { canSeeSso } from "./sso";
 import { canManageWebhooks } from "./webhooks";
 import { canSeeOnboarding, Onboarding } from "./onboarding";
-import { BillingDetails, CancelPlan, canManageBilling } from "./billingDetails";
+import { BillingDetails, CancelPlan, canCancel, canManageBilling } from "./billingDetails";
 import { referralLink } from "./attribution";
 import { canReviewTakes } from "./takes";
 import { LANGUAGE_NAMES, useI18n, rich, type Lang } from "./i18n";
@@ -149,6 +149,7 @@ export function BillingPage() {
       )}
       {canManageBilling(role) && <CancelPlan api={api} orgId={orgId} billing={billing} onDone={refresh} />}
       <h2>{t("billing.plans")}</h2>
+      {canManageBilling(role) && canCancel(billing) && <p>{t("billing.switchFirst")}</p>}
       <ul>
         {plans?.map((p) => (
           <li key={p.code}>

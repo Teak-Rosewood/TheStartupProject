@@ -6,8 +6,9 @@ import { english, type I18n } from "./i18n/translate";
 /** Billing details and cancelling are owner and admin actions in the API. */
 export const canManageBilling = (role: string) => role === "owner" || role === "admin";
 
-/** Statuses where a subscription is live and can still be set to end. */
-const LIVE = new Set(["active", "authenticated"]);
+/** Statuses where a subscription is live and can still be set to end. "pending" is a renewal that
+ * failed and is in its grace days; another plan can't be chosen until it is cancelled. */
+const LIVE = new Set(["active", "authenticated", "pending"]);
 
 /** True while there is a live subscription that has not been set to end yet. */
 export const canCancel = (b: Billing | null | undefined) =>
