@@ -13,7 +13,7 @@ BASE_URL = os.environ.get(
 URL = BASE_URL.rsplit("/", 1)[0] + "/tsp_cms_test"
 TABLES = (
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
-    "flags, jobs, cron_jobs, audit_log, alembic_version"
+    "flags, flag_exposures, jobs, cron_jobs, audit_log, alembic_version"
 )
 ORG, OTHER = "org-1", "org-2"
 APP_ROLE = "tsp_cms_app"  # an ordinary role, so row-level security binds

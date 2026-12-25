@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Integer, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from tsp.db import Base
@@ -25,3 +25,17 @@ class Flag(Base):
     client_visible: Mapped[bool] = mapped_column(Boolean, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_by: Mapped[str | None] = mapped_column(Text)
+
+
+class FlagExposure(Base):
+    """A person or organization that was evaluated against a partial rollout, and which side they got.
+    ``subject`` is whoever the flag buckets on (the organization, else the user)."""
+
+    __tablename__ = "flag_exposures"
+
+    flag_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    hits: Mapped[int] = mapped_column(BigInteger, server_default="0")

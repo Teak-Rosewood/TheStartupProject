@@ -3,11 +3,12 @@
 from pathlib import Path
 
 from .api import build_router, require_enabled, require_not_killed
-from .models import Flag
+from .models import Flag, FlagExposure
 from .service import FlagContext, Flags, FlagUpdate, bucket
 
 __all__ = [
     "Flag",
+    "FlagExposure",
     "FlagContext",
     "FlagUpdate",
     "Flags",
