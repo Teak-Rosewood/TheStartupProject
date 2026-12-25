@@ -12,6 +12,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Razorpay and Stripe, GST invoices, credits ledger, entitlements | tsp-payments | [docs/modules/payments.md](docs/modules/payments.md) |
 | Postgres job queue and schedules; email, push, SMS, in-app notifications, outbound webhooks | tsp-jobs, tsp-notify | [docs/modules/jobs-notify.md](docs/modules/jobs-notify.md) |
 | Waitlist, first-party events, attribution, referrals, metrics | tsp-growth | [docs/modules/growth.md](docs/modules/growth.md) |
+| Customer support desk: tickets, internal notes, response targets | tsp-support | [docs/modules/support.md](docs/modules/support.md) |
 | Feature flags and kill switches, direct-to-S3 uploads, usage metering and the AI gateway | tsp-flags, tsp-storage, tsp-metering | [docs/modules/product-ops.md](docs/modules/product-ops.md) |
 | Newsletters, share cards, JSON-LD, sitemaps, AI illustration labels | `tsp-distribute` | [docs/modules/distribute.md](docs/modules/distribute.md) |
 | Languages (catalogs, negotiation, hreflang) | `tsp-i18n` | [docs/modules/i18n.md](docs/modules/i18n.md) |

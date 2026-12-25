@@ -7,6 +7,7 @@
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
   - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS, outbound webhooks
+  - [Customer support desk](modules/support.md) — tickets, staff queue, response targets
   - [Payments](modules/payments.md) — Razorpay, Stripe, GST invoices, credits
   - [Accounts and staff console](modules/accounts-admin.md) — users, teams, API keys, admin login
   - [Setting up single sign-on](sso-setup.md) — Okta, Microsoft Entra ID and Google Workspace for a customer organization

@@ -17,6 +17,7 @@
 | `tsp-payments` (`tsp.payments`) | runtime | Razorpay/Stripe, GST invoices, credits ledger, entitlements; see [payments](../modules/payments.md) |
 | `tsp-audit` (`tsp.audit`) | runtime | append-only audit log (database trigger) |
 | `tsp-compliance` (`tsp.compliance`) | runtime | consent by document version, data export and deletion, legal rendering, audit evidence; see [compliance](../modules/compliance.md) |
+| `tsp-support` (`tsp.support`) | runtime | support tickets, staff queue, response targets; see [support desk](../modules/support.md) |
 | `tsp-flags` (`tsp.flags`) | runtime | feature flags, rollouts, kill switches; see [product operations](../modules/product-ops.md) |
 | `tsp-storage` (`tsp.storage`) | runtime | presigned uploads with size/type limits, per-org prefixes and quotas |
 | `tsp-metering` (`tsp.metering`) | runtime | usage records and token-to-credit pricing |
