@@ -1,0 +1,10 @@
+Subject: Action needed: your Acme payment failed
+
+Acme
+
+We could not charge your payment method for Pro plan.
+Please update it on your billing page (https://app.example.com/billing) to keep your plan. We will retry automatically.
+
+Acme Pvt Ltd, Bengaluru
+
+Unsubscribe from these emails (https://x.test/u?t=1)

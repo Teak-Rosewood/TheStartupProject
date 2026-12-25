@@ -57,6 +57,7 @@ Upgrading from 0.3.0:
 - Notification preferences matrix (category by channel) with defaults, required channels, signed one-click unsubscribe links and data export and erasure (`tsp.notify.Preferences`, `notify_0005`).
 - `tsp.vector`: near-duplicate detection (`VectorConfig(near_duplicate=...)`) with MinHash; skipped documents get the status `duplicate`. Run migration `vector_0006`.
 - Engage: `GET /engage/staff/moderation-stats` and `Submissions.moderator_stats` show the take review queue (waiting, oldest wait, open appeals), time to decide, how many appeals were upheld, and each reviewer's counts.
+- Email templates: shipped `partials.html` macros (button, details, note), optional `<name>.txt` plain-text override, better text for lists and tables, snapshot tests of every built-in template.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

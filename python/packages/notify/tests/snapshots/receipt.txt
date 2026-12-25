@@ -1,0 +1,10 @@
+Subject: Receipt INV/2627/000001 from Acme
+
+Acme
+
+Thank you. We received your payment of INR 1,180.00 for Pro plan.
+Your tax invoice INV/2627/000001 is available in your billing page: download it (https://x/y.pdf) (link valid for a short time).
+
+Acme Pvt Ltd, Bengaluru
+
+Unsubscribe from these emails (https://x.test/u?t=1)

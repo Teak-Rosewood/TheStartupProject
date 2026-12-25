@@ -1,0 +1,11 @@
+Subject: Acme feedback (bug) from asha@example.com
+
+Acme
+
+asha@example.com sent this bug from /orgs/1:
+The export button
+does nothingReply to them at asha@example.com. The message is kept with their account and goes when they delete it.
+
+Acme Pvt Ltd, Bengaluru
+
+Unsubscribe from these emails (https://x.test/u?t=1)
