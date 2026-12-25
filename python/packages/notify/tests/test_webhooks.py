@@ -23,7 +23,7 @@ from tsp.notify.webhooks import DELIVER_JOB, PRUNE_JOB
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 TABLES = (
-    "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, "
+    "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, notification_preferences, "
     "device_tokens, notifications, audit_log, jobs, cron_jobs, alembic_version"
 )
 NOW = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)

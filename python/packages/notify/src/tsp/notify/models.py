@@ -58,6 +58,18 @@ class EmailPreference(Base):
     updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
 
 
+class NotificationPreference(Base):
+    """A choice a person made for one category on one channel (see ``tsp.notify.prefs``)."""
+
+    __tablename__ = "notification_preferences"
+
+    user_sub: Mapped[str] = mapped_column(Text, primary_key=True)
+    category: Mapped[str] = mapped_column(Text, primary_key=True)
+    channel: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+
 class DeviceToken(Base):
     __tablename__ = "device_tokens"
 
