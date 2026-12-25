@@ -107,6 +107,17 @@ describe("complaint page", () => {
     });
   });
 
+  it("keeps a half-written note when the complaint is assigned", async () => {
+    withSession((req) => (req.method === "POST" ? json(complaint({ assigned_to: "bo" })) : json(detail())));
+    at("/orgs/o1/complaints/c1", "/orgs/:orgId/complaints/:complaintId", <ComplaintPage />);
+    const note = (await screen.findByLabelText("Note or reason")) as HTMLTextAreaElement;
+    fireEvent.change(note, { target: { value: "Spoke to the reporter" } });
+    fireEvent.change(screen.getByLabelText("Assign to"), { target: { value: "bo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+    await screen.findByText(/Assigned to bo/);
+    expect(note.value).toBe("Spoke to the reporter");
+  });
+
   it("leaves resolving to reviewers", async () => {
     withSession(() => json(detail()), "member");
     at("/orgs/o1/complaints/c1", "/orgs/:orgId/complaints/:complaintId", <ComplaintPage />);

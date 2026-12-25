@@ -20,9 +20,14 @@ export function defaultPair(item: ItemDetail): [string, string] | null {
   const vs = item.versions;
   if (vs.length < 2) return null;
   const to = item.current_version_id ?? vs[vs.length - 1].id;
-  const at = vs.findIndex((v) => v.id === to);
-  const before = at > 0 ? vs[at - 1].id : vs[0].id;
-  const from = item.published_version_id && item.published_version_id !== to ? item.published_version_id : before;
+  // Another language's text is a translation, not an earlier draft: keep to one language if we can.
+  const lang = vs.find((v) => v.id === to)?.lang;
+  const same = vs.filter((v) => v.lang === lang);
+  const pool = same.length > 1 ? same : vs;
+  const at = pool.findIndex((v) => v.id === to);
+  const before = at > 0 ? pool[at - 1].id : pool[0].id;
+  const published = pool.find((v) => v.id === item.published_version_id && v.id !== to);
+  const from = published?.id ?? before;
   return from === to ? null : [from, to];
 }
 

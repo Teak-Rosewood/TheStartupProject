@@ -55,6 +55,14 @@ describe("compare versions", () => {
     expect(defaultPair(detail({ versions: [v(1)], current_version_id: "v1" }) as never)).toBeNull();
   });
 
+  it("compares a story with the earlier text in the same language", () => {
+    const hi = { ...v(2), lang: "hi" };
+    expect(defaultPair(detail({ versions: [v(1), hi, v(3)], published_version_id: null }) as never)).toEqual(["v1", "v3"]);
+    expect(defaultPair(detail({ versions: [v(1), v(2), { ...v(3), lang: "hi" }], published_version_id: null, current_version_id: "v2" }) as never)).toEqual(["v1", "v2"]);
+    // With nothing earlier in that language, the version before it.
+    expect(defaultPair(detail({ versions: [hi, v(3)], published_version_id: null }) as never)).toEqual(["v2", "v3"]);
+  });
+
   it("shows changed words, removed and added blocks", async () => {
     const asked = serve((from, to) => ({
       from_version: v(Number(from.slice(1))), to_version: v(Number(to.slice(1))),
