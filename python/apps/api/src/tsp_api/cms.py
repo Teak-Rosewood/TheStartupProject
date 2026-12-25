@@ -24,9 +24,11 @@ from tsp.cms import (
     ServedStory,
     StoryAccess,
     StoryCheck,
+    Templates,
     Translator,
     WindowRules,
     default_registry,
+    load_templates,
 )
 from tsp.cms.models import Complaint, Item
 from tsp.engage import Receipts
@@ -56,6 +58,7 @@ class CmsSettings:
     timezone: str = "UTC"  # the months of the public archive
     complaints: ComplaintsConfig = field(default_factory=ComplaintsConfig)
     translation_memory: bool = False  # reuse approved segment translations across stories
+    templates: Templates = field(default_factory=Templates)  # story templates by type
 
 
 def _levels(spec: str) -> tuple[Level, ...]:
@@ -70,6 +73,16 @@ def _levels(spec: str) -> tuple[Level, ...]:
 def _with_appeals(categories: tuple[str, ...]) -> tuple[str, ...]:
     """Rejected takes are appealed as complaints of this category (see tsp.engage)."""
     return categories if "moderation_appeal" in categories else (*categories, "moderation_appeal")
+
+
+def _templates(path: str | None) -> Templates:
+    """``CMS_TEMPLATES_FILE``: a JSON file of story templates (see ``tsp.cms.load_templates``)."""
+    if not path:
+        return Templates()
+    import json
+
+    with open(path, encoding="utf-8") as f:
+        return load_templates(json.load(f))
 
 
 def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
@@ -99,6 +112,7 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
         timezone=e.get("CMS_TIMEZONE") or "UTC",
         complaints=complaints,
         translation_memory=e.get("CMS_TRANSLATION_MEMORY", "0") == "1",
+        templates=_templates(e.get("CMS_TEMPLATES_FILE")),
     )
 
 
@@ -200,6 +214,7 @@ class Cms:
             notify_review_due=self.notify_review_due,
             on_change=self.on_change,
             translation_memory=self.settings.translation_memory,
+            templates=self.settings.templates,
         )
 
     def desk(self, session: AsyncSession) -> ComplaintsDesk:

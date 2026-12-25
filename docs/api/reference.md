@@ -6,6 +6,7 @@ TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
 TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 209 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -29,6 +30,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 - [/api/billing](#apibilling) (1)
 - [/api/cms](#apicms) (42)
+- [/api/cms](#apicms) (35)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (17)
 - [/api/engage](#apiengage) (18)
@@ -83,6 +85,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/complaints/{complaint_id}/start](#post-apicmscomplaintscomplaint_idstart)
 - [GET /api/cms/items](#get-apicmsitems)
 - [POST /api/cms/items](#post-apicmsitems)
+- [POST /api/cms/items/from-template](#post-apicmsitemsfrom-template)
 - [GET /api/cms/items/{item_id}](#get-apicmsitemsitem_id)
 - [POST /api/cms/items/{item_id}/approve](#post-apicmsitemsitem_idapprove)
 - [PUT /api/cms/items/{item_id}/assignee](#put-apicmsitemsitem_idassignee)
@@ -106,6 +109,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [GET /api/cms/series](#get-apicmsseries)
 - [POST /api/cms/series](#post-apicmsseries)
 - [PUT /api/cms/series/{series_id}/items](#put-apicmsseriesseries_iditems)
+- [GET /api/cms/templates](#get-apicmstemplates)
 - [GET /api/cms/windows](#get-apicmswindows)
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
@@ -365,6 +369,23 @@ Request body (required): `application/json`: [ItemBody](#itembody)
 | Status | Meaning | Body |
 |---|---|---|
 | 201 | Successful Response | `application/json`: [ItemOut](#itemout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/items/from-template
+
+**Create From Template**
+
+A new item whose first version already has the type's blocks in place.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [FromTemplateBody](#fromtemplatebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [VersionOut](#versionout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/items/{item_id}
@@ -700,6 +721,11 @@ Copy an older version into a new draft version; nothing is overwritten.
 ### GET /api/cms/series
 
 **List Series**
+### GET /api/cms/templates
+
+**List Templates**
+
+The story templates: which blocks each type has and which must be filled in to submit.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
@@ -741,6 +767,7 @@ Request body (required): `application/json`: [SeriesItemsBody](#seriesitemsbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [SeriesItemsBody](#seriesitemsbody) |
+| 200 | Successful Response | `application/json`: array of [TemplateOut](#templateout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/windows
@@ -3544,6 +3571,15 @@ The reader's private history with one publisher (polls cover every publisher).
 | `id` | string | yes |  |
 | `size` | integer | yes |  |
 
+### FromTemplateBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `primary_lang` | string | no | default `"en"` |
+| `slug` | string | yes | at least 1 characters; at most 200 characters; matches `^[a-z0-9][a-z0-9-]*$` |
+| `title` | string | no | at most 300 characters; default `""` |
+| `type` | string | yes |  |
+
 ### FunctionCall
 
 | Field | Type | Required | Notes |
@@ -4668,6 +4704,23 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 | `body` | string | yes | at least 1 characters; at most 5000 characters |
 | `org_id` | string | yes |  |
 | `side` | string | yes | at least 1 characters; at most 40 characters |
+
+### TemplateBlockOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `label` | string | yes |  |
+| `max` | integer or null | yes |  |
+| `placeholder` | object | yes |  |
+| `required` | boolean | yes |  |
+| `type` | string | yes |  |
+
+### TemplateOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `blocks` | array of [TemplateBlockOut](#templateblockout) | yes |  |
+| `type` | string | yes | The story type this template is for |
 
 ### TextBody
 

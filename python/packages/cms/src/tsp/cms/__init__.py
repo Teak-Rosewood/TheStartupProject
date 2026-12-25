@@ -63,6 +63,16 @@ from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_f
 __all__ = [
     "TranslationMemory",
     "missing_glossary_terms",
+
+
+from .templates import BlockSpec, StoryTemplate, Templates, load_templates
+from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
+
+__all__ = [
+    "BlockSpec",
+    "StoryTemplate",
+    "Templates",
+    "load_templates",
     "AiImagesLabelled",
     "AllVariantsReady",
     "CheckRegistry",
