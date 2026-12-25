@@ -14,6 +14,7 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
+- [Troubleshooting and FAQ](docs/faq.md): test, database, merge and deploy questions with pointers.
 - Tutorial [build your first module](docs/tutorials/first-module.md); a test builds the module from the page's code blocks, migrates a scratch database and runs the page's test.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
