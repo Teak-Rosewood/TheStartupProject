@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
@@ -23,6 +24,40 @@ def rrf(rankings: list[list[Hit]], k: int = RRF_K) -> list[Hit]:
     ]
 
 
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def cap_per_document(hits: list[Hit], max_per_document: int) -> list[Hit]:
+    """Keep at most ``max_per_document`` hits from each document, in the original order, so one long
+    document cannot fill the whole result."""
+    if max_per_document < 1:
+        raise ValueError("max_per_document must be at least 1")
+    seen: dict[str, int] = {}
+    out: list[Hit] = []
+    for hit in hits:
+        n = seen.get(hit["document_id"], 0)
+        if n < max_per_document:
+            seen[hit["document_id"]] = n + 1
+            out.append(hit)
+    return out
+
+
+async def lexical_reranker(query: str, hits: list[Hit]) -> list[Hit]:
+    """A free re-ranker: orders hits by the share of distinct query words they contain, keeping the
+    fused order for ties. Needs no model or network; plug in as ``rerank=lexical_reranker``."""
+    words = {w.lower() for w in _WORD.findall(query)}
+    if not words:
+        return hits
+
+    def cover(hit: Hit) -> float:
+        found = {w.lower() for w in _WORD.findall(hit["content"])}
+        return len(words & found) / len(words)
+
+    scored = [(cover(h), i, h) for i, h in enumerate(hits)]
+    scored.sort(key=lambda t: (-t[0], t[1]))
+    return [{**h, "score": c} for c, _, h in scored]
+
+
 async def hybrid_search(
     store: Any,
     org_id: str,
@@ -36,10 +71,12 @@ async def hybrid_search(
     candidates: int = 4,
     rerank: Reranker | None = None,
     also: Sequence[str] = (),
+    max_per_document: int | None = None,
 ) -> list[Hit]:
     """Vector top ``k*candidates`` plus full-text top ``k*candidates`` (when the store has full-text
     search), fused with RRF, optionally re-ranked, cut to ``k``. ``also``: more texts to search by
-    full text, each its own ranking in the fusion (e.g. the query rewritten in Devanagari)."""
+    full text, each its own ranking in the fusion (e.g. the query rewritten in Devanagari).
+    ``max_per_document``: keep at most that many hits per document."""
     n = k * candidates
     rankings = [await store.query(org_id, collection_id, vector, n, filter, model)]
     if hasattr(store, "text_query"):
@@ -50,7 +87,10 @@ async def hybrid_search(
                         org_id, collection_id, q, n, filter, model, detect_lang(q)
                     )
                 )
-    hits = rrf(rankings)[: max(k, n // 2) if rerank else k]
+    fused = rrf(rankings)
+    if max_per_document is not None:
+        fused = cap_per_document(fused, max_per_document)
+    hits = fused[: max(k, n // 2) if rerank else k]
     if rerank:
         hits = (await rerank(query, hits))[:k]
     return hits
