@@ -462,6 +462,7 @@ class CmsService:
             item.current_version_id = v.id
         if item.state in ("in_review", "approved", "scheduled"):
             item.state, item.publish_at = "draft", None  # approval covered the old content
+            self._drop_pending_correction(item)  # and the note described it
         await self.s.flush()
         return v
 
@@ -708,8 +709,7 @@ class CmsService:
         item = await self.get(org_id, item_id)
         self._need(item, "scheduled")
         at, item.state, item.publish_at = item.publish_at, "approved", None
-        if "pending_correction" in item.attrs:
-            item.attrs = {k: v for k, v in item.attrs.items() if k != "pending_correction"}
+        self._drop_pending_correction(item)
         await self._audit(item, "unschedule", actor, was=at.isoformat() if at else None)
         return item
 
@@ -730,6 +730,12 @@ class CmsService:
             out.append((check.blocking, check.name, res))
         await self.s.flush()
         return out
+
+    @staticmethod
+    def _drop_pending_correction(item: Item) -> None:
+        """Forget the corrections-log entry written for a scheduled republish."""
+        if "pending_correction" in item.attrs:
+            item.attrs = {k: v for k, v in item.attrs.items() if k != "pending_correction"}
 
     @staticmethod
     def _check_correction(kind: str | None, public_note: str | None) -> None:
@@ -783,7 +789,7 @@ class CmsService:
                     complaint_id=complaint_id, created_by=actor.sub, created_at=self.now(),
                 )
             )  # fmt: skip
-            item.attrs = {k: v for k, v in item.attrs.items() if k != "pending_correction"}
+            self._drop_pending_correction(item)
         if item.lifecycle != "frozen":  # a correction to a frozen item does not restart reviews
             item.review_due_at = self.lifecycle.review_due(item.type, item.published_at)
         warnings = [n for blocking, n, r in results if not blocking and not r.passed]
@@ -823,13 +829,16 @@ class CmsService:
                 var.state = "ready"
         item.state, item.published_version_id, item.publish_at = "unpublished", None, None
         item.review_due_at = None
+        self._drop_pending_correction(item)
         await self._audit(item, "unpublish", actor, reason=reason)
         await self._changed(item, "unpublished", {})
         return item
 
     async def publish_due(self, system: Actor = SYSTEM) -> list[uuid.UUID]:
         """Publish scheduled items whose time has come. An item that fails its checks goes back to
-        ``approved`` (with an audit entry) so it is not retried every minute. Returns published ids."""
+        ``approved`` (with an audit entry) so it is not retried every minute. One that raises (a
+        check that cannot reach its service, say) stays scheduled and is tried again, without
+        holding back the others. Returns published ids."""
         await rescope_all_orgs(self.s)
         due = (
             (
@@ -844,17 +853,19 @@ class CmsService:
             .all()
         )
         done: list[uuid.UUID] = []
-        for item in due:
+        for item, item_id, org_id in [(i, i.id, i.org_id) for i in due]:
             # Back to every organization: publishing scopes to the item's own, and a blocked publish
             # rolls back to the scope set here before the item is put back to approved.
             await rescope_all_orgs(self.s)
             try:
                 async with self.s.begin_nested():
-                    await self.publish(item.org_id, item.id, system)
-                done.append(item.id)
+                    await self.publish(org_id, item_id, system)
+                done.append(item_id)
             except PublishBlocked as e:
                 item.state, item.publish_at = "approved", None
                 await self._audit(item, "publish_blocked", system, checks=[n for n, _ in e.failed])
+            except Exception:
+                log.exception("scheduled item %s did not publish; it stays scheduled", item_id)
         return done
 
     # -- comparing ---------------------------------------------------------------------------------

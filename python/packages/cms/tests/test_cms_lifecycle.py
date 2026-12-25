@@ -8,12 +8,14 @@ from cms_support import ORG, OTHER
 from sqlalchemy import select, text
 from tsp.audit import Actor, AuditLog
 from tsp.cms import (
+    CheckResult,
     CmsError,
     CmsService,
     Item,
     LifecycleConfig,
     Review,
     build_public_router,
+    default_registry,
     is_refreshable,
     register_jobs,
 )
@@ -451,3 +453,51 @@ async def test_editor_api_publish_needs_the_note_and_review_decisions(db, clock)
         assert (
             await c.post(f"/api/cms/items/{iid}/review", json={"decision": "living"})
         ).status_code == 403
+
+
+async def test_a_dropped_schedule_takes_its_correction_note_with_it(svc, clock):
+    item = await published(svc)
+    later = clock() + timedelta(hours=1)
+
+    async def scheduled():
+        await svc.submit(ORG, item.id, ANN)
+        await svc.approve(ORG, item.id, BO)
+        await svc.schedule(ORG, item.id, later, BO, kind="update", public_note="New photos.")
+
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v2", body=BODY, created_by="ann")
+    await scheduled()
+    await svc.save_version(ORG, item.id, "en", title="Pancakes v3", body=BODY, created_by="ann")
+    await svc.submit(ORG, item.id, ANN)
+    await svc.approve(ORG, item.id, BO)
+    with pytest.raises(CmsError, match="needs a kind"):  # the note described v2
+        await svc.publish(ORG, item.id, BO)
+    await svc.schedule(ORG, item.id, later, BO, kind="update", public_note="New photos.")
+    await svc.unpublish(ORG, item.id, "withdrawn", BO)
+    assert "pending_correction" not in (await svc.get(ORG, item.id)).attrs
+
+
+async def test_one_item_that_cannot_publish_does_not_hold_back_the_others(session, clock):
+    class Broken:
+        name, blocking = "outside_service", True
+
+        async def run(self, ctx, item, version):
+            if item.slug == "waffles":
+                raise RuntimeError("the service is down")
+            return CheckResult(True)
+
+    checks = default_registry()
+    checks.register("*", Broken())
+    svc = CmsService(session, clock=clock, checks=checks)
+    ids = []
+    for n, slug in enumerate(("waffles", "pancakes")):
+        item = await svc.create(ORG, "recipe", slug, "ann")
+        await svc.save_version(ORG, item.id, "en", title=slug, body=BODY, created_by="ann")
+        await svc.submit(ORG, item.id, ANN)
+        await svc.approve(ORG, item.id, BO)
+        await svc.schedule(ORG, item.id, clock() + timedelta(minutes=n + 1), BO)
+        ids.append(item.id)
+    clock.at += timedelta(hours=1)
+    assert await svc.publish_due() == [ids[1]]
+    await scope_org(session, ORG)
+    assert (await svc.get(ORG, ids[0])).state == "scheduled"  # tried again next time
+    assert (await svc.get(ORG, ids[1])).state == "published"
