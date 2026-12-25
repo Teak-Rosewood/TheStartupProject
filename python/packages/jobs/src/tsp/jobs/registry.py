@@ -58,20 +58,25 @@ async def enqueue(
     unique_key: str | None = None,
     max_attempts: int = 5,
     queue: str = "default",
+    priority: int = 0,
 ) -> int | None:
     """Queue a job in the caller's transaction (the job exists only if the surrounding change commits).
 
     With ``unique_key`` a second enqueue of the same key is ignored and returns None. ``queue``
     picks which workers may run the job (see ``Worker(queues=...)``). When tracing is on, the
-    current trace is saved with the job so the worker's span links back to it.
+    current trace is saved with the job so the worker's span links back to it. ``priority``
+    (-100 to 100, default 0): among due jobs, higher runs first.
     """
     import json
+
+    if not -100 <= priority <= 100:
+        raise ValueError("priority must be between -100 and 100")
 
     trace_context = inject()
     row = await session.execute(
         text(
-            "INSERT INTO jobs (name, payload, run_at, max_attempts, unique_key, queue, trace_context) "
-            "VALUES (:n, CAST(:p AS jsonb), COALESCE(:r, now()), :m, :u, :q, CAST(:t AS jsonb)) "
+            "INSERT INTO jobs (name, payload, run_at, max_attempts, unique_key, queue, trace_context, priority) "
+            "VALUES (:n, CAST(:p AS jsonb), COALESCE(:r, now()), :m, :u, :q, CAST(:t AS jsonb), :pr) "
             "ON CONFLICT (unique_key) DO NOTHING RETURNING id"
         ),
         {
@@ -81,6 +86,7 @@ async def enqueue(
             "m": max_attempts,
             "u": unique_key,
             "q": queue,
+            "pr": priority,
             "t": json.dumps(trace_context) if trace_context else None,
         },
     )
