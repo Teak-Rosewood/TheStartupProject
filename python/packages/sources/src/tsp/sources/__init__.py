@@ -19,6 +19,7 @@ from .health import SourceHealth, source_health
 from .jobs import register_jobs
 from .models import Check, Cursor, Run, Source
 from .registry import connectors, get_connector, register_connector
+from .rewind import RewindError, RewindPlan, replay, rewind_cursor
 from .runner import ReconcileReport, RunResult, SourceDisabled, SourceRunner, StreamResult
 from .seed import SeedContext, SeedItem, SeedStep, SeedSummary, run_step, verify_counts
 from .store import LocalRawStore, RawStore, S3RawStore
@@ -35,6 +36,10 @@ from .strategies import (
 from .tabular import TabularStrategy, row_cursor
 
 __all__ = [
+    "RewindError",
+    "RewindPlan",
+    "replay",
+    "rewind_cursor",
     "ApiPage",
     "BulkFileStrategy",
     "TabularStrategy",

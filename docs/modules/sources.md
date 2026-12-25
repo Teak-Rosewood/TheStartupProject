@@ -95,11 +95,15 @@ tsp-sources sync --source recipes-example [--stream S] [--since X] [--strategy a
 tsp-sources backfill --source recipes-example --since 2025-01-01
 tsp-sources status
 tsp-sources reconcile --source recipes-example --stream recipes
+tsp-sources rewind --source recipes-example --stream recipes --to 2025-06-01T00:00:00+00:00 --reason "parser bug" [--apply]
+tsp-sources replay --source recipes-example --stream recipes --to 2025-06-01T00:00:00+00:00 --reason "parser bug" [--apply]
 ```
 
 CSV columns: `key,name,url` (required), `tier,country,languages,licence,terms_url,allowed_uses,strategies,schedule,rate_limit_rps,owner,paid_cap_monthly,notes,enabled`. List columns use `;` between values. Use `TSP_SOURCES_BUCKET` instead of `TSP_SOURCES_DIR` for S3 (install the `s3` extra). API keys: `TSP_SOURCES_SECRET_RECIPES_API_KEY` becomes config key `recipes_api_key`.
 
 `reconcile` compares the first N items from two strategies: ids only in one, and ids whose own modification time disagrees.
+
+**Rewind and replay.** `rewind` moves a stream's cursor back so the next run reads old items again; `replay` does that and runs the stream once. Both are a dry run unless you pass `--apply`: the dry run shows `cursor before -> after` and, for `replay`, reads from the new position and reports what a run would add or update, writing nothing. `--reason` is required, and an applied change writes a `sources.cursor_rewound` audit row (who, stream, before, after, reason) in the same transaction as the cursor. A cursor later than the current one would skip items, so it is refused without `--allow-forward`. Replaying is safe: unchanged items are not rewritten and changed ones are updated in place. In code: `rewind_cursor` and `replay` in `tsp.sources`.
 
 ## Jobs, API, admin
 
