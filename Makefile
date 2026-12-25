@@ -1,4 +1,4 @@
-.PHONY: help up down test lint check synth backup-test legal-check docs-check landing api-client api-client-check
+.PHONY: help up down test lint check synth backup-test legal-check docs-check docs-adr landing api-client api-client-check
 PY = cd python && uv run
 
 help:        ## list tasks
@@ -33,6 +33,10 @@ docs-check:  ## doc links resolve, every package and setting is listed in the do
 	python3 docs/check_settings.py
 	python3 scripts/version.py check
 	python3 scripts/check_makefile.py
+	python3 scripts/adr_index.py --check
+
+docs-adr:    ## rewrite docs/adr/README.md from the records' headers
+	python3 scripts/adr_index.py
 
 legal-render: ## render docs/legal into python/apps/api/legal (uses docs/legal/company.toml, else the example)
 	cd python && C=../docs/legal/company.toml; [ -f $$C ] || C=../docs/legal/company.example.toml; \
