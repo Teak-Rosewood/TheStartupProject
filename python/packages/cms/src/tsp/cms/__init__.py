@@ -17,6 +17,8 @@ from .api import (
     build_router,
     reading_seconds,
 )
+from .bulk import Bulk, Doc, parse_json, parse_markdown, to_markdown
+from .bulk_api import build_bulk_router
 from .checks import (
     AiImagesLabelled,
     AllVariantsReady,
@@ -49,6 +51,12 @@ from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_f
 
 __all__ = [
     "AiImagesLabelled",
+    "Bulk",
+    "Doc",
+    "build_bulk_router",
+    "parse_json",
+    "parse_markdown",
+    "to_markdown",
     "AllVariantsReady",
     "CheckRegistry",
     "CheckResult",
