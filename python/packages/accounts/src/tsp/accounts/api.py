@@ -109,6 +109,11 @@ class MemberOut(BaseModel):
     name: str | None
 
 
+class TransferIn(BaseModel):
+    to: str = Field(description="sub of the member who becomes owner")
+    confirm: str = Field(description="the organization's slug")
+
+
 class RoleOut(BaseModel):
     sub: str
     role: str
@@ -368,6 +373,20 @@ def build(
     ) -> RoleOut:
         await accounts.set_role(s, org_id, u.sub, sub, body.role, request=request)
         return RoleOut(sub=sub, role=body.role)
+
+    @r.post("/orgs/{org_id}/transfer-ownership", response_model=RoleOut)
+    @guard
+    async def transfer_ownership(
+        org_id: str,
+        body: TransferIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> RoleOut:
+        await accounts.transfer_ownership(
+            s, org_id, u.sub, body.to, confirm=body.confirm, request=request
+        )
+        return RoleOut(sub=body.to, role="owner")
 
     @r.delete("/orgs/{org_id}/members/{sub}", status_code=204)
     @guard

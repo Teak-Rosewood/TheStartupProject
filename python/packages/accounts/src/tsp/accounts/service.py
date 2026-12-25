@@ -349,6 +349,44 @@ class Accounts:
             after=role,
         )
 
+    async def transfer_ownership(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        actor_sub: str,
+        target_sub: str,
+        *,
+        confirm: str,
+        request: Any = None,
+    ) -> None:
+        """Hand the organization to another member. The actor (an owner) becomes an admin and the
+        target an owner in one transaction; `confirm` must be the organization's slug, so a
+        stray call cannot do it. Use `set_role` to add an owner without stepping down."""
+        await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
+        actor = await self.require_membership(session, org_id, actor_sub, "owner")
+        org = await session.get(Org, org_id)
+        if org is None or org.deleted_at:
+            raise NotFoundError("organization")
+        if confirm != org.slug:
+            raise ForbiddenError("confirmation does not match the organization")
+        if target_sub == actor_sub:
+            raise OwnershipError("choose another member")
+        target = await self.membership(session, org_id, target_sub)
+        if target is None:
+            raise NotFoundError("member")
+        if target.role != "owner":
+            target.role = "owner"
+        actor.role = "admin"
+        await record(
+            session,
+            "org.ownership_transferred",
+            actor=Actor(actor_sub),
+            target=("org", org_id),
+            request=request,
+            to=target_sub,
+        )
+
     async def remove_member(
         self,
         session: AsyncSession,

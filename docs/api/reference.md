@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 164 routes, 207 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (56)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1370,6 +1370,7 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/sso/domains](#post-apiorgsorg_idssodomains)
 - [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
 - [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
+- [POST /api/orgs/{org_id}/transfer-ownership](#post-apiorgsorg_idtransfer-ownership)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
@@ -1923,6 +1924,21 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/transfer-ownership
+
+**Transfer Ownership**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [TransferIn](#transferin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [RoleOut](#roleout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/usage
@@ -4141,6 +4157,13 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `topics` | array of string | yes | at most 50 items |
+
+### TransferIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `confirm` | string | yes | the organization's slug |
+| `to` | string | yes | sub of the member who becomes owner |
 
 ### TranslatedOut
 

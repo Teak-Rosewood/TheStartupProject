@@ -1830,6 +1830,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/transfer-ownership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Ownership */
+        post: operations["transfer_ownership_api_orgs__org_id__transfer_ownership_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/usage": {
         parameters: {
             query?: never;
@@ -5045,6 +5062,19 @@ export interface components {
         TopicsBody: {
             /** Topics */
             topics: string[];
+        };
+        /** TransferIn */
+        TransferIn: {
+            /**
+             * Confirm
+             * @description the organization's slug
+             */
+            confirm: string;
+            /**
+             * To
+             * @description sub of the member who becomes owner
+             */
+            to: string;
         };
         /**
          * TranslatedOut
@@ -9327,6 +9357,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SsoDomainOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_ownership_api_orgs__org_id__transfer_ownership_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
                 };
             };
             /** @description Validation Error */

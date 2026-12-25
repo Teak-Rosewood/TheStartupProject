@@ -470,3 +470,27 @@ async def test_seat_limit_counts_members_and_open_invites(db):
         await user(acc, s, C, "d@example.com")
         with pytest.raises(SeatLimitError):
             await acc.accept_invite(s, tok3, C, "d@example.com")
+
+
+async def test_transfer_ownership(db, acc):
+    async with db.session() as s:
+        for sub in (A, B, C):
+            await user(acc, s, sub, f"{sub}@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, tok = await acc.invite(s, org.id, A, f"{B}@example.com")
+        await acc.accept_invite(s, tok, B, f"{B}@example.com")
+        with pytest.raises(ForbiddenError):  # not an owner
+            await acc.transfer_ownership(s, org.id, B, A, confirm=org.slug)
+        with pytest.raises(ForbiddenError):  # wrong confirmation
+            await acc.transfer_ownership(s, org.id, A, B, confirm="nope")
+        with pytest.raises(OwnershipError):  # to oneself
+            await acc.transfer_ownership(s, org.id, A, A, confirm=org.slug)
+        with pytest.raises(NotFoundError):  # not a member
+            await acc.transfer_ownership(s, org.id, A, C, confirm=org.slug)
+        await acc.transfer_ownership(s, org.id, A, B, confirm=org.slug)
+        roles = {m.user_sub: m.role for m, _ in await acc.members(s, org.id)}
+        assert roles == {A: "admin", B: "owner"}
+        entry = (
+            await s.execute(select(AuditLog).where(AuditLog.action == "org.ownership_transferred"))
+        ).scalar_one()
+        assert entry.actor_sub == A
