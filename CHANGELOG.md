@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Fixed
 - Single sign-on through SAML, or an OIDC provider that sends no `email_verified`, was refused, and Google and Apple sign-ins had no email, so they could not accept invites and were not held to required single sign-on. Upgrading: deploy the stack so the user pool maps `email_verified` ([#171](https://github.com/Teak-Rosewood/TheStartupProject/issues/171)).
+- Background jobs: a job that crashed its worker on every attempt was retried for ever, workers starting together could fail on the schedule rows, and a schedule removed from the code kept firing ([#173](https://github.com/Teak-Rosewood/TheStartupProject/issues/173)).
 - An email address that bounced or complained after unsubscribing still got transactional mail, and a push message FCM refused as invalid deleted the person's device tokens ([#172](https://github.com/Teak-Rosewood/TheStartupProject/issues/172)).
 - Two owners demoting or removing each other at once could leave an organization without one, and a name set with `PATCH /api/me` was overwritten by the token's `name` on the next request.
 - Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.

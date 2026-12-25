@@ -37,11 +37,27 @@ async def claim_jobs(
     names: Sequence[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Lease up to ``limit`` due jobs from ``queues`` (``FOR UPDATE SKIP LOCKED``). A job whose
-    lease ran out is claimed again. With ``names``, only jobs of those names are claimed and the
-    rest stay queued for another worker. Callers must end each job with ``finish_job`` or
-    ``fail_job``."""
+    lease ran out is claimed again, unless that was its last attempt: then it is marked dead. With
+    ``names``, only jobs of those names are claimed and the rest stay queued for another worker.
+    Callers must end each job with ``finish_job`` or ``fail_job``."""
     only = "" if names is None else "AND name = ANY(:names) "
+    named = {} if names is None else {"names": list(names)}
     async with db.session() as s:
+        # A job that takes its worker down with it (out of memory, say) never reaches fail_job.
+        # Without this it would be claimed again for ever.
+        given_up = await s.execute(
+            text(
+                "UPDATE jobs SET status = 'dead', finished_at = now(), locked_at = NULL, "
+                "locked_by = NULL, last_error = 'the worker stopped during the last attempt' "
+                "WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) "
+                f"{only}AND status = 'running' AND attempts >= max_attempts "
+                "AND locked_at < now() - make_interval(secs => :lease) FOR UPDATE SKIP LOCKED) "
+                "RETURNING id, name"
+            ),
+            {"lease": lease.total_seconds(), "queues": list(queues), **named},
+        )
+        for row in given_up:
+            log.warning("job %s (%s): its worker stopped on the last attempt", row.id, row.name)
         rows = await s.execute(
             text(
                 "UPDATE jobs SET status = 'running', locked_at = now(), locked_by = :w, attempts = attempts + 1 "
@@ -56,7 +72,7 @@ async def claim_jobs(
                 "lease": lease.total_seconds(),
                 "n": limit,
                 "queues": list(queues),
-                **({} if names is None else {"names": list(names)}),
+                **named,
             },
         )
         return [dict(r._mapping) for r in rows]
@@ -179,6 +195,8 @@ class Worker:
     async def sync_schedules(self) -> None:
         now = datetime.now(UTC)
         async with self.db.session() as s:
+            # Workers that start together would otherwise both insert the same schedule.
+            await s.execute(text("SELECT pg_advisory_xact_lock(hashtext('tsp.jobs.schedules'))"))
             for name, (spec, job, payload) in self.registry.schedules.items():
                 existing = await s.get(CronJob, name)
                 if existing is None:
@@ -200,7 +218,8 @@ class Worker:
                     existing.next_run_at = next_run(spec, now)
 
     async def enqueue_due_cron(self) -> int:
-        """Turn due schedules into jobs. The unique key makes two workers racing here harmless."""
+        """Turn this registry's due schedules into jobs. The unique key makes two workers racing
+        here harmless."""
         now = datetime.now(UTC)
         n = 0
         async with self.db.session() as s:
@@ -208,7 +227,11 @@ class Worker:
                 (
                     await s.execute(
                         select(CronJob)
-                        .where(CronJob.next_run_at <= now)
+                        # Not every row: one for a schedule removed from the code stays behind.
+                        .where(
+                            CronJob.next_run_at <= now,
+                            CronJob.name.in_(list(self.registry.schedules)),
+                        )
                         .with_for_update(skip_locked=True)
                     )
                 )
