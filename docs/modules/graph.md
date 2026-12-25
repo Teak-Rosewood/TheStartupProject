@@ -29,6 +29,10 @@ await g.resolve(org, "विजेट प्रो", lang="hi")
 
 `upsert_entity` is idempotent: it finds the entity by an external id, else by an alias equal to the name (never one that holds a different value for one of the given external ids, so namesakes stay apart), merges attributes and adds aliases. `resolve` returns candidates with a score (1.0 for an exact alias, otherwise trigram similarity above `min_score`); picking between several is up to you. With `lang`, an exact alias in that language comes first. Accents are removed from Latin, Greek and Cyrillic letters only; in Devanagari and similar scripts the combining marks are vowel signs and stay.
 
+Aliases move in and out as CSV: `export_aliases(org, kind=None)` writes `kind,name,alias,lang` rows and `import_aliases(org, csv_text)` adds them to the entity of that kind and name (creating it when new), so a file can be loaded again without harm; a file without those columns or a row without kind, name or alias raises `ValueError` naming the line.
+
+Devanagari names also match their Latin spelling. When an alias is added, a romanised copy (`romanise`: नरेंद्र मोदी -> `narendr modi`, language `und-Latn`) is stored beside it, and `resolve` tries a Devanagari mention by its romanised form too, so "Narendra Modi", "Narender Modi" and "नरेन्द्र मोदी" all find the same entity through exact or trigram matching. The romaniser does not tell long vowels from short ones and is no transliteration standard; the romanised copies are left out of the CSV export. Entities written before this change gain the copies when their aliases are next added.
+
 ## Links that change over time
 
 ```python

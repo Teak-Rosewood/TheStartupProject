@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
@@ -11,10 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
-from .resolve import normalise
+from .resolve import normalise, romanise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")
+ALIAS_CSV_COLUMNS = ("kind", "name", "alias", "lang")
 SUPERSEDES = "supersedes"  # a link from a newer document to the one it replaces
 _MAX_VERSIONS = 200  # how far a chain of versions is followed
 _VALID = (
@@ -135,21 +138,62 @@ class GraphService:
         rows: dict[str, dict[str, Any]] = {}
         for a in aliases:
             alias, lang = (a, None) if isinstance(a, str) else a
-            norm = normalise(alias)
-            if norm and norm not in rows:
-                rows[norm] = {
-                    "org_id": org_id,
-                    "entity_id": entity_id,
-                    "alias": alias,
-                    "lang": lang,
-                    "normalised": norm,
-                }
+            for text_, lang_ in ((alias, lang), (romanise(alias), "und-Latn")):
+                norm = normalise(text_)
+                if norm and norm not in rows:
+                    rows[norm] = {
+                        "org_id": org_id,
+                        "entity_id": entity_id,
+                        "alias": text_,
+                        "lang": lang_,
+                        "normalised": norm,
+                    }
         if rows:
             await self.s.execute(
                 insert(Alias)
                 .values(list(rows.values()))
                 .on_conflict_do_nothing(constraint="uq_g_aliases_entity_normalised")
             )
+
+    async def export_aliases(self, org_id: str, kind: str | None = None) -> str:
+        """Every alias as CSV with the columns ``kind,name,alias,lang`` (one row per alias, written
+        values only: the romanised copies made for Devanagari aliases are left out)."""
+        await rescope_org(self.s, org_id)
+        q = (
+            select(Entity.kind, Entity.name, Alias.alias, Alias.lang)
+            .join(Alias, Alias.entity_id == Entity.id)
+            .where(Entity.org_id == org_id, Alias.lang.is_distinct_from("und-Latn"))
+            .order_by(Entity.kind, Entity.name, Alias.alias)
+        )
+        if kind:
+            q = q.where(Entity.kind == kind)
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(ALIAS_CSV_COLUMNS)
+        for row in await self.s.execute(q):
+            w.writerow([row.kind, row.name, row.alias, row.lang or ""])
+        return buf.getvalue()
+
+    async def import_aliases(self, org_id: str, data: str) -> dict[str, int]:
+        """Load ``kind,name,alias,lang`` CSV: each row adds ``alias`` to the entity of that kind and
+        name, creating the entity when it is new. Safe to repeat. Returns the ``rows`` read and the
+        ``entities`` created; a malformed file raises ``ValueError``."""
+        reader = csv.DictReader(io.StringIO(data))
+        if not reader.fieldnames or not {"kind", "name", "alias"} <= set(reader.fieldnames):
+            raise ValueError("alias CSV needs the columns kind, name and alias")
+        grouped: dict[tuple[str, str], list[AliasInput]] = {}
+        for n, row in enumerate(reader, start=2):
+            kind, name, alias = ((row.get(k) or "").strip() for k in ("kind", "name", "alias"))
+            if not (kind and name and alias):
+                raise ValueError(f"line {n}: kind, name and alias are required")
+            lang = (row.get("lang") or "").strip() or None
+            grouped.setdefault((kind, name), []).append((alias, lang))
+        created = 0
+        for (kind, name), aliases in grouped.items():
+            before = await self._find_entity(org_id, kind, name, {})
+            await self.upsert_entity(org_id, kind, name, aliases=aliases)
+            created += before is None
+        return {"rows": sum(len(v) for v in grouped.values()), "entities": created}
 
     async def resolve(
         self,
@@ -165,8 +209,21 @@ class GraphService:
         Matches in ``lang`` rank above equal matches in other languages. Returns candidates; deciding
         between several is the caller's job (or an LLM's).
         """
+        forms = [normalise(mention)]
+        if (latin := normalise(romanise(mention))) not in forms:
+            forms.append(latin)  # a Devanagari mention is also tried by its Latin spelling
+        best: dict[uuid.UUID, tuple[Candidate, bool]] = {}
+        for form in forms:
+            for c, other in await self._resolve_form(org_id, form, kind, lang, min_score):
+                if c.entity.id not in best or c.score > best[c.entity.id][0].score:
+                    best[c.entity.id] = (c, other)
+        found = sorted(best.values(), key=lambda t: (-t[0].score, t[1], t[0].entity.created_at))
+        return [c for c, _ in found[:limit]]
+
+    async def _resolve_form(
+        self, org_id: str, norm: str, kind: str | None, lang: str | None, min_score: float
+    ) -> list[tuple[Candidate, bool]]:
         await rescope_org(self.s, org_id)
-        norm = normalise(mention)
         if not norm:
             return []
         rows = (
@@ -191,17 +248,18 @@ class GraphService:
             ).scalars()
         }
         other_lang = {r.id for r in rows if lang is not None and r.lang != lang}
-        found = [
-            Candidate(
-                entities[r.id],
-                1.0 if r.exact else float(r.sim),
-                r.alias,
-                "exact" if r.exact else "trigram",
+        return [
+            (
+                Candidate(
+                    entities[r.id],
+                    1.0 if r.exact else float(r.sim),
+                    r.alias,
+                    "exact" if r.exact else "trigram",
+                ),
+                r.id in other_lang,
             )
             for r in rows
         ]
-        found.sort(key=lambda c: (-c.score, c.entity.id in other_lang, c.entity.created_at))
-        return found[:limit]
 
     # -- documents, claims, stances ----------------------------------------------------------------
 
