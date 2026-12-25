@@ -28,7 +28,7 @@ Razorpay is the default gateway, Stripe the second (customers paying from abroad
 - Tax-inclusive prices. For 18%: ₹1,180.00 → taxable ₹1,000.00 + tax ₹180.00.
 - **Intra-state** (buyer state = your state, or a consumer with no state recorded): CGST + SGST in equal halves; an odd paisa stays in the taxable value so the halves match.
 - **Inter-state:** IGST. **Export** (buyer outside India): zero-rated when `lut = true` (you filed a Letter of Undertaking), otherwise IGST is charged.
-- Seller and buyer GSTINs are validated (format and check character); a buyer GSTIN fixes the state of supply.
+- Seller and buyer GSTINs are validated (format, a known state code from `tsp.payments.gst.STATES`, and check character); a buyer GSTIN fixes the state of supply. Place of supply is tested for every pair of states.
 - Not built: TDS/TCS, reverse charge, foreign-currency conversion to INR on export invoices.
 
 ## E-invoicing (IRN)
