@@ -65,6 +65,7 @@ Upgrading from 0.3.0:
 - `tsp.crawl`: per-site extraction rules (`SiteRules`, XPath and a CSS subset, TOML file) for pages the general extractor gets wrong.
 - `tsp.crawl`: tables of converted PDFs as structured rows (`Page.tables`, `markdown_tables`, `Table.records`).
 - Flags: exposure log for partial rollouts (`Flags.flush_exposures`, `exposure_summary`; migration `flags_0002`).
+- `tsp.crawl`: OCR path for scanned PDFs (`PdfFetcher(ocr=...)`, text-density detector, `FakeOcr`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

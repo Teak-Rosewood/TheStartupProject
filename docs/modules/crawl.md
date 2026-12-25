@@ -100,6 +100,9 @@ Selectors are XPath (starting with `/`, `./` or `(`) or a small CSS subset: `tag
 ## Tables from PDFs
 
 `PdfFetcher` returns `Page.tables`: the pipe tables in the Markdown its converter (Docling) wrote. `Table.records()` gives one dict per row, keyed by the snake_case header (duplicate or empty headers get `_2`, `column_3`...), with numbers read as numbers: Indian and Western thousands separators (`1,05,530`), a leading currency sign, `12.5%`, `(300)` as -300, and `-`, `NA`, `nil` or an empty cell as `None`; other text is kept (`records(convert=False)` keeps everything as text). `markdown_tables(markdown)` and `parse_value(cell)` work on any Markdown, so the same code reads a table out of a converted HTML page. The tables are not stored by the crawler: load them from `Page.tables` in your own pipeline (for example into `tsp.graph` series), where the unit and the source of every number are yours to record. Tables that Docling cannot see (scanned pages, images) are not found; see the OCR path.
+## Scanned PDFs (OCR)
+
+A scanned PDF is page images with no text layer, so the converter returns a few stray characters. `PdfFetcher(http, ocr=engine)` measures the converted text (`text_density`: letters and digits per page, pages counted from the file by `count_pdf_pages`) and, below `min_chars_per_page` (default 200), asks the engine to read the file; the OCR text replaces the converter's only when it has more text per page, and the page's `fetcher` is then `pdf-ocr`. An engine is any object with `async read(pdf_bytes, languages) -> str`; `languages` is the fetcher's `ocr_languages`. The kit ships `FakeOcr` for tests and no real engine (so no OCR dependency or cost): write a small class around `ocrmypdf`, Tesseract or a cloud OCR you already pay for. Without an engine, a scanned PDF is indexed with whatever text it has. Page counting is by the file's page objects or page tree count and is approximate for damaged files.
 
 ## Extraction quality set
 

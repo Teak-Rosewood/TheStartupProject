@@ -7,6 +7,7 @@ from io import BytesIO
 
 from .errors import FetchError, RenderUnavailable, UnsupportedContentType
 from .fetch_http import HttpFetcher, RawResponse
+from .ocr import MIN_CHARS_PER_PAGE, OcrEngine, count_pdf_pages, looks_scanned, text_density
 from .page import NotModified, Page, content_hash
 from .tables import markdown_tables
 
@@ -45,10 +46,14 @@ class PdfFetcher:
         *,
         ocr_languages: list[str] | None = None,
         converter: Converter | None = None,
+        ocr: OcrEngine | None = None,
+        min_chars_per_page: int = MIN_CHARS_PER_PAGE,
     ):
         self._http = http
         self._ocr = ocr_languages or ["en"]
         self._converter = converter
+        self._engine = ocr
+        self._min_chars = min_chars_per_page
 
     async def fetch(
         self, url: str, *, etag: str | None = None, last_modified: str | None = None
@@ -67,6 +72,13 @@ class PdfFetcher:
             self._converter = _docling_converter(self._ocr)
         name = raw.final_url.rsplit("/", 1)[-1] or "document.pdf"
         markdown = await asyncio.to_thread(self._converter, raw.body, name)
+        fetcher = self.name
+        if self._engine is not None:
+            pages = count_pdf_pages(raw.body)
+            if looks_scanned(markdown, pages, self._min_chars):
+                read = await self._engine.read(raw.body, self._ocr)
+                if text_density(read, pages) > text_density(markdown, pages):  # OCR must beat it
+                    markdown, fetcher = read, "pdf-ocr"
         return Page(
             url=raw.url,
             final_url=raw.final_url,
@@ -79,6 +91,6 @@ class PdfFetcher:
             last_modified=raw.last_modified,
             fetched_at=datetime.now(UTC),
             content_type="application/pdf",
-            fetcher=self.name,
+            fetcher=fetcher,
             tables=markdown_tables(markdown),
         )
