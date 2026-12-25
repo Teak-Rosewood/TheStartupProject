@@ -71,6 +71,7 @@ tsp-sources list
 tsp-sources check --all
 tsp-sources sync --source recipes-example [--stream S] [--since X] [--strategy api_free] [--dry-run]
 tsp-sources backfill --source recipes-example --since 2025-01-01
+tsp-sources new city-news --url https://news.example.org [--stream items] [--dir connectors]
 tsp-sources status
 tsp-sources reconcile --source recipes-example --stream recipes
 ```
@@ -78,6 +79,8 @@ tsp-sources reconcile --source recipes-example --stream recipes
 CSV columns: `key,name,url` (required), `tier,country,languages,licence,terms_url,allowed_uses,strategies,schedule,rate_limit_rps,owner,paid_cap_monthly,notes,enabled`. List columns use `;` between values. Use `TSP_SOURCES_BUCKET` instead of `TSP_SOURCES_DIR` for S3 (install the `s3` extra). API keys: `TSP_SOURCES_SECRET_RECIPES_API_KEY` becomes config key `recipes_api_key`.
 
 `reconcile` compares the first N items from two strategies: ids only in one, and ids whose own modification time disagrees.
+
+**New connector.** `tsp-sources new KEY --url SITE` writes `connectors/<key>/` with a connector class (a scrape strategy and a `parse_listing` stub), sample `fixtures/listing.html` and `item.html`, and an offline test that parses the fixture. It needs no database and refuses to overwrite files. Edit the parser and fixtures for the real site, import the module through `TSP_SOURCES_CONNECTORS`, then add the CSV row printed at the top of the connector file.
 
 ## Jobs, API, admin
 
