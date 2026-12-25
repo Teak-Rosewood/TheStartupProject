@@ -38,7 +38,7 @@ tsp-db = { workspace = true }
 packages = ["src/tsp"]
 ```
 
-Every package in a release shares one version (the number in the repository's `VERSION` file; `make docs-check` fails when they differ), and lists the kit packages it needs as dependencies; `make docs-graph` draws them in [the architecture page](../architecture.md).
+Every package in a release shares one version (the number in the repository's `VERSION` file; `make docs-check` fails when they differ), and lists the kit packages it needs as dependencies.
 
 ## 2. The model
 
