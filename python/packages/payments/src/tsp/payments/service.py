@@ -600,20 +600,23 @@ class Payments:
             sub.current_period_end = ev.period_end
         sub.updated_at = _now()
         if sub.status == "active":
-            await self._end_older(session, sub)
+            await self._end_extras(session, sub.org_id)
 
-    async def _end_older(self, session: AsyncSession, newest: Subscription) -> None:
-        """Two checkouts left open can both be paid. Set the older subscription to stop with its
-        paid period; a gateway failure is logged and tried again at the next renewal."""
+    async def _end_extras(self, session: AsyncSession, org_id: str) -> None:
+        """Two checkouts left open can both be paid, in either order. Keep the newest, which
+        decides what the organization gets, and set the rest to stop with their paid period; a
+        gateway failure is logged and tried again at the next renewal."""
         await session.flush()
-        await session.refresh(newest, ["created_at"])
-        older = select(Subscription).where(
-            Subscription.org_id == newest.org_id,
-            Subscription.status.in_(ENTITLED_STATUSES),
-            Subscription.cancel_at_period_end.isnot(True),
-            Subscription.created_at < newest.created_at,
+        live = (
+            select(Subscription)
+            .where(
+                Subscription.org_id == org_id,
+                Subscription.status.in_(ENTITLED_STATUSES),
+                Subscription.cancel_at_period_end.isnot(True),
+            )
+            .order_by(Subscription.created_at.desc())
         )
-        for sub in (await session.execute(older)).scalars().all():
+        for sub in (await session.execute(live)).scalars().all()[1:]:
             try:
                 await self.provider(sub.provider).cancel_subscription(
                     sub.provider_subscription_id, at_cycle_end=True

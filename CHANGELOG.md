@@ -37,7 +37,7 @@ Upgrading from 0.3.0:
 - Row values quoted in database errors no longer reach the error tracker, and the admin console hides query parameters (#228).
 - Phone app starter: sign-in uses the callback the stack registers, sessions outlive the first hour, and being offline no longer signs people out (#227).
 - Deletion request records no longer keep the deleted user's id (#226).
-- Paying two open checkouts no longer leaves both subscriptions renewing (#225).
+- Paying two open checkouts no longer leaves both subscriptions renewing (#225), in whichever order they are paid (#238).
 - Starting a new subscription ends an unpaid one, and cancelling a halted subscription no longer grants its unpaid period (#224).
 - A reader take whose automatic check failed or never finished now goes to the review queue instead of staying pending for good (#223).
 - Choosing another plan no longer starts a second subscription billed alongside the first: the current one has to be cancelled first (#222).

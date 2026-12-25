@@ -687,7 +687,8 @@ async def test_a_new_subscription_ends_the_unpaid_one(db, pay, gateway):
         assert (await pay.entitlements(s, ORG)).plan_code == "free"
 
 
-async def test_paying_two_open_checkouts_leaves_one_renewing(db, pay, gateway):
+@pytest.mark.parametrize("newest_first", [False, True])
+async def test_paying_two_open_checkouts_leaves_one_renewing(db, pay, gateway, newest_first):
     first = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
     second = (await checkout(pay, db, "pro_monthly")).payload["subscription_id"]
 
@@ -698,9 +699,10 @@ async def test_paying_two_open_checkouts_leaves_one_renewing(db, pay, gateway):
     def cancels():
         return [(path, body) for _, path, body in gateway.calls if path.endswith("/cancel")]
 
-    await deliver(pay, db, activated(first), "two1")
+    paid = [second, first] if newest_first else [first, second]
+    await deliver(pay, db, activated(paid[0]), "two1")
     assert cancels() == []
-    await deliver(pay, db, activated(second), "two2")
+    await deliver(pay, db, activated(paid[1]), "two2")
     assert cancels() == [(f"/v1/subscriptions/{first}/cancel", {"cancel_at_cycle_end": 1})]
     async with staff(db) as s:
         rows = await s.execute(
