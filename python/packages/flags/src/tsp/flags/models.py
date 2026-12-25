@@ -39,3 +39,20 @@ class FlagExposure(Base):
     first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     hits: Mapped[int] = mapped_column(BigInteger, server_default="0")
+
+
+class FlagSchedule(Base):
+    """A change to a flag that should happen at a set time (a launch, a switch-off after an event)."""
+
+    __tablename__ = "flag_schedules"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    flag_key: Mapped[str] = mapped_column(Text)
+    change: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the FlagUpdate fields to apply
+    apply_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)  # why it could not be applied

@@ -5,15 +5,16 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from tsp.audit import Actor, record
+from tsp.audit import Actor, AuditLog, record
 
-from .models import Flag, FlagExposure
+from .models import Flag, FlagExposure, FlagSchedule
 
 KEY = re.compile(r"^[a-z0-9][a-z0-9_:.-]{0,63}$")
 
@@ -217,3 +218,158 @@ class Flags:
         self.invalidate()
         flag = (await session.execute(select(Flag).where(Flag.key == key))).scalar_one()
         return flag
+
+
+SYSTEM = Actor(None, "system")
+
+
+@dataclass(frozen=True)
+class FlagChange:
+    at: datetime
+    actor: str | None
+    action: str
+    reason: str | None
+    change: dict[str, Any]
+
+
+async def history(session: AsyncSession, key: str, *, limit: int = 100) -> list[FlagChange]:
+    """Changes to ``key``, newest first, from the audit log: who, when, why and what changed."""
+    rows = (
+        await session.execute(
+            select(AuditLog)
+            .where(
+                AuditLog.target_type == "flag",
+                AuditLog.target_id == key,
+                AuditLog.action == "flag.changed",
+            )
+            .order_by(AuditLog.id.desc())
+            .limit(limit)
+        )
+    ).scalars()
+    return [
+        FlagChange(r.ts, r.actor_sub, r.action, r.meta.get("reason"), r.meta.get("change") or {})
+        for r in rows
+    ]
+
+
+async def schedule_change(
+    flags: Flags,
+    session: AsyncSession,
+    key: str,
+    update: FlagUpdate,
+    at: datetime,
+    *,
+    actor: Actor,
+    reason: str,
+    request: Any = None,
+) -> FlagSchedule:
+    """Change ``key`` at ``at`` (not before) when :func:`apply_due` next runs. The change is checked
+    now, so a bad key or a rollout over 100 is refused when it is scheduled, not at midnight."""
+    if not KEY.match(key):
+        raise ValueError(
+            "flag keys are lowercase letters, digits and _ : . - (up to 64 characters)"
+        )
+    if update.rollout_percent is not None and not 0 <= update.rollout_percent <= 100:
+        raise ValueError("rollout_percent must be between 0 and 100")
+    change = {k: v for k, v in asdict(update).items() if v is not None}
+    if not change:
+        raise ValueError("nothing to change")
+    if at.tzinfo is None:
+        raise ValueError("at needs a time zone")
+    row = FlagSchedule(
+        flag_key=key, change=change, apply_at=at, reason=reason, created_by=actor.sub
+    )
+    session.add(row)
+    await session.flush()
+    await record(
+        session,
+        "flag.scheduled",
+        actor=actor,
+        target=("flag", key),
+        request=request,
+        reason=reason,
+        schedule_id=row.id,
+        apply_at=at.astimezone(UTC).isoformat(),
+        change=change,
+    )
+    return row
+
+
+async def cancel_scheduled(
+    session: AsyncSession, schedule_id: int, *, actor: Actor, request: Any = None
+) -> bool:
+    """Cancel a change that has not been applied. Returns whether it was still pending."""
+    row = await session.get(FlagSchedule, schedule_id)
+    if row is None or row.applied_at or row.cancelled_at:
+        return False
+    row.cancelled_at = datetime.now(UTC)
+    await record(
+        session,
+        "flag.schedule_cancelled",
+        actor=actor,
+        target=("flag", row.flag_key),
+        request=request,
+        schedule_id=row.id,
+    )
+    return True
+
+
+async def pending_schedules(session: AsyncSession, key: str | None = None) -> list[FlagSchedule]:
+    stmt = select(FlagSchedule).where(
+        FlagSchedule.applied_at.is_(None), FlagSchedule.cancelled_at.is_(None)
+    )
+    if key:
+        stmt = stmt.where(FlagSchedule.flag_key == key)
+    return list((await session.execute(stmt.order_by(FlagSchedule.apply_at))).scalars())
+
+
+async def apply_due(
+    flags: Flags, session: AsyncSession, *, now: datetime | None = None
+) -> list[int]:
+    """Apply every scheduled change whose time has come, oldest first, as the system actor (the
+    audit row says who scheduled it). A change that cannot be applied is marked with its error and
+    not retried. Returns the ids applied. Run it from a job every minute."""
+    now = now or datetime.now(UTC)
+    due = (
+        (
+            await session.execute(
+                select(FlagSchedule)
+                .where(
+                    FlagSchedule.applied_at.is_(None),
+                    FlagSchedule.cancelled_at.is_(None),
+                    FlagSchedule.apply_at <= now,
+                )
+                .order_by(FlagSchedule.apply_at, FlagSchedule.id)
+                .with_for_update(skip_locked=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    done: list[int] = []
+    for row in due:
+        try:
+            async with session.begin_nested():
+                await flags.set(
+                    session,
+                    row.flag_key,
+                    FlagUpdate(**row.change),
+                    actor=SYSTEM,
+                    reason=f"scheduled by {row.created_by}: {row.reason}",
+                )
+        except Exception as e:
+            row.error = str(e)[:500]
+        else:
+            done.append(row.id)
+        row.applied_at = now
+    return done
+
+
+def register_scheduled_flips(registry: Any, flags: Flags) -> None:
+    """Add the job that applies due changes, every minute."""
+
+    @registry.job("flags.apply_scheduled")
+    async def apply(ctx: Any, payload: dict[str, Any]) -> None:
+        await apply_due(flags, ctx.session)
+
+    registry.schedule("flags-apply-scheduled", "every 1m", "flags.apply_scheduled")
