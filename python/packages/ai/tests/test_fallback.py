@@ -108,3 +108,17 @@ async def test_successful_calls_count_towards_rate_limits(stream):
         assert await text(c, stream) == "pong"
     assert p.calls == ["a", "b"]
     assert c._router._models["stub"][0].successes == 2
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_the_server_refuses_fields_that_are_python_arguments(stream):
+    from fastapi.testclient import TestClient
+    from tsp.ai.server import create_app
+
+    c = client((Flaky(), ["k"]))
+    body = {"messages": [{"role": "user", "content": "hi"}], "stream": stream}
+    with TestClient(create_app(c)) as http:
+        for field in ({"capability": "x"}, {"cache": [9]}, {"documents": "text"}):
+            r = http.post("/v1/chat/completions", json=body | field)
+            assert r.status_code == 400, field
+            assert r.json()["error"]["type"] == "invalid_request_error"

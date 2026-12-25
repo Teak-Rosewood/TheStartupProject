@@ -25,7 +25,7 @@ from tsp.ai import (
     ProviderHttpError,
 )
 from tsp.ai.models import ChatCompletionChunk, ChatCompletionResponse
-from tsp.ai.server import ChatRequest, error_body, http_status, sse_frame
+from tsp.ai.server import ChatRequest, create_from_request, error_body, http_status, sse_frame
 from tsp.cache import Cache
 from tsp.db import rescope_org
 from tsp.flags import Flags
@@ -154,6 +154,15 @@ def _text_of(message: dict[str, Any]) -> str:
             if isinstance(p, dict) and p.get("type") == "text"
         )
     return ""
+
+
+def _calls_text(tool_calls: Any) -> str:
+    """What a model wrote in tool calls, for estimating the tokens of an answer."""
+    return "".join(
+        (c.function.name or "") + (c.function.arguments or "")
+        for c in tool_calls or []
+        if c.function
+    )
 
 
 def with_sources(
@@ -484,18 +493,24 @@ def build_router(gw: AiGateway) -> APIRouter:
             sources = [c.model_dump() for c in cites]
             # the hook sees the sources too
             await screen(request, key, _screened(messages, params), KIND)
-        prompt_text = " ".join(str(m.get("content") or "") for m in messages)
+        # text only: a picture's bytes are not tokens of text
+        prompt_text = " ".join(_text_of(m) for m in messages)
         started = time.perf_counter()
         try:
-            if not body.stream:
-                resp = await cast(
-                    "Awaitable[ChatCompletionResponse]",
-                    gw.client.chat.create(
-                        model=body.model, messages=messages, stream=False, **params
-                    ),
+            try:
+                call = create_from_request(
+                    gw.client.chat.create,
+                    params | {"model": body.model, "messages": messages, "stream": body.stream},
                 )
+            except ValueError as e:
+                raise _err(400, "invalid_request_error", str(e)) from e
+            if not body.stream:
+                resp = await cast("Awaitable[ChatCompletionResponse]", call)
                 usage = resp.usage
-                out_text = " ".join((c.message.content or "") for c in resp.choices)
+                out_text = " ".join(
+                    (c.message.content or "") + _calls_text(c.message.tool_calls)
+                    for c in resp.choices
+                )
                 tin = (
                     usage.prompt_tokens
                     if usage and usage.prompt_tokens
@@ -521,10 +536,7 @@ def build_router(gw: AiGateway) -> APIRouter:
                     answer["sources"] = sources
                 return JSONResponse(answer, headers={"x-credits-charged": str(charged)})
 
-            stream = cast(
-                "AsyncGenerator[ChatCompletionChunk]",
-                gw.client.chat.create(model=body.model, messages=messages, stream=True, **params),
-            )
+            stream = cast("AsyncGenerator[ChatCompletionChunk]", call)
             first = (
                 await stream.__anext__()
             )  # surface routing errors as a real status code before streaming starts
@@ -554,7 +566,10 @@ def build_router(gw: AiGateway) -> APIRouter:
                 async for chunk in chunks:
                     routed = chunk.routed_via or routed
                     reported = chunk.usage or reported
-                    out.extend(c.delta.content or "" for c in chunk.choices)
+                    out.extend(
+                        (c.delta.content or "") + _calls_text(c.delta.tool_calls)
+                        for c in chunk.choices
+                    )
                     frame = chunk.model_dump(exclude_none=True)
                     if not cited:
                         frame["sources"], cited = sources, True

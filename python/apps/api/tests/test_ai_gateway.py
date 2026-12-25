@@ -16,7 +16,9 @@ from tsp.ai.models import (
     ChatCompletionResponse,
     Choice,
     ChoiceMessage,
+    DeltaFunction,
     DeltaMessage,
+    DeltaToolCall,
     EmbeddingItem,
     EmbeddingResponse,
     StreamChoice,
@@ -883,3 +885,57 @@ def test_the_sample_app_screens_only_when_a_model_is_named(tmp_path):
     rules.write_text("Refuse nothing.")
     env = {"AI_MODERATION_MODEL": "small", "AI_MODERATION_RULES_FILE": str(rules)}
     assert build_moderator(FakeLLM(), env) is not None
+
+
+def test_an_answer_that_is_only_a_tool_call_is_charged(ctx):
+    async def only_a_call():
+        yield ChatCompletionChunk(
+            model="llama-3",
+            routed_via="groq/llama-3",
+            choices=[
+                StreamChoice(
+                    delta=DeltaMessage(
+                        tool_calls=[
+                            DeltaToolCall(
+                                id="1",
+                                function=DeltaFunction(name="look_up", arguments='{"q": "cats"}'),
+                            )
+                        ]
+                    )
+                )
+            ],
+        )
+
+    ctx.llm.chat._stream = only_a_call
+    with ctx.stream("POST", "/api/v1/chat/completions", json={**BODY, "stream": True}) as r:
+        "".join(r.iter_text())
+    bal, rows = state(ctx)
+    assert rows[0].status == "ok" and rows[0].units_out > 0 and bal < 100
+
+
+def test_pictures_are_not_counted_as_prompt_text(ctx):
+    ctx.llm.chat.usage = None
+    content = [
+        {"type": "text", "text": "what is this"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + "A" * 40000}},
+    ]
+    r = ctx.post(
+        "/api/v1/chat/completions",
+        json={**BODY, "messages": [{"role": "user", "content": content}]},
+    )
+    assert r.status_code == 200 and state(ctx)[1][0].units_in < 20
+
+
+@pytest.mark.parametrize("field", ["response_schema", "capability", "abort_signal"])
+@pytest.mark.parametrize("stream", [False, True])
+def test_python_only_arguments_are_not_request_fields(ctx, field, stream):
+    r = ctx.post("/api/v1/chat/completions", json={**BODY, "stream": stream, field: "x"})
+    assert r.status_code == 400 and r.json()["error"]["type"] == "invalid_request_error"
+    assert ctx.llm.chat.calls == [] and state(ctx)[0] == 100
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_arguments_the_client_refuses_are_a_400(ctx, stream):
+    ctx.llm.chat.fail = ValueError("cache target 9: use 'system', 'tools' or an index")
+    r = ctx.post("/api/v1/chat/completions", json={**BODY, "stream": stream, "cache": [9]})
+    assert r.status_code == 400 and "cache target" in r.json()["error"]["message"]
