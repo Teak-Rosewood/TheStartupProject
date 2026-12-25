@@ -36,7 +36,7 @@ Four small modules that most products need once real customers arrive. All are w
 - A refused request answers 400 `content_blocked` and is recorded as blocked, with the rule it broke. Nothing is charged.
 - A request that could not be judged (the model is down, or gives no verdict) is not passed on: 503 `moderation_unavailable`.
 - Long requests are judged in pieces of 12,000 characters, and over 200,000 characters they are refused. Each piece is a model call that you pay for and the customer does not.
-- It reads the text of requests only, not images, tool definitions or the model's answers, and any such classifier can be wrong. It lowers abuse of your keys; it does not replace your [acceptable use policy](../legal/acceptable-use.md) or a way to report and act on abuse.
+- It reads the text of requests only (messages, and tool definitions and other parameters passed on to the model), not images or the model's answers, and any such classifier can be wrong. It lowers abuse of your keys; it does not replace your [acceptable use policy](../legal/acceptable-use.md) or a way to report and act on abuse.
 - The text goes to the provider of the moderation model. List that provider in your privacy policy if it is not already there.
 
 ## Not covered

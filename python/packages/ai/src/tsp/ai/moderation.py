@@ -2,7 +2,7 @@
 rules.
 
 ``llm_moderator`` returns a hook that takes chat messages and answers ``None`` (let it through) or
-the reason to refuse. It screens the text of requests only, not images and not the model's answers,
+the reason to refuse. It screens the text of the messages it is given, not images and not the model's answers,
 and it sends that text to the provider of the model you name. It never passes a request it could not
 judge: it raises ``ModerationUnavailable`` instead.
 """

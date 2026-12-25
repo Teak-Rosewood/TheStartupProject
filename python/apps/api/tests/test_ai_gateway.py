@@ -347,6 +347,26 @@ def test_provider_errors_are_returned_recorded_and_not_charged(ctx):
     assert bal == 100 and [x.status for x in rows] == ["error"] and rows[0].credits == 0
 
 
+def test_the_screen_sees_everything_that_is_passed_on_to_the_model(ctx):
+    seen = []
+
+    async def moderate(messages):
+        seen.append(json.dumps(messages))
+        return "banned" if "forbidden" in seen[-1] else None
+
+    ctx.gw.moderate = moderate
+    hi = [{"role": "user", "content": "hi"}]
+    for extra in (
+        {"tools": [{"type": "function", "function": {"name": "f", "description": "forbidden"}}]},
+        {"documents": [{"text": "forbidden"}]},
+    ):
+        r = ctx.post("/api/v1/chat/completions", json={"messages": hi, **extra})
+        assert r.status_code == 400 and r.json()["error"]["type"] == "content_blocked"
+    assert ctx.llm.chat.calls == []
+    r = ctx.post("/api/v1/chat/completions", json={"messages": hi, "temperature": 0.5})
+    assert r.status_code == 200 and json.loads(seen[-1]) == hi
+
+
 def test_a_request_that_cannot_be_screened_is_not_passed_on(ctx):
     async def moderate(messages):
         raise ModerationUnavailable("classifier down")

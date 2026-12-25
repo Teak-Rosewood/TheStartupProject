@@ -4,6 +4,7 @@ rate limited per plan, and billed in credits per request."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -308,6 +309,17 @@ class AiGateway:
     on_balance: OnBalance | None = None
 
 
+def _screened(messages: list[dict[str, Any]], extra: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the screen judges: the messages, and any other text passed on to the model (tool
+    definitions, documents and whatever else the request carries)."""
+    text = {
+        k: v for k, v in extra.items() if k != "tool_choice" and isinstance(v, str | list | dict)
+    }
+    if not text:
+        return messages
+    return [*messages, {"role": "system", "content": json.dumps(text, ensure_ascii=False)}]
+
+
 def _err(status: int, kind: str, message: str) -> HTTPException:
     return HTTPException(status, detail={"type": kind, "message": message})
 
@@ -457,7 +469,10 @@ def build_router(gw: AiGateway) -> APIRouter:
         rag = body.retrieval
         if rag is not None and "retrieve" not in key.scopes:
             raise _err(403, "insufficient_scope", "this API key does not have the 'retrieve' scope")
-        await preflight(request, key, body.messages, screen_now=rag is None)
+        params = body.model_dump(
+            exclude={"model", "messages", "stream", "retrieval"}, exclude_none=True
+        )
+        await preflight(request, key, _screened(body.messages, params), screen_now=rag is None)
         messages = body.messages
         sources: list[dict[str, Any]] | None = None
         if rag is not None:
@@ -467,10 +482,8 @@ def build_router(gw: AiGateway) -> APIRouter:
             hits = await search(request, key, rag.collection, query, rag.k, rag.filter)
             messages, cites = with_sources(messages, rag.collection, hits)
             sources = [c.model_dump() for c in cites]
-            await screen(request, key, messages, KIND)  # the hook sees the sources too
-        params = body.model_dump(
-            exclude={"model", "messages", "stream", "retrieval"}, exclude_none=True
-        )
+            # the hook sees the sources too
+            await screen(request, key, _screened(messages, params), KIND)
         prompt_text = " ".join(str(m.get("content") or "") for m in messages)
         started = time.perf_counter()
         try:
