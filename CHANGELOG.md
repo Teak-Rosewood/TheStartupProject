@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- The web app's sign-in callback no longer runs twice in development, which could bounce back to sign-in (#215).
 - A 500 response carries the request id, in the header, the body and the logged traceback (#214).
 - Two reviewers deciding the same reader take at once no longer both succeed (#213).
 - The plan's passage limit applies with S3 Vectors too and no longer counts a document twice when it is indexed again (#212). Run the migrations (`vector_0005`). Documents already in S3 Vectors count from when they are next indexed.

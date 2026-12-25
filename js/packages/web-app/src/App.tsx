@@ -1,5 +1,5 @@
 import type { UserManager } from "oidc-client-ts";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import type { AppConfig } from "./config";
 import { BillingPage, Keys, Org, Orgs, Settings } from "./pages";
@@ -28,11 +28,14 @@ import { sendSignupAttribution } from "./attribution";
 import { StatusLink } from "./status";
 import { I18nProvider, pickLang, useI18n } from "./i18n";
 
-function Callback({ auth }: { auth: UserManager }) {
+export function Callback({ auth }: { auth: UserManager }) {
   const nav = useNavigate();
   const { t } = useI18n();
+  // The sign-in state can be used once, and StrictMode runs the effect twice.
+  const signingIn = useRef<ReturnType<UserManager["signinRedirectCallback"]>>(undefined);
   useEffect(() => {
-    auth.signinRedirectCallback().then(
+    signingIn.current ??= auth.signinRedirectCallback();
+    signingIn.current.then(
       (u) => nav(typeof u.state === "string" ? u.state : "/", { replace: true }),
       () => nav("/", { replace: true }),
     );
