@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 CHARS_PER_TOKEN = 4  # a rough, model-independent estimate; chunk sizes need not be exact
 _HEADING = re.compile(r"^#{1,6}\s+(.*)$", re.M)
@@ -16,6 +17,7 @@ class Chunk:
     content: str
     tokens: int
     heading: str | None = None
+    meta: dict[str, Any] = field(default_factory=dict)  # stored with the chunk, filterable
 
 
 def estimate_tokens(text: str) -> int:

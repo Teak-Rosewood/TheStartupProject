@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -78,6 +79,21 @@ async def test_index_then_search_finds_the_right_passage_with_its_source(db, emb
         and d.status == "ready"
         and d.body is None
     )
+
+
+async def test_legal_documents_are_chunked_by_section_and_filterable_by_it(db, embedder):
+    act = (Path(__file__).parent / "legal" / "sample_act.txt").read_text()
+    svc = make(db, embedder)
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "law")
+        doc = await svc.add_document(
+            s, ORG, "law", text_=act, title="Act", metadata={"chunking": "legal"}
+        )
+    await svc.ingest(doc.id)
+    async with db.session() as s:
+        hits = await svc.search(s, ORG, "law", "qualifications citizen", filter={"section": "4"})
+    assert hits and all("Section 4" in h["content"] for h in hits)
+    assert hits[0]["content"].startswith("Chapter II — APPOINTMENTS > Section 4")
 
 
 async def test_same_content_is_one_document_and_ingest_is_idempotent(db, embedder):

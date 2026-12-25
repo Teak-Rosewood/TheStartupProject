@@ -10,6 +10,7 @@ from .extract import UnsupportedDocument, extract
 from .hinglish import HINGLISH_WORDS, QueryRewrite, RewriteQuery, hinglish_rewriter, looks_hinglish
 from .jobs import register_jobs
 from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_devanagari
+from .legal_chunker import LegalChunk, chunk_legal
 from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
@@ -61,6 +62,8 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
+    "LegalChunk",
+    "chunk_legal",
     "hybrid_search",
     "normalize_devanagari",
     "migrations_path",
