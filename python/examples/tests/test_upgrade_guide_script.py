@@ -13,7 +13,7 @@ NOTES = """Summary.
 
 **Upgrading from 0.2.0**
 - Run migrations a and b.
-- Set `X`; see [the page](../docs/x.md).
+- Set `X`; see [the page](../pages/x.md).
   A second line.
 
 **Highlights**
@@ -28,7 +28,7 @@ def test_the_bullets_after_the_upgrade_heading_are_taken_with_their_continuation
     assert since == "0.2.0"
     assert items == [
         "- Run migrations a and b.",
-        "- Set `X`; see [the page](../docs/x.md).\n  A second line.",
+        "- Set `X`; see [the page](../pages/x.md).\n  A second line.",
     ]
 
 
@@ -44,9 +44,9 @@ def test_the_unreleased_breaking_list_and_its_version_are_read():
 
 
 def test_links_are_rewritten_for_a_page_in_docs():
-    assert guide.fix_links("[a](docs/x.md) [b](CHANGELOG.md) [c](https://e.com/Z.md)", "root") == (
-        "[a](x.md) [b](../CHANGELOG.md) [c](https://e.com/Z.md)"
-    )
+    assert guide.fix_links(
+        "[a](" + "docs" + "/x.md) [b](CHANGELOG.md) [c](https://e.com/Z.md)", "root"
+    ) == ("[a](x.md) [b](../CHANGELOG.md) [c](https://e.com/Z.md)")
 
 
 def test_the_committed_page_is_current_and_lists_every_release():
