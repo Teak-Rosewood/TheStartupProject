@@ -13,8 +13,10 @@ from .models import (
     DeviceToken,
     Email,
     EmailPreference,
+    HeldPush,
     Notification,
     NotificationPreference,
+    NotificationSettings,
     Suppression,
 )
 
@@ -86,6 +88,10 @@ def register(
         await session.execute(delete(DeviceToken).where(DeviceToken.user_sub == sub))
         await session.execute(
             delete(NotificationPreference).where(NotificationPreference.user_sub == sub)
+        )
+        await session.execute(delete(HeldPush).where(HeldPush.user_sub == sub))
+        await session.execute(
+            delete(NotificationSettings).where(NotificationSettings.user_sub == sub)
         )
         if email:
             addr = email.lower()

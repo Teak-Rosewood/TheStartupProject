@@ -10,7 +10,7 @@ URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.
 # An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
 # grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
 APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
-TABLES = "notification_preferences, webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
+TABLES = "held_pushes, notification_settings, notification_preferences, webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
 
 
 async def _drop(d):

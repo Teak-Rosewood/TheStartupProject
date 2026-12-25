@@ -59,6 +59,16 @@ app.include_router(build_preferences_router(prefs, account, db_session), prefix=
 ```
 Only a person's own choices are stored (`notification_preferences`, migration `notify_0005`); untouched cells follow the category defaults, so adding a category needs no migration. `GET/PUT /api/me/notification-preferences` serve the settings page (a change that touches a required channel, an unknown category or a channel the category never uses is refused, and nothing is applied). `prefs.unsubscribe_token(user, category, channel)` makes a signed link for one category and channel: `GET /api/notifications/unsubscribe?token=` shows a confirmation page and changes nothing (mail scanners follow links), `POST` switches that one cell off. Choices are included in a person's data export and removed when they are erased. This is separate from marketing consent for email (`email_preferences`), which stays opt-in.
 
+### Quiet hours and push batching (`tsp.notify.quiet`)
+A person can have quiet hours (local wall-clock times in their time zone, past midnight is fine) and a batching window in minutes. Send pushes through `Delivery(push_to_user(fcm))` instead of calling the push function directly:
+```python
+delivery = Delivery(push_to_user(fcm))
+await delivery.set_settings(s, user, timezone="Asia/Kolkata", quiet_start=time(22), quiet_end=time(7), batch_minutes=15)
+await delivery.push(s, user, "Order shipped", "It is on its way")   # "sent", "held" or "batched"
+register_push_flush(registry, delivery)                            # sends what is due, every minute
+```
+In quiet hours a push is held until they end; with a window, pushes within it go out together, and a person with several waiting gets one push ("3 new notifications" plus the first titles). `urgent=True` (security alerts) skips both. The in-app notification (`notify_user`) is never held: it is passive and is there when the app opens. Held pushes are not erased from the queue by changing settings; if quiet hours are set after a push was held, the flush still waits them out. Needs migration `notify_0006` (after `notify_0005`); settings and held pushes are removed when a person is erased.
+
 ### Outbound webhooks
 `Webhooks` (`tsp.notify.webhooks`) sends an organization's own systems signed JSON when something happens in its account. Admins register https endpoints and the events each wants (`*` for all) at `GET`/`POST /orgs/{org_id}/webhooks`, remove one with `DELETE /orgs/{org_id}/webhooks/{id}`, rotate its secret with `POST .../{id}/rotate`, queue a `webhook.test` event with `POST .../{id}/test`, turn one off or back on with `POST .../{id}/disable` and `POST .../{id}/enable`, see deliveries, newest first, at `GET /orgs/{org_id}/webhook-deliveries` (filter with `endpoint_id`, `status` and `event`; page back by passing the last id as `before`) and send a failed one again with `POST /orgs/{org_id}/webhook-deliveries/{id}/resend`; `GET /orgs/{org_id}/webhooks/events` lists the events on offer. Adding, removing, rotating, turning off and on and resending are written to the audit log. The secret is returned once, when the endpoint is made or rotated.
 

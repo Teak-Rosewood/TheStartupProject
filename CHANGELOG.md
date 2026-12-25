@@ -54,6 +54,7 @@ Upgrading from 0.3.0:
 - `tsp-vector eval`: nDCG, per-tag scores, passage-level labels (`expected_text`), several expected documents and `--show-misses`.
 - A test checks that every `from tsp.<module> import ...` line and every `tsp.module.Name` in the docs and package READMEs names something that exists (`python/examples/tests/test_docs_name_real_symbols.py`).
 - `scripts/release_notes.py <since>` drafts release notes from the pull requests merged since a tag; tested on a fixture history.
+- Quiet hours and push batching (`tsp.notify.Delivery`, `register_push_flush`; migration `notify_0006`).
 - Notification preferences matrix (category by channel) with defaults, required channels, signed one-click unsubscribe links and data export and erasure (`tsp.notify.Preferences`, `notify_0005`).
 - `tsp.vector`: near-duplicate detection (`VectorConfig(near_duplicate=...)`) with MinHash; skipped documents get the status `duplicate`. Run migration `vector_0006`.
 - Engage: `GET /engage/staff/moderation-stats` and `Submissions.moderator_stats` show the take review queue (waiting, oldest wait, open appeals), time to decide, how many appeals were upheld, and each reviewer's counts.
