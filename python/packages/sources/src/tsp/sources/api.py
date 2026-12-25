@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import scope_all_orgs
 from tsp.jobs import enqueue
 
+from .health import source_health
 from .models import Run, Source
 
 
@@ -42,6 +43,13 @@ def build_router(
             }
             for x in rows
         ]
+
+    @r.get("/health")
+    async def health(
+        window_days: int = 7, s: AsyncSession = Depends(every_org)
+    ) -> list[dict[str, Any]]:
+        rows = await source_health(s, window_days=max(1, min(window_days, 90)))
+        return [h.as_dict() for h in rows]
 
     @r.get("/{key}/runs")
     async def runs(
