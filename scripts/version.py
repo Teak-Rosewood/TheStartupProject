@@ -1,7 +1,8 @@
 """One version for the whole repository (docs/adr/0002-versioning-and-releases.md).
 
 The root VERSION file is the source of truth; every Python package and app pyproject.toml must
-carry the same version. The JS packages are private apps, not released, and keep their own.
+carry the same version. The JS packages in the repository keep their own; js/scripts/pack.mjs stamps this version on the
+tarballs it builds for a release.
 
 Usage:
   python3 scripts/version.py check            fail if any manifest disagrees with VERSION

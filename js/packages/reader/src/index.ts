@@ -1,7 +1,7 @@
-export { ReaderApi, readingReporter } from "./api";
-export { ArticlePage, ARTICLE_LABELS, Corrections, type ArticleLabels, type ArticlePageProps } from "./ArticlePage";
-export { Blocks, type BlockRenderer, type BlocksProps } from "./Blocks";
-export { formatDate, safeUrl } from "./format";
+export { ReaderApi, readingReporter } from "./api.js";
+export { ArticlePage, ARTICLE_LABELS, Corrections, type ArticleLabels, type ArticlePageProps } from "./ArticlePage.js";
+export { Blocks, type BlockRenderer, type BlocksProps } from "./Blocks.js";
+export { formatDate, safeUrl } from "./format.js";
 export {
   isOpen,
   POLL_LABELS,
@@ -12,7 +12,7 @@ export {
   type PollCardProps,
   type PollLabels,
   type PollsState,
-} from "./Poll";
-export { ReadingTracker, useReadingProgress, type ReadingProgressOptions } from "./progress";
-export { Takes, TAKES_LABELS, type Side, type TakesLabels, type TakesProps } from "./Takes";
-export type * from "./types";
+} from "./Poll.js";
+export { ReadingTracker, useReadingProgress, type ReadingProgressOptions } from "./progress.js";
+export { Takes, TAKES_LABELS, type Side, type TakesLabels, type TakesProps } from "./Takes.js";
+export type * from "./types.js";

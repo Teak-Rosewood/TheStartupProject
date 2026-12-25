@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from "react";
-import { Blocks, type BlockRenderer } from "./Blocks";
-import { formatDate, str } from "./format";
-import { useReadingProgress } from "./progress";
-import type { Article, Block, Correction, ReadingProgress } from "./types";
+import { Blocks, type BlockRenderer } from "./Blocks.js";
+import { formatDate, str } from "./format.js";
+import { useReadingProgress } from "./progress.js";
+import type { Article, Block, Correction, ReadingProgress } from "./types.js";
 
 export const ARTICLE_LABELS = {
   published: "Published",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
-import { formatDate } from "./format";
-import type { Eligibility, Take, TakeActions } from "./types";
+import { formatDate } from "./format.js";
+import type { Eligibility, Take, TakeActions } from "./types.js";
 
 export interface Side {
   /** What the API stores, e.g. `for`. */

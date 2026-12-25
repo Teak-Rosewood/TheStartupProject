@@ -17,4 +17,18 @@ make -C .. api-client     # regenerate the API client after changing a route
 make -C .. landing        # from here: build + verify the landing site
 ```
 
+## Using `api-client` and `reader` in a product
+
+From 0.4.0, each [release](https://github.com/Teak-Rosewood/TheStartupProject/releases) carries `tsp-api-client-X.Y.Z.tgz` and `tsp-reader-X.Y.Z.tgz`: compiled JavaScript with type declarations, at the kit's version. Neither is on npm. Download them into the product and install from the files:
+
+```bash
+mkdir -p vendor
+gh release download vX.Y.Z -R Teak-Rosewood/TheStartupProject -p 'tsp-*.tgz' -D vendor
+npm install ./vendor/tsp-api-client-X.Y.Z.tgz ./vendor/tsp-reader-X.Y.Z.tgz
+```
+
+Commit `vendor/`, or run the download before `npm ci`. `reader` needs `api-client`, so install both together: it names it as an optional peer dependency, which keeps npm from fetching a package of that name from a registry. Installing from files also works with npm 12, which refuses packages from a URL unless told otherwise.
+
+`node js/scripts/pack.mjs <dir>` builds the same tarballs from a checkout, and `node js/scripts/check-pack.mjs` installs them into a new project, type-checks it and runs it (the `js` workflow does this).
+
 `mobile` is deliberately not an npm workspace: it has its own dependencies and `npm ci` here should not pull in React Native. Run it with `cd packages/mobile && npm install`.

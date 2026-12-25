@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import type { ReadingProgress } from "./types";
+import type { ReadingProgress } from "./types.js";
 
 /**
  * Counts what the server's reading receipt needs: seconds the page was visible, how far down the
