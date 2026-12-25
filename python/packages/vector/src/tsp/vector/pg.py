@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import Database, scope_org
 
+from .filters import to_pg
 from .lang import detect_lang, hindi_query_text
 from .store import Hit, VectorItem
 
@@ -90,10 +91,7 @@ class PgVectorStore:
 
     @staticmethod
     def _where(filter: dict[str, Any] | None, model: str | None) -> tuple[str, dict[str, Any]]:
-        sql, params = "", {}
-        if filter:
-            sql += " AND metadata @> CAST(:flt AS jsonb)"
-            params["flt"] = json.dumps(filter)
+        sql, params = to_pg(filter)
         if model:
             sql += " AND embed_model = :model"
             params["model"] = model

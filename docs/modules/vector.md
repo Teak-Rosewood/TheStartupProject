@@ -84,6 +84,9 @@ Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-
 ## Re-ranking with a cross-encoder
 
 `VectorService(reranker=CrossEncoderReranker(encoder))` re-orders the fused candidates with a model that reads the query and each passage together. An encoder is any object with `async score(query, passages) -> list[float]`. `HttpCrossEncoder(url, documents_key="texts", api_key=...)` calls a rerank server that answers a list of `{index, score}` or `{results: [{index, relevance_score}]}` (a self-hosted text-embeddings-inference or Infinity server, or a hosted service; use `documents_key="documents"` for the latter), and `OverlapCrossEncoder` is a deterministic stand-in for tests. `top_n` and `min_score` cut the result; ties keep the fused order; and by default (`fail_open=True`) a failing encoder is logged and search keeps the fused order, so a rerank outage does not take search down.
+## Metadata filters
+
+The `filter` of a search (and of `POST /search` and `/v1/retrieve`) is one small language, the same on Postgres and S3 Vectors: `{"lang": "en"}` is equals, several keys must all hold, `{"year": {"$gte": 2020, "$lt": 2024}}` compares, `{"tier": {"$in": ["act", "rule"]}}` lists, `{"repealed": {"$exists": false}}` tests presence, and `$and` / `$or` take lists of filters. Operators are `$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or`; values are strings, numbers or booleans; field names are plain words (no nested paths) and there is no `$not`. Comparisons match only a field of the same type (a string `"2024"` is not above the number 2019), and `$ne` and `$nin` match only chunks that have the field. A bad filter is refused with a 422 (`FilterError` from `tsp.vector.validate_filter`). The contract suite runs one table of filters against both stores and the reference `tsp.vector.matches`.
 
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:

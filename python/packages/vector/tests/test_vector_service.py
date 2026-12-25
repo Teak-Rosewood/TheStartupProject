@@ -80,6 +80,15 @@ async def test_index_then_search_finds_the_right_passage_with_its_source(db, emb
     )
 
 
+async def test_search_applies_the_filter_language_and_refuses_bad_filters(db, embedder):
+    svc, _ = await indexed(db, embedder)
+    async with db.session() as s:
+        none = await svc.search(s, ORG, "kb", "cat", filter={"year": {"$gt": 1}})
+        with pytest.raises(BadRequest, match="bad filter"):
+            await svc.search(s, ORG, "kb", "cat", filter={"year": {"$regex": "x"}})
+    assert none == []  # no chunk has a year
+
+
 async def test_same_content_is_one_document_and_ingest_is_idempotent(db, embedder):
     svc, doc_id = await indexed(db, embedder)
     calls = len(embedder.calls)
