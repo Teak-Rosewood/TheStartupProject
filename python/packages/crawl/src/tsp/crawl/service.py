@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cache import Cache
 from tsp.db import Database, adopt_org, rescope_all_orgs, rescope_org, scope_org
-from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job
+from tsp.jobs import claim_jobs, enqueue, fail_job, finish_job, release_key
 from tsp.metering import record_usage, usage_count
 from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
 
@@ -272,6 +272,9 @@ class CrawlService:
             target=("crawl_source", source_id),
             request=request,
         )
+        await self._enqueue_purge(session, source_id)
+
+    async def _enqueue_purge(self, session: AsyncSession, source_id: str) -> None:
         await enqueue(
             session, PURGE_JOB, {"source_id": source_id}, unique_key=f"crawl.purge:{source_id}"
         )
@@ -284,7 +287,8 @@ class CrawlService:
     # -- jobs --------------------------------------------------------------------------------
 
     async def refresh_due(self) -> int:
-        """Queue a plan for each active source whose refresh interval has passed."""
+        """Queue a plan for each active source whose refresh interval has passed, and a purge for
+        each deleted source that is still here."""
         now = datetime.now(UTC)
         n = 0
         async with self._session() as s:
@@ -300,6 +304,11 @@ class CrawlService:
                 if due:
                     await self._enqueue_plan(s, src.id, f"refresh-{_slot(now, 3600)}")
                     n += 1
+            # A purge that used up its attempts would leave the source's documents searchable.
+            unpurged = select(CrawlSource.id).where(CrawlSource.status == "deleting")
+            for source_id in (await s.execute(unpurged)).scalars().all():
+                await release_key(s, f"crawl.purge:{source_id}")
+                await self._enqueue_purge(s, source_id)
         return n
 
     async def _sitemap_urls(self, src: CrawlSource) -> list[str]:

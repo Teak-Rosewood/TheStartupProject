@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- A crawl source whose delete job failed for good is purged by the next refresh run (#211); before, its documents stayed searchable.
 - Crawling no longer stores text from another site that a page redirects to (#210). Content already stored that way stays until the source is deleted and added again.
 - The sample recipes connector (#209) encodes its API query; the `+` in the sync time arrived as a space. A connector copied from it needs the same change.
 - A provider error in the middle of a stream (#208) is raised instead of ending the answer early as if it were complete. Anthropic also accepts a single `stop` string.

@@ -317,6 +317,21 @@ async def test_delete_source_removes_pages_and_documents(db, make_service, site)
         assert (await s.execute(text("SELECT count(*) FROM vector_chunks"))).scalar_one() == 0
 
 
+async def test_refresh_queues_a_purge_that_gave_up_again(db, make_service, site):
+    svc, registry = await setup(db, make_service, site)
+    sid = await add(db, svc)
+    await drain(db, registry)
+    async with db.session() as s:
+        await svc.delete_source(s, ORG, sid, actor=ADMIN)
+    async with db.session() as s:
+        await s.execute(text("UPDATE jobs SET status = 'dead' WHERE name = 'crawl.purge'"))
+    await drain(db, registry)
+    assert await svc.refresh_due() == 0  # no plan: only the purge
+    await drain(db, registry)
+    async with as_org(db) as s:
+        assert (await s.execute(select(CrawlSource))).first() is None
+
+
 async def test_paused_source_does_not_fetch_and_recrawl_needs_active(db, make_service, site):
     svc, registry = await setup(db, make_service, site)
     sid = await add(db, svc)

@@ -17,7 +17,7 @@ An organization adds a **source** (seed URL, optional sitemap, include/exclude g
 |---|---|
 | `crawl.plan` | Seed plus sitemap URLs become `crawl_pages` rows (idempotent), up to `max_pages`; queues a fetch for each. |
 | `crawl.fetch` | robots.txt, limiter, conditional fetch. Unchanged content is not re-embedded; changed content replaces the old vector document; 404/410 deletes it; links within depth and scope are added. |
-| `crawl.refresh` | Hourly; plans each active source whose `refresh_hours` have passed. |
+| `crawl.refresh` | Hourly; plans each active source whose `refresh_hours` have passed, and queues the purge again for a deleted source whose purge gave up. |
 | `crawl.purge` | Deletes a source's documents in batches, then the source. `DELETE` on a source hides it at once and queues this. |
 
 Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's backoff; permanent failures are recorded on the page, and a file that is not a page (an image, say), a redirect loop or an oversized response counts as one. Every fetcher raises `NetworkError` when a server cannot be reached, and a link too malformed to be a URL is left out rather than failing its page. Each fetched page writes a `crawl.page` usage record. Two pages with identical text share one vector document (the store de-duplicates by content), and the document is deleted only when no page points at it any more.
