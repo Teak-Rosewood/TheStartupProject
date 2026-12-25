@@ -18,6 +18,7 @@ from .newsletter import Recipient, digest_context, in_segment, send_digest, temp
 from .seo import (
     NEWS_SITEMAP_URLS,
     jsonld_article,
+    jsonld_script,
     news_sitemap,
     robots_txt,
     sitemap,
@@ -44,6 +45,7 @@ __all__ = [
     "get_or_render",
     "in_segment",
     "jsonld_article",
+    "jsonld_script",
     "meta_html",
     "news_sitemap",
     "render_card",

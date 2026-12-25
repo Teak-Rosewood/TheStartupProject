@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import json
+from collections.abc import Collection, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
@@ -11,6 +12,16 @@ from xml.sax.saxutils import escape, quoteattr
 from .items import Item
 
 NEWS_SITEMAP_URLS = 1000  # search engines reject a news sitemap with more
+
+
+# Characters XML 1.0 cannot carry, even escaped: one in a title would make a crawler reject the file.
+_NOT_XML = dict.fromkeys(
+    [c for c in range(0x20) if chr(c) not in "\t\n\r"] + [*range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
+)
+
+
+def _clean(value: str) -> str:
+    return escape(value.translate(_NOT_XML))
 
 
 def _iso(d: datetime) -> str:
@@ -38,6 +49,8 @@ def jsonld_article(
         "description": v.summary,
         "inLanguage": code,
         "mainEntityOfPage": {"@type": "WebPage", "@id": url},
+        "url": url,
+        "articleSection": item.section,
         "datePublished": _iso(item.published_at),
         "dateModified": _iso(item.updated_at or item.published_at),
         "author": [{"@type": "Person", "name": a} for a in item.authors]
@@ -58,6 +71,15 @@ def jsonld_article(
             "cssSelector": item.paywall_selector,
         }
     return data
+
+
+def jsonld_script(data: dict[str, Any] | Sequence[dict[str, Any]]) -> str:
+    """The ``<script type="application/ld+json">`` tag for a page. ``<``, ``>`` and ``&`` are written
+    as escapes, so a headline that contains ``</script>`` cannot end the tag early."""
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    body = body.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    body = body.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    return f'<script type="application/ld+json">{body}</script>'
 
 
 def _xml(body: str, extra_ns: str = "") -> str:
@@ -95,12 +117,17 @@ def news_sitemap(
     *,
     now: datetime | None = None,
     max_age: timedelta = timedelta(days=2),
+    sections: Collection[str] | None = None,
 ) -> str:
     """Google News sitemap: only items published in the last two days, one entry per language,
-    newest first and at most :data:`NEWS_SITEMAP_URLS`."""
+    newest first and at most :data:`NEWS_SITEMAP_URLS`. ``sections`` keeps only items of those
+    sections, for a site where only some content is news. Characters XML cannot carry are left out
+    of titles and names, so one odd headline cannot make a crawler reject the whole file."""
     now = now or datetime.now(UTC)
     rows = []
     for item in sorted(items, key=lambda i: i.published_at, reverse=True):
+        if sections is not None and item.section not in sections:
+            continue
         pub = (
             item.published_at if item.published_at.tzinfo else item.published_at.replace(tzinfo=UTC)
         )
@@ -109,9 +136,9 @@ def news_sitemap(
         for code in (lg for lg in languages if lg in item.variants):
             rows.append(
                 f"<url><loc>{escape(item.url(base_url, code))}</loc><news:news><news:publication>"
-                f"<news:name>{escape(publication)}</news:name><news:language>{escape(code)}</news:language>"
+                f"<news:name>{_clean(publication)}</news:name><news:language>{escape(code)}</news:language>"
                 f"</news:publication><news:publication_date>{_iso(pub)}</news:publication_date>"
-                f"<news:title>{escape(item.variants[code].title)}</news:title></news:news></url>"
+                f"<news:title>{_clean(item.variants[code].title)}</news:title></news:news></url>"
             )
     return _xml(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '

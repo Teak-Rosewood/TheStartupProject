@@ -76,6 +76,7 @@ Upgrading from 0.3.0:
 - Story feeds in Atom and JSON Feed as well as RSS, per topic and per language (`lang=`), with `ETag`, `Last-Modified` and 304 answers.
 - [Limits and defaults, and a glossary](docs/limits.md); a test fails when a listed default stops matching the code.
 - `tsp.sources`: `tsp-seed`, a resumable step runner with manifests for building a corpus (`run_step`, `verify_counts`).
+- Distribute: `jsonld_script` (safe `NewsArticle` script tag), a JSON-LD route, a `sections` filter for the news sitemap, and `url` and `articleSection` in the structured data. The news sitemap no longer breaks on a title with characters XML cannot hold.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

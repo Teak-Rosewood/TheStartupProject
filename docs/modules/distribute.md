@@ -14,7 +14,8 @@ Consent is not decided here: the notifier sends marketing mail only to people wh
 
 ## Search engines
 - `jsonld_article(item, lang, base_url, publisher=)`: `NewsArticle` with language, dates, authors and, for gated items, `isAccessibleForFree: false` and `hasPart.cssSelector` (the same markup `tsp.paywall` describes).
-- `sitemap(items, base_url, languages, lang=)`: one sitemap per language, every entry pointing at its translations with `xhtml:link`. `news_sitemap` lists items from the last two days. `sitemap_index` and `robots_txt` (with an option to ask AI training crawlers to stay out; robots.txt is a request, not enforcement).
+- `jsonld_script(data)`: the `<script type="application/ld+json">` tag for a page. `<`, `>`, `&` and the line-separator characters are written as `\u` escapes, so a headline containing `</script>` cannot end the tag early. `jsonld_article` also sets `url` and `articleSection`, and `build_router(..., publisher_logo=)` serves it at `/distribute/jsonld/{item_id}/{lang}` (site languages only).
+- `sitemap(items, base_url, languages, lang=)`: one sitemap per language, every entry pointing at its translations with `xhtml:link`. `news_sitemap` lists items from the last two days (`sections=` limits it to the sections that are news; characters XML cannot carry are dropped from titles so one odd headline cannot get the file rejected; `build_router(..., news_sections=)` passes it on). `sitemap_index` and `robots_txt` (with an option to ask AI training crawlers to stay out; robots.txt is a request, not enforcement).
 - Routes: `build_router(items, ...)` serves `/robots.txt`, `/sitemap.xml`, `/sitemap-<lang>.xml`, `/sitemap-news.xml`, plus social copy and card keys (the card route answers only for the site's languages).
 
 ## Social posting
