@@ -1,7 +1,7 @@
 import pytest
 from aws_cdk.assertions import Match, Template
 from tsp.infra import AppStage, DomainConfig, EnvConfig, GithubConfig, new_app
-from tsp.infra.config import AiConfig
+from tsp.infra.config import AiConfig, UploadsConfig
 
 
 def make_config(**overrides) -> EnvConfig:
@@ -522,3 +522,15 @@ def test_bedrock_permission_follows_its_key(backend):
     [statement] = statements(on)
     text = str(statement["Resource"])
     assert "foundation-model/amazon.titan-embed-*" in text and "cohere.embed-*" in text
+
+
+def test_the_api_can_tell_a_missing_upload_from_a_forbidden_one():
+    stage = AppStage(new_app(), "u", config=make_config(uploads=UploadsConfig(enabled=True)))
+    backend = Template.from_stack(stage.backend)
+    [bucket] = [k for k in backend.find_resources("AWS::S3::Bucket") if k.startswith("Uploads")]
+    listing = {"Action": "s3:ListBucket", "Resource": {"Fn::GetAtt": [bucket, "Arn"]}}
+    assert any(
+        statement.items() >= listing.items()
+        for policy in backend.find_resources("AWS::IAM::Policy").values()
+        for statement in policy["Properties"]["PolicyDocument"]["Statement"]
+    )

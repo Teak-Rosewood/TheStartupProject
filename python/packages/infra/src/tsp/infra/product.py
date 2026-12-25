@@ -65,6 +65,10 @@ class Uploads(Construct):
                 resources=[self.bucket.arn_for_objects("uploads/*")],
             )
         )
+        # Without it S3 answers 403, not 404, for an upload that has not arrived.
+        role.add_to_principal_policy(
+            iam.PolicyStatement(actions=["s3:ListBucket"], resources=[self.bucket.bucket_arn])
+        )
 
 
 class AiGateway(Construct):
