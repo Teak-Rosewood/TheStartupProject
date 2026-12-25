@@ -726,9 +726,11 @@ def build_app(
         cache = getattr(app.state, "cache", None)
         return cache is None or await cache.allow(f"sso-route:{client}", 30, 60)
 
+    # ``active`` rather than ``current_user``: an account awaiting deletion is refused on every route
+    # that acts for a signed-in account (the compliance routes above stay open, to cancel).
     api = accounts_api.build(
         accounts,
-        current_user,
+        active,
         db_session,
         sso=sso,
         sso_route_allow=sso_route_allow,
