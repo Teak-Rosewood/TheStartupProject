@@ -1452,6 +1452,24 @@
         "title": "CorrectionsLog",
         "type": "object"
       },
+      "CountBytes": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "bytes"
+        ],
+        "title": "CountBytes",
+        "type": "object"
+      },
       "CreatedPoll": {
         "properties": {
           "axes": {
@@ -3580,6 +3598,29 @@
         "title": "LanguageOut",
         "type": "object"
       },
+      "LargestFile": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "size"
+        ],
+        "title": "LargestFile",
+        "type": "object"
+      },
       "LeadStatus": {
         "properties": {
           "status": {
@@ -5471,6 +5512,59 @@
         "title": "QueuedSubmission",
         "type": "object"
       },
+      "QuotaReport": {
+        "properties": {
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/TypeUse"
+            },
+            "title": "By Type",
+            "type": "array"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "largest": {
+            "description": "The biggest ready files, so an owner can free space",
+            "items": {
+              "$ref": "#/components/schemas/LargestFile"
+            },
+            "title": "Largest",
+            "type": "array"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/CountBytes"
+          },
+          "percent_used": {
+            "title": "Percent Used",
+            "type": "number"
+          },
+          "quota_bytes": {
+            "title": "Quota Bytes",
+            "type": "integer"
+          },
+          "ready": {
+            "$ref": "#/components/schemas/CountBytes"
+          },
+          "used_bytes": {
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used_bytes",
+          "quota_bytes",
+          "percent_used",
+          "free_bytes",
+          "pending",
+          "ready",
+          "by_type",
+          "largest"
+        ],
+        "title": "QuotaReport",
+        "type": "object"
+      },
       "ReadIn": {
         "properties": {
           "ids": {
@@ -6607,6 +6701,29 @@
           "missing_terms"
         ],
         "title": "TranslatedOut",
+        "type": "object"
+      },
+      "TypeUse": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_type",
+          "files",
+          "bytes"
+        ],
+        "title": "TypeUse",
         "type": "object"
       },
       "UnlockOut": {
@@ -12486,6 +12603,25 @@
               "title": "File Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Seconds the link should last, at most the default",
+            "in": "query",
+            "name": "ttl",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Seconds the link should last, at most the default",
+              "title": "Ttl"
+            }
           }
         ],
         "responses": {
@@ -13224,6 +13360,45 @@
           }
         },
         "summary": "Verify Domain"
+      }
+    },
+    "/api/orgs/{org_id}/storage/quota": {
+      "get": {
+        "operationId": "quota_api_orgs__org_id__storage_quota_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quota"
       }
     },
     "/api/orgs/{org_id}/usage": {

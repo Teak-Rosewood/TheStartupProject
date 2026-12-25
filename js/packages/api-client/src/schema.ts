@@ -1830,6 +1830,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/storage/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quota */
+        get: operations["quota_api_orgs__org_id__storage_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/usage": {
         parameters: {
             query?: never;
@@ -2989,6 +3006,13 @@ export interface components {
             /** Corrections */
             corrections: components["schemas"]["PublicCorrection"][];
         };
+        /** CountBytes */
+        CountBytes: {
+            /** Bytes */
+            bytes: number;
+            /** Files */
+            files: number;
+        };
         /** CreatedPoll */
         CreatedPoll: {
             /** Axes */
@@ -3827,6 +3851,15 @@ export interface components {
             /** Language */
             language: string;
         };
+        /** LargestFile */
+        LargestFile: {
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: string;
+            /** Size */
+            size: number;
+        };
         /** LeadStatus */
         LeadStatus: {
             /**
@@ -4563,6 +4596,26 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** QuotaReport */
+        QuotaReport: {
+            /** By Type */
+            by_type: components["schemas"]["TypeUse"][];
+            /** Free Bytes */
+            free_bytes: number;
+            /**
+             * Largest
+             * @description The biggest ready files, so an owner can free space
+             */
+            largest: components["schemas"]["LargestFile"][];
+            pending: components["schemas"]["CountBytes"];
+            /** Percent Used */
+            percent_used: number;
+            /** Quota Bytes */
+            quota_bytes: number;
+            ready: components["schemas"]["CountBytes"];
+            /** Used Bytes */
+            used_bytes: number;
+        };
         /** ReadIn */
         ReadIn: {
             /** Ids */
@@ -5056,6 +5109,15 @@ export interface components {
             variant: components["schemas"]["VariantOut"];
             /** Version Id */
             version_id: string;
+        };
+        /** TypeUse */
+        TypeUse: {
+            /** Bytes */
+            bytes: number;
+            /** Content Type */
+            content_type: string;
+            /** Files */
+            files: number;
         };
         /** UnlockOut */
         UnlockOut: {
@@ -8796,7 +8858,10 @@ export interface operations {
     };
     download_api_orgs__org_id__files__file_id__download_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Seconds the link should last, at most the default */
+                ttl?: number | null;
+            };
             header?: never;
             path: {
                 org_id: string;
@@ -9327,6 +9392,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SsoDomainOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quota_api_orgs__org_id__storage_quota_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotaReport"];
                 };
             };
             /** @description Validation Error */

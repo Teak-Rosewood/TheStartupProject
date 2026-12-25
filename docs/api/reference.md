@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 164 routes, 210 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (56)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1370,6 +1370,7 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/sso/domains](#post-apiorgsorg_idssodomains)
 - [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
 - [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
+- [GET /api/orgs/{org_id}/storage/quota](#get-apiorgsorg_idstoragequota)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
@@ -1693,6 +1694,7 @@ Request body (required): `application/json`: [UploadIn](#uploadin)
 |---|---|---|---|---|
 | `org_id` | path | string | yes |  |
 | `file_id` | path | string | yes |  |
+| `ttl` | query | integer or null | no | Seconds the link should last, at most the default; at least 1 |
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -1923,6 +1925,19 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/storage/quota
+
+**Quota**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [QuotaReport](#quotareport) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/usage
@@ -2835,6 +2850,13 @@ Required when the item is already published: what changed, for readers.
 |---|---|---|---|
 | `corrections` | array of [PublicCorrection](#publiccorrection) | yes |  |
 
+### CountBytes
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `files` | integer | yes |  |
+
 ### CreatedPoll
 
 | Field | Type | Required | Notes |
@@ -3362,6 +3384,14 @@ A row of the items list: the item plus its current version's title and when it w
 |---|---|---|---|
 | `language` | string | yes |  |
 
+### LargestFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `filename` | string | yes |  |
+| `id` | string | yes |  |
+| `size` | integer | yes |  |
+
 ### LeadStatus
 
 | Field | Type | Required | Notes |
@@ -3838,6 +3868,19 @@ A published story in a list, in its primary language.
 | `scores` | object | yes | The moderation scores, by category |
 | `side` | string | yes |  |
 
+### QuotaReport
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `by_type` | array of [TypeUse](#typeuse) | yes |  |
+| `free_bytes` | integer | yes |  |
+| `largest` | array of [LargestFile](#largestfile) | yes | The biggest ready files, so an owner can free space |
+| `pending` | [CountBytes](#countbytes) | yes |  |
+| `percent_used` | number | yes |  |
+| `quota_bytes` | integer | yes |  |
+| `ready` | [CountBytes](#countbytes) | yes |  |
+| `used_bytes` | integer | yes |  |
+
 ### ReadIn
 
 | Field | Type | Required | Notes |
@@ -4151,6 +4194,14 @@ A machine-translated draft: the variant, its new version and any glossary terms 
 | `missing_terms` | array of string | yes |  |
 | `variant` | [VariantOut](#variantout) | yes |  |
 | `version_id` | string | yes |  |
+
+### TypeUse
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `content_type` | string | yes |  |
+| `files` | integer | yes |  |
 
 ### UnlockOut
 
