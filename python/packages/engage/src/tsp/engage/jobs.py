@@ -7,9 +7,10 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.pipeline.models import Run
 
-from .models import Submission
+from .models import Poll, Submission
 from .scope import scope_all
 
+SNAPSHOT = "engage.snapshot_polls"
 PURGE = "engage.purge_rejected"
 UNSTICK = "engage.queue_unchecked"
 UNCHECKED = "the automatic check did not finish"
@@ -55,7 +56,44 @@ async def queue_unchecked(
     return len(takes)
 
 
-def register_jobs(registry: Any, *, keep_days: int = 90) -> None:
+async def snapshot_polls(
+    session: AsyncSession,
+    *,
+    min_k: int = 20,
+    bins: int = 10,
+    now: datetime | None = None,
+    limit: int = 1000,
+) -> int:
+    """Store this hour's aggregate for every poll that is open or closed within the last day and
+    has answers. Returns how many snapshots were written."""
+    from .polls import Polls
+
+    at = now or datetime.now(UTC)
+    await scope_all(session)
+    ids = (
+        (
+            await session.execute(
+                select(Poll.id)
+                .where(
+                    or_(Poll.opens_at.is_(None), Poll.opens_at <= at),
+                    or_(Poll.closes_at.is_(None), Poll.closes_at > at - timedelta(days=1)),
+                )
+                .order_by(Poll.id)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    polls = Polls(session, clock=lambda: at, min_k=min_k, bins=bins)
+    written = 0
+    for poll_id in ids:
+        if await polls.snapshot(poll_id, at) is not None:
+            written += 1
+    return written
+
+
+def register_jobs(registry: Any, *, keep_days: int = 90, min_k: int = 20, bins: int = 10) -> None:
     """A daily job that applies the retention schedule to rejected takes, and an hourly one that
     queues takes the automatic check left undecided."""
 
@@ -70,3 +108,9 @@ def register_jobs(registry: Any, *, keep_days: int = 90) -> None:
         await queue_unchecked(ctx.session)
 
     registry.schedule("engage-unchecked", "every 1h", UNSTICK)
+
+    @registry.job(SNAPSHOT)
+    async def snapshot(ctx: Any, payload: dict[str, Any]) -> None:
+        await snapshot_polls(ctx.session, min_k=min_k, bins=bins)
+
+    registry.schedule("engage-poll-snapshots", "every 1h", SNAPSHOT)

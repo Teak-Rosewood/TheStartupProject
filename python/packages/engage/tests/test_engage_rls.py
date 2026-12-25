@@ -16,6 +16,7 @@ AX = {"x": {"label": "Again?", "min": 0, "max": 10}, "before_required": False}
 CFG = EngageConfig(timezone="UTC")
 OWN_ORG = (
     "en_polls",
+    "en_poll_snapshots",
     "en_receipts",
     "en_streaks",
     "en_points",
@@ -39,6 +40,7 @@ async def activity(db, clock) -> None:
             poll = await e.polls.create(org, item, "scale1d", AX)
             await e.respond_to_poll("u1", poll.id, "before", 3)
             await e.respond_to_poll("u1", poll.id, "after", 6)
+            await e.polls.snapshot(poll.id)
             for step in CFG.required_onboarding:
                 await e.complete_onboarding("u1", org, step)
             await e.receipts.start("u1", org, item, "v1", expected_seconds=60)
@@ -141,5 +143,5 @@ async def test_export_and_erasure_cover_every_publisher(db, clock):
     async with db.session() as s:
         await scope_all_orgs(s)
         for table in TABLES:
-            if table != "en_polls":
+            if table not in ("en_polls", "en_poll_snapshots"):  # aggregates, not a person's rows
                 assert await count(s, table) == 0, table

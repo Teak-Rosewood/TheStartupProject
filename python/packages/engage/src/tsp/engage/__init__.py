@@ -2,11 +2,21 @@
 
 from pathlib import Path
 
-from .api import build_router, build_staff_router, build_submissions_router
+from .api import build_public_router, build_router, build_staff_router, build_submissions_router
 from .compliance import register_with_compliance
 from .config import BadgeRule, EngageConfig, ReadPolicy
-from .jobs import purge_rejected, register_jobs
-from .models import Badge, OnboardingStep, Point, Poll, Receipt, Response, Streak, Submission
+from .jobs import purge_rejected, register_jobs, snapshot_polls
+from .models import (
+    Badge,
+    OnboardingStep,
+    Point,
+    Poll,
+    PollSnapshot,
+    Receipt,
+    Response,
+    Streak,
+    Submission,
+)
 from .moderation import (
     Blocklist,
     Draft,
@@ -55,6 +65,7 @@ __all__ = [
     "LlmRubric",
     "Moderator",
     "Submission",
+    "build_public_router",
     "build_staff_router",
     "SubmissionError",
     "Submissions",
@@ -82,11 +93,13 @@ __all__ = [
     "StreakState",
     "Streaks",
     "TooManyPings",
+    "PollSnapshot",
     "build_router",
     "migrations_path",
     "previous_week_key",
     "purge_rejected",
     "register_jobs",
+    "snapshot_polls",
     "register_with_compliance",
     "week_key",
 ]

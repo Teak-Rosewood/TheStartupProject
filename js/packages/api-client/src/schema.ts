@@ -2338,6 +2338,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/engage/polls/{poll_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_public_engage_polls__poll_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/sso/route": {
         parameters: {
             query?: never;
@@ -4331,6 +4348,36 @@ export interface components {
                 number,
                 number | null
             ] | null;
+        };
+        /**
+         * PollSeries
+         * @description A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer
+         *     than ``min_k`` people were behind it, exactly as in the live aggregate.
+         */
+        PollSeries: {
+            /** Min K */
+            min_k: number;
+            /** Poll Id */
+            poll_id: string;
+            /** Snapshots */
+            snapshots: components["schemas"]["PollSnapshotOut"][];
+        };
+        /** PollSnapshotOut */
+        PollSnapshotOut: {
+            /** After */
+            after: number[] | number[][] | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Before */
+            before: number[] | number[][] | null;
+            mean_shift: components["schemas"]["MeanShift"] | null;
+            /** N After */
+            n_after: number;
+            /** N Before */
+            n_before: number;
         };
         /** PrefsIn */
         PrefsIn: {
@@ -10346,6 +10393,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTopics"];
+                };
+            };
+        };
+    };
+    history_api_public_engage_polls__poll_id__history_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                poll_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

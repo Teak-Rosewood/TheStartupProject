@@ -5,12 +5,12 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import EngageConfig
-from .polls import PollError
+from .polls import PollError, Polls
 from .receipts import TooManyPings
 from .service import Engage
 
@@ -92,6 +92,24 @@ class PollAggregate(BaseModel):
     after: list[int] | list[list[int]] | None
     mean_shift: MeanShift | None
     min_k: int
+
+
+class PollSnapshotOut(BaseModel):
+    at: datetime
+    n_before: int
+    n_after: int
+    before: list[int] | list[list[int]] | None
+    after: list[int] | list[list[int]] | None
+    mean_shift: MeanShift | None
+
+
+class PollSeries(BaseModel):
+    """A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer
+    than ``min_k`` people were behind it, exactly as in the live aggregate."""
+
+    poll_id: str
+    min_k: int
+    snapshots: list[PollSnapshotOut]
 
 
 class OnboardingOut(BaseModel):
@@ -545,5 +563,34 @@ def build_submissions_router(
                 )
             )
             return SubmissionRef(id=str(sub.id), status=sub.status)
+
+    return r
+
+
+def build_public_router(session: Callable[..., Any], cfg: EngageConfig | None = None) -> APIRouter:
+    """Anonymous chart data under ``/public/engage``: ``GET /polls/{poll_id}/history`` returns the
+    hourly snapshots of one poll (``limit`` newest, default 168 = a week). Only aggregates with at
+    least ``min_k`` people behind them are ever stored with values, so nothing here identifies a
+    reader. A poll id is a random UUID, but treat it as public once its story is."""
+    cfg = cfg or EngageConfig()
+    r = APIRouter(prefix="/public/engage")
+
+    @r.get("/polls/{poll_id}/history")
+    async def history(
+        poll_id: uuid.UUID,
+        response: Response,
+        limit: int = Query(default=168, ge=1, le=1000),
+        s: AsyncSession = Depends(session),
+    ) -> PollSeries:
+        try:
+            rows = await Polls(s, min_k=cfg.min_k, bins=cfg.bins).snapshots(poll_id, limit)
+        except LookupError as ex:
+            raise HTTPException(404, "not found") from ex
+        response.headers["Cache-Control"] = "public, max-age=300"
+        return PollSeries(
+            poll_id=str(poll_id),
+            min_k=cfg.min_k,
+            snapshots=[PollSnapshotOut.model_validate(x, from_attributes=True) for x in rows],
+        )
 
     return r

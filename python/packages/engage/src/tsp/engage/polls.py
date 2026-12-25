@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Poll, Response
+from .models import Poll, PollSnapshot, Response
 from .scope import adopt, scope, scope_all
 
 
@@ -196,6 +197,42 @@ class Polls:
                 "dy": round(dy, 3) if dy is not None else None,
             }
         return out
+
+    async def snapshot(self, poll_id: uuid.UUID, at: datetime | None = None) -> PollSnapshot | None:
+        """Store the poll's aggregate for the hour of ``at`` (now), replacing one already taken in
+        that hour. The same ``min_k`` withholding applies, so a snapshot never shows more than the
+        live aggregate does. Returns ``None`` while nobody has answered."""
+        p = await self.get(poll_id)
+        agg = await self.aggregate(poll_id)
+        if not agg["n_before"] and not agg["n_after"]:
+            return None
+        hour = (at or self.now()).astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        values = {
+            "poll_id": poll_id, "at": hour, "org_id": p.org_id,
+            "n_before": agg["n_before"], "n_after": agg["n_after"],
+            "before": agg["before"], "after": agg["after"], "mean_shift": agg["mean_shift"],
+        }  # fmt: skip
+        await self.s.execute(
+            insert(PollSnapshot)
+            .values(**values)
+            .on_conflict_do_update(
+                index_elements=["poll_id", "at"],
+                set_={k: v for k, v in values.items() if k not in ("poll_id", "at")},
+            )
+        )
+        await self.s.flush()
+        return await self.s.get(PollSnapshot, (poll_id, hour), populate_existing=True)
+
+    async def snapshots(self, poll_id: uuid.UUID, limit: int = 500) -> list[PollSnapshot]:
+        """The poll's snapshots, oldest first (the newest ``limit``)."""
+        await self.get(poll_id)
+        rows = await self.s.execute(
+            select(PollSnapshot)
+            .where(PollSnapshot.poll_id == poll_id)
+            .order_by(PollSnapshot.at.desc())
+            .limit(max(1, min(limit, 2000)))
+        )
+        return sorted(rows.scalars(), key=lambda x: x.at)
 
     async def history(self, user_id: str) -> list[dict[str, Any]]:
         """The reader's own answers and shifts, with every publisher. Only ever returned to that reader."""
