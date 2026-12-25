@@ -88,7 +88,7 @@ class Submissions:
         remaining = await self.onboarding.remaining(user_id, org_id)
         if remaining:
             reasons.append("onboarding_incomplete")
-        if not await self.receipts.is_read(user_id, item_id, self.cfg.read_policy):
+        if not await self.receipts.is_read(user_id, item_id, self.cfg.read_policy, org_id=org_id):
             reasons.append("not_read")
         return Eligibility(not reasons, reasons, remaining)
 
@@ -247,7 +247,8 @@ class Submissions:
         self, org_id: str, submission_id: uuid.UUID, actor: Actor, *, upheld: bool, resolution: str
     ) -> Submission:
         """Decide an appeal: ``upheld`` accepts the take (and pays its points), otherwise it stays rejected.
-        The linked complaint is closed with the same resolution text."""
+        The linked complaint is closed with the same resolution text, unless the complaints desk
+        already closed it."""
         sub = await self.get(submission_id)
         if (
             sub.org_id != org_id
@@ -256,8 +257,12 @@ class Submissions:
             or self.desk is None
         ):
             raise SubmissionError("this take has no open appeal")
+        if not resolution.strip():
+            raise SubmissionError("say what was decided")
         try:
-            await self.desk.resolve(org_id, sub.appeal_complaint_id, actor, resolution)
+            complaint = await self.desk.get(org_id, sub.appeal_complaint_id)
+            if complaint.closed_at is None:
+                await self.desk.resolve(org_id, complaint.id, actor, resolution)
         except (CmsError, LookupError) as e:
             raise SubmissionError(str(e)) from e
         sub.decided_at = self.now()
