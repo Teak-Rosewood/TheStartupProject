@@ -67,6 +67,8 @@ def build_router(
         async def card(item_id: str, lang: str) -> dict[str, str]:
             """The storage key of the card (rendered on first request). Serve the object from your
             bucket or CDN; the key changes when the item's text does."""
+            if lang not in languages:  # anyone can call this: never one card per made-up code
+                raise HTTPException(404, "not found")
             return {
                 "key": await get_or_render(store, await find(item_id), lang, site_name=publication)
             }

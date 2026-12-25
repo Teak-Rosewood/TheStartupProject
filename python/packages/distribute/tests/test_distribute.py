@@ -348,3 +348,7 @@ async def test_public_routes():
         assert (await c.get("/distribute/social-copy/nope/hi")).status_code == 404
         key = (await c.get("/distribute/card/r1/hi")).json()["key"]
         assert key in store.objs
+        # a language the site does not have draws and stores nothing
+        before = set(store.objs)
+        assert (await c.get("/distribute/card/r1/zz")).status_code == 404
+        assert set(store.objs) == before

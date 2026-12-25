@@ -4,6 +4,7 @@ draw Devanagari without it rather than produce broken letters."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import re
@@ -94,5 +95,6 @@ async def get_or_render(store: Any, item: Item, lang: str, *, site_name: str = "
     """The storage key of the card, rendering and saving it the first time."""
     key = card_key(item, lang, site_name)
     if await store.head(key) is None:
-        await store.write(key, render_card(item, lang, site_name=site_name), "image/png")
+        png = await asyncio.to_thread(render_card, item, lang, site_name=site_name)
+        await store.write(key, png, "image/png")
     return key

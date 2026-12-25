@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- The public share card route answers only for the site's languages. Any other code rendered and stored a new image each time.
 - AI batches: a timeout, rate limit or provider error no longer marks a batch failed for good; it is collected on a later run. Tool calls are kept in batch results ([#186](https://github.com/Teak-Rosewood/TheStartupProject/issues/186)).
 - AI gateway: request bodies with `capability`, `abort_signal`, `response_schema` or a bad `cache`/`documents` value are a 400, not a 500; a streamed tool call is charged when the provider sends no usage; and pictures are no longer counted as prompt text ([#185](https://github.com/Teak-Rosewood/TheStartupProject/issues/185)).
 - AI client failover: a bad or unpaid key was retried while the next key and provider waited; one refused request benched its model for ten minutes and came back as a 503; a stream that failed retried the same route without end, or repeated what it had sent; successful calls were never counted, so rate limits were not applied; streamed requests skipped `documents` handling; and `Retry-After` was ignored ([#184](https://github.com/Teak-Rosewood/TheStartupProject/issues/184)).
