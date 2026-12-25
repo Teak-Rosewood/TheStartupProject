@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
@@ -36,6 +37,7 @@ class CrawlSource(Base):
     )  # active | paused | error | deleting
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str | None] = mapped_column(Text)
+    last_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # what the last plan did
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_crawl_sources_org", "org_id"),)
@@ -60,6 +62,10 @@ class CrawlPage(Base):
     http_status: Mapped[int | None] = mapped_column(Integer)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     vector_document_id: Mapped[str | None] = mapped_column(Text)
+    sitemap_lastmod: Mapped[str | None] = mapped_column(Text)  # lastmod when last fetched
+    lastmod_seen: Mapped[str | None] = mapped_column(Text)  # lastmod the sitemap gave since
+    change: Mapped[str | None] = mapped_column(Text)  # new | changed | unchanged | gone
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         UniqueConstraint("source_id", "url", name="uq_crawl_pages_source_url"),
