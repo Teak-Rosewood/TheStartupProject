@@ -141,6 +141,7 @@ See [CMS](modules/cms.md).
 | `CMS_COMPLAINT_LEVELS` | `desk:30,chief:15,ombudsman:15` | Escalation levels and their days. |
 | `CMS_COMPLAINT_CATEGORIES` | from the module | Comma separated complaint categories. |
 | `CMS_TRANSLATE_MODEL` | `auto` | Model for drafted translations. |
+| `CMS_TEMPLATES_FILE` | none | A JSON file of story templates by type: the blocks a story starts with and the ones it must have before it is submitted for review. |
 | `CMS_AUTO_TRANSLATE` | off | Comma separated languages the scheduled job drafts for items that lack them. |
 | `CMS_AUTO_TRANSLATE_LIMIT` | `10` | Items translated per run. |
 | `PAYWALL_SECRET` | none | Signs paywall meters; turns on the [paywall](modules/paywall.md). |

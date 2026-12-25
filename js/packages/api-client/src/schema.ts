@@ -235,6 +235,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create From Template
+         * @description A new item whose first version already has the type's blocks in place.
+         */
+        post: operations["create_from_template_api_cms_items_from_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}": {
         parameters: {
             query?: never;
@@ -541,6 +561,26 @@ export interface paths {
         };
         /** Read Version */
         get: operations["read_version_api_cms_items__item_id__versions__version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The story templates: which blocks each type has and which must be filled in to submit.
+         */
+        get: operations["list_templates_api_cms_templates_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3417,6 +3457,23 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** FromTemplateBody */
+        FromTemplateBody: {
+            /**
+             * Primary Lang
+             * @default en
+             */
+            primary_lang?: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+            /** Type */
+            type: string;
+        };
         /** FunctionCall */
         FunctionCall: {
             /** Arguments */
@@ -5022,6 +5079,31 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** TemplateBlockOut */
+        TemplateBlockOut: {
+            /** Label */
+            label: string;
+            /** Max */
+            max: number | null;
+            /** Placeholder */
+            placeholder: {
+                [key: string]: unknown;
+            };
+            /** Required */
+            required: boolean;
+            /** Type */
+            type: string;
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Blocks */
+            blocks: components["schemas"]["TemplateBlockOut"][];
+            /**
+             * Type
+             * @description The story type this template is for
+             */
+            type: string;
+        };
         /** TextBody */
         TextBody: {
             /** Text */
@@ -5893,6 +5975,41 @@ export interface operations {
             };
         };
     };
+    create_from_template_api_cms_items_from_template_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FromTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_api_cms_items__item_id__get: {
         parameters: {
             query?: never;
@@ -6483,6 +6600,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_api_cms_templates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
                 };
             };
             /** @description Validation Error */

@@ -103,3 +103,7 @@ Rollback: migration `cms_0003` only adds `cms_complaints`, `cms_complaint_events
 ## Not built yet
 
 Captcha provider wiring beyond `tsp.growth.Captcha`, SMS notices for staff, and per-organization complaint settings (the sample app uses one set for all).
+
+## Story templates
+
+`Templates` holds a skeleton of blocks per story type: each `BlockSpec(type, required=True, max=None, placeholder={...}, label="")`. `CmsService(templates=...)` does two things with it: `start_from_template(org, type, slug, created_by, title=)` creates the item with a first version that already has the type's blocks, and `submit` refuses a story whose required blocks are missing or empty (or that has more of a block type than its `max`), with a message that names them, such as `the recipe template is not met: the intro is required and empty`. A block counts as filled when it has text, a caption, an image source, list items or similar; a type with no template has no rules. Routes: `GET /cms/templates` (editors) and `POST /cms/items/from-template` (same body as creating an item, plus `title`). The sample API reads templates from the JSON file named by `CMS_TEMPLATES_FILE` (`load_templates`: `{"recipe": {"blocks": [{"type": "paragraph", "label": "the intro", "placeholder": {"text": ""}}, {"type": "list", "max": 1}]}}`).

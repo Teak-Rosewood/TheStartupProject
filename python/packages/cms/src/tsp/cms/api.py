@@ -34,6 +34,23 @@ class ItemBody(BaseModel):
     primary_lang: str = "en"
 
 
+class TemplateBlockOut(BaseModel):
+    type: str
+    required: bool
+    max: int | None
+    label: str
+    placeholder: dict[str, Any]
+
+
+class TemplateOut(BaseModel):
+    type: str = Field(description="The story type this template is for")
+    blocks: list[TemplateBlockOut]
+
+
+class FromTemplateBody(ItemBody):
+    title: str = Field(default="", max_length=300)
+
+
 class TopicsBody(BaseModel):
     topics: list[str] = Field(max_length=50)
 
@@ -348,6 +365,20 @@ def _summary(v: Version) -> VersionSummary:
     )
 
 
+def _template(story_type: str, templates: Any) -> TemplateOut:
+    t = templates.get(story_type)
+    return TemplateOut(
+        type=story_type,
+        blocks=[
+            TemplateBlockOut(
+                type=b.type, required=b.required, max=b.max, label=b.name,
+                placeholder=dict(b.placeholder),
+            )
+            for b in (t.blocks if t else ())
+        ],
+    )  # fmt: skip
+
+
 def _version(v: Version) -> VersionOut:
     return VersionOut(
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind,
@@ -412,6 +443,30 @@ def build_router(
                 )
             )
         )
+
+    @r.post("/items/from-template", status_code=201)
+    async def create_from_template(
+        body: FromTemplateBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionOut:
+        """A new item whose first version already has the type's blocks in place."""
+        need(p, "editor")
+        _, v = await call(
+            service_factory(s).start_from_template(
+                p.org_id, body.type, body.slug, p.sub, title=body.title, lang=body.primary_lang
+            )
+        )
+        return _version(v)
+
+    @r.get("/templates")
+    async def list_templates(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[TemplateOut]:
+        """The story templates: which blocks each type has and which must be filled in to submit."""
+        need(p, "editor")
+        t = service_factory(s).templates
+        return [_template(k, t) for k in t.types()]
 
     def can_read(p: Principal) -> None:
         if not p.roles & {"editor", "reviewer"}:

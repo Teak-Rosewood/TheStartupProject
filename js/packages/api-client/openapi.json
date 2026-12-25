@@ -2459,6 +2459,38 @@
         "title": "FileOut",
         "type": "object"
       },
+      "FromTemplateBody": {
+        "properties": {
+          "primary_lang": {
+            "default": "en",
+            "title": "Primary Lang",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "slug"
+        ],
+        "title": "FromTemplateBody",
+        "type": "object"
+      },
       "FunctionCall": {
         "properties": {
           "arguments": {
@@ -6515,6 +6547,69 @@
         "title": "SubmitBody",
         "type": "object"
       },
+      "TemplateBlockOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "placeholder": {
+            "additionalProperties": true,
+            "title": "Placeholder",
+            "type": "object"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "required",
+          "max",
+          "label",
+          "placeholder"
+        ],
+        "title": "TemplateBlockOut",
+        "type": "object"
+      },
+      "TemplateOut": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateBlockOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "type": {
+            "description": "The story type this template is for",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "blocks"
+        ],
+        "title": "TemplateOut",
+        "type": "object"
+      },
       "TextBody": {
         "properties": {
           "text": {
@@ -8289,6 +8384,63 @@
         "summary": "Create"
       }
     },
+    "/api/cms/items/from-template": {
+      "post": {
+        "description": "A new item whose first version already has the type's blocks in place.",
+        "operationId": "create_from_template_api_cms_items_from_template_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create From Template"
+      }
+    },
     "/api/cms/items/{item_id}": {
       "get": {
         "operationId": "read_api_cms_items__item_id__get",
@@ -9395,6 +9547,57 @@
           }
         },
         "summary": "Read Version"
+      }
+    },
+    "/api/cms/templates": {
+      "get": {
+        "description": "The story templates: which blocks each type has and which must be filled in to submit.",
+        "operationId": "list_templates_api_cms_templates_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response List Templates Api Cms Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Templates"
       }
     },
     "/api/cms/windows": {

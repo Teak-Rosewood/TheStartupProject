@@ -19,6 +19,7 @@ from tsp.db import rescope_all_orgs, rescope_org
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
 from .lifecycle import KINDS, LifecycleConfig, is_refreshable
 from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+from .templates import Templates
 
 log = logging.getLogger(__name__)
 
@@ -118,6 +119,7 @@ class CmsService:
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
         on_change: OnChange | None = None,
+        templates: Templates | None = None,
     ):
         self.s = session
         self.checks = checks or default_registry()
@@ -126,6 +128,7 @@ class CmsService:
         self.lifecycle = lifecycle or LifecycleConfig()
         self.notify_review_due = notify_review_due
         self.on_change = on_change
+        self.templates = templates or Templates()
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -395,6 +398,29 @@ class CmsService:
         await self.s.flush()
         return item
 
+    async def start_from_template(
+        self,
+        org_id: str,
+        type: str,
+        slug: str,
+        created_by: str | None = None,
+        *,
+        title: str = "",
+        lang: str = "en",
+    ) -> tuple[Item, Version]:
+        """Create an item and save its first version from the type's skeleton, so the editor
+        opens it with every block in place. A type with no template starts empty."""
+        item = await self.create(org_id, type, slug, created_by, primary_lang=lang)
+        v = await self.save_version(
+            org_id,
+            item.id,
+            lang,
+            title=title,
+            body=self.templates.skeleton(type),
+            created_by=created_by,
+        )
+        return item, v
+
     async def set_topics(
         self, org_id: str, item_id: uuid.UUID, topics: Sequence[str], actor: Actor
     ) -> Item:
@@ -651,6 +677,10 @@ class CmsService:
         if item.state == "published" and item.current_version_id == item.published_version_id:
             raise CmsError("nothing to review: the current version is already published")
         self._need(item, "draft", "published", "unpublished")
+        current = await self.s.get(Version, item.current_version_id)
+        problems = self.templates.problems(item.type, current.body or []) if current else []
+        if problems:
+            raise CmsError(f"the {item.type} template is not met: " + "; ".join(problems))
         item.state = "in_review"
         await self._audit(item, "submit", actor, version=str(item.current_version_id))
         return item
