@@ -44,3 +44,40 @@ async def test_sample_corpus_is_found_by_the_pipeline(db, embedder):
     scores = await evaluate(search, questions, k=5)
     # a crude word-hash embedder is enough for the right recipe to come back almost always
     assert scores.recall_at_k >= 0.85 and scores.mrr >= 0.6, scores
+
+
+def fake_search(answers):
+    async def search(q, k):
+        return [{"title": t, "content": c} for t, c in answers[q]][:k]
+
+    return search
+
+
+async def test_chunk_level_labels_and_several_expected_documents():
+    search = fake_search(
+        {
+            "q1": [("Act", "Section 3 appointments"), ("Act", "Section 4 qualifications citizen")],
+            "q2": [("Other", "Section 4 qualifications"), ("Act", "Section 9")],
+            "q3": [("A", "x"), ("B", "y")],
+        }
+    )
+    qs = [
+        {"question": "q1", "expected": "Act", "expected_text": "section 4", "tags": ["law"]},
+        {"question": "q2", "expected": "Act", "expected_text": ["Section 4"], "tags": ["law"]},
+        {"question": "q3", "expected": ["B", "C"], "tags": ["misc"]},
+    ]
+    s = await evaluate(search, qs, k=2)
+    # q1 found at chunk rank 2, q2 wrong document so a miss, q3 found at rank 2
+    assert s.recall_at_k == pytest.approx(2 / 3) and s.mrr == pytest.approx((0.5 + 0 + 0.5) / 3)
+    assert [m.question for m in s.misses] == ["q2"] and s.misses[0].got == ("Other", "Act")
+    assert s.by_tag["law"].questions == 2 and s.by_tag["law"].recall_at_k == 0.5
+    assert s.by_tag["misc"].recall_at_k == 1.0 and s.by_tag["misc"].misses == ()
+
+
+async def test_ndcg_rewards_finding_every_expected_passage_high():
+    perfect = fake_search({"q": [("A", "x"), ("B", "y"), ("C", "z")]})
+    low = fake_search({"q": [("C", "z"), ("A", "x"), ("B", "y")]})
+    q = [{"question": "q", "expected": ["A", "B"]}]
+    best, worse = await evaluate(perfect, q, k=3), await evaluate(low, q, k=3)
+    assert best.ndcg_at_k == pytest.approx(1.0) and 0 < worse.ndcg_at_k < 1.0
+    assert (await evaluate(fake_search({"q": []}), q, k=3)).ndcg_at_k == 0.0

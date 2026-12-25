@@ -51,6 +51,7 @@ Upgrading from 0.3.0:
 - [Troubleshooting and FAQ](docs/faq.md): test, database, merge and deploy questions with pointers.
 - Tutorial [build your first module](docs/tutorials/first-module.md); a test builds the module from the page's code blocks, migrates a scratch database and runs the page's test.
 - Engage: hourly poll snapshots and a public chart-data route (`GET /public/engage/polls/{id}/history`, `engage_0004`, job `engage.snapshot_polls`).
+- `tsp-vector eval`: nDCG, per-tag scores, passage-level labels (`expected_text`), several expected documents and `--show-misses`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
