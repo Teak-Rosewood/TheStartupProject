@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Gemini (#204): system prompts are now sent (they were dropped), and streaming returns text, the finish reason and token counts.
 - Secrets no longer reach logs and traces (#203): the Gemini provider sends its API key in a header instead of the URL, httpx request logging is off below WARNING (webhook addresses often carry their secret), traces record no path for webhook calls, and database errors no longer include the row values. Rotate a Gemini key that was used with logging on.
 - Trend counts from news feeds and trending-search pages are no longer lowered or deleted when items roll off the source between hourly collections.
 - The data export and account deletion now cover a person's waitlist signup, linked analytics events and referral code. Apps that build their own wiring register `tsp.growth.compliance.register_with_compliance`.

@@ -7,6 +7,23 @@ import httpx
 from .base import BaseProvider, ProviderHttpError, build_error
 
 
+def _finish_reason(reason: str | None) -> str:
+    if reason == "MAX_TOKENS":
+        return "length"
+    if reason in ("SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"):
+        return "content_filter"
+    return "stop"
+
+
+def _usage(data: dict[str, Any]) -> dict[str, int]:
+    usage = data.get("usageMetadata", {})
+    return {
+        "prompt_tokens": usage.get("promptTokenCount", 0),
+        "completion_tokens": usage.get("candidatesTokenCount", 0),
+        "total_tokens": usage.get("totalTokenCount", 0),
+    }
+
+
 class GoogleProvider(BaseProvider):
     """Google Gemini API adapter."""
 
@@ -36,11 +53,9 @@ class GoogleProvider(BaseProvider):
     ) -> dict[str, Any]:
         """Convert to Gemini API format."""
         contents = []
+        system: list[dict[str, str]] = []
         for msg in messages:
             role = msg.get("role", "")
-            if role == "system":
-                continue  # System instructions handled separately
-            role = "model" if role == "assistant" else "user"
             content = msg.get("content", "")
             if isinstance(content, list):
                 # Handle multimodal - simplify for now
@@ -51,12 +66,18 @@ class GoogleProvider(BaseProvider):
                 content = parts
             else:
                 content = [{"text": content}]
+            if role == "system":  # Gemini takes these apart from the conversation
+                system.extend(content)
+                continue
+            role = "model" if role == "assistant" else "user"
             contents.append({"role": role, "parts": content})
 
         payload: dict[str, Any] = {
             "contents": contents,
             "generationConfig": {},
         }
+        if system:
+            payload["systemInstruction"] = {"parts": system}
         if "temperature" in options:
             payload["generationConfig"]["temperature"] = options["temperature"]
         if "top_p" in options:
@@ -88,7 +109,7 @@ class GoogleProvider(BaseProvider):
             raise build_error(
                 resp.status_code,
                 resp.text,
-                resp.json() if resp.headers.get("content-type") == "application/json" else None,
+                resp.json() if "application/json" in resp.headers.get("content-type", "") else None,
             )
 
         data = resp.json()
@@ -103,40 +124,54 @@ class GoogleProvider(BaseProvider):
     ) -> AsyncGenerator[dict[str, Any]]:
         options = options or {}
         payload = self._build_payload(messages, model_id, options)
-        payload["generationConfig"]["stream"] = True
         url = f"/models/{model_id}:streamGenerateContent"
 
         try:
             async with self._http.stream(
-                "POST", url, json=payload, headers=self._auth(api_key)
+                "POST",
+                url,
+                params={"alt": "sse"},  # without it the reply is one JSON array
+                json=payload,
+                headers=self._auth(api_key),
             ) as resp:
                 if resp.status_code >= 400:
                     body = await resp.aread()
                     raise build_error(resp.status_code, body.decode())
                 async for line in resp.aiter_lines():
-                    if line.strip():
-                        try:
-                            data = json.loads(line)
-                            for candidate in data.get("candidates", []):
-                                for part in candidate.get("content", {}).get("parts", []):
-                                    text = part.get("text", "")
-                                    if text:
-                                        yield {
-                                            "id": f"chatcmpl-{model_id}",
-                                            "object": "chat.completion.chunk",
-                                            "model": model_id,
-                                            "choices": [
-                                                {
-                                                    "index": 0,
-                                                    "delta": {"content": text},
-                                                    "finish_reason": None,
-                                                }
-                                            ],
-                                        }
-                        except json.JSONDecodeError:
-                            continue
+                    if not line.startswith("data:"):
+                        continue
+                    try:
+                        data = json.loads(line[5:])
+                    except json.JSONDecodeError:
+                        continue
+                    chunk = self._to_chunk(data, model_id)
+                    if chunk:
+                        yield chunk
         except httpx.RequestError as e:
             raise ProviderHttpError(f"Request failed: {e}")
+
+    def _to_chunk(self, data: dict[str, Any], model_id: str) -> dict[str, Any] | None:
+        """One streamed reply as an OpenAI chunk; None when it has neither text nor an end."""
+        candidate = (data.get("candidates") or [{}])[0]
+        text = "".join(p.get("text", "") for p in candidate.get("content", {}).get("parts", []))
+        finish = candidate.get("finishReason")
+        if not text and not finish:
+            return None
+        chunk: dict[str, Any] = {
+            "id": f"chatcmpl-{model_id}",
+            "object": "chat.completion.chunk",
+            "model": model_id,
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"content": text},
+                    "finish_reason": _finish_reason(finish) if finish else None,
+                }
+            ],
+        }
+        if finish:  # the token counts are running totals, complete on the last reply
+            chunk["usage"] = _usage(data)
+        return chunk
 
     def _to_openai_format(self, data: dict[str, Any], model_id: str) -> dict[str, Any]:
         content = ""
@@ -144,7 +179,7 @@ class GoogleProvider(BaseProvider):
             for part in candidate.get("content", {}).get("parts", []):
                 content += part.get("text", "")
 
-        usage = data.get("usageMetadata", {})
+        candidates = data.get("candidates") or [{}]
         return {
             "id": f"chatcmpl-{model_id}",
             "object": "chat.completion",
@@ -153,14 +188,10 @@ class GoogleProvider(BaseProvider):
                 {
                     "index": 0,
                     "message": {"role": "assistant", "content": content},
-                    "finish_reason": "stop",
+                    "finish_reason": _finish_reason(candidates[0].get("finishReason")),
                 }
             ],
-            "usage": {
-                "prompt_tokens": usage.get("promptTokenCount", 0),
-                "completion_tokens": usage.get("candidatesTokenCount", 0),
-                "total_tokens": usage.get("totalTokenCount", 0),
-            },
+            "usage": _usage(data),
         }
 
     async def embedding(

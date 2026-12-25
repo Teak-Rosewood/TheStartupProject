@@ -391,3 +391,66 @@ async def test_google_never_puts_the_api_key_in_the_url():
     assert len(seen) == 4
     assert all("secret-key" not in url and key == "secret-key" for url, key in seen)
     await p.close()
+
+
+def _google(handler) -> GoogleProvider:
+    p = GoogleProvider()
+    p._http = httpx.AsyncClient(
+        base_url="https://generativelanguage.googleapis.com/v1beta", transport=mock(handler)
+    )
+    return p
+
+
+async def test_google_sends_the_system_prompt():
+    seen = {}
+
+    def handler(req):
+        seen.update(json.loads(req.content))
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+        )
+
+    p = _google(handler)
+    out = await p.chat_completion(
+        "gk",
+        [{"role": "system", "content": "Answer in Hindi."}, {"role": "user", "content": "hi"}],
+        "gemini-test",
+    )
+    assert seen["systemInstruction"] == {"parts": [{"text": "Answer in Hindi."}]}
+    assert seen["contents"] == [{"role": "user", "parts": [{"text": "hi"}]}]
+    assert out["choices"][0]["finish_reason"] == "stop"
+    await p.close()
+
+
+async def test_google_streams_text_with_usage_at_the_end():
+    seen = {}
+    replies = [
+        {"candidates": [{"content": {"parts": [{"text": "Hel"}]}}]},
+        {
+            "candidates": [{"content": {"parts": [{"text": "lo"}]}, "finishReason": "MAX_TOKENS"}],
+            "usageMetadata": {
+                "promptTokenCount": 3,
+                "candidatesTokenCount": 2,
+                "totalTokenCount": 5,
+            },
+        },
+    ]
+
+    def handler(req):
+        seen.update(alt=req.url.params.get("alt"), body=json.loads(req.content))
+        sse = "".join(f"data: {json.dumps(r)}\r\n\r\n" for r in replies)
+        return httpx.Response(200, content=sse.encode())
+
+    p = _google(handler)
+    chunks = [
+        c
+        async for c in p.stream_chat_completion(
+            "gk", [{"role": "user", "content": "hi"}], "gemini-test"
+        )
+    ]
+    assert seen["alt"] == "sse" and "stream" not in seen["body"]["generationConfig"]
+    assert [c["choices"][0]["delta"]["content"] for c in chunks] == ["Hel", "lo"]
+    assert chunks[-1]["choices"][0]["finish_reason"] == "length"
+    assert chunks[-1]["usage"]["total_tokens"] == 5 and "usage" not in chunks[0]
+    await p.close()
