@@ -466,3 +466,16 @@ async def test_the_scheduled_poll_job_run_by_the_worker_suppresses(db, notifier,
         assert (job.status, job.last_error) == ("done", None)
         assert (await s.get(Suppression, "c@example.com")).reason == "complaint"
     assert deleted == ["h1"]
+
+
+async def test_the_chosen_language_is_kept_until_another_is_chosen(db, notifier):
+    async with db.session() as s:
+        await notifier.set_marketing(s, "Fan@Example.com", True, lang="hi")
+        await notifier.set_marketing(s, "fan@example.com", True)  # no language given: keeps it
+    async with db.session() as s:
+        pref = await s.get(EmailPreference, "fan@example.com")
+        assert pref is not None and pref.lang == "hi"
+        await notifier.set_marketing(s, "fan@example.com", True, lang="en")
+    async with db.session() as s:
+        pref = await s.get(EmailPreference, "fan@example.com")
+        assert pref is not None and pref.lang == "en"

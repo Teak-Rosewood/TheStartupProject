@@ -54,6 +54,7 @@ class EmailPreference(Base):
 
     email: Mapped[str] = mapped_column(Text, primary_key=True)
     marketing: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    lang: Mapped[str | None] = mapped_column(Text)  # the reader's language, if they chose one
     updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
 
 

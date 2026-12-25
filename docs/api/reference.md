@@ -2951,6 +2951,7 @@ Required when the item is already published: what changed, for readers.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `email` | string or null | yes | The account's verified email, if it has one |
+| `lang` | string or null | no | Language chosen for marketing mail |
 | `marketing` | boolean | yes |  |
 
 ### EmbeddingData
@@ -3697,6 +3698,7 @@ One poll the reader answered, with any publisher.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `lang` | string or null | no | Language for marketing mail; left out, the stored choice stays; at most 16 characters; matches `^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$` |
 | `marketing` | boolean | yes |  |
 
 ### PresignedPost
