@@ -66,7 +66,10 @@ def in_scope(seed_url: str, include: list[str], exclude: list[str], url: str) ->
 def _same_site(seed_url: str, final_url: str) -> bool:
     """Whether a redirect stayed on the seed's host. ``www.`` is ignored: sites move between the
     two forms."""
-    seed, final = (urlsplit(u).hostname or "" for u in (seed_url, final_url))
+    # normalise() first: a redirect may name the same host in Unicode or with a trailing dot.
+    seed, final = (urlsplit(try_normalise(u) or "").hostname for u in (seed_url, final_url))
+    if not seed or not final:
+        return False
     return seed.removeprefix("www.") == final.removeprefix("www.")
 
 

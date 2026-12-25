@@ -232,3 +232,4 @@ def test_a_redirect_between_www_forms_stays_on_the_site():
     assert _same_site("https://www.example.com/", "https://example.com/")
     assert not _same_site("https://example.com/", "https://example.com.evil.test/")
     assert not _same_site("https://example.com/", "https://other.test/")
+    assert _same_site("https://xn--mnchen-3ya.de/", "https://M\u00fcnchen.de./x")
