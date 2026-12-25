@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -150,6 +150,28 @@ class QueuedSubmission(BaseModel):
     body: str
     reasons: list[Any] = Field(description="Why moderation held it for review")
     scores: dict[str, Any] = Field(description="The moderation scores, by category")
+
+
+class ModeratorRow(BaseModel):
+    sub: str = Field(description="The reviewer's subject id")
+    reviews: int
+    accepted: int
+    rejected: int
+    appeals: int = Field(description="Appeals this person decided")
+    upheld: int = Field(description="Of those, decided for the reader")
+
+
+class ModerationStats(BaseModel):
+    waiting: int = Field(description="Takes held for a person")
+    oldest_waiting_seconds: float | None
+    open_appeals: int
+    decided_reviews: int
+    median_seconds_to_decide: float | None = Field(
+        description="From the take being sent to a person deciding it"
+    )
+    appeals_decided: int
+    overturn_rate: float | None = Field(description="Share of decided appeals that were upheld")
+    moderators: list[ModeratorRow]
 
 
 class AppealedSubmission(BaseModel):
@@ -511,6 +533,16 @@ def build_submissions_router(
                 )
                 for x in await submissions_factory(s).review_queue(p.org_id)
             ]
+
+        @r.get("/staff/moderation-stats")
+        async def moderation_stats(
+            days: int | None = Query(default=None, ge=1, le=3650),
+            p: Principal = Depends(principal),
+            s: AsyncSession = Depends(session),
+        ) -> ModerationStats:
+            staff(p)
+            since = datetime.now(UTC) - timedelta(days=days) if days else None
+            return ModerationStats(**await submissions_factory(s).moderator_stats(p.org_id, since))
 
         @r.get("/staff/appeals")
         async def appeals(

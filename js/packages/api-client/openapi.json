@@ -4149,6 +4149,122 @@
         "title": "ModelUsage",
         "type": "object"
       },
+      "ModerationStats": {
+        "properties": {
+          "appeals_decided": {
+            "title": "Appeals Decided",
+            "type": "integer"
+          },
+          "decided_reviews": {
+            "title": "Decided Reviews",
+            "type": "integer"
+          },
+          "median_seconds_to_decide": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the take being sent to a person deciding it",
+            "title": "Median Seconds To Decide"
+          },
+          "moderators": {
+            "items": {
+              "$ref": "#/components/schemas/ModeratorRow"
+            },
+            "title": "Moderators",
+            "type": "array"
+          },
+          "oldest_waiting_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Waiting Seconds"
+          },
+          "open_appeals": {
+            "title": "Open Appeals",
+            "type": "integer"
+          },
+          "overturn_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of decided appeals that were upheld",
+            "title": "Overturn Rate"
+          },
+          "waiting": {
+            "description": "Takes held for a person",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "oldest_waiting_seconds",
+          "open_appeals",
+          "decided_reviews",
+          "median_seconds_to_decide",
+          "appeals_decided",
+          "overturn_rate",
+          "moderators"
+        ],
+        "title": "ModerationStats",
+        "type": "object"
+      },
+      "ModeratorRow": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "appeals": {
+            "description": "Appeals this person decided",
+            "title": "Appeals",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "sub": {
+            "description": "The reviewer's subject id",
+            "title": "Sub",
+            "type": "string"
+          },
+          "upheld": {
+            "description": "Of those, decided for the reader",
+            "title": "Upheld",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sub",
+          "reviews",
+          "accepted",
+          "rejected",
+          "appeals",
+          "upheld"
+        ],
+        "title": "ModeratorRow",
+        "type": "object"
+      },
       "MonthCount": {
         "properties": {
           "count": {
@@ -11281,6 +11397,70 @@
           }
         },
         "summary": "Appeals"
+      }
+    },
+    "/api/engage/staff/moderation-stats": {
+      "get": {
+        "operationId": "moderation_stats_api_engage_staff_moderation_stats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Moderation Stats"
       }
     },
     "/api/engage/staff/polls": {

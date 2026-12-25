@@ -26,7 +26,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/billing](#apibilling) (1)
 - [/api/cms](#apicms) (42)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (16)
+- [/api/engage](#apiengage) (17)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -832,6 +832,7 @@ Also the RFC 8058 one-click target mail clients POST to.
 - [GET /api/engage/public/items/{item_id}/submissions](#get-apiengagepublicitemsitem_idsubmissions)
 - [POST /api/engage/receipts/{item_id}/ping](#post-apiengagereceiptsitem_idping)
 - [GET /api/engage/staff/appeals](#get-apiengagestaffappeals)
+- [GET /api/engage/staff/moderation-stats](#get-apiengagestaffmoderation-stats)
 - [POST /api/engage/staff/polls](#post-apiengagestaffpolls)
 - [GET /api/engage/staff/review-queue](#get-apiengagestaffreview-queue)
 - [POST /api/engage/staff/submissions/{submission_id}/appeal](#post-apiengagestaffsubmissionssubmission_idappeal)
@@ -987,6 +988,20 @@ Request body (required): `application/json`: [PingBody](#pingbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: array of [AppealedSubmission](#appealedsubmission) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/engage/staff/moderation-stats
+
+**Moderation Stats**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `days` | query | integer or null | no | at least 1; at most 3650 |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ModerationStats](#moderationstats) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### POST /api/engage/staff/polls
@@ -3739,6 +3754,30 @@ Answer of ``GET /v1/models``, in the OpenAI shape.
 | `requests` | integer | yes |  |
 | `tokens_in` | integer | no | default `0` |
 | `tokens_out` | integer | no | default `0` |
+
+### ModerationStats
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `appeals_decided` | integer | yes |  |
+| `decided_reviews` | integer | yes |  |
+| `median_seconds_to_decide` | number or null | yes | From the take being sent to a person deciding it |
+| `moderators` | array of [ModeratorRow](#moderatorrow) | yes |  |
+| `oldest_waiting_seconds` | number or null | yes |  |
+| `open_appeals` | integer | yes |  |
+| `overturn_rate` | number or null | yes | Share of decided appeals that were upheld |
+| `waiting` | integer | yes | Takes held for a person |
+
+### ModeratorRow
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accepted` | integer | yes |  |
+| `appeals` | integer | yes | Appeals this person decided |
+| `rejected` | integer | yes |  |
+| `reviews` | integer | yes |  |
+| `sub` | string | yes | The reviewer's subject id |
+| `upheld` | integer | yes | Of those, decided for the reader |
 
 ### MonthCount
 

@@ -950,6 +950,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/engage/staff/moderation-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Moderation Stats */
+        get: operations["moderation_stats_api_engage_staff_moderation_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/engage/staff/polls": {
         parameters: {
             query?: never;
@@ -4271,6 +4288,58 @@ export interface components {
              * @default 0
              */
             tokens_out?: number;
+        };
+        /** ModerationStats */
+        ModerationStats: {
+            /** Appeals Decided */
+            appeals_decided: number;
+            /** Decided Reviews */
+            decided_reviews: number;
+            /**
+             * Median Seconds To Decide
+             * @description From the take being sent to a person deciding it
+             */
+            median_seconds_to_decide: number | null;
+            /** Moderators */
+            moderators: components["schemas"]["ModeratorRow"][];
+            /** Oldest Waiting Seconds */
+            oldest_waiting_seconds: number | null;
+            /** Open Appeals */
+            open_appeals: number;
+            /**
+             * Overturn Rate
+             * @description Share of decided appeals that were upheld
+             */
+            overturn_rate: number | null;
+            /**
+             * Waiting
+             * @description Takes held for a person
+             */
+            waiting: number;
+        };
+        /** ModeratorRow */
+        ModeratorRow: {
+            /** Accepted */
+            accepted: number;
+            /**
+             * Appeals
+             * @description Appeals this person decided
+             */
+            appeals: number;
+            /** Rejected */
+            rejected: number;
+            /** Reviews */
+            reviews: number;
+            /**
+             * Sub
+             * @description The reviewer's subject id
+             */
+            sub: string;
+            /**
+             * Upheld
+             * @description Of those, decided for the reader
+             */
+            upheld: number;
         };
         /** MonthCount */
         MonthCount: {
@@ -7694,6 +7763,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppealedSubmission"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    moderation_stats_api_engage_staff_moderation_stats_get: {
+        parameters: {
+            query?: {
+                days?: number | null;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationStats"];
                 };
             };
             /** @description Validation Error */

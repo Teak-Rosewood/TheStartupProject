@@ -6,10 +6,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
+from tsp.audit.models import AuditLog
 from tsp.cms import CmsError, Complaint, ComplaintsDesk
 from tsp.pipeline import Runner, Workflow
 
@@ -291,6 +292,76 @@ class Submissions:
         )
         await tell(self.on_decided, self.s, sub, "appeal")
         return sub
+
+    # -- moderator stats ---------------------------------------------------------------------------------
+
+    async def moderator_stats(self, org_id: str, since: datetime | None = None) -> dict[str, Any]:
+        """How the human review is going: what is waiting, and what each reviewer decided.
+
+        The counts come from the audit log, joined to this organization's takes so another
+        publisher's staff never show up. ``since`` limits them to decisions from that time on.
+        ``upheld`` counts appeals decided in the reader's favour (the earlier rejection was
+        overturned); ``median_seconds_to_decide`` is take-created to review-decided."""
+        await scope(self.s, org_id)
+        waiting = await self.s.execute(
+            select(func.count(), func.min(Submission.created_at)).where(
+                Submission.org_id == org_id,
+                Submission.status == "pending",
+                Submission.needs_review.is_(True),
+            )
+        )
+        n_wait, oldest = waiting.one()
+        n_appeals = await self.s.scalar(
+            select(func.count()).where(Submission.org_id == org_id, Submission.status == "appealed")
+        )
+        q = (
+            select(AuditLog.actor_sub, AuditLog.action, AuditLog.meta, Submission)
+            .join(Submission, func.cast(Submission.id, Text) == AuditLog.target_id)
+            .where(
+                Submission.org_id == org_id,
+                AuditLog.target_type == "en_submission",
+                AuditLog.action.in_(("engage.submission.review", "engage.submission.appeal")),
+            )
+        )
+        if since is not None:
+            q = q.where(AuditLog.ts >= since)
+        people: dict[str, dict[str, int]] = {}
+        waits: list[float] = []
+        for sub_id, action, meta, sub in (await self.s.execute(q)).tuples():
+            row = people.setdefault(
+                sub_id or "unknown",
+                {"reviews": 0, "accepted": 0, "rejected": 0, "appeals": 0, "upheld": 0},
+            )
+            if action == "engage.submission.review":
+                row["reviews"] += 1
+                row["accepted" if meta.get("accepted") else "rejected"] += 1
+                if sub.decided_at is not None:
+                    waits.append((sub.decided_at - sub.created_at).total_seconds())
+            else:
+                row["appeals"] += 1
+                row["upheld"] += 1 if meta.get("upheld") else 0
+        waits.sort()
+        median = (
+            waits[len(waits) // 2]
+            if len(waits) % 2
+            else ((waits[len(waits) // 2 - 1] + waits[len(waits) // 2]) / 2 if waits else None)
+        )
+        appeals = sum(p["appeals"] for p in people.values())
+        upheld = sum(p["upheld"] for p in people.values())
+        return {
+            "waiting": n_wait,
+            "oldest_waiting_seconds": (
+                max(0.0, (self.now() - oldest).total_seconds()) if oldest else None
+            ),
+            "open_appeals": n_appeals or 0,
+            "decided_reviews": sum(p["reviews"] for p in people.values()),
+            "median_seconds_to_decide": median,
+            "appeals_decided": appeals,
+            "overturn_rate": (upheld / appeals) if appeals else None,
+            "moderators": [
+                {"sub": k, **v} for k, v in sorted(people.items(), key=lambda kv: kv[0])
+            ],
+        }
 
     # -- reading ----------------------------------------------------------------------------------------
 
