@@ -78,7 +78,10 @@ Summarise these reviews of {{product}}:
 ```bash
 DATABASE_URL=... tsp-pipeline prompts push prompts/        # new version only if the text, hint or params changed
 DATABASE_URL=... tsp-pipeline prompts activate reviews.draft 2
+tsp-pipeline prompts check prompts/                        # lint without a database; exits 1 on problems
 ```
+
+Prompts are validated when they are loaded: the body must not be empty, every `{{` or `}}` must belong to a well-formed `{{name}}` variable, and two files must not share a key. An optional front-matter line `variables: product, reviews` declares the variables; when present, the body must use exactly those, so a renamed variable is caught before a run fails with a missing-variable error. `push` and `push_dir` refuse a prompt with problems; `PromptVersion.variables` lists what a version needs.
 
 The first version of a key becomes active; later ones wait for `activate`, so a push never changes production by itself.
 

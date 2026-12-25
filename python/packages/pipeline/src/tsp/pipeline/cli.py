@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None, llm: Any = None) -> int:
     push = pr.add_parser("push", help="load prompts/*.md; a new version only when the body changed")
     push.add_argument("dir")
     push.add_argument("--by", default=os.environ.get("USER"))
+    chk = pr.add_parser("check", help="lint prompts/*.md without a database")
+    chk.add_argument("dir")
     act = pr.add_parser("activate", help="make a version the one workflows use")
     act.add_argument("key")
     act.add_argument("version", type=int)
@@ -42,6 +44,11 @@ def main(argv: list[str] | None = None, llm: Any = None) -> int:
     ev.add_argument("--concurrency", type=int, default=4)
     ev.add_argument("--env-file", default=".env")
     args = p.parse_args(argv)
+    if args.cmd == "prompts" and args.sub == "check":
+        found = PromptRegistry.check_dir(args.dir)
+        for name, problems in found.items():
+            print(f"{name}: " + ("ok" if not problems else "; ".join(problems)))
+        return 1 if any(found.values()) else 0
     if not args.database_url:
         print("set DATABASE_URL or pass --database-url", file=sys.stderr)
         return 2

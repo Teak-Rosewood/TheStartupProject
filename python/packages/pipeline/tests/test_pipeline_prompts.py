@@ -130,3 +130,47 @@ async def test_api_lists_shows_trace_and_resumes_only_own_runs(db, make):
     assert bad.status_code == 409
     ok = c.post(f"/api/pipeline/runs/{run_id}/resume", json={"step": "approve", "data": {"ok": 1}})
     assert ok.status_code == 200
+
+
+def test_variables_are_listed_and_checked_against_the_front_matter():
+    from tsp.pipeline.prompts import validate_prompt, variables_of
+
+    assert variables_of("Hi {{a}} {{ b.c }} {{a}}") == ["a", "b.c"]
+    assert validate_prompt("Hi {{a}}", ["a"]) == []
+    assert validate_prompt("Hi {{a}}") == []  # no list in the front matter: not checked
+    undeclared = validate_prompt("Hi {{a}} {{b}}", ["a"])
+    assert len(undeclared) == 1 and "{{b}}" in undeclared[0]
+    assert "never uses" in validate_prompt("Hi", ["a"])[0]
+    assert validate_prompt("   ") == ["the prompt body is empty"]
+    assert "not part of" in validate_prompt("Hi {{ 1x }} and }}")[0]
+    meta = parse_prompt_file("---\nkey: k\nvariables: a, b\n---\n{{a}}{{b}}")
+    assert meta["variables"] == ["a", "b"]
+    assert parse_prompt_file("---\nkey: k\n---\nx")["variables"] is None
+
+
+def test_check_dir_reports_problems_per_file_and_the_cli_exits_nonzero(tmp_path, capsys):
+    from tsp.pipeline.cli import main
+    from tsp.pipeline.prompts import PromptRegistry
+
+    (tmp_path / "a.md").write_text("---\nkey: a\nvariables: x\n---\nDo {{x}}\n")
+    (tmp_path / "b.md").write_text("---\nkey: b\nvariables: x\n---\nDo {{y}}\n")
+    (tmp_path / "c.md").write_text("no front matter")
+    (tmp_path / "d.md").write_text("---\nkey: a\n---\nDuplicate key\n")
+    found = PromptRegistry.check_dir(tmp_path)
+    assert found["a.md"] == [] and len(found["b.md"]) == 2
+    assert "front matter" in found["c.md"][0] and "also used by a.md" in found["d.md"][0]
+    assert main(["prompts", "check", str(tmp_path)]) == 1
+    assert "a.md: ok" in capsys.readouterr().out
+    for bad in ("b.md", "c.md", "d.md"):
+        (tmp_path / bad).unlink()
+    assert main(["prompts", "check", str(tmp_path)]) == 0
+
+
+async def test_a_prompt_with_problems_is_refused_on_push(db, tmp_path):
+    reg = PromptRegistry()
+    async with db.session() as s:
+        with pytest.raises(ValueError, match="empty"):
+            await reg.push(s, "k", "  ")
+        (tmp_path / "x.md").write_text("---\nkey: x\nvariables: a\n---\nNo variables here\n")
+        with pytest.raises(ValueError, match="x.md.*never uses"):
+            await reg.push_dir(s, tmp_path)
