@@ -10,8 +10,8 @@ Only choices a person made are stored; everything else follows the category's de
 import sqlalchemy as sa
 from alembic import op
 
-revision = "notify_0005"
-down_revision = "notify_0004"
+revision = "notify_0005b"
+down_revision = "notify_0005"
 branch_labels = None
 depends_on = None
 

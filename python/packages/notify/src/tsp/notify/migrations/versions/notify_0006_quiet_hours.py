@@ -1,7 +1,7 @@
 """quiet hours, push batching and the held-push queue
 
 Revision ID: notify_0006
-Revises: notify_0005
+Revises: notify_0005b
 """
 
 import sqlalchemy as sa
@@ -9,7 +9,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "notify_0006"
-down_revision = "notify_0005"
+down_revision = "notify_0005b"
 branch_labels = None
 depends_on = None
 
