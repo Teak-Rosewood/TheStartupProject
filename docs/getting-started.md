@@ -38,6 +38,10 @@ tsp-vector = { git = "https://github.com/Teak-Rosewood/TheStartupProject", tag =
 
 The kit packages they depend on (`tsp-db`, `tsp-jobs`, ...) come from the same tag automatically. To upgrade, change every `tag` together and read the **Breaking** list for each version in between in [CHANGELOG.md](../CHANGELOG.md).
 
+## Try an example
+
+[python/examples](../python/examples/README.md) holds small scripts that run with no database or API key, for example `cd python && uv run python examples/vector_chunk_and_fuse.py`.
+
 ## Add a module
 
 Create `python/packages/<name>/` with `pyproject.toml` (`name = "tsp-<name>"`) and `src/tsp/<name>/`. Do not add `src/tsp/__init__.py`: `tsp` is a namespace package shared by all modules. `uv sync` picks the new package up through the workspace glob.
