@@ -1,0 +1,11 @@
+Subject: Welcome to Acme
+
+Acme
+
+Hi Asha,
+Your account is ready. Get started (https://app.example.com/start).
+Reply to this email if you need a hand.
+
+Acme Pvt Ltd, Bengaluru
+
+Unsubscribe from these emails (https://x.test/u?t=1)
