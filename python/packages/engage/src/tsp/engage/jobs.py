@@ -3,13 +3,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.pipeline.models import Run
 
 from .models import Submission
 from .scope import scope_all
 
 PURGE = "engage.purge_rejected"
+UNSTICK = "engage.queue_unchecked"
+UNCHECKED = "the automatic check did not finish"
 
 
 async def purge_rejected(
@@ -24,11 +27,46 @@ async def purge_rejected(
     return int(res.rowcount or 0)  # type: ignore[attr-defined]
 
 
+async def queue_unchecked(
+    session: AsyncSession, *, after_hours: int = 6, now: datetime | None = None
+) -> int:
+    """Send takes whose automatic check failed, or has not finished after ``after_hours``, to a
+    person. Without this nobody can decide them: the review queue only holds flagged takes."""
+    await scope_all(session)
+    cutoff = (now or datetime.now(UTC)) - timedelta(hours=after_hours)
+    takes = (
+        (
+            await session.execute(
+                select(Submission)
+                .join(Run, Run.id == Submission.run_id)
+                .where(
+                    Submission.status == "pending",
+                    Submission.needs_review.is_(False),
+                    or_(Run.status.in_(("failed", "cancelled")), Run.started_at < cutoff),
+                )
+                .with_for_update(of=Submission, skip_locked=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for take in takes:
+        take.needs_review, take.reasons = True, [UNCHECKED]
+    return len(takes)
+
+
 def register_jobs(registry: Any, *, keep_days: int = 90) -> None:
-    """A daily job that applies the retention schedule to rejected takes."""
+    """A daily job that applies the retention schedule to rejected takes, and an hourly one that
+    queues takes the automatic check left undecided."""
 
     @registry.job(PURGE)
     async def purge(ctx: Any, payload: dict[str, Any]) -> None:
         await purge_rejected(ctx.session, keep_days=keep_days)
 
     registry.schedule("engage-purge", "daily 03:50", PURGE)
+
+    @registry.job(UNSTICK)
+    async def unstick(ctx: Any, payload: dict[str, Any]) -> None:
+        await queue_unchecked(ctx.session)
+
+    registry.schedule("engage-unchecked", "every 1h", UNSTICK)

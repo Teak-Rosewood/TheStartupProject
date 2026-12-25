@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- A reader take whose automatic check failed or never finished now goes to the review queue instead of staying pending for good (#223).
 - Choosing another plan no longer starts a second subscription billed alongside the first: the current one has to be cancelled first (#222).
 - An account awaiting deletion is now refused on payments, uploads, AI, search, reader posts and notifications too, not only on account and webhook routes (#221).
 - Deleting an account that has no email address no longer fails every time (#220).

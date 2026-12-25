@@ -3,7 +3,7 @@
 import asyncio
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -708,3 +708,36 @@ async def test_a_take_sent_twice_at_once_is_refused_not_a_server_error(env, db, 
         await asyncio.sleep(0.5)  # it now waits on the first one's row
     with pytest.raises(SubmissionError, match="just sent"):
         await late
+
+
+async def test_a_take_the_check_never_finished_goes_to_a_person(env, db, clock):
+    from tsp.engage.jobs import queue_unchecked
+
+    await make_eligible(db, clock)
+    async with db.session() as s:
+        await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+
+    async def queued(**kw):
+        async with db.session() as s:
+            moved = await queue_unchecked(s, **kw)
+        async with db.session() as s:
+            waiting = await env.subs(s, clock).review_queue(ORG)
+            return moved, [t.reasons for t in waiting]
+
+    assert await queued() == (0, [])  # the check may still be running
+    later = datetime.now(UTC) + timedelta(hours=7)
+    assert await queued(now=later) == (1, [["the automatic check did not finish"]])
+    assert (await queued(now=later))[0] == 0
+
+
+async def test_a_take_whose_check_failed_is_queued_at_once(env, db, clock):
+    from tsp.engage.jobs import queue_unchecked
+
+    await make_eligible(db, clock)
+    async with db.session() as s:
+        take = await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+        await s.execute(
+            text("update pl_runs set status = 'failed' where id = :id"), {"id": take.run_id}
+        )
+    async with db.session() as s:
+        assert await queue_unchecked(s) == 1
