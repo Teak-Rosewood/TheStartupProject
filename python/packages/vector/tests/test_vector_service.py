@@ -214,7 +214,8 @@ async def test_passage_limit_counts_other_documents_only(db, embedder):
         first = await svc.add_document(s, ORG, "kb", text_="one")
     await svc.ingest(first.id)
     async with as_org(db) as s:  # as when the job is delivered again after a partial failure
-        await s.execute(text("update vector_documents set status = 'pending'"))
+        # The body is cleared only once indexing succeeds, so a redelivered job still has it.
+        await s.execute(text("update vector_documents set status = 'pending', body = 'one'"))
     await svc.ingest(first.id)
     async with db.session() as s:
         second = await svc.add_document(s, ORG, "kb", text_="two")
