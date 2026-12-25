@@ -14605,6 +14605,56 @@
         "summary": "Stories"
       }
     },
+    "/api/public/cms/stories.rss": {
+      "get": {
+        "operationId": "stories_rss_api_public_cms_stories_rss_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/rss+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Rss"
+      }
+    },
     "/api/public/cms/stories/{slug}": {
       "get": {
         "operationId": "story_api_public_cms_stories__slug__get",

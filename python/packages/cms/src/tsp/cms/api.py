@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable
@@ -763,6 +764,33 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
     )
 
 
+# Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
+_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
+def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
+    from email.utils import format_datetime
+    from xml.sax.saxutils import escape
+
+    def clean(value: str) -> str:
+        return escape(_NOT_XML.sub("", value))
+
+    base = base_url.rstrip("/")
+    items = "".join(
+        f"<item><title>{clean(v.title)}</title><link>{clean(f'{base}/{i.slug}')}</link>"
+        f'<guid isPermaLink="false">{i.id}</guid>'
+        + (f"<pubDate>{format_datetime(i.published_at)}</pubDate>" if i.published_at else "")
+        + "".join(f"<category>{clean(t)}</category>" for t in i.topics)
+        + f"<description>{clean(v.summary)}</description></item>"
+        for i, v in stories
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<rss version="2.0"><channel><title>{clean(title)}</title><link>{clean(base_url)}</link>'
+        f"<description>{clean(title)}</description>{items}</channel></rss>"
+    )
+
+
 # A year of 1900 to 2199, so that the end of the month is still a date.
 _MONTH = r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$"
 
@@ -777,6 +805,7 @@ def build_public_router(
     *,
     base_url: str,
     title: str = "Corrections and updates",
+    stories_title: str = "Latest stories",
     service_factory: Callable[[AsyncSession], CmsService] = CmsService,
     access: Callable[..., Any] | None = None,
     preview_blocks: int = 2,
@@ -790,7 +819,8 @@ def build_public_router(
     or narrows them by ``type``, ``topic`` and ``month``; ``GET
     /public/cms/stories/{slug}?lang=`` returns one (its published variant in ``lang`` when there is
     one, else the primary language), and ``.../related`` the stories that share its topics.
-    ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
+    ``GET /public/cms/stories.rss?topic=`` is the newest 30 as a feed (titles and summaries only,
+    linking to ``base_url/slug``). ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
     ``timezone`` (an IANA name). Nothing here writes content.
 
     ``access`` is an optional FastAPI dependency that returns a :data:`StoryCheck`: given the story
@@ -873,6 +903,22 @@ def build_public_router(
         browse_cache(response)
         return PublicStoryPage.model_validate(
             {"stories": [summary(i, v) for i, v in rows], "total": total}
+        )
+
+    @r.get("/stories.rss", response_class=Response, responses=_RSS)
+    async def stories_rss(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        rows, _ = await service_factory(s).list_published(
+            org_of(request), topics=topic or (), limit=30
+        )
+        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
+        return Response(
+            _stories_rss(name, base_url, rows),
+            media_type="application/rss+xml",
+            headers={"Cache-Control": "public, max-age=300"},
         )
 
     @r.get("/stories/{slug}")

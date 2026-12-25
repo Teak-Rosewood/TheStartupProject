@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 162 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -39,7 +39,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (11)
+- [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -2240,6 +2240,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/items/{slug}/corrections.rss](#get-apipubliccmsitemsslugcorrectionsrss)
 - [GET /api/public/cms/months](#get-apipubliccmsmonths)
 - [GET /api/public/cms/stories](#get-apipubliccmsstories)
+- [GET /api/public/cms/stories.rss](#get-apipubliccmsstoriesrss)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
 - [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
 - [GET /api/public/cms/topics](#get-apipubliccmstopics)
@@ -2327,6 +2328,19 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicStoryPage](#publicstorypage) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/stories.rss
+
+**Stories Rss**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `topic` | query | array of string or null | no | at most 20 items |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/rss+xml`: string |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/stories/{slug}

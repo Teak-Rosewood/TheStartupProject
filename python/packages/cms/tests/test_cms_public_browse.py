@@ -1,6 +1,7 @@
 """Finding published stories: search, topics, the month archive and related stories."""
 
 from datetime import UTC, datetime
+from xml.etree import ElementTree
 
 import pytest
 from cms_support import ORG, OTHER
@@ -151,6 +152,39 @@ async def test_related_stories_share_topics_most_first(db, svc, clock, session):
         assert slugs(await c.get("/public/cms/stories/plain/related")) == []
         assert (await c.get("/public/cms/stories/theirs/related")).status_code == 404
         assert (await c.get("/public/cms/stories/nope/related")).status_code == 404
+
+
+async def test_the_stories_feed_is_well_formed_and_carries_no_story_text(db, svc, clock, session):
+    await tagged(svc, clock, "pancakes", "eggs & milk")
+    await tagged(svc, clock, "knives", "tools")
+    odd = await tagged(svc, clock, "odd")
+    await svc.save_version(
+        ORG,
+        odd.id,
+        "en",
+        title="Salt <b>\x0b & pepper",
+        body=[{"type": "paragraph", "text": "x"}],
+        created_by="ann",
+    )
+    await svc.submit(ORG, odd.id, ANN)
+    await svc.approve(ORG, odd.id, BO)
+    await svc.publish(ORG, odd.id, BO, kind="update", public_note="Retitled.")
+    await tagged(svc, clock, "theirs", org=OTHER)
+    await session.commit()
+    async with client(db) as c:
+        r = await c.get("/public/cms/stories.rss")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/rss+xml")
+        assert r.headers["cache-control"] == "public, max-age=300"
+        channel = ElementTree.fromstring(r.content).find("channel")
+        assert channel is not None and channel.findtext("title") == "Latest stories"
+        items = channel.findall("item")
+        assert [i.findtext("title") for i in items] == ["Salt <b> & pepper", "Knives", "Pancakes"]
+        assert items[1].findtext("link", "").endswith("/knives") and items[1].findtext("pubDate")
+        assert [t.text for t in items[2].findall("category")] == ["eggs & milk"]
+        assert "Whisk" not in r.text  # never the body, so a paywall holds
+        tools = await c.get("/public/cms/stories.rss", params={"topic": "Tools"})
+        only = ElementTree.fromstring(tools.content).findall("channel/item")
+        assert [i.findtext("title") for i in only] == ["Knives"]
 
 
 async def test_editors_replace_topics_and_it_is_audited(db, svc, clock, session):
