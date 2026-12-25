@@ -31,6 +31,21 @@ describe("pages", () => {
     expect(screen.queryByText("old")).toBeNull();
   });
 
+  it("says why an API key could not be created or revoked", async () => {
+    withSession({
+      apiKeys: async () => [{ id: "1", name: "live", prefix: "tsp_ab", scopes: [], last_used_at: null, revoked_at: null }],
+      createKey: vi.fn().mockRejectedValue(new Error("needs the admin role")),
+      revokeKey: vi.fn().mockRejectedValue(new Error("no such key")),
+    });
+    render(<MemoryRouter initialEntries={["/orgs/o1/keys"]}><Keys /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("no such key");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "ci" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("needs the admin role"));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("ci");
+  });
+
   it("opens an invoice's PDF from the signed link the API returns", async () => {
     const invoicePdfUrl = vi.fn().mockResolvedValue("https://files.example/inv-1.pdf?sig=1");
     withSession({

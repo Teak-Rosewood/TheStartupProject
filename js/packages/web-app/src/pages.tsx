@@ -182,17 +182,27 @@ export function Keys() {
   const [keys, err, refresh] = useLoad<ApiKey[]>(() => api.apiKeys(orgId), [orgId]);
   const [name, setName] = useState("");
   const [fresh, setFresh] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const run = async (fn: () => Promise<void>) => {
+    setFailed(null);
+    try {
+      await fn();
+      refresh();
+    } catch (e) {
+      setFailed((e as Error).message);
+    }
+  };
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    const r = await api.createKey(orgId, name, ["chat"]);
-    setFresh(r.key);
-    setName("");
-    refresh();
+    await run(async () => {
+      setFresh((await api.createKey(orgId, name, ["chat"])).key);
+      setName("");
+    });
   };
   return (
     <section>
       <h1>{t("keys.title")}</h1>
-      {err && <p role="alert">{err}</p>}
+      {(failed ?? err) && <p role="alert">{failed ?? err}</p>}
       {fresh && (
         <p role="status">
           {t("keys.copyNow")} <code>{fresh}</code>
@@ -202,7 +212,7 @@ export function Keys() {
         {keys?.filter((k) => !k.revoked_at).map((k) => (
           <li key={k.id}>
             {k.name} <code>{k.prefix}…</code>{" "}
-            <button onClick={async () => { await api.revokeKey(orgId, k.id); refresh(); }}>{t("keys.revoke")}</button>
+            <button onClick={() => run(() => api.revokeKey(orgId, k.id))}>{t("keys.revoke")}</button>
           </li>
         ))}
       </ul>

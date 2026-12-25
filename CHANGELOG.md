@@ -15,6 +15,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Web app editor: text typed during a save stays unsaved, and switching languages can no longer show (and save) one language's text as another's.
+- Web app: the API keys page says why a key could not be created or revoked.
 - Web app: the sign-in is now renewed with its refresh token. Before, every call failed an hour after signing in, and unsaved work was lost on reload. An open tab now stays signed in as long as the refresh token lasts (30 days in the stack's user pool).
 - `@tsp/reader`: reading time, a half-written take and a poll error no longer carry over to the next article, and a slow answer no longer replaces the takes of the side just picked.
 - The worker's sitemaps list the whole archive (up to 50,000 stories a language), not only the newest 5,000, and the news sitemap stops at the 1,000 URLs search engines accept.
