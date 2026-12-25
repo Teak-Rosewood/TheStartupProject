@@ -11306,6 +11306,7 @@
             "schema": {
               "default": 30,
               "maximum": 100,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }

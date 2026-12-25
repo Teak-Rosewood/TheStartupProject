@@ -1280,7 +1280,7 @@ Request body (required): `application/json`: [LanguageIn](#languagein)
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `unread` | query | boolean | no | default `false` |
-| `limit` | query | integer | no | at most 100; default `30` |
+| `limit` | query | integer | no | at least 1; at most 100; default `30` |
 
 | Status | Meaning | Body |
 |---|---|---|
