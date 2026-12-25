@@ -71,11 +71,15 @@ async def ingest(
 
 
 def _scores_json(s: Scores) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "questions": s.questions,
         "recall_at_k": round(s.recall_at_k, 4),
         "mrr": round(s.mrr, 4),
+        "ndcg_at_k": round(s.ndcg_at_k, 4),
     }
+    if s.by_tag:
+        out["by_tag"] = {t: _scores_json(v) for t, v in s.by_tag.items()}
+    return out
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -102,6 +106,9 @@ async def run(args: argparse.Namespace) -> int:
 
             scores = await evaluate(search, questions, args.k)
             print(json.dumps(_scores_json(scores)))
+            if args.show_misses:
+                for m in scores.misses:
+                    print(f"miss: {m.question!r} wanted {list(m.expected)}, got {list(m.got)}")
             if args.baseline and Path(args.baseline).exists():
                 b = json.loads(Path(args.baseline).read_text())
                 drop = scores.drop_from(Scores(b["questions"], b["recall_at_k"], b["mrr"]))
@@ -142,4 +149,5 @@ def main(argv: list[str] | None = None) -> None:
     )
     e.add_argument("--max-drop", type=float, default=5.0, help="points of recall or MRR")
     e.add_argument("--save-baseline")
+    e.add_argument("--show-misses", action="store_true", help="list the questions that failed")
     sys.exit(asyncio.run(run(p.parse_args(argv))))

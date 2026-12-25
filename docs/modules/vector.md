@@ -94,6 +94,8 @@ uv run tsp-vector search --org ORG --collection recipes "how long do I sear salm
 uv run tsp-vector eval --org ORG --collection recipes --questions python/packages/vector/tests/eval/questions.json --save-baseline baseline.json
 uv run tsp-vector eval ... --baseline baseline.json --max-drop 5     # exits 1 when recall@5 or MRR falls more than 5 points
 ```
+A question is `{"question", "expected": title or [titles], "expected_text": optional text or [texts], "tags": optional [tags]}`. With `expected_text` the ranking is of chunks and a hit counts only when it comes from an expected document and contains the text (use it for a long document or a section of a law); without it, of distinct documents. The output adds `ndcg_at_k` (every expected passage found counts, higher ranks more) and a score per tag, and `--show-misses` lists each failed question with what it got instead. The baseline check still compares recall and MRR only.
+
 `tests/eval` holds a small recipe corpus and 20 labelled questions (the label is the document name). The unit test runs them with a crude word-hash embedder; run the command with a real model to judge a model or chunk-size change.
 
 ## Runbook
