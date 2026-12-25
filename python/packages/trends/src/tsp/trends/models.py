@@ -89,3 +89,20 @@ class CandidateRow(Base):
             "org_id", "day", "label", "region", name="uq_tr_candidates_org_day_label_region"
         ),
     )
+
+
+class TopicChange(Base):
+    """One merge or split of topics, kept so the history of a topic can be followed."""
+
+    __tablename__ = "tr_topic_changes"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=_id)
+    org_id: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    kind: Mapped[str] = mapped_column(Text)  # merge | split
+    source_keys: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    target_keys: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    actor: Mapped[str | None] = mapped_column(Text)
+    moved_signals: Mapped[int] = mapped_column(Integer, server_default="0")
+    moved_candidates: Mapped[int] = mapped_column(Integer, server_default="0")
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
