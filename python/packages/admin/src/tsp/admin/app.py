@@ -46,7 +46,9 @@ def mount_admin(
     lifespan does. That engine is scoped to all organizations for row-level security. The OIDC endpoints are mounted first so they win over the admin app.
     """
     if engine is None:
-        engine = create_async_engine(normalize_url(database_url), poolclass=NullPool)
+        engine = create_async_engine(
+            normalize_url(database_url), poolclass=NullPool, hide_parameters=True
+        )
         # Staff see every organization; tables with row-level security honour this (tsp.db.rls).
         # A passed-in engine is left alone, so never pass the API's own engine here.
         scope_engine_to_all_orgs(engine)

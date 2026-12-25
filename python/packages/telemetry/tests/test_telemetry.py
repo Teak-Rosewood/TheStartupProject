@@ -15,7 +15,7 @@ from tsp.telemetry import (
     setup,
     span,
 )
-from tsp.telemetry.errors import sentry_reporter
+from tsp.telemetry.errors import _hide_row_values, sentry_reporter
 
 
 @pytest.fixture
@@ -360,3 +360,11 @@ def test_auto_spans_can_be_turned_off():
     t = setup(TelemetryConfig(tracing="console", auto_spans=False), exporter=InMemorySpanExporter())
     assert httpx.Client.send is original
     t.shutdown()
+
+
+def test_sentry_messages_leave_out_the_row_values_postgres_quotes():
+    message = "duplicate key value\nDETAIL:  Key (email)=(a@example.com) already exists.\nmore"
+    event = {"exception": {"values": [{"type": "IntegrityError", "value": message}]}}
+    sent = _hide_row_values(event, {})["exception"]["values"][0]["value"]
+    assert "a@example.com" not in sent and sent == "duplicate key value\nDETAIL: [hidden]\nmore"
+    assert _hide_row_values({"message": "x"}, {}) == {"message": "x"}
