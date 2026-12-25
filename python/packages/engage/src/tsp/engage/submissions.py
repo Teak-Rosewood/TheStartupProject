@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.cms import CmsError, Complaint, ComplaintsDesk
@@ -134,7 +135,11 @@ class Submissions:
                 body=body,
                 author_name=author_name[:80],
             )
-            self.s.add(sub)
+            try:
+                async with self.s.begin_nested():
+                    self.s.add(sub)
+            except IntegrityError as e:  # the same take, sent a moment ago and saved first
+                raise SubmissionError("this take was just sent; reload to see it") from e
         elif sub.status in ("accepted", "appealed"):
             raise SubmissionError(f"this take is {sub.status} and can no longer be edited")
         else:

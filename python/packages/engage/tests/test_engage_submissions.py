@@ -690,3 +690,21 @@ async def test_two_reviewers_cannot_both_decide_a_take(env, db, clock):
         await late
     async with db.session() as s:
         assert (await env.subs(s, clock).get(sent.id)).status == "accepted"
+
+
+async def test_a_take_sent_twice_at_once_is_refused_not_a_server_error(env, db, clock):
+    await make_eligible(db, clock)
+
+    async def submit(s):
+        return await env.subs(s, clock).submit("u1", ORG, "pancakes", "for", GOOD)
+
+    async def again():
+        async with db.session() as second:
+            await submit(second)
+
+    async with db.session() as first:
+        await submit(first)
+        late = asyncio.create_task(again())
+        await asyncio.sleep(0.5)  # it now waits on the first one's row
+    with pytest.raises(SubmissionError, match="just sent"):
+        await late
