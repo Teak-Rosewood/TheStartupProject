@@ -1,5 +1,7 @@
 # Growth foundations: `tsp.growth` and the landing site
 
+The waitlist, first-party events, referrals and business metrics (`tsp.growth`, `python/packages/growth`) and the static landing site that collects signups.
+
 ## The landing site (`js/packages/landing`)
 Astro, static, no framework JavaScript. Pages: home, pricing (from `plans.toml`), blog (Markdown with enforced title and description lengths), and every legal document rendered from `docs/legal` with its **version printed on the page**, so what visitors read is exactly what the consent records refer to.
 

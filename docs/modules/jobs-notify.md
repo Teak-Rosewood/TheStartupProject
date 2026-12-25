@@ -1,5 +1,7 @@
 # `tsp.jobs` and `tsp.notify`
 
+Background work on Postgres (`tsp.jobs`, `python/packages/jobs`) and the email, push, SMS and in-app messages sent from it (`tsp.notify`, `python/packages/notify`).
+
 ## `tsp.jobs` — background work on Postgres
 No queue service to run or pay for: jobs are rows.
 

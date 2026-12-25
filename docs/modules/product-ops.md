@@ -1,6 +1,6 @@
 # Product operations: flags, uploads, usage metering, AI gateway
 
-Four small modules that most products need once real customers arrive. All are wired into `python/apps/api` and migrate with the others (`TSP_MIGRATE_MODULES`).
+Four small modules that most products need once real customers arrive: `tsp.flags`, `tsp.storage`, `tsp.metering` and the AI gateway in `apps/api`. All are wired into `python/apps/api` and migrate with the others (`TSP_MIGRATE_MODULES`).
 
 ## Feature flags and kill switches (`tsp.flags`)
 - A flag has a master switch, a rollout percentage, allow and deny lists (users, orgs), and plan rules. Evaluation order: master switch, deny lists, allow lists, plan, rollout percentage. The percentage bucket is a stable hash of the flag key and the org (or user), so raising it only adds people.
