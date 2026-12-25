@@ -19,6 +19,7 @@ from .evaluate import Scores, evaluate
 from .extract import UnsupportedDocument, extract
 from .pg import PgVectorStore
 from .service import VectorService, ai_embedder
+from .stats import collection_stats, estimate_reembed, load_prices
 
 ACTOR = Actor(None, "cli")
 
@@ -93,6 +94,24 @@ async def run(args: argparse.Namespace) -> int:
                 col = await svc.collection(s, args.org, args.collection)
             await svc.reembed(col.id, args.model)
             print(f"{args.collection} now uses {args.model}")
+        elif args.cmd in ("stats", "estimate"):
+            async with svc._session() as s:
+                col = await svc.collection(s, args.org, args.collection)
+                st = await collection_stats(s, args.org, col.id)
+            out = st.as_dict()
+            if args.cmd == "estimate":
+                prices = load_prices(args.prices) if args.prices else {}
+                if args.price is not None:
+                    prices[args.model] = args.price
+                est = estimate_reembed(st, args.model, prices)
+                out["estimate"] = {
+                    "model": est.model,
+                    "chunks": est.chunks,
+                    "tokens": est.tokens,
+                    "usd": est.usd,
+                    "price_per_million": est.price_per_million,
+                }
+            print(json.dumps(out, indent=2))
         elif args.cmd == "eval":
             questions = json.loads(Path(args.questions).read_text())
 
@@ -134,6 +153,11 @@ def main(argv: list[str] | None = None) -> None:
     common(
         sub.add_parser("reembed", help="switch a collection to another embedding model")
     ).add_argument("--model", required=True)
+    common(sub.add_parser("stats", help="documents, chunks and tokens in a collection"))
+    est = common(sub.add_parser("estimate", help="what re-embedding with another model would cost"))
+    est.add_argument("--model", required=True)
+    est.add_argument("--prices", help="JSON of model to US dollars per million tokens")
+    est.add_argument("--price", type=float, help="dollars per million tokens for --model")
     e = common(sub.add_parser("eval", help="recall@k and MRR over labelled questions"))
     e.add_argument("--questions", required=True)
     e.add_argument("-k", type=int, default=5)
