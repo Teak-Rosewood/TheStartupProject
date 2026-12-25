@@ -38,7 +38,9 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
-  const { t } = useI18n();
+  /** Set when the account is scheduled for deletion: the date it happens, or "" if unknown. */
+  const [deletionOn, setDeletionOn] = useState<string | null>(null);
+  const { t, date } = useI18n();
   // Read the token at each call: it is renewed while the page is open.
   const client = useMemo(() => apiClient(async () => bearerToken(await currentUser(auth))), [auth]);
   const api = useMemo(() => accountApi(client), [client]);
@@ -61,6 +63,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       if (e instanceof ClientError && e.status === 401) await auth.removeUser();
       // The address is on a domain whose organization requires its own sign-in.
       if (e instanceof ClientError && e.type === "sso_required") return setSsoRequired(true);
+      // Every account call is refused until the deletion is cancelled, so offer that here.
+      if (e instanceof ClientError && e.type === "account_pending_deletion") {
+        const status = await api.deletionStatus().catch(() => null);
+        return setDeletionOn(status?.scheduled_for ?? "");
+      }
       setError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -80,6 +87,28 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
       <p role="alert">
         {t("session.companyRequired")}{" "}
         <button onClick={() => void viaCompany()}>{t("companySignIn.title")}</button>
+      </p>
+    );
+  }
+  if (deletionOn !== null && !error) {
+    const keepAccount = async () => {
+      try {
+        await api.cancelDelete();
+        setDeletionOn(null);
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    const leave = async () => {
+      await auth.removeUser();
+      window.location.assign(logoutUrl(cfg));
+    };
+    return (
+      <p role="alert">
+        {t("settings.deletionScheduled", { date: deletionOn ? date(deletionOn) : "" })}{" "}
+        <button onClick={() => void keepAccount()}>{t("settings.cancelDeletion")}</button>{" "}
+        <button onClick={() => void leave()}>{t("app.signOut")}</button>
       </p>
     );
   }

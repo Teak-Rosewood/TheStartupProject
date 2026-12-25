@@ -50,6 +50,28 @@ const show = (auth: UserManager) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session", () => {
+  it("offers to cancel a scheduled deletion instead of only failing to load", async () => {
+    let cancelled = false;
+    vi.stubGlobal("fetch", async (req: Request) => {
+      const path = new URL(req.url).pathname;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (path === "/api/me/delete/cancel") {
+        cancelled = true;
+        return json({ cancelled: true });
+      }
+      if (path === "/api/me/delete") return json({ pending: !cancelled, scheduled_for: "2027-01-30T00:00:00Z" });
+      if (!cancelled) return json({ detail: { type: "account_pending_deletion", message: "scheduled" } }, 403);
+      return json({ sub: "s", email: "a@b.c", organizations: [], language: "en" });
+    });
+    show(fakeAuth(tokens("t", 3600)).auth);
+    const keep = await screen.findByRole("button", { name: "Cancel deletion" });
+    expect(screen.getByRole("alert").textContent).toContain("2027");
+    keep.click();
+    await screen.findByRole("button", { name: "again" });
+    expect(cancelled).toBe(true);
+  });
+
   it("renews an hour-old sign-in instead of sending the person to sign in again", async () => {
     const seen = stubApi();
     const { auth, signinRedirect } = fakeAuth(tokens("old", -5));
