@@ -42,7 +42,10 @@ class RobotsCache:
             elif status >= 400:
                 entry, ttl = {"deny": False, "body": ""}, self._ttl
             else:
-                entry, ttl = {"deny": False, "body": body}, self._ttl
+                entry, ttl = (
+                    {"deny": False, "body": body.lstrip("\ufeff")},
+                    self._ttl,
+                )  # RFC 9309: skip a BOM
             await self._cache.set_json(key, entry, ttl=ttl)
         return Protego.parse(entry["body"]), bool(entry["deny"])
 

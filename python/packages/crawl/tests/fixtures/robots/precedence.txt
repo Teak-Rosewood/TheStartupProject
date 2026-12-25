@@ -1,0 +1,7 @@
+# longest matching rule wins; Allow wins a tie
+User-agent: *
+Disallow: /docs/
+Allow: /docs/public/
+Disallow: /docs/public/internal/
+Allow: /tie
+Disallow: /tie

@@ -83,6 +83,7 @@ Upgrading from 0.3.0:
 - Weekly digest by topic and send time: `GET/PUT /me/digest-preferences` (topics, local send hour and zone; migration `notify_0005`), `Recipient.topics/send_hour/tz`, and `Notifier.queue(send_at=)`.
 - Vector stats and cost estimate (GV-18): `collection_stats`, `estimate_reembed`, and `tsp-vector stats` and `estimate` commands.
 - Usage statements per organization and month (JSON or CSV) and monthly credit budgets with one alert each at 80 and 100 percent (`tsp.metering.statements`, `metering_0003`).
+- robots.txt conformance suite over saved files (GV-19); `RobotsCache` now skips a leading byte order mark, which used to hide the first rule.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

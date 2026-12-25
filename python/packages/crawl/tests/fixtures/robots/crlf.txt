@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /crlf
+Crawl-delay: 2
+
+SITEMAP: https://a.test/s.xml
