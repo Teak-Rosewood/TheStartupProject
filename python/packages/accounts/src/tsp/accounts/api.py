@@ -345,6 +345,29 @@ def build(
             for o, role in await accounts.list_orgs(s, u.sub)
         ]
 
+    @r.patch("/orgs/{org_id}", response_model=OrgMembership)
+    @guard
+    async def rename_org(
+        org_id: str,
+        body: OrgIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> OrgMembership:
+        org = await accounts.rename_org(s, org_id, u.sub, body.name, request=request)
+        m = await accounts.require_membership(s, org_id, u.sub)
+        return OrgMembership(id=org.id, name=org.name, slug=org.slug, role=m.role)
+
+    @r.delete("/orgs/{org_id}", status_code=204)
+    @guard
+    async def delete_org(
+        org_id: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> None:
+        await accounts.delete_org(s, org_id, u.sub, request=request)
+
     @r.get("/orgs/{org_id}/members", response_model=list[MemberOut])
     async def members(
         org_id: str,

@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (57)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1334,6 +1334,8 @@ Request body (required): `application/json`: [NoteIn](#notein)
 
 - [GET /api/orgs](#get-apiorgs)
 - [POST /api/orgs](#post-apiorgs)
+- [PATCH /api/orgs/{org_id}](#patch-apiorgsorg_id)
+- [DELETE /api/orgs/{org_id}](#delete-apiorgsorg_id)
 - [GET /api/orgs/{org_id}/api-keys](#get-apiorgsorg_idapi-keys)
 - [POST /api/orgs/{org_id}/api-keys](#post-apiorgsorg_idapi-keys)
 - [DELETE /api/orgs/{org_id}/api-keys/{key_id}](#delete-apiorgsorg_idapi-keyskey_id)
@@ -1405,6 +1407,34 @@ Request body (required): `application/json`: [OrgIn](#orgin)
 | Status | Meaning | Body |
 |---|---|---|
 | 201 | Successful Response | `application/json`: [OrgMembership](#orgmembership) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PATCH /api/orgs/{org_id}
+
+**Rename Org**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [OrgIn](#orgin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [OrgMembership](#orgmembership) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### DELETE /api/orgs/{org_id}
+
+**Delete Org**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/api-keys

@@ -246,6 +246,51 @@ class Accounts:
         )
         return org
 
+    async def rename_org(
+        self, session: AsyncSession, org_id: str, actor_sub: str, name: str, *, request: Any = None
+    ) -> Org:
+        """Change an organization's display name (admins and owners). The slug stays."""
+        name = name.strip()
+        if len(name) < 2:
+            raise ForbiddenError("the name is too short")
+        await rescope_org(session, org_id)
+        await self.require_membership(session, org_id, actor_sub, "admin")
+        org = await session.get(Org, org_id)
+        if org is None or org.deleted_at:
+            raise NotFoundError("organization")
+        before, org.name = org.name, name
+        await record(
+            session,
+            "org.renamed",
+            actor=Actor(actor_sub),
+            target=("org", org_id),
+            request=request,
+            before=before,
+            after=name,
+        )
+        return org
+
+    async def delete_org(
+        self, session: AsyncSession, org_id: str, actor_sub: str, *, request: Any = None
+    ) -> None:
+        """Mark an organization deleted (owners only). It leaves every list and its invites stop
+        working; its data is erased by the retention job, not here. Cancel billing first."""
+        await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
+        await self.require_membership(session, org_id, actor_sub, "owner")
+        org = await session.get(Org, org_id)
+        if org is None or org.deleted_at:
+            raise NotFoundError("organization")
+        org.deleted_at = _now()
+        await record(
+            session,
+            "org.deleted",
+            actor=Actor(actor_sub),
+            target=("org", org_id),
+            request=request,
+            name=org.name,
+        )
+
     async def list_orgs(self, session: AsyncSession, sub: str) -> list[tuple[Org, str]]:
         # One person's memberships span organizations; other modules call this mid-request.
         async with all_orgs_scope(session):

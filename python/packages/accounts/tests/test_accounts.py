@@ -470,3 +470,22 @@ async def test_seat_limit_counts_members_and_open_invites(db):
         await user(acc, s, C, "d@example.com")
         with pytest.raises(SeatLimitError):
             await acc.accept_invite(s, tok3, C, "d@example.com")
+
+
+async def test_rename_and_delete_org(db, acc):
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B, "b@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, tok = await acc.invite(s, org.id, A, "b@example.com")
+        await acc.accept_invite(s, tok, B, "b@example.com")
+        with pytest.raises(ForbiddenError):
+            await acc.rename_org(s, org.id, B, "Hijacked")
+        renamed = await acc.rename_org(s, org.id, A, "  Acme Inc  ")
+        assert renamed.name == "Acme Inc" and renamed.slug == org.slug
+        with pytest.raises(ForbiddenError):
+            await acc.delete_org(s, org.id, B)
+        await acc.delete_org(s, org.id, A)
+        assert await acc.list_orgs(s, A) == []
+        with pytest.raises(NotFoundError):
+            await acc.rename_org(s, org.id, A, "Again")
