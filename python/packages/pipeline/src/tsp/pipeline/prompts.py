@@ -15,6 +15,37 @@ from .models import Prompt, PromptActive
 _VAR = re.compile(r"\{\{\s*([A-Za-z_][\w.]*)\s*\}\}")
 
 
+def variables_of(body: str) -> list[str]:
+    """The ``{{name}}`` variables a prompt body uses, in order of first use."""
+    seen: list[str] = []
+    for name in _VAR.findall(body):
+        if name not in seen:
+            seen.append(name)
+    return seen
+
+
+def validate_prompt(body: str, declared: list[str] | None = None) -> list[str]:
+    """Why this prompt cannot be used, as a list of problems (empty when it is fine).
+
+    Checks: a non-empty body, every ``{{`` and ``}}`` part of a well-formed ``{{name}}``, and, when
+    the prompt file lists its ``variables``, that the body uses exactly those."""
+    problems: list[str] = []
+    if not body.strip():
+        problems.append("the prompt body is empty")
+    stripped = _VAR.sub("", body)
+    if "{{" in stripped or "}}" in stripped:
+        problems.append(
+            "a {{ or }} is not part of a {{name}} variable (names are letters, digits, _ and .)"
+        )
+    if declared is not None:
+        used = set(variables_of(body))
+        for name in sorted(used - set(declared)):
+            problems.append(f"the body uses {{{{{name}}}}} but the front matter does not list it")
+        for name in sorted(set(declared) - used):
+            problems.append(f"the front matter lists {name!r} but the body never uses it")
+    return problems
+
+
 @dataclass(frozen=True)
 class PromptVersion:
     key: str
@@ -22,6 +53,10 @@ class PromptVersion:
     body: str
     model_hint: str | None
     params: dict[str, Any]
+
+    @property
+    def variables(self) -> list[str]:
+        return variables_of(self.body)
 
     def render(self, variables: dict[str, Any] | None = None) -> str:
         """Replace ``{{name}}`` with the variable; a missing variable is an error, not an empty string."""
@@ -47,6 +82,10 @@ def parse_prompt_file(text: str) -> dict[str, Any]:
         meta[k.strip()] = v.strip()
     if not meta.get("key"):
         raise ValueError("prompt front matter needs a key")
+    declared = meta.get("variables")
+    meta["variables"] = (
+        [v.strip() for v in declared.split(",") if v.strip()] if declared is not None else None
+    )
     meta["params"] = json.loads(meta["params"]) if meta.get("params") else {}
     meta["body"] = body.strip("\n")
     return meta
@@ -67,7 +106,10 @@ class PromptRegistry:
         created_by: str | None = None,
         notes: str | None = None,
     ) -> tuple[int, bool]:
-        """Returns ``(version, created)``. The first version of a key becomes active."""
+        """Returns ``(version, created)``. The first version of a key becomes active. A body with
+        problems (see :func:`validate_prompt`) is refused with ``ValueError``."""
+        if problems := validate_prompt(body):
+            raise ValueError(f"prompt {key}: " + "; ".join(problems))
         params = params or {}
         latest = (
             await s.execute(
@@ -104,6 +146,8 @@ class PromptRegistry:
         out: dict[str, tuple[int, bool]] = {}
         for path in sorted(Path(directory).glob("*.md")):
             meta = parse_prompt_file(path.read_text())
+            if problems := validate_prompt(meta["body"], meta["variables"]):
+                raise ValueError(f"{path.name}: " + "; ".join(problems))
             out[meta["key"]] = await self.push(
                 s,
                 meta["key"],
@@ -113,6 +157,24 @@ class PromptRegistry:
                 created_by=created_by,
                 notes=meta.get("notes") or None,
             )
+        return out
+
+    @staticmethod
+    def check_dir(directory: str | Path) -> dict[str, list[str]]:
+        """Problems per file in ``directory`` (no database needed); a clean file has an empty list.
+        A file that cannot be parsed reports the parse error."""
+        out: dict[str, list[str]] = {}
+        keys: dict[str, str] = {}
+        for path in sorted(Path(directory).glob("*.md")):
+            try:
+                meta = parse_prompt_file(path.read_text())
+            except ValueError as e:
+                out[path.name] = [str(e)]
+                continue
+            out[path.name] = validate_prompt(meta["body"], meta["variables"])
+            if meta["key"] in keys:
+                out[path.name].append(f"key {meta['key']!r} is also used by {keys[meta['key']]}")
+            keys[meta["key"]] = path.name
         return out
 
     async def activate(self, s: AsyncSession, key: str, version: int) -> None:
