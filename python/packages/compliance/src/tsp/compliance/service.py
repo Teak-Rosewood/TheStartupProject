@@ -74,6 +74,7 @@ class Compliance:
         self.on_deletion_requested = on_deletion_requested
         self._exporters: dict[str, Exporter] = {"compliance": self._export_own_records}
         self._erasers: dict[str, Eraser] = {"compliance": self._erase_own_records}
+        self._last: set[str] = set()
         self._evidence: dict[str, evidence.Registered] = {}
         for name, fn, kind in evidence.BUILT_IN:
             self.register_evidence(name, fn, kind=kind)
@@ -81,8 +82,17 @@ class Compliance:
     def register_exporter(self, name: str, fn: Exporter) -> None:
         self._exporters[name] = fn
 
-    def register_eraser(self, name: str, fn: Eraser) -> None:
+    def register_eraser(self, name: str, fn: Eraser, *, last: bool = False) -> None:
+        """Erasers run in the order they were registered. ``last`` holds one back until the others
+        have run, for what they look a person up by (the email address on their profile)."""
         self._erasers[name] = fn
+        self._last.discard(name)
+        if last:
+            self._last.add(name)
+
+    def erasers(self) -> list[tuple[str, Eraser]]:
+        """The erasers in the order a deletion runs them."""
+        return sorted(self._erasers.items(), key=lambda item: item[0] in self._last)
 
     # -- audit evidence ------------------------------------------------------------------------
 
@@ -286,7 +296,7 @@ class Compliance:
         sub = req.user_sub
         try:
             async with session.begin_nested():
-                for fn in self._erasers.values():
+                for _, fn in self.erasers():
                     await fn(session, sub)
                 if self.identity:
                     await self.identity.delete(sub)

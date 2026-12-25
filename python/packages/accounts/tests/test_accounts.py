@@ -13,9 +13,10 @@ from tsp.accounts import (
     OwnershipError,
     has_role,
 )
-from tsp.accounts.models import ApiKey, Invite, Membership
+from tsp.accounts.models import ApiKey, Invite, Membership, User
 from tsp.accounts.service import InviteError
 from tsp.audit import Actor, AuditLog
+from tsp.compliance import Compliance
 from tsp.db import all_orgs_scope, scope_all_orgs, scope_org
 
 A, B, C = "sub-a", "sub-b", "sub-c"
@@ -247,7 +248,7 @@ async def test_mutations_are_audited(db, acc):
 async def test_compliance_export_and_erase(db, acc):
     registry = SimpleNamespace(exporters={}, erasers={}, evidence={})
     registry.register_exporter = lambda n, f: registry.exporters.__setitem__(n, f)
-    registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
     registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
     acc.register_with_compliance(registry)
     async with db.session() as s:
@@ -261,8 +262,9 @@ async def test_compliance_export_and_erase(db, acc):
         data = await registry.exporters["accounts"](s, A)
         assert {o["name"] for o in data["organizations"]} == {"Solo", "Shared"}
         await registry.erasers["accounts"](s, A)
+        await registry.erasers["profile"](s, A)
     async with db.session() as s:
-        u = await s.get(__import__("tsp.accounts", fromlist=["User"]).User, A)
+        u = await s.get(User, A)
         assert u.email is None and u.deleted_at is not None
         assert (
             await s.execute(
@@ -274,10 +276,32 @@ async def test_compliance_export_and_erase(db, acc):
         ]
 
 
+async def test_erasers_added_after_accounts_still_find_the_email(db, acc):
+    compliance = Compliance(None)
+    acc.register_with_compliance(compliance)
+    seen = []
+
+    async def mail_records(session, sub):
+        user = await session.get(User, sub)
+        seen.append(user.email)
+
+    compliance.register_eraser("mail", mail_records)
+    async with db.session() as s:
+        await user(acc, s, A, "a@example.com")
+    async with db.session() as s:
+        for name, erase in compliance.erasers():
+            if name != "compliance":  # its own tables aren't in this schema
+                await erase(s, A)
+    assert seen == ["a@example.com"]
+    async with db.session() as s:
+        gone = await s.get(User, A)
+        assert gone.email is None and gone.deleted_at is not None
+
+
 async def test_access_review_evidence_lists_roles_and_keys_without_personal_data(db, acc):
     registry = SimpleNamespace(evidence={})
     registry.register_exporter = lambda n, f: None
-    registry.register_eraser = lambda n, f: None
+    registry.register_eraser = lambda n, f, **_: None
     registry.register_evidence = lambda n, f: registry.evidence.__setitem__(n, f)
     acc.register_with_compliance(registry)
     async with db.session() as s:
@@ -303,7 +327,7 @@ async def test_access_review_evidence_lists_roles_and_keys_without_personal_data
 async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
     registry = SimpleNamespace(exporters={}, erasers={})
     registry.register_exporter = lambda n, f: None
-    registry.register_eraser = lambda n, f: registry.erasers.__setitem__(n, f)
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
     registry.register_evidence = lambda n, f: None
     acc.register_with_compliance(registry)
     async with db.session() as s:

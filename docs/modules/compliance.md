@@ -19,7 +19,7 @@ The code side of the [legal templates](../legal/README.md): what the product mus
 
 Every route declares its response model (`LegalDocumentsOut`, `LegalConfigOut`, `ConsentStatusOut`, `ConsentsAcceptedOut`, `DataExportOut`, `AccountDeletionOut`, `AccountDeletionStatusOut`, `DeletionCancelledOut`), so the generated API client knows the shapes.
 
-Other modules plug in without being imported: `compliance.register_exporter("notes", fn)` and `register_eraser`. Records the law requires you to keep (tax invoices) must be anonymized by their eraser, not deleted.
+Other modules plug in without being imported: `compliance.register_exporter("notes", fn)` and `register_eraser`. Records the law requires you to keep (tax invoices) must be anonymized by their eraser, not deleted. Erasers run in the order they're registered, except those registered with `last=True`: the accounts module clears the profile that way, so every other eraser can still look the person up by their email address.
 
 ## Audit evidence
 For a SOC 2 or ISO 27001 audit, `tsp.compliance` keeps a dated record of what the running product can show about itself. It is a starting point for an auditor, not a certificate: policies, training, supplier reviews and physical security are still yours to document, and `tsp/compliance/controls.py` lists those as manual.

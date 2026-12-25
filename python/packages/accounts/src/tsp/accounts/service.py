@@ -80,7 +80,7 @@ class _Compliance(Protocol):
     ) -> None: ...
 
     def register_eraser(
-        self, name: str, fn: Callable[[AsyncSession, str], Awaitable[None]]
+        self, name: str, fn: Callable[[AsyncSession, str], Awaitable[None]], *, last: bool = False
     ) -> None: ...
 
     def register_evidence(
@@ -581,6 +581,8 @@ class Accounts:
     def register_with_compliance(self, compliance: _Compliance) -> None:
         compliance.register_exporter("accounts", self._export)
         compliance.register_eraser("accounts", self._erase)
+        # Cleared after every other module's eraser: they find records by the profile's email.
+        compliance.register_eraser("profile", self._erase_profile, last=True)
         compliance.register_evidence("org-members", self._evidence_members)
         compliance.register_evidence("api-keys", self._evidence_api_keys)
         compliance.register_evidence("sso-connections", self._evidence_sso)
@@ -688,4 +690,8 @@ class Accounts:
         if user is not None:
             await session.execute(delete(Invite).where(Invite.email == (user.email or "\0")))
             await session.execute(delete(Membership).where(Membership.user_sub == sub))
+
+    async def _erase_profile(self, session: AsyncSession, sub: str) -> None:
+        user = await session.get(User, sub)
+        if user is not None:
             user.email, user.name, user.deleted_at, user.attribution = None, None, _now(), {}
