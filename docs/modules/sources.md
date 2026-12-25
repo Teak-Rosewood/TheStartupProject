@@ -37,6 +37,22 @@ A complete version with saved-fixture tests is in `python/packages/sources/examp
 - `JsonApiStrategy(url_for, parse, auth_key=...)`: a paged JSON API. The key comes from the runner's `config` and is sent only to the API's own host, never to robots.txt or to a redirect target.
 - `PaidApiStrategy(inner, cost_per_item)`: wraps any strategy and bills each item against the source's `paid_cap_monthly`.
 
+## Building a corpus in steps (`tsp-seed`)
+
+For a first fill of a corpus (fetch, parse, normalise, embed, link, verify, snapshot...), `tsp.sources.seed` is the runner and command line, not the steps. A step is a class with a `name`, `inputs(ctx, source)` (an async iterator of `SeedItem(id, checksum, payload)`) and `process(ctx, item)` (does one unit and returns details). `run_step` keeps an append-only manifest per step and source, `<root>/manifests/<step>/<source>.jsonl`, and a `.summary.json` beside it:
+
+- a unit already done with the same checksum is skipped, so a second run does nothing and a crashed run resumes where it stopped (a torn last line is ignored);
+- a changed checksum is done again; a failed unit is recorded and the run goes on, up to `--max-failures`, and it is retried only with `--retry-failed`;
+- `--dry-run` counts and writes nothing; `--limit N` does at most N units;
+- `verify_counts(ctx, source, earlier, later)` lists failed units and steps that produced fewer units than the one before.
+
+```bash
+tsp-seed --steps myapp.seed:steps --root seed run parse --source in_indiacode --retry-failed
+tsp-seed --steps myapp.seed:steps --root seed status
+```
+
+`--steps` names a dict (or a function returning a dict, or a list) of your step objects. The step names the sources docs use are in `tsp.sources.seed.STEP_ORDER`.
+
 ## How a sync runs
 
 1. Load the source row; a disabled source is refused (`SourceDisabled`).

@@ -19,6 +19,7 @@ from .jobs import register_jobs
 from .models import Check, Cursor, Run, Source
 from .registry import connectors, get_connector, register_connector
 from .runner import ReconcileReport, RunResult, SourceDisabled, SourceRunner, StreamResult
+from .seed import SeedContext, SeedItem, SeedStep, SeedSummary, run_step, verify_counts
 from .store import LocalRawStore, RawStore, S3RawStore
 from .strategies import (
     ApiPage,
@@ -54,7 +55,13 @@ __all__ = [
     "S3RawStore",
     "SitemapStrategy",
     "Source",
+    "SeedContext",
+    "SeedItem",
+    "SeedStep",
+    "SeedSummary",
     "SourceChecks",
+    "run_step",
+    "verify_counts",
     "SourceDisabled",
     "SourceInfo",
     "SourceRunner",
