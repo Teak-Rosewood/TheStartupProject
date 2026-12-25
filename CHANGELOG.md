@@ -14,6 +14,7 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
+- Coupon codes for one-time plans and credit packs (`payments_0004`, `coupon` on checkout, `tsp.payments.coupons`).
 - Ownership transfer: `POST /api/orgs/{id}/transfer-ownership`, `Accounts.transfer_ownership` (confirmed with the slug, audited).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).

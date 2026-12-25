@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import org_scope, rescope_all_orgs, rescope_org
 
-from . import credits
+from . import coupons, credits
 from .einvoicing import EInvoicing
 from .invoicing import Invoicer, validate_profile
 from .models import (
@@ -201,6 +201,7 @@ class Payments:
         user_sub: str,
         email: str,
         provider: str | None = None,
+        coupon: str | None = None,
         request: Any = None,
     ) -> Checkout:
         await rescope_org(session, org_id)
@@ -210,6 +211,8 @@ class Payments:
         prov = self.provider(provider)
         notes = {"org_id": org_id, "plan": plan.code, "user": user_sub}
         if plan.kind == "subscription":
+            if coupon:
+                raise NotAllowed("codes do not apply to subscriptions")
             current = await self._current_subscription(session, org_id)
             if current and current.status in BILLING_STATUSES and not current.cancel_at_period_end:
                 # Both would be charged every cycle, and only one of them decides what they get.
@@ -245,18 +248,27 @@ class Payments:
                 kind="subscription",
             )
             return Checkout(prov.name, "subscription", sub.checkout, row.id)
+        offer = None
+        if coupon:
+            try:
+                offer = await coupons.quote(session, coupon, plan, lock=True)
+            except coupons.CouponError as e:
+                raise NotAllowed(str(e)) from e
+        amount = offer.amount if offer else plan.amount
         pay = Payment(
             org_id=org_id,
             provider=prov.name,
             plan_code=plan.code,
-            amount=plan.amount,
+            amount=amount,
             currency=plan.currency,
             status="created",
         )
         session.add(pay)
         await session.flush()
+        if offer:
+            await coupons.reserve(session, offer, org_id, pay.id)
         order = await prov.create_order(
-            amount=plan.amount, currency=plan.currency, receipt=pay.id[:40], notes=notes
+            amount=amount, currency=plan.currency, receipt=pay.id[:40], notes=notes
         )
         pay.provider_order_id = order.id
         await record(
@@ -267,6 +279,7 @@ class Payments:
             request=request,
             plan=plan.code,
             kind="order",
+            coupon=offer.coupon.code if offer else None,
         )
         return Checkout(prov.name, "order", order.checkout, pay.id)
 
@@ -747,6 +760,7 @@ class Payments:
             ).scalar_one_or_none()
             if sub:
                 pay.subscription_id, pay.plan_code = sub.id, pay.plan_code or sub.plan_code
+        await coupons.redeem(session, pay.id, org_id)
         plan = await session.get(Plan, pay.plan_code) if pay.plan_code else None
         if plan and plan.credits > 0:
             await credits.grant(

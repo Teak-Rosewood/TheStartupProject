@@ -2755,6 +2755,11 @@ export interface components {
         };
         /** CheckoutIn */
         CheckoutIn: {
+            /**
+             * Coupon
+             * @description A coupon code; one-time plans and credit packs only
+             */
+            coupon?: string | null;
             /** Plan Code */
             plan_code: string;
             /** Provider */

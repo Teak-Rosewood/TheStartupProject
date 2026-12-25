@@ -13,6 +13,7 @@ from tsp.payments import Invoicer, Payments, PlanSpec, RazorpayProvider, Seller
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 TABLES = (
+    "coupon_redemptions, coupons, "
     "credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, transfers, refunds, payments, "
     "subscriptions, payment_customers, plans, billing_profiles, audit_log, alembic_version"
 )
