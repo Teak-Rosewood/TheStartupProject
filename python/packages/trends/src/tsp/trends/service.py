@@ -147,14 +147,43 @@ class TrendsService:
         async with self.db.session() as s:
             await scope_org(s, org_id)
             if points:
+                new = [self._row(org_id, signal, p) for p in points]
                 lo = min(p.at for p in points)
-                await s.execute(
-                    delete(SignalRow).where(
-                        SignalRow.org_id == org_id, SignalRow.signal == signal, SignalRow.at >= lo
-                    )
-                )  # replace the overlap instead of double counting it
-                s.add_all(self._row(org_id, signal, p) for p in points)
+                overlap = (
+                    SignalRow.org_id == org_id,
+                    SignalRow.signal == signal,
+                    SignalRow.at >= lo,
+                )
+                if getattr(impl, "rolls_off", False):
+                    await self._keep_larger(s, new, overlap)
+                else:  # replace the overlap instead of double counting it
+                    await s.execute(delete(SignalRow).where(*overlap))
+                    s.add_all(new)
         return len(points)
+
+    @staticmethod
+    async def _keep_larger(
+        session: AsyncSession, new: Sequence[SignalRow], overlap: Sequence[Any]
+    ) -> None:
+        """Store each new measurement unless a larger one of the same thing is already there:
+        items that have left a feed were still seen."""
+
+        def what(r: SignalRow) -> tuple[Any, ...]:
+            return (r.at, r.topic_id, r.region, r.attrs.get("label"), r.attrs.get("query"))
+
+        old: dict[tuple[Any, ...], list[SignalRow]] = {}
+        for row in (await session.execute(select(SignalRow).where(*overlap))).scalars():
+            old.setdefault(what(row), []).append(row)
+        fresh: dict[tuple[Any, ...], list[SignalRow]] = {}
+        for row in new:
+            fresh.setdefault(what(row), []).append(row)
+        for key, rows in fresh.items():
+            stored = old.get(key, [])
+            if stored and sum(r.value for r in stored) >= sum(r.value for r in rows):
+                continue
+            for r in stored:
+                await session.delete(r)
+            session.add_all(rows)
 
     @staticmethod
     def _row(org_id: str, signal: str, p: SignalPoint) -> SignalRow:

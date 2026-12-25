@@ -218,6 +218,29 @@ async def test_collect_stores_points_and_replaces_the_overlap(db, owner, web):
     assert total == 2
 
 
+async def test_counts_stay_after_items_leave_a_feed(db, owner, web):
+    def feed(*minutes: str) -> str:
+        return "<rss><channel>{}</channel></rss>".format(
+            "".join(
+                f"<item><title>air fryer {m}</title><link>https://n.test/{m}</link>"
+                f"<pubDate>Sun, 01 Mar 2026 {m}:00 +0000</pubDate></item>"
+                for m in minutes
+            )
+        )
+
+    svc = make(db, web, {"feed_volume": FeedVolumeSignal(["https://f.test/rss"])})
+    await seed_topics(svc, db)
+    now = datetime(2026, 3, 1, 12, 30, tzinfo=UTC)
+    web.pages["https://f.test/rss"] = (200, feed("08:10", "10:10", "11:10", "11:20"))
+    await svc.collect(ORG, "feed_volume", now=now)
+    # 10:10 and 11:10 have left the feed, an old item is still listed and a new one arrived.
+    web.pages["https://f.test/rss"] = (200, feed("08:10", "11:20", "12:05", "12:15"))
+    await svc.collect(ORG, "feed_volume", now=now)
+    async with owner.session() as s:
+        rows = (await s.execute(select(SignalRow).order_by(SignalRow.at))).scalars().all()
+    assert [(r.at.hour, int(r.value)) for r in rows] == [(8, 1), (10, 1), (11, 2), (12, 2)]
+
+
 async def test_failing_signal_is_skipped_in_collect_all(db, web):
     class Boom:
         name = "boom"
