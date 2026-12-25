@@ -34,8 +34,15 @@ A complete version with saved-fixture tests is in `python/packages/sources/examp
 - `HttpListStrategy(start_url, parse)`: a paginated HTML listing. You supply the start URL and a function from a `Page` to the entries and the next-page link; each entry's page is fetched as Markdown.
 - `SitemapStrategy`: every URL in the source's sitemap, index files followed two levels deep, oldest `lastmod` first. A `lastmod` that is a date with no time is read again until a later day has been reached, because more pages may carry the same date.
 - `BulkFileStrategy(manifest_url)`: download the files named in a JSON manifest.
+- `TabularStrategy(files, id_column=..., updated_column=...)`: bulk dumps as tables; see [Bulk table dumps](#bulk-table-dumps).
 - `JsonApiStrategy(url_for, parse, auth_key=...)`: a paged JSON API. The key comes from the runner's `config` and is sent only to the API's own host, never to robots.txt or to a redirect target.
 - `PaidApiStrategy(inner, cost_per_item)`: wraps any strategy and bills each item against the source's `paid_cap_monthly`.
+
+## Bulk table dumps
+
+`TabularStrategy` reads CSV, TSV, JSON Lines (and Parquet when `pyarrow` is installed) dump files, gzip included, and yields one item per row: `external_id` from `id_column`, the row as JSON in `content`. `files` is a URL, a list of URLs (one per shard) or a function of `(ctx, stream)`; the format comes from the file name, then the content type, or `format=`. Rows without an id (or, in date mode, without a usable date) are skipped and listed in the run's error summary; a file that does not parse fails the strategy, so the next one in the source's order runs.
+
+There are two ways to resume. With `updated_column`, each file's rows are sorted oldest first and carry `updated_at`, so the default cursor (the newest date seen) is enough and a rerun skips what is already stored. Without it the cursor is the position, `"<file>:<rows read>"`, and the connector says so: `def next_cursor(self, item, current): return row_cursor(item, current)`. In both modes an interrupted run restarts from the last committed batch, with no duplicates. Whole files are read into memory (the fetcher's `max_bytes` applies), so split very large dumps into shards of a few hundred thousand rows.
 
 ## How a sync runs
 
