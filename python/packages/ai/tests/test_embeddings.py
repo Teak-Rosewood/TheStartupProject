@@ -522,3 +522,19 @@ async def test_cohere_streams_text_with_usage_at_the_end():
     assert chunks[-1]["choices"][0]["finish_reason"] == "length"
     assert chunks[-1]["usage"]["total_tokens"] == 9
     await p.close()
+
+
+async def test_openai_compat_keeps_the_status_of_a_refused_stream():
+    async def body():
+        yield b'{"error": {"message": "slow down"}}'
+
+    def handler(req):
+        return httpx.Response(429, content=body(), headers={"Retry-After": "7"})
+
+    p = OpenAICompatProvider("openai", "OpenAI", "https://api.example.com/v1")
+    p._client = httpx.AsyncClient(transport=mock(handler))
+    with pytest.raises(ProviderHttpError, match="slow down") as e:
+        async for _ in p.stream_chat_completion("k", [{"role": "user", "content": "x"}], "m"):
+            pass
+    assert e.value.status == 429 and e.value.retry_after_ms == 7000
+    await p.close()

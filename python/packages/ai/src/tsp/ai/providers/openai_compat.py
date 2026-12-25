@@ -188,6 +188,7 @@ class OpenAICompatProvider(BaseProvider):
         try:
             async with client.stream("POST", url, json=payload, headers=headers) as response:
                 if response.status_code != 200:
+                    await response.aread()  # a streamed body cannot be read before this
                     error_msg = self._extract_error_message(response)
                     retry_after = parse_retry_after_ms(response.headers.get("Retry-After"))
                     raise ProviderHttpError(
