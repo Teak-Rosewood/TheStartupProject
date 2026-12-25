@@ -17,7 +17,7 @@ async def _drop(d: Database) -> None:
     async with d.session() as s:
         await s.execute(
             text(
-                "DROP TABLE IF EXISTS consents, data_requests, evidence, audit_log, alembic_version CASCADE"
+                "DROP TABLE IF EXISTS retention_policies, consents, data_requests, evidence, audit_log, alembic_version CASCADE"
             )
         )
         await s.execute(text("DROP FUNCTION IF EXISTS tsp_audit_log_immutable() CASCADE"))
