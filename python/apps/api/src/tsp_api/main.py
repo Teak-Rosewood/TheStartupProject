@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from importlib.resources import files
 from pathlib import Path
@@ -16,7 +16,7 @@ from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
 from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
-from tsp.ai import LLMClient
+from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator
 from tsp.cache import NullCache
 from tsp.cms import (
     build_complaints_router,
@@ -302,6 +302,21 @@ def build_rates(env: Mapping[str, str] | None = None) -> Rates | RateTable:
     if not isinstance(data, dict):
         raise ValueError("AI_MODEL_RATES must be a JSON object of model names")
     return RateTable.parse(data, base)
+
+
+def build_moderator(
+    llm: LLMClient, env: Mapping[str, str] | None = None
+) -> Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None:
+    """The gateway's content screen: off unless ``AI_MODERATION_MODEL`` names the model that
+    judges. ``AI_MODERATION_RULES_FILE`` replaces the built-in rules."""
+    env = os.environ if env is None else env
+    model = env.get("AI_MODERATION_MODEL")
+    if not model:
+        return None
+    rules_file = env.get("AI_MODERATION_RULES_FILE")
+    return llm_moderator(
+        llm, model, rules=Path(rules_file).read_text() if rules_file else DEFAULT_RULES
+    )
 
 
 def build_llm() -> LLMClient | None:
@@ -766,6 +781,7 @@ def build_app(
             payments,
             rates=build_rates(),
             default_rpm=int(os.environ.get("AI_DEFAULT_RPM", "20")),
+            moderate=build_moderator(llm),
             vector=vector,
             low_balance_at=int(os.environ.get("AI_LOW_CREDITS_AT", "100")),
             # In-app always; email too with AI_CREDIT_EMAILS=1 (links to the organization's

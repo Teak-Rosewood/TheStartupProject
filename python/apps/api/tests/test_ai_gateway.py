@@ -10,7 +10,7 @@ from api_support import ALL_TABLES, app_db
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from tsp.accounts import Accounts
-from tsp.ai import EmbeddingDimensionError, ProviderHttpError
+from tsp.ai import EmbeddingDimensionError, ModerationUnavailable, ProviderHttpError
 from tsp.ai.models import (
     ChatCompletionChunk,
     ChatCompletionResponse,
@@ -345,6 +345,19 @@ def test_provider_errors_are_returned_recorded_and_not_charged(ctx):
     assert r.status_code == 502 and r.json()["error"]["type"] == "upstream_error"
     bal, rows = state(ctx)
     assert bal == 100 and [x.status for x in rows] == ["error"] and rows[0].credits == 0
+
+
+def test_a_request_that_cannot_be_screened_is_not_passed_on(ctx):
+    async def moderate(messages):
+        raise ModerationUnavailable("classifier down")
+
+    ctx.gw.moderate = moderate
+    r = ctx.post(
+        "/api/v1/chat/completions", json={"messages": [{"role": "user", "content": "hello"}]}
+    )
+    assert r.status_code == 503 and r.json()["error"]["type"] == "moderation_unavailable"
+    assert "classifier down" not in r.text
+    assert state(ctx)[0] == 100 and ctx.llm.chat.calls == []
 
 
 def test_moderation_can_block_before_the_model_is_called(ctx):
@@ -840,3 +853,13 @@ def test_push_is_built_from_a_service_account(tmp_path):
     assert build_push({"FCM_SERVICE_ACCOUNT_FILE": str(f)}).project_id == "p1"
     with pytest.raises(ValueError, match="private_key"):
         build_push({"FCM_SERVICE_ACCOUNT": json.dumps({**acct, "private_key": ""})})
+
+
+def test_the_sample_app_screens_only_when_a_model_is_named(tmp_path):
+    from tsp_api.main import build_moderator
+
+    assert build_moderator(FakeLLM(), {}) is None
+    rules = tmp_path / "rules.txt"
+    rules.write_text("Refuse nothing.")
+    env = {"AI_MODERATION_MODEL": "small", "AI_MODERATION_RULES_FILE": str(rules)}
+    assert build_moderator(FakeLLM(), env) is not None

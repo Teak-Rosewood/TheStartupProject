@@ -17,7 +17,12 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.accounts import Accounts, ApiKeyInfo
-from tsp.ai import EmbeddingDimensionError, LLMClient, ProviderHttpError
+from tsp.ai import (
+    EmbeddingDimensionError,
+    LLMClient,
+    ModerationUnavailable,
+    ProviderHttpError,
+)
 from tsp.ai.models import ChatCompletionChunk, ChatCompletionResponse
 from tsp.ai.server import ChatRequest, error_body, http_status, sse_frame
 from tsp.cache import Cache
@@ -358,7 +363,16 @@ def build_router(gw: AiGateway) -> APIRouter:
         request: Request, key: ApiKeyInfo, messages: list[dict[str, Any]], kind: str
     ) -> None:
         """The moderation hook; a refusal is recorded and answered with 400."""
-        if gw.moderate and (reason := await gw.moderate(messages)):
+        if gw.moderate is None:
+            return
+        try:
+            reason = await gw.moderate(messages)
+        except ModerationUnavailable as e:
+            log.warning("request %s could not be screened: %s", request.state.request_id, e)
+            raise _err(
+                503, "moderation_unavailable", "requests cannot be checked just now; try again"
+            ) from e
+        if reason:
             async with request.app.state.db.session() as s:
                 await record_usage(
                     s,

@@ -21,6 +21,7 @@ from .models import (
     ModelInfo,
     Usage,
 )
+from .moderation import DEFAULT_RULES, ModerationUnavailable, llm_moderator
 from .providers.base import BaseProvider, ProviderHttpError
 from .providers.openai_compat import OpenAICompatProvider
 from .router import LLMRouter, ModelCandidate, RouteResult, pick_model
@@ -44,6 +45,9 @@ __all__ = [
     "BatchResult",
     "BatchStatus",
     "StructuredOutputError",
+    "ModerationUnavailable",
+    "llm_moderator",
+    "DEFAULT_RULES",
     "Translation",
     "structured",
     "translate",
