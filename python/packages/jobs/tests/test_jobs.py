@@ -9,7 +9,9 @@ from tsp.jobs import (
     Job,
     JobRegistry,
     Worker,
+    claim_jobs,
     enqueue,
+    finish_job,
     next_run,
     parse_schedule,
     release_key,
@@ -572,3 +574,49 @@ async def test_a_missed_run_happens_once_or_is_skipped_by_policy(db):
             )
         )
     assert await w.enqueue_due_cron() == 1
+
+
+async def test_higher_priority_runs_first_then_oldest(db):
+    async with db.session() as s:
+        a = await enqueue(s, "ok", {"n": "a"})
+        b = await enqueue(s, "ok", {"n": "b"}, priority=10)
+        c = await enqueue(s, "ok", {"n": "c"}, priority=-5)
+        d = await enqueue(s, "ok", {"n": "d"}, priority=10)
+        with pytest.raises(ValueError, match="priority"):
+            await enqueue(s, "ok", {}, priority=101)
+    got = await claim_jobs(db, ["default"], "w", timedelta(minutes=5), 10)
+    assert [j["id"] for j in got] == [b, d, a, c]
+
+
+async def test_a_queue_limit_holds_across_workers_and_frees_up_when_jobs_finish(db):
+    async with db.session() as s:
+        for i in range(5):
+            await enqueue(s, "ok", {"i": i}, queue="slow")
+        for i in range(3):
+            await enqueue(s, "ok", {"i": i}, queue="fast")
+    lease = timedelta(minutes=5)
+    limits = {"slow": 2}
+    first = await claim_jobs(db, ["slow", "fast"], "w1", lease, 3, limits=limits)
+    assert [j["queue"] for j in first] == ["slow", "slow", "fast"]  # slow is capped at 2
+    again = await claim_jobs(db, ["slow", "fast"], "w2", lease, 5, limits=limits)
+    assert [j["queue"] for j in again] == ["fast", "fast"]  # slow still has 2 running
+    await finish_job(db, first[0]["id"], worker_id="w1", attempt=first[0]["attempts"])
+    more = await claim_jobs(db, ["slow"], "w2", lease, 5, limits=limits)
+    assert len(more) == 1  # one finished, so one more may start
+    paused = await claim_jobs(db, ["slow"], "w3", lease, 5, limits={"slow": 0})
+    assert paused == []
+    with pytest.raises(ValueError, match="negative"):
+        Worker(JobRegistry(), db, queue_limits={"slow": -1})
+
+
+async def test_two_workers_claiming_at_once_do_not_exceed_a_queue_limit(db):
+    async with db.session() as s:
+        for i in range(10):
+            await enqueue(s, "ok", {"i": i}, queue="slow")
+    results = await asyncio.gather(
+        *(
+            claim_jobs(db, ["slow"], f"w{i}", timedelta(minutes=5), 5, limits={"slow": 3})
+            for i in range(4)
+        )
+    )
+    assert sum(len(r) for r in results) == 3
