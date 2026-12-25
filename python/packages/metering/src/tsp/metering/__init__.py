@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
-from .models import UsageRecord
+from .models import UsageBudget, UsageRecord
 from .service import (
     Rates,
     RateTable,
@@ -14,17 +14,30 @@ from .service import (
     summary,
     usage_count,
 )
+from .statements import (
+    check_all_budgets,
+    check_budget,
+    set_budget,
+    statement,
+    statement_csv,
+)
 
 __all__ = [
     "RateTable",
     "Rates",
+    "UsageBudget",
     "UsageRecord",
     "build_router",
+    "check_all_budgets",
+    "check_budget",
     "estimate_tokens",
     "migrations_path",
     "price_credits",
     "rates_for",
     "record_usage",
+    "set_budget",
+    "statement",
+    "statement_csv",
     "summary",
     "usage_count",
 ]

@@ -10,7 +10,7 @@ URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.
 DIMS = 1024
 APP_ROLE = "tsp_vector_app"  # an ordinary role, so row-level security binds
 TABLES = (
-    "vector_chunks, vector_documents, vector_collections, usage_records, files, jobs, cron_jobs, "
+    "vector_chunks, vector_documents, vector_collections, usage_records, usage_budgets, files, jobs, cron_jobs, "
     "audit_log, alembic_version"
 )
 
