@@ -21,6 +21,7 @@ Tests that need a service skip themselves when it is not running, but CI runs al
 - Money is integer minor units plus a currency code. Timestamps are UTC.
 - A security-relevant or architectural decision gets a short record in `docs/adr/`.
 - Commit messages: imperative mood, one logical change each. Update `CHANGELOG.md` under "Unreleased".
+- To see what an upgrade changes for API clients, `make api-diff REF=<previous tag>` lists the routes added, removed and changed.
 - Infrastructure changes must pass cdk-nag; every acknowledged finding needs a written reason in `tsp/infra/nag.py`.
 
 ## Reporting bugs
