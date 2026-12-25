@@ -2,15 +2,17 @@
 as an ordinary role (see conftest), so every other test also proves the paywall scopes itself; these
 tests check the isolation itself."""
 
+from datetime import UTC, datetime
+
 import pytest
 from paywall_support import APP_ROLE, browser
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.db import scope_all_orgs, scope_org
 from tsp.paywall import Item, register_with_compliance
-from tsp.paywall.models import Credit
+from tsp.paywall.models import Credit, OfferGrant
 
-TABLES = ("pw_policies", "pw_reads", "pw_gifts", "pw_credits", "pw_unlocks")
+TABLES = ("pw_policies", "pw_reads", "pw_gifts", "pw_credits", "pw_unlocks", "pw_offers")
 
 
 async def count(s, table: str) -> int:
@@ -28,6 +30,12 @@ async def activity(pw, db) -> None:
             await pw.add_credits(s, "u1", org, 2)
             assert await pw.unlock(s, "u1", other)
             await pw.create_gift(s, "u1", it)
+            s.add(
+                OfferGrant(
+                    org_id=org, user_id="u1", rule_code="x", kind="winback", state="granted",
+                    granted_at=datetime.now(UTC), expires_at=datetime.now(UTC),
+                )
+            )  # fmt: skip
 
 
 async def test_the_suite_runs_as_a_role_the_policies_bind(db):
@@ -109,6 +117,7 @@ async def test_purge_and_compliance_cover_every_organization(pw, db):
     async with db.session() as s:
         out = await c.export(s, "u1")
         assert {x["org"] for x in out["credits"]} == {"org-a", "org-b"}
+        assert {o["org"] for o in out["offers"]} == {"org-a", "org-b"}
         assert len(out["reads"]) == 2 and len(out["unlocked"]) == 2
     async with db.session() as s:
         await scope_all_orgs(s)
@@ -119,5 +128,5 @@ async def test_purge_and_compliance_cover_every_organization(pw, db):
         await c.erase(s, "u1")
     async with db.session() as s:
         await scope_all_orgs(s)
-        for table in ("pw_reads", "pw_credits", "pw_unlocks", "pw_gifts"):
+        for table in ("pw_reads", "pw_credits", "pw_unlocks", "pw_gifts", "pw_offers"):
             assert await count(s, table) == 0, table
