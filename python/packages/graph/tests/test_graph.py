@@ -383,3 +383,43 @@ async def test_resolve_ranks_the_asked_language_first(g):
     await g.upsert_entity(ORG, "paper", "Daily One", aliases=[("Samachar", "en")])
     hindi = await g.upsert_entity(ORG, "paper", "Daily Two", aliases=[("Samachar", "hi")])
     assert (await g.resolve(ORG, "Samachar", lang="hi"))[0].entity.id == hindi.id
+
+
+# -- export --------------------------------------------------------------------------------------
+
+
+async def test_export_jsonld_and_graphml_with_caps(g):
+    from xml.etree import ElementTree
+
+    from tsp.graph import export_subgraph, to_graphml, to_jsonld
+
+    a = await chain(g)
+    odd = await g.upsert_entity(ORG, "org", "R&D <Labs>")
+    await g.link(ORG, a[0], "partner_of", odd, valid_from=D(2020, 1, 1))
+    sub = await export_subgraph(g, ORG, a[0], depth=2)
+    assert not sub.truncated
+    ids = {n.id for n in sub.nodes}
+    assert str(odd.id) in ids and str(a[2].id) in ids and str(a[4].id) not in ids
+    assert all(str(e.src[1]) in ids and str(e.dst[1]) in ids for e in sub.edges)
+
+    import json
+
+    doc = json.loads(to_jsonld(sub))
+    graph = {n["@id"]: n for n in doc["@graph"]}
+    root = graph[f"urn:tsp:entity:{a[0].id}"]
+    assert any(x["validFrom"] == "2020-01-01" for x in root["partner_of"] if "validFrom" in x)
+
+    xml = ElementTree.fromstring(to_graphml(sub))  # escaped, so it parses
+    labels = {
+        d.text
+        for d in xml.iter("{http://graphml.graphdrawing.org/xmlns}data")
+        if d.get("key") == "label"
+    }
+    assert "R&D <Labs>" in labels
+
+    small = await export_subgraph(g, ORG, a[0], depth=2, max_nodes=2)
+    assert small.truncated and len(small.nodes) <= 2
+    nodes = {n.id for n in small.nodes}
+    assert all(str(e.src[1]) in nodes and str(e.dst[1]) in nodes for e in small.edges)
+    capped = await export_subgraph(g, ORG, a[0], depth=2, max_edges=1)
+    assert capped.truncated and len(capped.edges) == 1

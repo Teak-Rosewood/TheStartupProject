@@ -94,6 +94,10 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 ## Not built yet
 
+## Exporting a subgraph
+
+`export_subgraph(g, org, node, depth=1, at=None, max_nodes=500, max_edges=2000)` collects the nodes and edges around a node. Nearer edges are kept first, and an edge is kept only when both ends fit, so the export never points at a missing node. When a cap cuts something off, `truncated` is true. `to_jsonld(sub)` writes JSON-LD (one object per node, links carrying `validFrom` and `validTo`) and `to_graphml(sub)` writes GraphML for tools such as Gephi. Text is escaped in both.
+
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
 ## In the sample worker
