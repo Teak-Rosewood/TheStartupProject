@@ -25,6 +25,9 @@ from .rerank import (
     OverlapCrossEncoder,
     RerankError,
 )
+
+
+from .retention import Deletion, apply_retention, delete_matching
 from .s3 import S3VectorStore
 from .search import cap_per_document, hybrid_search, lexical_reranker, rrf
 from .service import (
@@ -40,6 +43,9 @@ from .service import (
 from .store import Hit, VectorItem, VectorStore
 
 __all__ = [
+    "Deletion",
+    "apply_retention",
+    "delete_matching",
     "SearchMetrics",
     "ingest_stats",
     "register_metrics_job",

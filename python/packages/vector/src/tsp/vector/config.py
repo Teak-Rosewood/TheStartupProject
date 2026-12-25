@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -17,3 +18,8 @@ class VectorConfig:
     near_duplicate: float | None = (
         None  # similarity (0-1) at or above which a new document is skipped
     )
+
+
+    retention_days: Mapping[str, int] = field(
+        default_factory=dict
+    )  # collection name -> days to keep
