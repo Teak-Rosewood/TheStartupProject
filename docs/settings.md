@@ -50,6 +50,7 @@ See [accounts and staff console](modules/accounts-admin.md) and [auth on AWS](aw
 | `ADMIN_ALLOWED_CIDRS` | anywhere | Comma separated networks allowed to open the staff console. |
 | `INVITES_PER_DAY` | `50` | Invites one organization may create in 24 hours; `0` for no cap. |
 | `ENFORCE_SEATS` | off | `1` to refuse invites and joins past the current plan's `seats` feature (402 `seat_limit`). |
+| `CONTENT_ROUTES` | off | `1` to mount the trend candidates (`/api/orgs/{id}/trends`) and the read-only knowledge graph (`/api/graph`) in the API. Needs the `worker` extra and the worker's migrations (`tsp.sources`, `tsp.trends`, `tsp.graph`). |
 
 ## Email, push and notices
 

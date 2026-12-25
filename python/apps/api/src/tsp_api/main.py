@@ -104,6 +104,7 @@ from tsp.vector import register_jobs as vector_jobs
 from tsp.vector import register_metrics_job as register_vector_metrics
 from tsp.vector import register_with_compliance as vector_compliance
 
+from . import content
 from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
@@ -909,6 +910,15 @@ def build_app(
                 paywall, api.account, optional_sub, db_session, secure_cookie=settings.env != "dev"
             ),
             prefix=settings.api_prefix,
+        )
+    if content.enabled():
+        content.mount_content_routes(
+            app,
+            prefix=settings.api_prefix,
+            accounts=accounts,
+            account=api.account,
+            org_member=api.org_member,
+            session=db_session,
         )
     app.state.flags = flags
     # Demo routes: refuse accounts pending deletion; writes also need accepted terms and privacy.
