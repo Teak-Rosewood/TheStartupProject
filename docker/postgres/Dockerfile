@@ -4,5 +4,5 @@ FROM postgres:16-bookworm
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pgbackrest python3-boto3 postgresql-16-pgvector \
  && rm -rf /var/lib/apt/lists/*
-COPY tsp-pg-backup.sh tsp-pg-metrics.py /usr/local/bin/
+COPY tsp-pg-backup.sh tsp-pg-metrics.py tsp-pg-due.py /usr/local/bin/
 RUN chmod +x /usr/local/bin/tsp-pg-backup.sh

@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Restarting the backup sidecar no longer takes another backup, so Sunday restarts can't expire older weekly fulls (#231).
 - A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).
 - Staff metrics no longer add different currencies together as INR (#229).
 - Row values quoted in database errors no longer reach the error tracker, and the admin console hides query parameters (#228).
