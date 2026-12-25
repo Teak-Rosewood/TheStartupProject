@@ -460,15 +460,15 @@ async def test_metrics_report_revenue_and_funnel(db, owner):
     async with owner.session() as s:  # the accounts and payments tables, which growth only reads
         for stmt in (
             "CREATE TABLE users (sub text primary key, created_at timestamptz default now(), deleted_at timestamptz)",
-            "CREATE TABLE plans (code text primary key, amount bigint, interval text)",
+            "CREATE TABLE plans (code text primary key, amount bigint, interval text, currency text default 'INR')",
             "CREATE TABLE subscriptions (id text primary key, plan_code text, status text, created_at timestamptz default now(), updated_at timestamptz default now())",
-            "CREATE TABLE payments (id text primary key, amount bigint, refunded_amount bigint default 0, status text, captured_at timestamptz)",
-            "CREATE TABLE refunds (id text primary key, amount bigint, created_at timestamptz default now())",
+            "CREATE TABLE payments (id text primary key, amount bigint, refunded_amount bigint default 0, status text, captured_at timestamptz, currency text default 'INR')",
+            "CREATE TABLE refunds (id text primary key, payment_id text, amount bigint, created_at timestamptz default now())",
             "INSERT INTO users (sub) VALUES ('a'), ('b'), ('c')",
-            "INSERT INTO plans VALUES ('m', 99900, 'month'), ('y', 1198800, 'year')",
-            "INSERT INTO subscriptions (id, plan_code, status) VALUES ('1','m','active'), ('2','y','active'), ('3','m','cancelled'), ('4','m','created')",
-            "INSERT INTO payments VALUES ('p1', 99900, 0, 'captured', now()), ('p2', 50000, 10000, 'partially_refunded', now())",
-            "INSERT INTO refunds VALUES ('r1', 10000)",
+            "INSERT INTO plans VALUES ('m', 99900, 'month', 'INR'), ('y', 1198800, 'year', 'INR'), ('usd', 900, 'month', 'USD')",
+            "INSERT INTO subscriptions (id, plan_code, status) VALUES ('1','m','active'), ('2','y','active'), ('3','m','cancelled'), ('4','m','created'), ('5','usd','active')",
+            "INSERT INTO payments VALUES ('p1', 99900, 0, 'captured', now(), 'INR'), ('p2', 50000, 10000, 'partially_refunded', now(), 'INR'), ('p3', 900, 0, 'captured', now(), 'USD')",
+            "INSERT INTO refunds VALUES ('r1', 'p2', 10000)",
         ):
             await s.execute(text(stmt))
     async with db.session() as s:
@@ -493,13 +493,16 @@ async def test_metrics_report_revenue_and_funnel(db, owner):
             and o["leads_confirmed"] == 1
         )
         assert (o["active_subscriptions"], o["mrr"], o["arr"], o["arpu"]) == (
-            2,
+            3,
             99900 + 99900,
             (99900 + 99900) * 12,
             99900,
         )
-        assert (o["cancelled_30d"], o["churn_30d_percent"]) == (1, 33.3)
+        assert (o["cancelled_30d"], o["churn_30d_percent"]) == (1, 25.0)
         assert (o["revenue_30d"], o["refunded_30d"]) == (99900 + 40000, 10000)
+        assert o["other_currencies"] == {
+            "USD": {"mrr": 900, "arr": 10800, "arpu": 900, "revenue_30d": 900, "refunded_30d": 0}
+        }
         assert sum(c for _, c in await metrics.signups_by_day(s, 7)) == 3
         assert (await metrics.top_events(s))[0] == ("landing_viewed", 3, 2)
         assert await metrics.funnel(

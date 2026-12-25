@@ -280,8 +280,8 @@ def make_finance_view(engine: AsyncEngine) -> type[BaseView]:
 def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
 
-    def inr(minor: int) -> str:
-        return f"INR {minor / 100:,.0f}"
+    def money(currency: str, minor: int) -> str:
+        return f"{currency} {minor / 100:,.0f}"
 
     class MetricsView(BaseView):
         name = "Metrics"
@@ -299,14 +299,19 @@ def make_metrics_view(engine: AsyncEngine) -> type[BaseView]:
                 o = await metrics.overview(s)
                 signups = await metrics.signups_by_day(s, 30)
                 events = await metrics.top_events(s, 7)
+            totals = {"INR": o, **o["other_currencies"]}
+
+            def card(label: str, key: str) -> tuple[str, str]:
+                return label, " + ".join(money(c, v[key]) for c, v in totals.items())
+
             cards = [
-                ("MRR", inr(o["mrr"])),
-                ("ARR", inr(o["arr"])),
-                ("ARPU", inr(o["arpu"])),
+                card("MRR", "mrr"),
+                card("ARR", "arr"),
+                card("ARPU", "arpu"),
                 ("Active subscriptions", o["active_subscriptions"]),
                 ("Churn (30 days)", f"{o['churn_30d_percent']}%"),
-                ("Revenue (30 days)", inr(o["revenue_30d"])),
-                ("Refunded (30 days)", inr(o["refunded_30d"])),
+                card("Revenue (30 days)", "revenue_30d"),
+                card("Refunded (30 days)", "refunded_30d"),
                 ("Users", o["users_total"]),
                 ("Sign-ups (7 / 30 days)", f"{o['signups_7d']} / {o['signups_30d']}"),
                 ("Waitlist (confirmed / total)", f"{o['leads_confirmed']} / {o['leads_total']}"),

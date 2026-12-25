@@ -1,5 +1,6 @@
 """Business numbers for the staff console. Reads the tables of accounts, payments and growth directly:
-it is reporting, so it is allowed to look across modules. All money is in minor units."""
+it is reporting, so it is allowed to look across modules. All money is in minor units, and currencies are
+never added together."""
 
 from __future__ import annotations
 
@@ -9,17 +10,46 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _ACTIVE = "('active','authenticated')"
+BASE_CURRENCY = "INR"
 
 
 async def overview(session: AsyncSession) -> dict[str, Any]:
     async def one(sql: str) -> int:
         return int((await session.execute(text(sql))).scalar_one() or 0)
 
+    async def by_currency(sql: str) -> dict[str, int]:
+        rows = (await session.execute(text(sql))).all()
+        return {str(cur).upper(): int(total or 0) for cur, total in rows}
+
     active = await one(f"SELECT count(*) FROM subscriptions WHERE status IN {_ACTIVE}")
-    mrr = await one(
-        f"SELECT COALESCE(SUM(CASE p.interval WHEN 'year' THEN p.amount / 12 ELSE p.amount END), 0)::bigint "
-        f"FROM subscriptions s JOIN plans p ON p.code = s.plan_code WHERE s.status IN {_ACTIVE}"
+    recurring = (
+        await session.execute(
+            text(
+                "SELECT p.currency, SUM(CASE p.interval WHEN 'year' THEN p.amount / 12 ELSE p.amount END), count(*) "
+                f"FROM subscriptions s JOIN plans p ON p.code = s.plan_code WHERE s.status IN {_ACTIVE} "
+                "GROUP BY p.currency"
+            )
+        )
+    ).all()
+    mrrs = {str(cur).upper(): int(total or 0) for cur, total, _ in recurring}
+    payers = {str(cur).upper(): int(n) for cur, _, n in recurring}
+    revenue = await by_currency(
+        "SELECT currency, SUM(amount - refunded_amount) FROM payments WHERE status IN ('captured','partially_refunded') AND captured_at > now() - interval '30 days' GROUP BY currency"
     )
+    refunded = await by_currency(
+        "SELECT p.currency, SUM(r.amount) FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.created_at > now() - interval '30 days' GROUP BY p.currency"
+    )
+
+    def money(currency: str) -> dict[str, int]:
+        mrr = mrrs.get(currency, 0)
+        return {
+            "mrr": mrr,
+            "arr": mrr * 12,
+            "arpu": mrr // payers[currency] if payers.get(currency) else 0,
+            "revenue_30d": revenue.get(currency, 0),
+            "refunded_30d": refunded.get(currency, 0),
+        }
+
     cancelled = await one(
         "SELECT count(*) FROM subscriptions WHERE status IN ('cancelled','completed') AND updated_at > now() - interval '30 days'"
     )
@@ -36,9 +66,10 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
             "SELECT count(*) FROM leads WHERE confirmed_at IS NOT NULL AND unsubscribed_at IS NULL"
         ),
         "active_subscriptions": active,
-        "mrr": mrr,
-        "arr": mrr * 12,
-        "arpu": mrr // active if active else 0,
+        **money(BASE_CURRENCY),
+        "other_currencies": {
+            c: money(c) for c in sorted({*mrrs, *revenue, *refunded} - {BASE_CURRENCY})
+        },
         "new_subscriptions_30d": await one(
             "SELECT count(*) FROM subscriptions WHERE created_at > now() - interval '30 days' AND status IN ('active','authenticated','cancelled','completed')"
         ),
@@ -46,12 +77,6 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
         "churn_30d_percent": round(100 * cancelled / (active + cancelled), 1)
         if (active + cancelled)
         else 0.0,
-        "revenue_30d": await one(
-            "SELECT COALESCE(SUM(amount - refunded_amount), 0)::bigint FROM payments WHERE status IN ('captured','partially_refunded') AND captured_at > now() - interval '30 days'"
-        ),
-        "refunded_30d": await one(
-            "SELECT COALESCE(SUM(amount), 0)::bigint FROM refunds WHERE created_at > now() - interval '30 days'"
-        ),
     }
 
 
