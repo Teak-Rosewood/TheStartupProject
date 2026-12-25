@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { ApiClient } from "@tsp/api-client";
 import { accountApi, type AccountApi, type Me } from "./account";
 import { apiClient, ClientError } from "./client";
-import { bearerToken, logoutUrl } from "./auth";
+import { bearerToken, currentUser, logoutUrl } from "./auth";
 import type { AppConfig } from "./config";
 import { StatusLink } from "./status";
 import { signInThrough } from "./companySignIn";
@@ -39,12 +39,13 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
   const [error, setError] = useState<string | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
   const { t } = useI18n();
-  const client = useMemo(() => apiClient(() => bearerToken(user)), [user]);
+  // Read the token at each call: it is renewed while the page is open.
+  const client = useMemo(() => apiClient(async () => bearerToken(await currentUser(auth))), [auth]);
   const api = useMemo(() => accountApi(client), [client]);
 
   useEffect(() => {
-    auth.getUser().then((u) => {
-      if (u && !u.expired) setUser(u);
+    currentUser(auth).then((u) => {
+      if (u) setUser(u);
       else {
         setUser(null);
         // Keep the query string: an invite link carries its token there.
