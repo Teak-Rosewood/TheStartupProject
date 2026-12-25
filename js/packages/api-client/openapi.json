@@ -5107,6 +5107,116 @@
         "title": "PollOut",
         "type": "object"
       },
+      "PollSeries": {
+        "description": "A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer\nthan ``min_k`` people were behind it, exactly as in the live aggregate.",
+        "properties": {
+          "min_k": {
+            "title": "Min K",
+            "type": "integer"
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/PollSnapshotOut"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "poll_id",
+          "min_k",
+          "snapshots"
+        ],
+        "title": "PollSeries",
+        "type": "object"
+      },
+      "PollSnapshotOut": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "mean_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeanShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "n_after": {
+            "title": "N After",
+            "type": "integer"
+          },
+          "n_before": {
+            "title": "N Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "n_before",
+          "n_after",
+          "before",
+          "after",
+          "mean_shift"
+        ],
+        "title": "PollSnapshotOut",
+        "type": "object"
+      },
       "PrefsIn": {
         "properties": {
           "lang": {
@@ -15982,6 +16092,58 @@
           }
         },
         "summary": "Topics"
+      }
+    },
+    "/api/public/engage/polls/{poll_id}/history": {
+      "get": {
+        "operationId": "history_api_public_engage_polls__poll_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 168,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History"
       }
     },
     "/api/public/sso/route": {

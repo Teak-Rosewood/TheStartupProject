@@ -1,6 +1,7 @@
 # API reference
 
 TheStartupProject sample API 0.3.0: 176 routes, 216 schemas.
+TheStartupProject sample API 0.3.0: 164 routes, 208 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -2448,6 +2449,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
 - [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
 - [GET /api/public/cms/topics](#get-apipubliccmstopics)
+- [GET /api/public/engage/polls/{poll_id}/history](#get-apipublicengagepollspoll_idhistory)
 - [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
@@ -2597,6 +2599,20 @@ A series and its published stories in order; unpublished parts are left out.
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicTopics](#publictopics) |
+
+### GET /api/public/engage/polls/{poll_id}/history
+
+**History**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `limit` | query | integer | no | at least 1; at most 1000; default `168` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PollSeries](#pollseries) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/sso/route
 
@@ -3954,6 +3970,28 @@ One poll the reader answered, with any publisher.
 | `mine` | [PollAnswers](#pollanswers) | yes |  |
 | `opens_at` | string (date-time) or null | yes |  |
 | `shift` | array or null | yes | (dx, dy) from before to after, once both are answered; dy is null on one axis; at least 2 items; at most 2 items |
+
+### PollSeries
+
+A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer
+than ``min_k`` people were behind it, exactly as in the live aggregate.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `min_k` | integer | yes |  |
+| `poll_id` | string | yes |  |
+| `snapshots` | array of [PollSnapshotOut](#pollsnapshotout) | yes |  |
+
+### PollSnapshotOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `after` | array of integer or array of array of integer or null | yes |  |
+| `at` | string (date-time) | yes |  |
+| `before` | array of integer or array of array of integer or null | yes |  |
+| `mean_shift` | [MeanShift](#meanshift) or null | yes |  |
+| `n_after` | integer | yes |  |
+| `n_before` | integer | yes |  |
 
 ### PrefsIn
 

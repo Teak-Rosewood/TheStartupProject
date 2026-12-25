@@ -54,6 +54,7 @@ from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
 from tsp.engage import Moderator
+from tsp.engage import build_public_router as engage_public_router
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
 from tsp.engage import build_submissions_router as engage_submissions_router
@@ -626,7 +627,7 @@ def build_app(
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)
-    engage_jobs(registry)
+    engage_jobs(registry, min_k=engage_cfg.min_k, bins=engage_cfg.bins)
     # One subscriber check for the paywall and for submissions (None when payments are off).
     entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
@@ -872,6 +873,7 @@ def build_app(
     app.include_router(
         engage_staff_router(cms_principal, db_session, engage_cfg), prefix=settings.api_prefix
     )
+    app.include_router(engage_public_router(db_session, engage_cfg), prefix=settings.api_prefix)
     if moderation is not None:
         app.include_router(
             engage_submissions_router(

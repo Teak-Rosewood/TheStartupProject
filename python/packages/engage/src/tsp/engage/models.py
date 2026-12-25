@@ -157,3 +157,20 @@ class Submission(Base):
     __table_args__ = (
         UniqueConstraint("item_id", "user_id", "side", name="uq_en_submissions_take"),
     )
+
+
+class PollSnapshot(Base):
+    """A poll's aggregate at one hour (see ``jobs.snapshot_polls``)."""
+
+    __tablename__ = "en_poll_snapshots"
+
+    poll_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("en_polls.id", ondelete="CASCADE"), primary_key=True
+    )
+    at: Mapped[datetime] = mapped_column(_TS, primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    n_before: Mapped[int] = mapped_column(Integer)
+    n_after: Mapped[int] = mapped_column(Integer)
+    before: Mapped[Any] = mapped_column(JSONB)
+    after: Mapped[Any] = mapped_column(JSONB)
+    mean_shift: Mapped[Any] = mapped_column(JSONB)

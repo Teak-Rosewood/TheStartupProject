@@ -8,6 +8,7 @@ Upgrading from 0.3.0:
 - Run the new migrations: `cms_0006`, `cms_0007`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Run the new migrations: `cms_0006`, `paywall_0004`, `paywall_0005`, `vector_0005` and `notify_0004`.
 - Run the new migrations: `jobs_0004`, `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `cms_0006`, `engage_0004`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
 - Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
@@ -48,6 +49,7 @@ Upgrading from 0.3.0:
 - Background jobs: priorities and per-queue concurrency limits (`enqueue(priority=)`, `Worker(queue_limits=)`, `tsp-jobs worker --queue-limit`; migration `jobs_0004`).
 - `tsp.vector`: `chunk_legal` cuts statutes and constitutions by part, chapter, section and sub-section with the heading path in each chunk (`metadata={"chunking": "legal"}`).
 - Tutorial [build your first module](docs/tutorials/first-module.md); a test builds the module from the page's code blocks, migrates a scratch database and runs the page's test.
+- Engage: hourly poll snapshots and a public chart-data route (`GET /public/engage/polls/{id}/history`, `engage_0004`, job `engage.snapshot_polls`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
