@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from .api import build_admin_router
+from .dead import DeadJob, dead_summary, list_dead, purge_dead, retry_dead
 from .metrics import QueueMetrics, QueueStats, queue_stats
 from .models import CronJob, Job
 from .registry import JobContext, JobRegistry, enqueue, release_key
@@ -18,13 +20,19 @@ from .worker import (
 
 __all__ = [
     "CronJob",
+    "DeadJob",
     "Job",
     "JobContext",
     "JobRegistry",
     "QueueMetrics",
     "QueueStats",
     "Worker",
+    "build_admin_router",
     "claim_jobs",
+    "dead_summary",
+    "list_dead",
+    "purge_dead",
+    "retry_dead",
     "enqueue",
     "release_key",
     "fail_job",
