@@ -1,0 +1,13 @@
+[[plan]]
+code = "pro_monthly"
+name = "Pro (monthly)"
+kind = "subscription"
+amount = 99900
+interval = "month"
+
+[[plan]]
+code = "credits_100"
+name = "100 credits"
+kind = "credit_pack"
+amount = 11800
+credits = 100
