@@ -46,6 +46,7 @@ Upgrading from 0.3.0:
 - `tsp.vector`: one metadata filter language (`$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or`) for the Postgres and S3 Vectors stores, validated on search.
 - `docs/settings.md` now lists the variables the packages read too (command-line tools, render worker and scaler, tracing and error tracking), and `docs/check_settings.py` checks them.
 - Background jobs: priorities and per-queue concurrency limits (`enqueue(priority=)`, `Worker(queue_limits=)`, `tsp-jobs worker --queue-limit`; migration `jobs_0004`).
+- `tsp.vector`: `chunk_legal` cuts statutes and constitutions by part, chapter, section and sub-section with the heading path in each chunk (`metadata={"chunking": "legal"}`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

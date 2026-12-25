@@ -21,6 +21,7 @@ from .config import VectorConfig
 from .extract import UnsupportedDocument, extract
 from .filters import FilterError, validate
 from .hinglish import RewriteQuery
+from .legal_chunker import chunk_legal
 from .models import Collection, Document
 from .search import Reranker, hybrid_search
 from .store import VectorItem
@@ -311,7 +312,8 @@ class VectorService:
                     meta.get("content_type", ""),
                     meta.get("filename", ""),
                 )
-            pieces = chunk(
+            cut = chunk_legal if meta.get("chunking") == "legal" else chunk
+            pieces = cut(
                 body, target_tokens=self.config.chunk_tokens, overlap=self.config.chunk_overlap
             )
             if not pieces:
@@ -329,7 +331,7 @@ class VectorService:
                     "embedding": v,
                     "token_count": p.tokens,
                     "embed_model": model,
-                    "metadata": {**meta, "title": title},
+                    "metadata": {**meta, **p.meta, "title": title},
                 }
                 for p, v in zip(pieces, vectors, strict=True)
             ]
