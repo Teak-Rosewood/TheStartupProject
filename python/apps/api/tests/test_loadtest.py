@@ -71,10 +71,11 @@ async def test_a_run_counts_requests_errors_and_latency_per_route():
         Route("GET", "/missing", 1),
         Route("POST", "/echo", 1, {"a": 1}),
     ]
+    auth = {"Authorization": "Bearer t"}
     async with client(app) as c:
-        report = await run(
-            c, routes, clients=4, seconds=0.5, headers={"Authorization": "Bearer t"}, seed=1
-        )
+        # An app's first request builds its routes, which on a busy runner outlasts the whole run.
+        await c.get("/fast", headers=auth)
+        report = await run(c, routes, clients=4, seconds=0.5, headers=auth, seed=1)
     s = report.summary()
     r = s["routes"]
     assert report.requests > 20 and set(r) == {x.name for x in routes}
