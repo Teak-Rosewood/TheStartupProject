@@ -33,8 +33,8 @@ from .models import (
     Variant,
     Version,
 )
-from .tm import TranslationMemory
 from .templates import Templates
+from .tm import TranslationMemory
 
 log = logging.getLogger(__name__)
 

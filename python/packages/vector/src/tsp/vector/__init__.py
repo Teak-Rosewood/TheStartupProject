@@ -25,8 +25,6 @@ from .rerank import (
     OverlapCrossEncoder,
     RerankError,
 )
-
-
 from .retention import Deletion, apply_retention, delete_matching
 from .s3 import S3VectorStore
 from .search import cap_per_document, hybrid_search, lexical_reranker, rrf
@@ -89,19 +87,14 @@ __all__ = [
     "HttpCrossEncoder",
     "OverlapCrossEncoder",
     "RerankError",
-
-
     "LegalChunk",
     "chunk_legal",
-
-
     "LshIndex",
     "signature",
     "similarity",
     "hybrid_search",
     "lexical_reranker",
     "FilterError",
-    "hybrid_search",
     "matches",
     "validate_filter",
     "normalize_devanagari",

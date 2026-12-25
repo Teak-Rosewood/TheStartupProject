@@ -72,6 +72,9 @@ graph LR
     storage --> db
     support --> audit
     support --> db
+    testing --> accounts
+    testing --> cms
+    testing --> db
     trends --> audit
     trends --> crawl
     trends --> db
@@ -87,16 +90,16 @@ graph LR
 
 | Package | Needs | Needed by |
 |---|---|---|
-| `tsp-accounts` | audit, auth, db | admin |
+| `tsp-accounts` | audit, auth, db | admin, testing |
 | `tsp-admin` | accounts, audit, auth, compliance, db, flags, growth, metering, payments | - |
 | `tsp-ai` | nothing in the kit | pipeline, vector |
 | `tsp-audit` | db | accounts, admin, cms, compliance, crawl, engage, flags, growth, jobs, notify, payments, sources, storage, support, trends, vector |
 | `tsp-auth` | nothing in the kit | accounts, admin, server |
 | `tsp-cache` | nothing in the kit | crawl, growth, paywall, server, sources |
-| `tsp-cms` | audit, db, flags, jobs | engage |
+| `tsp-cms` | audit, db, flags, jobs | engage, testing |
 | `tsp-compliance` | audit, db | admin |
 | `tsp-crawl` | audit, cache, db, jobs, metering, vector | sources, trends |
-| `tsp-db` | nothing in the kit | accounts, admin, audit, cms, compliance, crawl, engage, flags, graph, growth, jobs, metering, notify, payments, paywall, pipeline, server, sources, storage, support, trends, vector |
+| `tsp-db` | nothing in the kit | accounts, admin, audit, cms, compliance, crawl, engage, flags, graph, growth, jobs, metering, notify, payments, paywall, pipeline, server, sources, storage, support, testing, trends, vector |
 | `tsp-distribute` | i18n, notify, storage | - |
 | `tsp-engage` | audit, cms, db, pipeline | - |
 | `tsp-flags` | audit, db | admin, cms, pipeline |
@@ -116,6 +119,7 @@ graph LR
 | `tsp-storage` | audit, db | distribute, vector |
 | `tsp-support` | audit, db | - |
 | `tsp-telemetry` | nothing in the kit | jobs, server |
+| `tsp-testing` | accounts, cms, db | - |
 | `tsp-trends` | audit, crawl, db, jobs, sources | - |
 | `tsp-vector` | ai, audit, db, jobs, metering, storage | crawl |
 

@@ -50,8 +50,6 @@ __all__ = [
     "export_subgraph",
     "to_graphml",
     "to_jsonld",
-
-
     "duplicate_candidates",
     "as_node",
     "build_router",

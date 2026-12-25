@@ -286,6 +286,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create From Template
+         * @description A new item whose first version already has the type's blocks in place.
+         */
+        post: operations["create_from_template_api_cms_items_from_template_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}": {
         parameters: {
             query?: never;
@@ -695,6 +715,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The story templates: which blocks each type has and which must be filled in to submit.
+         */
+        get: operations["list_templates_api_cms_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/windows": {
         parameters: {
             query?: never;
@@ -909,6 +949,24 @@ export interface paths {
         /** Public */
         get: operations["public_api_engage_public_items__item_id__submissions_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/engage/reactions/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mine */
+        get: operations["mine_api_engage_reactions__item_id__get"];
+        /** React */
+        put: operations["react_api_engage_reactions__item_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2067,6 +2125,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orgs/{org_id}/storage/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quota */
+        get: operations["quota_api_orgs__org_id__storage_quota_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/transfer-ownership": {
         parameters: {
             query?: never;
@@ -2093,6 +2168,41 @@ export interface paths {
         };
         /** Usage */
         get: operations["usage_api_orgs__org_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/usage/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Budget */
+        get: operations["get_budget_api_orgs__org_id__usage_budget_get"];
+        /** Put Budget */
+        put: operations["put_budget_api_orgs__org_id__usage_budget_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/usage/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage Statement */
+        get: operations["usage_statement_api_orgs__org_id__usage_statement_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2663,6 +2773,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/engage/reactions/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Counts */
+        get: operations["public_counts_api_public_engage_reactions__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/sso/route": {
         parameters: {
             query?: never;
@@ -3050,6 +3177,19 @@ export interface components {
              */
             op: "replace" | "delete" | "insert";
         };
+        /** BudgetIn */
+        BudgetIn: {
+            /**
+             * Monthly Credits
+             * @description Credits per month, or null to remove it
+             */
+            monthly_credits: number | null;
+        };
+        /** BudgetOut */
+        BudgetOut: {
+            /** Monthly Credits */
+            monthly_credits: number | null;
+        };
         /** CalendarEntryOut */
         CalendarEntryOut: {
             /** Assignee */
@@ -3363,6 +3503,13 @@ export interface components {
         CorrectionsLog: {
             /** Corrections */
             corrections: components["schemas"]["PublicCorrection"][];
+        };
+        /** CountBytes */
+        CountBytes: {
+            /** Bytes */
+            bytes: number;
+            /** Files */
+            files: number;
         };
         /** CreatedPoll */
         CreatedPoll: {
@@ -3818,6 +3965,23 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** FromTemplateBody */
+        FromTemplateBody: {
+            /**
+             * Primary Lang
+             * @default en
+             */
+            primary_lang?: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+            /** Type */
+            type: string;
+        };
         /** FunctionCall */
         FunctionCall: {
             /** Arguments */
@@ -4242,6 +4406,15 @@ export interface components {
         LanguageOut: {
             /** Language */
             language: string;
+        };
+        /** LargestFile */
+        LargestFile: {
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: string;
+            /** Size */
+            size: number;
         };
         /** LeadStatus */
         LeadStatus: {
@@ -5082,6 +5255,48 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** QuotaReport */
+        QuotaReport: {
+            /** By Type */
+            by_type: components["schemas"]["TypeUse"][];
+            /** Free Bytes */
+            free_bytes: number;
+            /**
+             * Largest
+             * @description The biggest ready files, so an owner can free space
+             */
+            largest: components["schemas"]["LargestFile"][];
+            pending: components["schemas"]["CountBytes"];
+            /** Percent Used */
+            percent_used: number;
+            /** Quota Bytes */
+            quota_bytes: number;
+            ready: components["schemas"]["CountBytes"];
+            /** Used Bytes */
+            used_bytes: number;
+        };
+        /** ReactionBody */
+        ReactionBody: {
+            /** Kind */
+            kind: string;
+            /** Org Id */
+            org_id: string;
+        };
+        /** ReactionCounts */
+        ReactionCounts: {
+            /**
+             * Counts
+             * @description Every configured kind, with how many readers chose it
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Mine
+             * @description The signed-in reader's own reaction
+             */
+            mine?: string | null;
+        };
         /** ReadIn */
         ReadIn: {
             /** Ids */
@@ -5516,6 +5731,23 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** StatementLine */
+        StatementLine: {
+            /** Credits */
+            credits: number;
+            /** Errors */
+            errors: number;
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string;
+            /** Requests */
+            requests: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
         /**
          * StoryAccess
          * @description Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -5589,6 +5821,31 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** TemplateBlockOut */
+        TemplateBlockOut: {
+            /** Label */
+            label: string;
+            /** Max */
+            max: number | null;
+            /** Placeholder */
+            placeholder: {
+                [key: string]: unknown;
+            };
+            /** Required */
+            required: boolean;
+            /** Type */
+            type: string;
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Blocks */
+            blocks: components["schemas"]["TemplateBlockOut"][];
+            /**
+             * Type
+             * @description The story type this template is for
+             */
+            type: string;
+        };
         /** TextBody */
         TextBody: {
             /** Text */
@@ -5636,6 +5893,15 @@ export interface components {
             variant: components["schemas"]["VariantOut"];
             /** Version Id */
             version_id: string;
+        };
+        /** TypeUse */
+        TypeUse: {
+            /** Bytes */
+            bytes: number;
+            /** Content Type */
+            content_type: string;
+            /** Files */
+            files: number;
         };
         /** UnlockOut */
         UnlockOut: {
@@ -5707,6 +5973,36 @@ export interface components {
              * @default 0
              */
             total_tokens?: number;
+        };
+        /** UsageStatement */
+        UsageStatement: {
+            /** Budget Credits */
+            budget_credits: number | null;
+            /** Credits */
+            credits: number;
+            /** Errors */
+            errors: number;
+            /** From */
+            from: string;
+            /** Lines */
+            lines: components["schemas"]["StatementLine"][];
+            /** Org Id */
+            org_id: string;
+            /** Percent Of Budget */
+            percent_of_budget: number | null;
+            /** Period */
+            period: string;
+            /** Requests */
+            requests: number;
+            /**
+             * To
+             * @description The first day after the month
+             */
+            to: string;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
         };
         /** UsageSummary */
         UsageSummary: {
@@ -6581,6 +6877,41 @@ export interface operations {
             };
         };
     };
+    create_from_template_api_cms_items_from_template_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FromTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_api_cms_items__item_id__get: {
         parameters: {
             query?: never;
@@ -7395,6 +7726,37 @@ export interface operations {
             };
         };
     };
+    list_templates_api_cms_templates_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_windows_api_cms_windows_get: {
         parameters: {
             query?: never;
@@ -7827,6 +8189,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicTakes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mine_api_engage_reactions__item_id__get: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    react_api_engage_reactions__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
                 };
             };
             /** @description Validation Error */
@@ -9918,7 +10348,10 @@ export interface operations {
     };
     download_api_orgs__org_id__files__file_id__download_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Seconds the link should last, at most the default */
+                ttl?: number | null;
+            };
             header?: never;
             path: {
                 org_id: string;
@@ -10462,6 +10895,37 @@ export interface operations {
             };
         };
     };
+    quota_api_orgs__org_id__storage_quota_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotaReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transfer_ownership_api_orgs__org_id__transfer_ownership_post: {
         parameters: {
             query?: never;
@@ -10517,6 +10981,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_budget_api_orgs__org_id__usage_budget_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_budget_api_orgs__org_id__usage_budget_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_statement_api_orgs__org_id__usage_statement_get: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM, UTC; the current month if left out */
+                period?: string | null;
+                format?: string;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageStatement"];
                 };
             };
             /** @description Validation Error */
@@ -11664,6 +12229,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PollSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    public_counts_api_public_engage_reactions__item_id__get: {
+        parameters: {
+            query: {
+                org_id: string;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReactionCounts"];
                 };
             };
             /** @description Validation Error */

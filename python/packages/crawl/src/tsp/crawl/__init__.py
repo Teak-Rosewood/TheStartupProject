@@ -89,13 +89,9 @@ __all__ = [
     "SiteRule",
     "SiteRules",
     "css_to_xpath",
-
-
     "Table",
     "markdown_tables",
     "parse_value",
-
-
     "count_pdf_pages",
     "looks_scanned",
     "text_density",

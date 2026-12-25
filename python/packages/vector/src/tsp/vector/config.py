@@ -19,7 +19,6 @@ class VectorConfig:
         None  # similarity (0-1) at or above which a new document is skipped
     )
 
-
     retention_days: Mapping[str, int] = field(
         default_factory=dict
     )  # collection name -> days to keep

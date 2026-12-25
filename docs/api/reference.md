@@ -1,12 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 176 routes, 216 schemas.
-TheStartupProject sample API 0.3.0: 164 routes, 208 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
-TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 209 schemas.
+TheStartupProject sample API 0.3.0: 193 routes, 235 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -29,11 +23,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (42)
-- [/api/cms](#apicms) (35)
+- [/api/cms](#apicms) (44)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (17)
-- [/api/engage](#apiengage) (18)
+- [/api/engage](#apiengage) (19)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -45,11 +37,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (20)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (58)
-- [/api/orgs](#apiorgs) (57)
+- [/api/orgs](#apiorgs) (64)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (13)
-- [/api/public](#apipublic) (14)
+- [/api/public](#apipublic) (17)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -721,11 +711,6 @@ Copy an older version into a new draft version; nothing is overwritten.
 ### GET /api/cms/series
 
 **List Series**
-### GET /api/cms/templates
-
-**List Templates**
-
-The story templates: which blocks each type has and which must be filled in to submit.
 
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
@@ -767,6 +752,20 @@ Request body (required): `application/json`: [SeriesItemsBody](#seriesitemsbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [SeriesItemsBody](#seriesitemsbody) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/templates
+
+**List Templates**
+
+The story templates: which blocks each type has and which must be filled in to submit.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
 | 200 | Successful Response | `application/json`: array of [TemplateOut](#templateout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
@@ -1636,8 +1635,12 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/sso/domains](#post-apiorgsorg_idssodomains)
 - [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
 - [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
+- [GET /api/orgs/{org_id}/storage/quota](#get-apiorgsorg_idstoragequota)
 - [POST /api/orgs/{org_id}/transfer-ownership](#post-apiorgsorg_idtransfer-ownership)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
+- [GET /api/orgs/{org_id}/usage/budget](#get-apiorgsorg_idusagebudget)
+- [PUT /api/orgs/{org_id}/usage/budget](#put-apiorgsorg_idusagebudget)
+- [GET /api/orgs/{org_id}/usage/statement](#get-apiorgsorg_idusagestatement)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
 - [GET /api/orgs/{org_id}/vector/documents](#get-apiorgsorg_idvectordocuments)
@@ -2021,6 +2024,7 @@ Request body (required): `application/json`: [UploadIn](#uploadin)
 |---|---|---|---|---|
 | `org_id` | path | string | yes |  |
 | `file_id` | path | string | yes |  |
+| `ttl` | query | integer or null | no | Seconds the link should last, at most the default; at least 1 |
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -2253,6 +2257,19 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | 200 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/orgs/{org_id}/storage/quota
+
+**Quota**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [QuotaReport](#quotareport) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### POST /api/orgs/{org_id}/transfer-ownership
 
 **Transfer Ownership**
@@ -2280,6 +2297,49 @@ Request body (required): `application/json`: [TransferIn](#transferin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [UsageSummary](#usagesummary) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/budget
+
+**Get Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/orgs/{org_id}/usage/budget
+
+**Put Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [BudgetIn](#budgetin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/statement
+
+**Usage Statement**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `period` | query | string or null | no | YYYY-MM, UTC; the current month if left out |
+| `format` | query | string | no | matches `^(json\|csv)$`; default `"json"` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [UsageStatement](#usagestatement) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/vector/collections
@@ -2791,6 +2851,8 @@ A series and its published stories in order; unpublished parts are left out.
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PollSeries](#pollseries) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/public/engage/reactions/{item_id}
 
 **Public Counts**
@@ -3078,6 +3140,18 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 | `old` | array of object | yes |  |
 | `op` | one of `"replace"`, `"delete"`, `"insert"` | yes |  |
 
+### BudgetIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes | Credits per month, or null to remove it; more than 0.0 |
+
+### BudgetOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes |  |
+
 ### CalendarEntryOut
 
 | Field | Type | Required | Notes |
@@ -3293,6 +3367,13 @@ Required when the item is already published: what changed, for readers.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `corrections` | array of [PublicCorrection](#publiccorrection) | yes |  |
+
+### CountBytes
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `files` | integer | yes |  |
 
 ### CreatedPoll
 
@@ -3847,6 +3928,14 @@ A row of the items list: the item plus its current version's title and when it w
 |---|---|---|---|
 | `language` | string | yes |  |
 
+### LargestFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `filename` | string | yes |  |
+| `id` | string | yes |  |
+| `size` | integer | yes |  |
+
 ### LeadStatus
 
 | Field | Type | Required | Notes |
@@ -4380,6 +4469,19 @@ A published story in a list, in its primary language.
 | `scores` | object | yes | The moderation scores, by category |
 | `side` | string | yes |  |
 
+### QuotaReport
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `by_type` | array of [TypeUse](#typeuse) | yes |  |
+| `free_bytes` | integer | yes |  |
+| `largest` | array of [LargestFile](#largestfile) | yes | The biggest ready files, so an owner can free space |
+| `pending` | [CountBytes](#countbytes) | yes |  |
+| `percent_used` | number | yes |  |
+| `quota_bytes` | integer | yes |  |
+| `ready` | [CountBytes](#countbytes) | yes |  |
+| `used_bytes` | integer | yes |  |
+
 ### ReactionBody
 
 | Field | Type | Required | Notes |
@@ -4666,6 +4768,18 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | `url` | string | yes |  |
 | `version` | string | yes |  |
 
+### StatementLine
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `kind` | string | yes |  |
+| `model` | string | yes |  |
+| `requests` | integer | yes |  |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
+
 ### StoryAccess
 
 Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -4765,6 +4879,14 @@ A machine-translated draft: the variant, its new version and any glossary terms 
 | `variant` | [VariantOut](#variantout) | yes |  |
 | `version_id` | string | yes |  |
 
+### TypeUse
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `content_type` | string | yes |  |
+| `files` | integer | yes |  |
+
 ### UnlockOut
 
 | Field | Type | Required | Notes |
@@ -4808,6 +4930,23 @@ cache fields say how many of them were written to or read from the provider's pr
 | `completion_tokens` | integer | no | default `0` |
 | `prompt_tokens` | integer | no | default `0` |
 | `total_tokens` | integer | no | default `0` |
+
+### UsageStatement
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `budget_credits` | integer or null | yes |  |
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `from` | string | yes |  |
+| `lines` | array of [StatementLine](#statementline) | yes |  |
+| `org_id` | string | yes |  |
+| `percent_of_budget` | number or null | yes |  |
+| `period` | string | yes |  |
+| `requests` | integer | yes |  |
+| `to` | string | yes | The first day after the month |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
 
 ### UsageSummary
 

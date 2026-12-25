@@ -119,7 +119,6 @@ async def run(args: argparse.Namespace) -> int:
                 }
             print(json.dumps(out, indent=2))
 
-
         elif args.cmd in ("delete", "retention"):
             actor = Actor(args.by, "operator")
             async with svc._session() as s:
@@ -208,7 +207,6 @@ def main(argv: list[str] | None = None) -> None:
     est.add_argument("--model", required=True)
     est.add_argument("--prices", help="JSON of model to US dollars per million tokens")
     est.add_argument("--price", type=float, help="dollars per million tokens for --model")
-
 
     d = common(sub.add_parser("delete", help="delete documents by filter (dry run unless --apply)"))
     d.add_argument("--meta", action="append", default=[], metavar="KEY=VALUE")
