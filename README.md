@@ -25,6 +25,7 @@ A cloneable kit of building blocks for starting a company's software: pick the m
 | Durable AI workflows: checkpoints, retries, budgets, traces, human steps, versioned prompts | tsp-pipeline | [docs/modules/pipeline.md](docs/modules/pipeline.md) |
 | Reader engagement: polls, read receipts, streaks, points, moderated takes, appeals | tsp-engage | [docs/modules/engage.md](docs/modules/engage.md) |
 | Editorial backend: versions, language variants, review workflow, publish checks, scheduled publishing, disclosures | tsp-cms | [docs/modules/cms.md](docs/modules/cms.md) |
+| Test helpers: a scratch database, an ordinary role so row-level security binds, builders for users, organizations and stories | tsp-testing | [python/packages/testing/README.md](python/packages/testing/README.md) |
 | Web app (React), landing site (Astro), the generated API client and reader components | `js/packages/web-app`, `js/packages/landing`, `js/packages/api-client`, `js/packages/reader` | [js/README.md](js/README.md) |
 | Mobile starter (Expo, not yet run on a device) | `js/packages/mobile` | [js/README.md](js/README.md) |
 
