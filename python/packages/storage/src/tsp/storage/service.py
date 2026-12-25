@@ -314,12 +314,60 @@ class Uploads:
         )
         return list(rows.scalars())
 
-    async def download_url(self, session: AsyncSession, org_id: str, file_id: str) -> str:
+    async def download_url(
+        self, session: AsyncSession, org_id: str, file_id: str, *, ttl: int | None = None
+    ) -> str:
+        """A signed link to a ready file. ``ttl`` (seconds) can only shorten the policy's lifetime."""
         await rescope_org(session, org_id)
         f = await session.get(StoredFile, file_id)
         if f is None or f.org_id != org_id or f.status != "ready":
             raise LookupError("file")
-        return await self.store.presign_get(f.key, self.policy.url_ttl_seconds, f.filename)
+        life = self.policy.url_ttl_seconds
+        if ttl is not None:
+            life = max(1, min(ttl, life))
+        return await self.store.presign_get(f.key, life, f.filename)
+
+    async def quota_report(
+        self, session: AsyncSession, org_id: str, *, largest: int = 5
+    ) -> dict[str, Any]:
+        """Where an organization's quota goes: bytes and file counts by status and by type, the
+        largest ready files, and the share of the quota in use."""
+        await rescope_org(session, org_id)
+        quota = self.policy.org_quota_bytes
+        counted = StoredFile.status.in_(("pending", "ready"))
+        by_status = {"pending": [0, 0], "ready": [0, 0]}
+        rows = await session.execute(
+            select(StoredFile.status, func.count(), func.coalesce(func.sum(StoredFile.size), 0))
+            .where(StoredFile.org_id == org_id, counted)
+            .group_by(StoredFile.status)
+        )
+        for status, n, size in rows:
+            by_status[status] = [int(n), int(size)]
+        types = await session.execute(
+            select(StoredFile.content_type, func.count(), func.sum(StoredFile.size))
+            .where(StoredFile.org_id == org_id, counted)
+            .group_by(StoredFile.content_type)
+            .order_by(func.sum(StoredFile.size).desc(), StoredFile.content_type)
+        )
+        top = await session.execute(
+            select(StoredFile)
+            .where(StoredFile.org_id == org_id, StoredFile.status == "ready")
+            .order_by(StoredFile.size.desc(), StoredFile.id)
+            .limit(largest)
+        )
+        used = by_status["pending"][1] + by_status["ready"][1]
+        return {
+            "used_bytes": used,
+            "quota_bytes": quota,
+            "percent_used": round(100 * used / quota, 1) if quota else 0.0,
+            "free_bytes": max(0, quota - used),
+            "pending": {"files": by_status["pending"][0], "bytes": by_status["pending"][1]},
+            "ready": {"files": by_status["ready"][0], "bytes": by_status["ready"][1]},
+            "by_type": [{"content_type": t, "files": int(n), "bytes": int(b)} for t, n, b in types],
+            "largest": [
+                {"id": f.id, "filename": f.filename, "size": f.size} for f in top.scalars()
+            ],
+        }
 
     async def delete(
         self,

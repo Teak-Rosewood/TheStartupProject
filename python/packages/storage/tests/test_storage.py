@@ -558,3 +558,50 @@ async def test_members_can_list_their_organizations_ready_files(db, store):
         assert "image/png" in body["allowed_types"]
         assert body["allowed_types"] == sorted(body["allowed_types"])
         assert (await c.get("/orgs/org1/files?limit=0")).status_code == 422
+
+
+async def test_quota_report_and_download_link_lifetime(db, store):
+    seen: list[int] = []
+    real = store.presign_get
+
+    async def spy(key, ttl, filename=None):
+        seen.append(ttl)
+        return await real(key, ttl, filename)
+
+    store.presign_get = spy  # type: ignore[method-assign]
+    up = uploads(store)
+    async with router_client(db, up) as c:
+        made = []
+        for name, size in (("a.png", 100), ("b.png", 300)):
+            r = await c.post(
+                "/orgs/org1/files",
+                json={"filename": name, "content_type": "image/png", "size": size},
+            )
+            made.append((r.json()["file_id"], r.json()["upload"]["fields"]["key"], size))
+        for fid, key, size in made:
+            store.put(key, png(size))
+            await c.post(f"/orgs/org1/files/{fid}/complete")
+        await c.post(
+            "/orgs/org1/files",
+            json={"filename": "c.pdf", "content_type": "application/pdf", "size": 50},
+        )  # still pending
+        r = await c.get("/orgs/org1/storage/quota")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["used_bytes"] == 450 and body["quota_bytes"] == 2500
+        assert body["percent_used"] == 18.0 and body["free_bytes"] == 2050
+        assert body["ready"] == {"files": 2, "bytes": 400}
+        assert body["pending"] == {"files": 1, "bytes": 50}
+        assert [t["content_type"] for t in body["by_type"]] == ["image/png", "application/pdf"]
+        assert [f["filename"] for f in body["largest"]] == ["b.png", "a.png"]
+        other = await c.get("/orgs/org2/storage/quota")
+        assert other.json()["used_bytes"] == 0 and other.json()["largest"] == []
+
+        fid = made[0][0]
+        await c.get(f"/orgs/org1/files/{fid}/download")
+        await c.get(f"/orgs/org1/files/{fid}/download?ttl=30")
+        await c.get(f"/orgs/org1/files/{fid}/download?ttl=999999")
+        assert seen[0] == up.policy.url_ttl_seconds
+        assert seen[1] == 30
+        assert seen[2] == up.policy.url_ttl_seconds  # a caller cannot lengthen the link
+        assert (await c.get(f"/orgs/org1/files/{fid}/download?ttl=0")).status_code == 422
