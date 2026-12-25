@@ -5,7 +5,7 @@ from pathlib import Path
 from .api import build_router
 from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
-from .config import VectorConfig
+from .config import VectorConfig, Weights
 from .extract import UnsupportedDocument, extract
 from .hinglish import HINGLISH_WORDS, QueryRewrite, RewriteQuery, hinglish_rewriter, looks_hinglish
 from .jobs import register_jobs
@@ -43,6 +43,7 @@ __all__ = [
     "S3VectorStore",
     "UnsupportedDocument",
     "VectorConfig",
+    "Weights",
     "VectorError",
     "VectorItem",
     "VectorService",

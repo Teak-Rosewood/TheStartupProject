@@ -425,7 +425,10 @@ class VectorService:
         filter: dict[str, Any] | None = None,
         api_key_id: str | None = None,
         request_id: str | None = None,
+        explain: bool = False,
     ) -> list[dict[str, Any]]:
+        """Hybrid search. With ``explain`` each result also carries ``explain``: its rank in the
+        vector list and in the text list, its fused score and the weights used."""
         if not query.strip():
             raise BadRequest("the query is empty")
         k = max(1, min(k, 50))
@@ -450,6 +453,8 @@ class VectorService:
             candidates=self.config.candidates,
             rerank=self.reranker,
             also=rewrite.texts if rewrite else (),
+            weights=self.config.search_weights.get(collection),
+            explain=explain,
         )
         if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
             self.metrics.observe(time.perf_counter() - started)
@@ -501,6 +506,7 @@ class VectorService:
                 "source": docs[h["document_id"]].source_uri if h["document_id"] in docs else None,
                 "score": h["score"],
                 "content": h["content"],
+                **({"explain": h["explain"]} if explain and "explain" in h else {}),  # type: ignore[typeddict-item]
             }
             for h in hits
             if h["document_id"] in docs

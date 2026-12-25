@@ -86,8 +86,13 @@ async def run(args: argparse.Namespace) -> int:
                 print(f"{status:<10} {name}")
         elif args.cmd == "search":
             async with svc._session() as s:
-                for h in await svc.search(s, args.org, args.collection, args.query, k=args.k):
+                for h in await svc.search(
+                    s, args.org, args.collection, args.query, k=args.k, explain=args.explain
+                ):
                     print(f"{h['score']:.4f}  {h['title']}: {h['content'][:100]!r}")
+                    if args.explain:
+                        x = h["explain"]
+                        print(f"        vector rank {x['vector_rank']}, text rank {x['text_rank']}")
         elif args.cmd == "reembed":
             async with svc._session() as s:
                 col = await svc.collection(s, args.org, args.collection)
@@ -131,6 +136,7 @@ def main(argv: list[str] | None = None) -> None:
     s = common(sub.add_parser("search", help="search a collection"))
     s.add_argument("query")
     s.add_argument("-k", type=int, default=5)
+    s.add_argument("--explain", action="store_true", help="show each result's vector and text rank")
     common(
         sub.add_parser("reembed", help="switch a collection to another embedding model")
     ).add_argument("--model", required=True)
