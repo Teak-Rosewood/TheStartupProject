@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import math
-import re
 import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable
@@ -765,7 +764,9 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
 
 
 # Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
-_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+_NOT_XML = dict.fromkeys(
+    [c for c in range(0x20) if chr(c) not in "\t\n\r"] + [*range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
+)
 
 
 def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
@@ -773,7 +774,7 @@ def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]])
     from xml.sax.saxutils import escape
 
     def clean(value: str) -> str:
-        return escape(_NOT_XML.sub("", value))
+        return escape(value.translate(_NOT_XML))
 
     base = base_url.rstrip("/")
     items = "".join(
