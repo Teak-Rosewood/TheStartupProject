@@ -210,6 +210,10 @@ class Payments:
         prov = self.provider(provider)
         notes = {"org_id": org_id, "plan": plan.code, "user": user_sub}
         if plan.kind == "subscription":
+            current = await self._current_subscription(session, org_id)
+            if current and current.status in BILLING_STATUSES and not current.cancel_at_period_end:
+                # Both would be charged every cycle, and only one of them decides what they get.
+                raise NotAllowed("cancel the current plan before choosing another")
             if not plan.provider_plan_id:
                 raise PaymentsError(f"plan {plan.code} has no provider_plan_id for {prov.name}")
             customer_id = await self._customer(session, prov, org_id, email)

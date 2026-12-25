@@ -651,3 +651,17 @@ async def test_closing_again_accepts_only_an_already_ended_subscription(
         with pytest.raises(ProviderError):
             async with db.session() as s:
                 await pay.close_org(s, "o1", "u1")
+
+
+async def test_a_second_subscription_is_refused_while_the_first_still_bills(db, pay, gateway):
+    await checkout(pay, db, "pro_monthly")
+    await checkout(pay, db, "pro_monthly")  # abandoned checkouts charge nothing
+    async with staff(db) as s:
+        row = (await s.execute(select(Subscription).limit(1))).scalar_one()
+        row.status = "active"
+    with pytest.raises(NotAllowed, match="cancel the current plan"):
+        await checkout(pay, db, "pro_monthly")
+    await checkout(pay, db, "credits_100")  # one-off purchases are unaffected
+    async with db.session() as s:
+        await pay.cancel(s, ORG, USER)
+    await checkout(pay, db, "pro_monthly")

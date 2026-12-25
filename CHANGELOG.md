@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Choosing another plan no longer starts a second subscription billed alongside the first: the current one has to be cancelled first (#222).
 - An account awaiting deletion is now refused on payments, uploads, AI, search, reader posts and notifications too, not only on account and webhook routes (#221).
 - Deleting an account that has no email address no longer fails every time (#220).
 - Deleting an account now cancels the subscription of an organization that goes with it; before, the gateway kept charging (#219). Check your gateway for subscriptions of already deleted accounts.
