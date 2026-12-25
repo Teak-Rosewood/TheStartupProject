@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- The API and worker refuse to start with `SES_FROM` set and no `NOTIFY_SECRET` (#217); they signed email links with a public development value. A deployment run by hand must set it. The cloud stack already does.
 - The landing site counts one page view per page load, also when cookies are accepted again (#216).
 - The web app's sign-in callback no longer runs twice in development, which could bounce back to sign-in (#215).
 - A 500 response carries the request id, in the header, the body and the logged traceback (#214).

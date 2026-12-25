@@ -62,7 +62,7 @@ See [jobs and notifications](modules/jobs-notify.md).
 | `BRAND_NAME` | `Your product` (API), `SITE_NAME` (worker) | Product name in email templates. |
 | `EMAIL_FOOTER` | empty | Text under every email, such as a postal address. |
 | `APP_URL` | `ADMIN_EXTERNAL_URL`, else `http://localhost:8000` | The site's address, base of links in email: invites go to `/app/invite`, billing to `/app/orgs/<org>/billing`, unsubscribe to `/api/email/unsubscribe`. |
-| `NOTIFY_SECRET` | a development value | Signs unsubscribe and preference links. Set a long random value in production. |
+| `NOTIFY_SECRET` | a development value | Signs unsubscribe, preference and waitlist confirmation links. Set a long random value in production; required when `SES_FROM` is set. |
 | `FCM_SERVICE_ACCOUNT`, `FCM_SERVICE_ACCOUNT_FILE` | none | Firebase service account JSON (or its path); turns on push. |
 
 ## Payments and invoices

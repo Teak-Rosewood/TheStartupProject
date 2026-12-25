@@ -37,6 +37,9 @@ class LogTransport:
 def build_notifier(env: Mapping[str, str] | None = None) -> Notifier:
     e = os.environ if env is None else env
     app_url = e.get("APP_URL", e.get("ADMIN_EXTERNAL_URL", "http://localhost:8000"))
+    if e.get("SES_FROM") and not e.get("NOTIFY_SECRET"):
+        # The development value is public: links signed with it could be forged for any address.
+        raise ValueError("set NOTIFY_SECRET: SES_FROM sends real mail with signed links")
     transport = (
         SesTransport(
             e.get("AWS_REGION"),
