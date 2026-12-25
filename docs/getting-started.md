@@ -44,7 +44,7 @@ The kit packages they depend on (`tsp-db`, `tsp-jobs`, ...) come from the same t
 
 ## Add a module
 
-Create `python/packages/<name>/` with `pyproject.toml` (`name = "tsp-<name>"`) and `src/tsp/<name>/`. Do not add `src/tsp/__init__.py`: `tsp` is a namespace package shared by all modules. `uv sync` picks the new package up through the workspace glob.
+Follow the [first module tutorial](tutorials/first-module.md) (it is tested), or create `python/packages/<name>/` with `pyproject.toml` (`name = "tsp-<name>"`) and `src/tsp/<name>/`. Do not add `src/tsp/__init__.py`: `tsp` is a namespace package shared by all modules. `uv sync` picks the new package up through the workspace glob.
 
 ## Local services for the integration tests
 ```bash
