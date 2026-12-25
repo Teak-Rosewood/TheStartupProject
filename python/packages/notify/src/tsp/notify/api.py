@@ -6,6 +6,7 @@ import html
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -36,6 +37,18 @@ class DeviceIn(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = None
+
+
+class DigestPrefs(BaseModel):
+    topics: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Digest topics the reader wants; empty means everything",
+    )
+    send_hour: int | None = Field(
+        default=None, ge=0, le=23, description="Local hour the digest should arrive at"
+    )
+    tz: str | None = Field(default=None, max_length=64, description="IANA zone of send_hour")
 
 
 class EmailPreferencesOut(BaseModel):
@@ -120,6 +133,38 @@ def build_router(
         return EmailPreferencesOut(
             email=u.email, marketing=body.marketing, lang=pref.lang if pref else None
         )
+
+    @r.get("/me/digest-preferences", response_model=DigestPrefs)
+    async def get_digest_prefs(
+        u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> DigestPrefs:
+        pref = await s.get(EmailPreference, (u.email or "").lower()) if u.email else None
+        if pref is None:
+            return DigestPrefs()
+        return DigestPrefs(topics=list(pref.topics or []), send_hour=pref.send_hour, tz=pref.tz)
+
+    @r.put("/me/digest-preferences", response_model=DigestPrefs)
+    async def put_digest_prefs(
+        body: DigestPrefs, u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> DigestPrefs:
+        """Replaces the reader's digest topics and send time. It is not consent: that is
+        ``/me/email-preferences``."""
+        if not u.email:
+            raise HTTPException(
+                400,
+                detail={"type": "email_unknown", "message": "no verified email on this account"},
+            )
+        try:
+            await notifier.set_digest_preferences(
+                s, u.email, topics=body.topics, send_hour=body.send_hour, tz=body.tz
+            )
+        except (ValueError, ZoneInfoNotFoundError) as e:
+            raise HTTPException(
+                422, detail={"type": "digest_preferences_invalid", "message": f"{e}"}
+            ) from e
+        pref = await s.get(EmailPreference, u.email.lower())
+        assert pref is not None
+        return DigestPrefs(topics=list(pref.topics or []), send_hour=pref.send_hour, tz=pref.tz)
 
     @r.put("/me/devices", status_code=204)
     async def add_device(

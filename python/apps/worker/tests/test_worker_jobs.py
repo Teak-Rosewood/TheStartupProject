@@ -468,3 +468,30 @@ async def test_an_embargoed_story_is_left_out_of_the_site_files(db):
         await CmsService(s).set_embargo(ORG, held.id, None, BO)
     async with db.session() as s:
         assert {i.slug for i in await published_items(s, ORG)} == {"open", "held"}
+
+
+async def test_weekly_digest_follows_topics_and_the_send_hour(parts, db):
+    from sqlalchemy import select
+    from tsp.jobs.models import Job
+    from tsp.notify.models import Email
+
+    now = datetime(2026, 3, 4, 7, 0, tzinfo=UTC)
+    async with db.session() as s:
+        item = await publish(s, "toast", "Toast")
+        await CmsService(s).set_topics(ORG, item.id, ["Breakfast"], ANN)
+        s.add(EmailPreference(email="all@reader.test", marketing=True))
+        s.add(EmailPreference(email="food@reader.test", marketing=True, topics=["breakfast"]))
+        s.add(EmailPreference(email="sport@reader.test", marketing=True, topics=["sport"]))
+        s.add(
+            EmailPreference(
+                email="eve@reader.test", marketing=True, send_hour=18, tz="Asia/Kolkata"
+            )
+        )
+    async with db.session() as s:
+        counts = await parts.site.send_weekly_digest(s, now=now)
+    assert counts == {"en": 3}  # sport@ has no matching story
+    async with db.session() as s:
+        mails = {m.to_addr: m.id for m in (await s.execute(select(Email))).scalars()}
+        assert set(mails) == {"all@reader.test", "food@reader.test", "eve@reader.test"}
+        runs = {j.payload["email_id"]: j.run_at for j in (await s.execute(select(Job))).scalars()}
+    assert runs[mails["eve@reader.test"]] == datetime(2026, 3, 4, 12, 30, tzinfo=UTC)

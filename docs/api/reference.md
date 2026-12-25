@@ -5,6 +5,7 @@ TheStartupProject sample API 0.3.0: 164 routes, 208 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
 TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -40,7 +41,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/kv](#apikv) (2)
 - [/api/leads](#apileads) (3)
 - [/api/legal](#apilegal) (2)
-- [/api/me](#apime) (18)
+- [/api/me](#apime) (20)
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (58)
 - [/api/orgs](#apiorgs) (57)
@@ -1324,6 +1325,8 @@ Asks first: mail scanners open links, and a scanner must not confirm someone's s
 - [POST /api/me/delete/cancel](#post-apimedeletecancel)
 - [PUT /api/me/devices](#put-apimedevices)
 - [DELETE /api/me/devices/{token}](#delete-apimedevicestoken)
+- [GET /api/me/digest-preferences](#get-apimedigest-preferences)
+- [PUT /api/me/digest-preferences](#put-apimedigest-preferences)
 - [GET /api/me/email-preferences](#get-apimeemail-preferences)
 - [PUT /api/me/email-preferences](#put-apimeemail-preferences)
 - [POST /api/me/export](#post-apimeexport)
@@ -1430,6 +1433,28 @@ Request body (required): `application/json`: [DeviceIn](#devicein)
 | Status | Meaning | Body |
 |---|---|---|
 | 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/me/digest-preferences
+
+**Get Digest Prefs**
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [DigestPrefs](#digestprefs) |
+
+### PUT /api/me/digest-preferences
+
+**Put Digest Prefs**
+
+Replaces the reader's digest topics and send time. It is not consent: that is
+``/me/email-preferences``.
+
+Request body (required): `application/json`: [DigestPrefs](#digestprefs)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [DigestPrefs](#digestprefs) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/me/email-preferences
@@ -3310,6 +3335,14 @@ Required when the item is already published: what changed, for readers.
 |---|---|---|---|
 | `platform` | string | yes | matches `^(android\|ios\|web)$` |
 | `token` | string | yes | at least 10 characters; at most 4096 characters |
+
+### DigestPrefs
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `send_hour` | integer or null | no | Local hour the digest should arrive at; at least 0.0; at most 23.0 |
+| `topics` | array of string | no | Digest topics the reader wants; empty means everything; at most 10 items |
+| `tz` | string or null | no | IANA zone of send_hour; at most 64 characters |
 
 ### DocumentAccepted
 

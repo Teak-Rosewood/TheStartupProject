@@ -145,6 +145,30 @@ def test_unsubscribe_flow_end_to_end(client):
     assert client.post("/api/email/unsubscribe?token=forged.token").status_code == 400
 
 
+def test_digest_topics_and_send_hour_are_set_replaced_and_not_consent(client):
+    assert client.get("/api/me/digest-preferences").json() == {
+        "topics": [],
+        "send_hour": None,
+        "tz": None,
+    }
+    put = client.put(
+        "/api/me/digest-preferences",
+        json={"topics": ["Food", " food ", "Eggs  & Milk"], "send_hour": 18, "tz": "Asia/Kolkata"},
+    )
+    assert put.status_code == 200
+    assert put.json() == {"topics": ["food", "eggs & milk"], "send_hour": 18, "tz": "Asia/Kolkata"}
+    assert client.get("/api/me/digest-preferences").json() == put.json()
+    assert client.get("/api/me/email-preferences").json()["marketing"] is False  # not consent
+    again = client.put("/api/me/digest-preferences", json={"topics": [], "send_hour": None})
+    assert again.json() == {"topics": [], "send_hour": None, "tz": None}  # replaced, not merged
+    for bad in (
+        {"send_hour": 24},
+        {"send_hour": 9, "tz": "Nowhere/Land"},
+        {"topics": ["t"] * 11},
+    ):
+        assert client.put("/api/me/digest-preferences", json=bad).status_code == 422, bad
+
+
 def test_devices_and_in_app_notifications(client):
     assert (
         client.put("/api/me/devices", json={"token": "x" * 20, "platform": "android"}).status_code

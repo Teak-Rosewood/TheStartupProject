@@ -7,6 +7,8 @@ Your CMS adapts its rows to `Item(id, slug, published_at, variants={"en": Varian
 ## Newsletter
 `send_digest(session, notifier, catalog, items, recipients, segment=, languages=)` queues one marketing email per reader, in the reader's language (a language you do not publish in gets the default). Segments: `all`, `subscribers`, `free`. Build the notifier with `Templates(templates_dir())` so it finds the `digest` template.
 
+**Topics and send time.** A `Recipient` can carry `topics` (only items with one of those topics, spelled as the CMS normalizes them; none means everything), and `send_hour` with `tz` (the message is held until that local hour, the next one within 24 hours, with the clock change handled; an unknown zone counts as UTC). A reader whose topics match nothing gets no digest and their address is added to the `skipped` list you pass. `Item.topics` is what readers' topics are matched against (the worker fills it from the CMS item's topics). Readers set both at `GET/PUT /me/digest-preferences` (`topics` up to 10, `send_hour` 0-23, `tz`); it replaces what was stored and is not consent, which stays at `/me/email-preferences`. The worker's weekly digest reads these from `email_preferences` (migration `notify_0005`); `Notifier.queue(..., send_at=)` is what holds a message.
+
 Consent is not decided here: the notifier sends marketing mail only to people who opted in and are not suppressed, adds the unsubscribe link and the one-click header, and records `suppressed` for the rest. **Open and click tracking are not built**: there is no tracking pixel, and links go straight to your site.
 
 ## Share cards

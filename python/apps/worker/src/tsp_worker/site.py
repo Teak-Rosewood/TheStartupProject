@@ -136,15 +136,27 @@ class SiteJobs:
             return {}
         emails = (
             await session.execute(
-                select(EmailPreference.email, EmailPreference.lang)
+                select(
+                    EmailPreference.email,
+                    EmailPreference.lang,
+                    EmailPreference.topics,
+                    EmailPreference.send_hour,
+                    EmailPreference.tz,
+                )
                 .where(EmailPreference.marketing.is_(True))
                 .order_by(EmailPreference.email)
             )
         ).all()
         # A reader who chose a language we do not publish in gets the default one.
         recipients = [
-            Recipient(email=e, lang=lang if lang in s.languages else s.default_lang)
-            for e, lang in emails
+            Recipient(
+                email=e,
+                lang=lang if lang in s.languages else s.default_lang,
+                topics=frozenset(topics or ()),
+                send_hour=send_hour,
+                tz=tz,
+            )
+            for e, lang, topics, send_hour, tz in emails
         ]
         return await send_digest(
             session,
@@ -154,6 +166,7 @@ class SiteJobs:
             recipients,
             languages=s.languages,
             default_lang=s.default_lang,
+            now=now,
         )
 
     # -- i18n ----------------------------------------------------------------------------------

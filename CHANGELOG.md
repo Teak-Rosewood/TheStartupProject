@@ -80,6 +80,7 @@ Upgrading from 0.3.0:
 - A test upgrades a database built from each released tag's migrations (v0.2.0, v0.3.0) to today's and checks the schema equals a new database's.
 - Graph export (GV-17): `export_subgraph` with node and edge caps, `to_jsonld` and `to_graphml` for the subgraph around an entity.
 - `tsp-testing` (`tsp.testing`): `scratch_database`, `migrated_database`, `app_role`, and `make_user`, `make_org`, `make_story` builders, so suites stop copying their own set-up.
+- Weekly digest by topic and send time: `GET/PUT /me/digest-preferences` (topics, local send hour and zone; migration `notify_0005`), `Recipient.topics/send_hour/tz`, and `Notifier.queue(send_at=)`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

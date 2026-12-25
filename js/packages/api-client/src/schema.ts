@@ -1392,6 +1392,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/digest-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Digest Prefs */
+        get: operations["get_digest_prefs_api_me_digest_preferences_get"];
+        /**
+         * Put Digest Prefs
+         * @description Replaces the reader's digest topics and send time. It is not consent: that is
+         *     ``/me/email-preferences``.
+         */
+        put: operations["put_digest_prefs_api_me_digest_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/email-preferences": {
         parameters: {
             query?: never;
@@ -3443,6 +3465,24 @@ export interface components {
             platform: string;
             /** Token */
             token: string;
+        };
+        /** DigestPrefs */
+        DigestPrefs: {
+            /**
+             * Send Hour
+             * @description Local hour the digest should arrive at
+             */
+            send_hour?: number | null;
+            /**
+             * Topics
+             * @description Digest topics the reader wants; empty means everything
+             */
+            topics?: string[];
+            /**
+             * Tz
+             * @description IANA zone of send_hour
+             */
+            tz?: string | null;
         };
         /** DocumentAccepted */
         DocumentAccepted: {
@@ -8716,6 +8756,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_digest_prefs_api_me_digest_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestPrefs"];
+                };
+            };
+        };
+    };
+    put_digest_prefs_api_me_digest_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestPrefs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestPrefs"];
+                };
             };
             /** @description Validation Error */
             422: {
