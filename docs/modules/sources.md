@@ -43,6 +43,21 @@ A complete version with saved-fixture tests is in `python/packages/sources/examp
 `TabularStrategy` reads CSV, TSV, JSON Lines (and Parquet when `pyarrow` is installed) dump files, gzip included, and yields one item per row: `external_id` from `id_column`, the row as JSON in `content`. `files` is a URL, a list of URLs (one per shard) or a function of `(ctx, stream)`; the format comes from the file name, then the content type, or `format=`. Rows without an id (or, in date mode, without a usable date) are skipped and listed in the run's error summary; a file that does not parse fails the strategy, so the next one in the source's order runs.
 
 There are two ways to resume. With `updated_column`, each file's rows are sorted oldest first and carry `updated_at`, so the default cursor (the newest date seen) is enough and a rerun skips what is already stored. Without it the cursor is the position, `"<file>:<rows read>"`, and the connector says so: `def next_cursor(self, item, current): return row_cursor(item, current)`. In both modes an interrupted run restarts from the last committed batch, with no duplicates. Whole files are read into memory (the fetcher's `max_bytes` applies), so split very large dumps into shards of a few hundred thousand rows.
+## Building a corpus in steps (`tsp-seed`)
+
+For a first fill of a corpus (fetch, parse, normalise, embed, link, verify, snapshot...), `tsp.sources.seed` is the runner and command line, not the steps. A step is a class with a `name`, `inputs(ctx, source)` (an async iterator of `SeedItem(id, checksum, payload)`) and `process(ctx, item)` (does one unit and returns details). `run_step` keeps an append-only manifest per step and source, `<root>/manifests/<step>/<source>.jsonl`, and a `.summary.json` beside it:
+
+- a unit already done with the same checksum is skipped, so a second run does nothing and a crashed run resumes where it stopped (a torn last line is ignored);
+- a changed checksum is done again; a failed unit is recorded and the run goes on, up to `--max-failures`, and it is retried only with `--retry-failed`;
+- `--dry-run` counts and writes nothing; `--limit N` does at most N units;
+- `verify_counts(ctx, source, earlier, later)` lists failed units and steps that produced fewer units than the one before.
+
+```bash
+tsp-seed --steps myapp.seed:steps --root seed run parse --source in_indiacode --retry-failed
+tsp-seed --steps myapp.seed:steps --root seed status
+```
+
+`--steps` names a dict (or a function returning a dict, or a list) of your step objects. The step names the sources docs use are in `tsp.sources.seed.STEP_ORDER`.
 
 ## How a sync runs
 
