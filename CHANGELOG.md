@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- The data export and account deletion now cover a person's waitlist signup, linked analytics events and referral code. Apps that build their own wiring register `tsp.growth.compliance.register_with_compliance`.
 - Deleting an account now removes the person's notification preferences, mail log addresses and complaint details. The profile's email address was cleared before those erasers could look it up. Records left by accounts deleted before this stay, and need removing by hand.
 - A failed account deletion is rolled back, keeps the account blocked and is tried again, instead of being left half done; one failure no longer holds up the deletions behind it.
 - Deploys no longer mark pages as cached for a year: only hashed build files are, so new prices, legal pages and web app releases reach returning visitors.

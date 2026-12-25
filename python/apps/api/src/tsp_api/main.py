@@ -63,6 +63,7 @@ from tsp.flags import Flags
 from tsp.flags import build_router as flags_router
 from tsp.growth import api as growth_api
 from tsp.growth.admin import GROWTH_VIEWS
+from tsp.growth.compliance import register_with_compliance as growth_compliance
 from tsp.growth.feedback import register_with_compliance as feedback_compliance
 from tsp.jobs import QueueMetrics, worker_lifespan
 from tsp.metering import Rates, RateTable
@@ -712,6 +713,7 @@ def build_app(
     notify_register(compliance, email_of)
     register_complaints_with_compliance(compliance, email_of)
     feedback_compliance(compliance)
+    growth_compliance(compliance, email_of)
     leads, captcha = build_leads(notifier)
     consent, active = make_guards(compliance, current_user, db_session)
     app.include_router(

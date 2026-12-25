@@ -19,6 +19,8 @@ Configure with environment variables (all `PUBLIC_*` are visible in the browser)
 ## Waitlist with double opt-in
 `POST /api/leads` → a confirmation email → the link opens a page with a button (so mail scanners cannot confirm for anyone) → confirmed. Only confirmed addresses become marketing contacts (confirming records marketing consent in `tsp.notify`). Protections: a required consent checkbox whose exact wording is stored with the signup, a honeypot field, rate limits per IP (10/hour) and per address (3/day), Turnstile or hCaptcha when configured (fails closed), the same "check your inbox" answer whether or not the address was already listed, and deletion of signups nobody confirmed within 30 days.
 
+A person's waitlist signup (matched by their email), the events linked to their account and their referral code are personal data too: `tsp.growth.compliance.register_with_compliance(compliance, email_of)` puts them in the data export and removes them with the account.
+
 ## First-party events
 `POST /api/events` takes up to 50 events:
 ```json

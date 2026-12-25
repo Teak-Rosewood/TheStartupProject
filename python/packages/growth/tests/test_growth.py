@@ -8,8 +8,9 @@ from fastapi import Depends, Request
 from fastapi.testclient import TestClient
 from growth_support import APP_URL, CACHE
 from sqlalchemy import func, select, text
-from tsp.growth import Captcha, Event, Lead, Leads, events, metrics, referrals
+from tsp.growth import Captcha, Event, Lead, Leads, compliance, events, metrics, referrals
 from tsp.growth.api import build_router
+from tsp.growth.models import Referral, ReferralCode
 from tsp.server import Settings, create_app, db_session, get_cache
 
 ANON = "anon-12345678"
@@ -411,6 +412,45 @@ async def test_feedback_keeps_only_the_path_and_goes_with_the_account(db):
         await s.commit()
     async with db.session() as s:
         assert [r.user_sub for r in await feedback.recent(s)] == ["u2"]
+
+
+async def test_account_data_is_exported_and_erased(db):
+    reg = SimpleNamespace(ex={}, er={})
+    reg.register_exporter = lambda n, f: reg.ex.__setitem__(n, f)
+    reg.register_eraser = lambda n, f: reg.er.__setitem__(n, f)
+
+    async def email_of(session, sub):
+        return {"u1": "Asha@Example.com", "u2": "ravi@example.com"}.get(sub)
+
+    compliance.register_with_compliance(reg, email_of)
+    leads = Leads("secret", consent_text="yes")
+    async with db.session() as s:
+        for email in ("asha@example.com", "ravi@example.com"):
+            await leads.join(s, email, source="hero", attribution={}, ip=None)
+        for n, sub in enumerate(("u1", "u2")):
+            await events.store(
+                s, [{"name": "opened", "anonymous_id": f"visitor-{n}"}], user_sub=sub
+            )
+        mine = await referrals.code_for(s, "u1")
+        theirs = await referrals.code_for(s, "u2")
+        assert await referrals.record(s, theirs, "u1")
+        assert await referrals.record(s, mine, "u3")
+    async with db.session() as s:
+        out = await reg.ex["growth"](s, "u1")
+        assert out["waitlist"]["email"] == "asha@example.com"
+        assert [e["name"] for e in out["events"]] == ["opened"]
+        assert out["referrals"] == {
+            "your_code": mine,
+            "people_you_referred": 1,
+            "code_you_joined_with": theirs,
+        }
+        await reg.er["growth"](s, "u1")
+    async with db.session() as s:
+        assert (await s.execute(select(Lead.email))).scalars().all() == ["ravi@example.com"]
+        assert (await s.execute(select(Event.user_sub))).scalars().all() == ["u2"]
+        assert (await s.execute(select(ReferralCode.owner_sub))).scalars().all() == ["u2"]
+        assert (await s.execute(select(Referral.referred_sub))).scalars().all() == ["u3"]
+        assert await referrals.record(s, mine, "u4") is False  # the code went with the account
 
 
 # -- metrics ------------------------------------------------------------------------------------
