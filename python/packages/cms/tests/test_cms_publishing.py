@@ -657,3 +657,57 @@ async def test_a_failing_on_change_never_blocks_publishing(svc, session, clock):
     done = await svc.publish(ORG, item.id, BO)
     assert done.state == "published"
     assert (await svc.get_published(ORG, "pancakes")).title == "Pancakes"
+
+
+async def test_restoring_a_version_makes_a_new_draft_and_keeps_history(svc):
+    item = await draft(svc, summary="Fluffy.")
+    v1 = (await svc.versions(ORG, item.id))[0]
+    await svc.save_version(ORG, item.id, "en", title="Pancakes, again", body=[], created_by="ann")
+    await to_approved(svc, item)
+    restored = await svc.restore_version(ORG, item.id, v1.id, ANN)
+    assert (restored.number, restored.title, restored.body, restored.summary) == (
+        3,
+        "Pancakes",
+        BODY,
+        "Fluffy.",
+    )
+    assert restored.change_note == "Restored version 1" and restored.created_by == "ann"
+    again = await svc.get(ORG, item.id)
+    assert (
+        again.state == "draft" and again.current_version_id == restored.id
+    )  # approval covered other content
+    assert [v.number for v in await svc.versions(ORG, item.id)] == [1, 2, 3]  # nothing is rewritten
+    restored.body[0]["text"] = "changed"
+    assert v1.body[0]["text"] == "Whisk the eggs."  # a copy, not shared
+    log = (
+        (await svc.s.execute(select(AuditLog).where(AuditLog.action == "cms.item.restore")))
+        .scalars()
+        .all()
+    )
+    assert len(log) == 1
+    with pytest.raises(LookupError):
+        await svc.restore_version(ORG, item.id, uuid.uuid4(), ANN)
+
+
+async def test_restore_route_needs_an_editor(db):
+    app = FastAPI()
+    who = {"p": Principal(ORG, "ann", frozenset({"editor"}))}
+
+    async def sess():
+        d = Database(URL)
+        try:
+            async with d.session() as s:
+                yield s
+        finally:
+            await d.dispose()
+
+    app.include_router(build_router(lambda: who["p"], sess), prefix="/api")
+    c = TestClient(app)
+    iid = c.post("/api/cms/items", json={"type": "recipe", "slug": "scones"}).json()["id"]
+    vid = c.post(
+        f"/api/cms/items/{iid}/versions", json={"lang": "en", "title": "Scones", "body": BODY}
+    ).json()["id"]
+    got = c.post(f"/api/cms/items/{iid}/versions/{vid}/restore")
+    assert got.status_code == 201 and got.json()["number"] == 2
+    who["p"] = Principal(ORG, "zed", frozenset())
+    assert c.post(f"/api/cms/items/{iid}/versions/{vid}/restore").status_code == 403
