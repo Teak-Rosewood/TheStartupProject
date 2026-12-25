@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Breaking
 Upgrading from 0.3.0:
-- Run the new migrations: `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `cms_0006`, `cms_0007`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
 - Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
@@ -21,6 +21,7 @@ Upgrading from 0.3.0:
 - Ownership transfer: `POST /api/orgs/{id}/transfer-ownership`, `Accounts.transfer_ownership` (confirmed with the slug, audited).
 - Customer support desk (`tsp.support`): tickets with a thread, internal notes, assignment, priorities, first-response targets, audit trail, row-level security and data export and erasure.
 - AI router circuit breaker per provider with half-open probes; the AI server's `GET /health` reports each provider's state (`tsp.ai.CircuitBreakers`).
+- CMS series: ordered groups of stories (`cms_0007`, `GET/POST /cms/series`, `PUT /cms/series/{id}/items`, public `GET /public/cms/series/{slug}`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

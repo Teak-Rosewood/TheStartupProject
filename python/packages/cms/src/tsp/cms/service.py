@@ -4,6 +4,7 @@ import copy
 import difflib
 import json
 import logging
+import re
 import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
@@ -11,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, case, func, literal_column, or_, select
+from sqlalchemy import ColumnElement, case, delete, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
@@ -19,7 +20,17 @@ from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
 from .lifecycle import KINDS, LifecycleConfig, is_refreshable
-from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+from .models import (
+    CheckResultRow,
+    Correction,
+    DisclosureTemplate,
+    Item,
+    Review,
+    Series,
+    SeriesItem,
+    Variant,
+    Version,
+)
 
 log = logging.getLogger(__name__)
 
@@ -1105,3 +1116,136 @@ class CmsService:
         item.review_due_at = self.lifecycle.review_due(item.type, self.now())
         await self._audit(item, "unfreeze", actor, reason=reason)
         return item
+
+    # -- series ------------------------------------------------------------------------------
+
+    async def create_series(
+        self, org_id: str, slug: str, title: str, actor: Actor, description: str = ""
+    ) -> Series:
+        """A named, ordered group of stories. ``slug`` is unique in the organization."""
+        await rescope_org(self.s, org_id)
+        if not re.fullmatch(r"[\w-]{1,100}", slug):
+            raise CmsError("a series slug is letters, digits, - and _, at most 100 characters")
+        if not title.strip():
+            raise CmsError("a series needs a title")
+        if (
+            await self.s.execute(
+                select(func.count()).where(Series.org_id == org_id, Series.slug == slug)
+            )
+        ).scalar_one():
+            raise CmsError(f"series slug {slug!r} is already used")
+        series = Series(org_id=org_id, slug=slug, title=title.strip(), description=description)
+        self.s.add(series)
+        await self.s.flush()
+        await record(
+            self.s, "cms.series.create", actor=actor, target=("cms_series", str(series.id)),
+            org_id=org_id, slug=slug,
+        )  # fmt: skip
+        return series
+
+    async def list_series(self, org_id: str) -> list[tuple[Series, int]]:
+        """Every series with how many stories it holds, by title."""
+        await rescope_org(self.s, org_id)
+        rows = await self.s.execute(
+            select(Series, func.count(SeriesItem.item_id))
+            .outerjoin(SeriesItem, SeriesItem.series_id == Series.id)
+            .where(Series.org_id == org_id)
+            .group_by(Series.id)
+            .order_by(Series.title, Series.id)
+        )
+        return [(s, n) for s, n in rows.all()]
+
+    async def _series(self, org_id: str, series_id: uuid.UUID) -> Series:
+        await rescope_org(self.s, org_id)
+        series = await self.s.get(Series, series_id)
+        if series is None or series.org_id != org_id:
+            raise LookupError(f"no series {series_id}")
+        return series
+
+    async def set_series_items(
+        self, org_id: str, series_id: uuid.UUID, item_ids: Sequence[uuid.UUID], actor: Actor
+    ) -> list[uuid.UUID]:
+        """Replace the series' stories and their order. An item belongs to at most one series, so
+        one already in another is refused; drop it there first. Items named twice or of another
+        organization are refused."""
+        series = await self._series(org_id, series_id)
+        ids = list(item_ids)
+        if len(set(ids)) != len(ids):
+            raise CmsError("a story can be in a series once")
+        if ids:
+            found = set(
+                (
+                    await self.s.execute(
+                        select(Item.id).where(Item.org_id == org_id, Item.id.in_(ids))
+                    )
+                ).scalars()
+            )
+            if found != set(ids):
+                raise LookupError("a story in the list does not exist")
+            elsewhere = (
+                (
+                    await self.s.execute(
+                        select(Item.slug)
+                        .join(SeriesItem, SeriesItem.item_id == Item.id)
+                        .where(SeriesItem.item_id.in_(ids), SeriesItem.series_id != series_id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if elsewhere:
+                raise CmsError(f"already in another series: {', '.join(sorted(elsewhere))}")
+        await self.s.execute(delete(SeriesItem).where(SeriesItem.series_id == series_id))
+        self.s.add_all(
+            SeriesItem(series_id=series_id, item_id=i, position=n) for n, i in enumerate(ids)
+        )
+        await self.s.flush()
+        await record(
+            self.s, "cms.series.items", actor=actor, target=("cms_series", str(series_id)),
+            org_id=org_id, slug=series.slug, count=len(ids),
+        )  # fmt: skip
+        return ids
+
+    async def series_items(self, org_id: str, series_id: uuid.UUID) -> list[Item]:
+        """The series' stories in order, drafts included (for the editor)."""
+        await self._series(org_id, series_id)
+        rows = await self.s.execute(
+            select(Item)
+            .join(SeriesItem, SeriesItem.item_id == Item.id)
+            .where(SeriesItem.series_id == series_id)
+            .order_by(SeriesItem.position)
+        )
+        return list(rows.scalars())
+
+    async def published_series(
+        self, org_id: str, slug: str
+    ) -> tuple[Series, list[tuple[Item, Version]]]:
+        """A series with only its published stories, in the series' order; ``LookupError`` if
+        there is no such series."""
+        await rescope_org(self.s, org_id)
+        series = (
+            await self.s.execute(select(Series).where(Series.org_id == org_id, Series.slug == slug))
+        ).scalar_one_or_none()
+        if series is None:
+            raise LookupError(f"no series {slug!r}")
+        rows = await self.s.execute(
+            select(Item, Version)
+            .join(SeriesItem, SeriesItem.item_id == Item.id)
+            .join(Version, Version.id == Item.published_version_id)
+            .where(SeriesItem.series_id == series.id, *self._published(org_id))
+            .order_by(SeriesItem.position)
+        )
+        return series, [(i, v) for i, v in rows.all()]
+
+    async def series_of(self, item: Item) -> tuple[Series, int] | None:
+        """The series a story is in and its place in it (from 1, counting every story in the
+        series), if any."""
+        await rescope_org(self.s, item.org_id)
+        row = (
+            await self.s.execute(
+                select(Series, SeriesItem.position)
+                .join(SeriesItem, SeriesItem.series_id == Series.id)
+                .where(SeriesItem.item_id == item.id)
+            )
+        ).first()
+        return (row[0], row[1] + 1) if row else None
