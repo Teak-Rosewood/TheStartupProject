@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from .api import build_router
+from .duplicates import DuplicateCandidate, duplicate_candidates
 from .enrich import EnrichContext, Enricher, enrich_on_demand
 from .models import (
     Alias,
@@ -27,6 +28,7 @@ __all__ = [
     "Claim",
     "Comparison",
     "Document",
+    "DuplicateCandidate",
     "Edge",
     "EnrichContext",
     "Enricher",
@@ -41,6 +43,7 @@ __all__ = [
     "Series",
     "SeriesService",
     "Stance",
+    "duplicate_candidates",
     "as_node",
     "build_router",
     "enrich_on_demand",
