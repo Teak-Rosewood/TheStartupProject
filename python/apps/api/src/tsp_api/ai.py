@@ -309,6 +309,9 @@ class AiGateway:
     payments: Payments | None = None
     rates: Rates | RateTable = Rates()  # a RateTable charges each model at its own rates
     default_rpm: int = 20  # requests per minute for organizations whose plan sets no `ai_rpm`
+    # Requests per minute for one API key, so one noisy key cannot use the whole organization's
+    # allowance. 0 = no per-key limit; a plan's `ai_key_rpm` feature overrides it.
+    key_rpm: int = 0
     min_balance: int = 1  # credits needed to start a request
     # Return a reason to refuse (and record) a request; None lets it through. Plug in a moderation service here.
     moderate: Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None = None
@@ -352,8 +355,10 @@ def cacheable(params: dict[str, Any], stream: bool, rag: Any) -> bool:
     return not stream and rag is None and params.get("temperature") == 0
 
 
-def _err(status: int, kind: str, message: str) -> HTTPException:
-    return HTTPException(status, detail={"type": kind, "message": message})
+def _err(
+    status: int, kind: str, message: str, headers: dict[str, str] | None = None
+) -> HTTPException:
+    return HTTPException(status, detail={"type": kind, "message": message}, headers=headers)
 
 
 def build_router(gw: AiGateway) -> APIRouter:
@@ -397,9 +402,21 @@ def build_router(gw: AiGateway) -> APIRouter:
                 "you have no credits left; buy a credit pack or upgrade your plan",
             )
         rpm = int((ent.features.get("ai_rpm") if ent else None) or gw.default_rpm)
+        key_rpm = int((ent.features.get("ai_key_rpm") if ent else None) or gw.key_rpm)
         cache: Cache = request.app.state.cache
-        if not await cache.allow(f"ai:{key.org_id}", rpm, 60):
-            raise _err(429, "rate_limited", f"your plan allows {rpm} AI requests per minute")
+        # the key's own limit first: a refused request should not use up the organization's allowance
+        for bucket, limit, who in (
+            (f"ai:key:{key.id}", key_rpm, "this API key may make"),
+            (f"ai:{key.org_id}", rpm, "your plan allows"),
+        ):
+            if limit > 0 and not await cache.allow(bucket, limit, 60):
+                wait = await cache.retry_after(bucket, 60)
+                raise _err(
+                    429,
+                    "rate_limited",
+                    f"{who} {limit} AI requests per minute; try again in {wait} s",
+                    {"Retry-After": str(wait)},
+                )
         if screen_now:
             await screen(request, key, messages, kind)
 

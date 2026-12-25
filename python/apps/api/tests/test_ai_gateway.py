@@ -1000,3 +1000,26 @@ def test_a_cache_hit_can_be_charged_a_share_and_is_still_screened(ctx):
     ctx.gw.moderate = refuse
     blocked = ctx.post("/api/v1/chat/completions", json=DET)
     assert blocked.status_code == 400 and len(ctx.llm.chat.calls) == 1
+
+
+def test_rate_limited_answers_say_when_to_retry(ctx):
+    for _ in range(3):
+        assert ctx.post("/api/v1/chat/completions", json=BODY).status_code == 200
+    r = ctx.post("/api/v1/chat/completions", json=BODY)
+    assert r.status_code == 429 and r.json()["error"]["type"] == "rate_limited"
+    assert 1 <= int(r.headers["retry-after"]) <= 60
+
+
+def test_one_key_can_be_limited_below_the_organization(ctx):
+    ctx.gw.default_rpm, ctx.gw.key_rpm = 10, 2
+    codes = [ctx.post("/api/v1/chat/completions", json=BODY).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert (
+        "this API key" in ctx.post("/api/v1/chat/completions", json=BODY).json()["error"]["message"]
+    )
+    # another key of the same organization is not held back by the first one's limit
+    other = {"Authorization": f"Bearer {ctx.rag_key}"}
+    assert ctx.post("/api/v1/chat/completions", json=BODY, headers=other).status_code == 200
+    # refused requests did not use up the organization's allowance (2 + 1 used of 10)
+    ctx.gw.key_rpm = 0
+    assert ctx.post("/api/v1/chat/completions", json=BODY, headers=other).status_code == 200

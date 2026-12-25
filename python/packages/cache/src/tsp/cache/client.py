@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -63,6 +64,14 @@ class Cache:
         pipe.expire(k, window_s)
         _, _, count, _ = await pipe.execute()
         return int(count) <= limit
+
+    async def retry_after(self, key: str, window_s: int) -> int:
+        """Whole seconds (at least 1) until a window of ``allow(key, ..., window_s)`` frees a slot:
+        when its oldest call falls out of the window. Meant for a ``Retry-After`` header."""
+        oldest = await self._r.zrange(self._k(f"rl:{key}"), 0, 0, withscores=True)
+        if not oldest:
+            return 1
+        return max(1, math.ceil(float(oldest[0][1]) + window_s - time.time()))
 
     @asynccontextmanager
     async def lock(self, name: str, ttl: int = 30, wait: float = 0) -> AsyncIterator[None]:
@@ -127,6 +136,9 @@ class NullCache(Cache):
 
     async def allow(self, key: str, limit: int, window_s: int) -> bool:
         return True
+
+    async def retry_after(self, key: str, window_s: int) -> int:
+        return 1
 
     @asynccontextmanager
     async def lock(self, name: str, ttl: int = 30, wait: float = 0) -> AsyncIterator[None]:
