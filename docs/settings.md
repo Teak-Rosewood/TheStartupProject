@@ -113,7 +113,7 @@ See [AI](modules/ai.md), [product operations](modules/product-ops.md) and [the A
 |---|---|---|
 | `<PLATFORM>_KEY` | none | One per model provider, such as `GROQ_KEY` or `OPENROUTER_KEY`. The gateway is on when any is set. |
 | `TSP_AI_CATALOG` | none | A catalog written by `tsp-ai verify`; the app refuses to start if the file is missing. |
-| `TSP_AI_EMBEDDING_MODELS` | none | `platform:model:dims` entries, comma separated, when there is no catalog. |
+| `TSP_AI_EMBEDDING_MODELS` | none | `platform:model:dims` entries, comma separated, when there is no catalog. A model id may contain colons; a trailing number of 32 or more is read as the dimensions. |
 | `AI_CREDITS_PER_1K_IN`, `AI_CREDITS_PER_1K_OUT` | `1`, `3` | Credits per 1,000 input and output tokens. |
 | `AI_MIN_CREDITS_PER_REQUEST` | `1` | Smallest charge for a request. |
 | `AI_MODEL_RATES`, `AI_MODEL_RATES_FILE` | none | Per-model rates as JSON (or a file holding it). |

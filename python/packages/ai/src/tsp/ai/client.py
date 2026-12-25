@@ -36,6 +36,25 @@ from .router import LLMRouter, ModelCandidate, RouteResult
 from .structured import structured
 
 
+def parse_embedding_models(spec: str) -> dict[str, dict[str, int | None]]:
+    """``platform:model[:dims]`` entries, comma separated, grouped by platform.
+
+    Model ids may contain colons (``amazon.titan-embed-text-v2:0``), so a trailing number counts
+    as the dimensions only when it is 32 or more; id version suffixes are smaller.
+    """
+    found: dict[str, dict[str, int | None]] = {}
+    for entry in filter(None, (e.strip() for e in spec.split(","))):
+        platform, _, model = entry.partition(":")
+        head, _, tail = model.rpartition(":")
+        dims = None
+        if head and tail.isdigit() and int(tail) >= 32:
+            model, dims = head, int(tail)
+        if not model:
+            raise ValueError(f"embedding model {entry!r} is not platform:model[:dims]")
+        found.setdefault(platform, {})[model] = dims
+    return found
+
+
 class LLMClient:
     """
     Async client over many LLM providers.

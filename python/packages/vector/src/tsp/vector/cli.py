@@ -24,7 +24,7 @@ ACTOR = Actor(None, "cli")
 
 
 def _service() -> tuple[VectorService, Database]:
-    from tsp.ai import LLMClient
+    from tsp.ai import LLMClient, parse_embedding_models
     from tsp.server import Settings
 
     url = Settings.from_env().database_url
@@ -32,10 +32,10 @@ def _service() -> tuple[VectorService, Database]:
         sys.exit("set DATABASE_URL (or TSP_DATABASE_URL)")
     db = Database(url)
     llm = LLMClient.from_env(catalog=os.environ.get("TSP_AI_CATALOG"))
-    for entry in filter(None, os.environ.get("TSP_AI_EMBEDDING_MODELS", "").split(",")):
-        platform, model, *dims = entry.strip().split(":")
+    spec = os.environ.get("TSP_AI_EMBEDDING_MODELS", "")
+    for platform, models in parse_embedding_models(spec).items():
         if platform in llm._router._providers:
-            llm._router.set_embedding_models(platform, {model: int(dims[0]) if dims else None})
+            llm._router.set_embedding_models(platform, models)
     cfg = VectorConfig(
         dims=int(os.environ.get("VECTOR_DIMS", "1024")),
         embed_model=os.environ.get("VECTOR_EMBED_MODEL", "text-embedding-3-small"),

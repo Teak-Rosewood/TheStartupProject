@@ -4,7 +4,7 @@ __version__ = "0.3.0"  # kept equal to VERSION by scripts/version.py
 
 from .batches import BATCH_DISCOUNT, BatchRequest, BatchResult, BatchStatus
 from .catalog import ModelCatalog, Status
-from .client import LLMClient, SyncLLMClient
+from .client import LLMClient, SyncLLMClient, parse_embedding_models
 from .models import (
     ChatCompletionChunk,
     ChatCompletionResponse,
@@ -31,6 +31,7 @@ from .translate import Translation, translate
 __all__ = [
     "__version__",
     "LLMClient",
+    "parse_embedding_models",
     "SyncLLMClient",
     "ModelCatalog",
     "Status",

@@ -16,7 +16,7 @@ from tsp.accounts import Accounts, Sso, User
 from tsp.accounts import api as accounts_api
 from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
-from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator
+from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
 from tsp.cms import (
     build_complaints_router,
@@ -329,11 +329,8 @@ def build_llm() -> LLMClient | None:
         )
     client = LLMClient.from_env(catalog=catalog)
     # Embedding models without a verified catalog: TSP_AI_EMBEDDING_MODELS="openai:text-embedding-3-small:1536,..."
-    by_platform: dict[str, dict[str, int | None]] = {}
-    for entry in filter(None, os.environ.get("TSP_AI_EMBEDDING_MODELS", "").split(",")):
-        platform, model, *dims = entry.strip().split(":")
-        by_platform.setdefault(platform, {})[model] = int(dims[0]) if dims else None
-    for platform, models in by_platform.items():
+    spec = os.environ.get("TSP_AI_EMBEDDING_MODELS", "")
+    for platform, models in parse_embedding_models(spec).items():
         if platform in client._router._providers:
             client._router.set_embedding_models(platform, models)
     return client if client._router._providers else None
