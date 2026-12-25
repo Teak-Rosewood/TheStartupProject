@@ -30,10 +30,13 @@ from .strategies import (
     PaidApiStrategy,
     SitemapStrategy,
 )
+from .tabular import TabularStrategy, row_cursor
 
 __all__ = [
     "ApiPage",
     "BulkFileStrategy",
+    "TabularStrategy",
+    "row_cursor",
     "Check",
     "CheckResult",
     "Connector",
