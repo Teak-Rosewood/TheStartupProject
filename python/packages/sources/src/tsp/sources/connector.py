@@ -4,7 +4,7 @@ import hashlib
 import json
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, ClassVar, Protocol
 
@@ -14,11 +14,15 @@ from tsp.crawl import (
     DomainLimiter,
     Fetcher,
     HttpFetcher,
+    NetworkError,
     NotModified,
     Page,
     RateLimited,
     RobotsCache,
+    TooLarge,
+    TooManyRedirects,
     UnsafeURL,
+    UnsupportedContentType,
 )
 from tsp.crawl.fetch_http import RawResponse
 
@@ -27,6 +31,25 @@ from .config import SourcesConfig
 
 class StrategyFailed(Exception):
     """This strategy cannot finish; the runner tries the next one in the source's order."""
+
+
+class PageUnavailable(StrategyFailed):
+    """One URL that asking again will not change: gone, disallowed by robots.txt, unsafe or not
+    readable. A strategy that walks many pages may pass over it with ``ctx.skip``."""
+
+
+def as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def instant(value: str | None) -> datetime | None:
+    """An ISO 8601 date or time as a comparable instant (UTC when it names no zone)."""
+    if not value:
+        return None
+    try:
+        return as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        return None
 
 
 class Item(BaseModel):
@@ -91,6 +114,10 @@ class ConnectorContext:
     )  # secrets and keys, for example API tokens
     budget: PaidBudget = field(default_factory=lambda: PaidBudget(None))
     options: SourcesConfig = field(default_factory=SourcesConfig)
+    skipped: list[str] = field(default_factory=list)  # reported in the run's error summary
+
+    def skip(self, reason: object) -> None:
+        self.skipped.append(str(reason))
 
     async def _polite(self, url: str) -> None:
         from urllib.parse import urlsplit
@@ -99,8 +126,11 @@ class ConnectorContext:
         delay = None
         if self.robots is not None:
             ua = self.http.user_agent
-            if not await self.robots.allowed(url, ua):
-                raise StrategyFailed(f"robots.txt disallows {url}")
+            verdict = await self.robots.verdict(url, ua)
+            if verdict is None:  # an outage, not a rule: worth another run
+                raise StrategyFailed(f"robots.txt could not be read for {url}")
+            if not verdict:
+                raise PageUnavailable(f"robots.txt disallows {url}")
             delay = await self.robots.crawl_delay(url, ua)
         if self.limiter is not None:
             try:
@@ -123,13 +153,20 @@ class ConnectorContext:
             try:
                 raw = await self.http.fetch_raw(url, headers=headers)
             except UnsafeURL as e:
-                raise StrategyFailed(f"unsafe URL {url}: {e}") from e
+                raise PageUnavailable(f"unsafe URL {url}: {e}") from e
+            except (TooLarge, TooManyRedirects) as e:
+                raise PageUnavailable(f"{url}: {e}") from e
+            except NetworkError as e:
+                last = str(e)
+                continue
             except CrawlError as e:
                 raise StrategyFailed(f"{url}: {e}") from e
             await self._report(url, raw.status, raw.retry_after)
             if raw.status < 400:
                 return raw
             last = f"HTTP {raw.status} for {url}"
+            if raw.status in (404, 410):
+                raise PageUnavailable(last)
             if raw.status != 429 and raw.status < 500:
                 break
         raise StrategyFailed(last)
@@ -141,12 +178,16 @@ class ConnectorContext:
             try:
                 page = await self.fetcher.fetch(url)
             except UnsafeURL as e:
-                raise StrategyFailed(f"unsafe URL {url}: {e}") from e
+                raise PageUnavailable(f"unsafe URL {url}: {e}") from e
+            except (TooLarge, TooManyRedirects, UnsupportedContentType) as e:
+                raise PageUnavailable(f"{url}: {e}") from e
             except CrawlError as e:
                 status = getattr(e, "status", None)
                 if status:
                     await self._report(url, status)
                 last = f"{url}: {e}"
+                if status in (404, 410):
+                    raise PageUnavailable(last) from e
                 if status is not None and status != 429 and status < 500:
                     break
                 continue
@@ -185,4 +226,9 @@ class Connector:
         if item.updated_at is None:
             return current
         value = item.updated_at.isoformat()
-        return value if current is None or value > current else current
+        if current is None:
+            return value
+        reached = instant(current)
+        if reached is None:
+            return max(value, current)
+        return value if as_utc(item.updated_at) > reached else current

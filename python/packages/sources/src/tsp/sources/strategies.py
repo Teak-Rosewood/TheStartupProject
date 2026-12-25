@@ -1,18 +1,29 @@
 """Built-in strategies. Each is configuration for a connector: pass the source-specific bits (URLs,
-parsers) to the constructor. Register an instance under its method name in ``Connector.strategies()``."""
+parsers) to the constructor. Register an instance under its method name in ``Connector.strategies()``.
+
+Yield items oldest first where the source allows it, so that an interrupted run can resume. When they
+arrive in another order the runner moves the cursor only once the strategy has finished."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from tsp.crawl import Page, normalise, parse_sitemap
+from tsp.crawl import Page, parse_sitemap
+from tsp.crawl.urls import try_normalise
 
-from .connector import ConnectorContext, Item, Strategy, StrategyFailed
+from .connector import (
+    ConnectorContext,
+    Item,
+    PageUnavailable,
+    Strategy,
+    StrategyFailed,
+    instant,
+)
 
 
 @dataclass
@@ -60,7 +71,11 @@ class HttpListStrategy:
                 content: bytes | None = None
                 meta = dict(e.metadata)
                 if self._detail and e.url:
-                    detail = await ctx.get_page(e.url)
+                    try:
+                        detail = await ctx.get_page(e.url)
+                    except PageUnavailable as gone:
+                        ctx.skip(gone)
+                        continue
                     content = detail.markdown.encode()
                     meta.setdefault("title", detail.title)
                 yield Item(
@@ -75,7 +90,9 @@ class HttpListStrategy:
 
 
 class SitemapStrategy:
-    """Every URL in the source's sitemap (index files followed two levels deep), as Markdown."""
+    """Every URL in the source's sitemap (index files followed two levels deep), as Markdown,
+    oldest ``lastmod`` first. A ``lastmod`` that is only a date is read again until a later day has
+    been reached, since more pages may carry that date."""
 
     def __init__(
         self,
@@ -94,7 +111,8 @@ class SitemapStrategy:
     ) -> AsyncIterator[Item]:
         root = self._url or ctx.source.url.rstrip("/") + "/sitemap.xml"
         queue: list[tuple[str, int]] = [(root, 0)]
-        seen, emitted = {root}, 0
+        seen = {root}
+        found: dict[str, tuple[str, str | None]] = {}  # external id -> (url, lastmod)
         while queue:
             url, depth = queue.pop(0)
             raw = await ctx.get_raw(url)
@@ -108,22 +126,29 @@ class SitemapStrategy:
                         seen.add(entry.loc)
                         queue.append((entry.loc, depth + 1))
                     continue
-                if (self._include and not self._include(entry.loc)) or (
-                    since and entry.lastmod and entry.lastmod <= since
+                if (self._include and not self._include(entry.loc)) or _covered(
+                    entry.lastmod, since
                 ):
                     continue
-                if emitted >= self._max:
-                    return
-                emitted += 1
-                page = await ctx.get_page(entry.loc)
-                yield Item(
-                    external_id=normalise(entry.loc),
-                    url=page.final_url,
-                    content=page.markdown.encode(),
-                    content_type="text/markdown",
-                    metadata={"title": page.title, "lastmod": entry.lastmod},
-                    updated_at=_parse_date(entry.lastmod),
-                )
+                if (external_id := try_normalise(entry.loc)) is None:
+                    ctx.skip(f"malformed URL in sitemap: {entry.loc[:200]}")
+                    continue
+                found[external_id] = (entry.loc, entry.lastmod)
+        ordered = sorted(found.items(), key=lambda kv: _oldest_first(kv[1][1]))
+        for external_id, (loc, lastmod) in ordered[: self._max]:
+            try:
+                page = await ctx.get_page(loc)
+            except PageUnavailable as gone:
+                ctx.skip(gone)
+                continue
+            yield Item(
+                external_id=external_id,
+                url=page.final_url,
+                content=page.markdown.encode(),
+                content_type="text/markdown",
+                metadata={"title": page.title, "lastmod": lastmod},
+                updated_at=_parse_date(lastmod),
+            )
 
 
 class BulkFileStrategy:
@@ -148,11 +173,16 @@ class BulkFileStrategy:
             rows = [(str(f["id"]), str(f["url"]), f) for f in files]
         except (ValueError, KeyError, TypeError) as e:
             raise StrategyFailed(f"bad bulk manifest {url}: {e}") from e
+        rows.sort(key=lambda row: _oldest_first(_stamp(row[2])))
         for ext_id, file_url, f in rows:
             updated = f.get("updated_at")
-            if since and updated and str(updated) <= since:
+            if _covered(_stamp(f), since):
                 continue
-            blob = await ctx.get_raw(file_url)
+            try:
+                blob = await ctx.get_raw(file_url)
+            except PageUnavailable as gone:
+                ctx.skip(gone)
+                continue
             yield Item(
                 external_id=ext_id,
                 url=file_url,
@@ -237,6 +267,27 @@ class PaidApiStrategy:
                 return
             ctx.budget.charge(self.cost)
             yield item
+
+
+def _stamp(file: dict[str, Any]) -> str | None:
+    value = file.get("updated_at")
+    return str(value) if value else None
+
+
+def _covered(stamp: str | None, since: str | None) -> bool:
+    """Whether a sync that reached ``since`` already has something stamped ``stamp``."""
+    when, reached = instant(stamp), instant(since)
+    if stamp is None or when is None or reached is None:
+        return False
+    if len(stamp) == 10:  # a date with no time
+        return when.date() < reached.date()
+    return when <= reached
+
+
+def _oldest_first(stamp: str | None) -> tuple[bool, datetime]:
+    """Sort key: dated entries oldest first, then those with no usable date."""
+    when = instant(stamp)
+    return (when is None, when or datetime.min.replace(tzinfo=UTC))
 
 
 def _parse_date(value: str | None) -> datetime | None:

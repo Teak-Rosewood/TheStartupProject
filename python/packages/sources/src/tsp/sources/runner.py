@@ -27,6 +27,7 @@ from .connector import (
     SourceInfo,
     Strategy,
     StrategyFailed,
+    as_utc,
 )
 from .models import Cursor, Run, Source
 from .models import Item as ItemRow
@@ -85,7 +86,10 @@ class ReconcileReport:
 
 @dataclass
 class _State:
-    cursor: str | None
+    cursor: str | None  # safe to resume from
+    reached: str | None = None  # the furthest position the running strategy has delivered
+    newest: datetime | None = None
+    ordered: bool = True  # the running strategy has delivered oldest first so far
     new: int = 0
     updated: int = 0
     progress_by: str | None = None
@@ -140,7 +144,8 @@ class SourceRunner:
     The cursor advances only after a batch of items has been stored and committed, so a crash
     repeats at most one batch (items are upserted by external id, so repeats are harmless). A
     fallback strategy starts from the cursor the failed one left, so cursors must mean the same
-    thing across a connector's strategies."""
+    thing across a connector's strategies. A strategy that delivers newest first moves the cursor
+    only when it finishes, because older items are still to come."""
 
     def __init__(
         self,
@@ -234,9 +239,13 @@ class SourceRunner:
                 if not await strat.available(ctx):
                     errors.append(f"{name}: unavailable")
                     continue
+                state.reached, state.newest, state.ordered = state.cursor, None, True
                 try:
                     await self._consume(strat, name, ctx, src, connector, stream, state, dry_run)
                     completed_by = name
+                    if not dry_run and state.reached != state.cursor:
+                        await self._save_cursor(src, stream, state.reached)
+                        state.cursor = state.reached
                     break
                 except StrategyFailed as e:
                     errors.append(f"{name}: {e}")
@@ -250,6 +259,7 @@ class SourceRunner:
             if state.progress_by or state.new or state.updated
             else "failed"
         )
+        errors.extend(f"skipped: {reason}" for reason in ctx.skipped)
         out = StreamResult(
             stream=stream,
             strategy_used=completed_by or state.progress_by,
@@ -303,7 +313,8 @@ class SourceRunner:
         dry_run: bool,
     ) -> None:
         now = datetime.now(UTC)
-        cursor, new, updated = state.cursor, 0, 0
+        new, updated = 0, 0
+        reached, newest, ordered = state.reached, state.newest, state.ordered
         lines: list[dict[str, Any]] = []
         async with self.db.session() as s:
             await scope_to_source(s, src.org_id)
@@ -319,7 +330,11 @@ class SourceRunner:
                 ).scalars()
             }
             for item in batch:
-                cursor = connector.next_cursor(item, cursor)
+                reached = connector.next_cursor(item, reached)
+                if item.updated_at is not None:
+                    when = as_utc(item.updated_at)
+                    ordered = ordered and (newest is None or when >= newest)
+                    newest = when if newest is None else max(newest, when)
                 checksum = item.checksum()
                 prior = known.get(item.external_id)
                 if prior is not None and prior.checksum == checksum:
@@ -358,20 +373,33 @@ class SourceRunner:
                         },
                     )
                 )
+            cursor = reached if ordered else state.cursor
             if not dry_run:
-                cur = insert(Cursor).values(
-                    source_id=src.id, stream=stream, value=cursor, updated_at=now
-                )
-                await s.execute(
-                    cur.on_conflict_do_update(
-                        index_elements=["source_id", "stream"],
-                        set_={"value": cur.excluded.value, "updated_at": cur.excluded.updated_at},
-                    )
-                )
+                await self._write_cursor(s, src, stream, cursor)
         # Past this point the batch is committed: only now do the in-memory counters move.
         state.cursor, state.new, state.updated = cursor, state.new + new, state.updated + updated
+        state.reached, state.newest, state.ordered = reached, newest, ordered
         state.progress_by = name
         state.manifest.extend(lines)
+
+    @staticmethod
+    async def _write_cursor(
+        s: AsyncSession, src: SourceInfo, stream: str, value: str | None
+    ) -> None:
+        cur = insert(Cursor).values(
+            source_id=src.id, stream=stream, value=value, updated_at=datetime.now(UTC)
+        )
+        await s.execute(
+            cur.on_conflict_do_update(
+                index_elements=["source_id", "stream"],
+                set_={"value": cur.excluded.value, "updated_at": cur.excluded.updated_at},
+            )
+        )
+
+    async def _save_cursor(self, src: SourceInfo, stream: str, value: str | None) -> None:
+        async with self.db.session() as s:
+            await scope_to_source(s, src.org_id)
+            await self._write_cursor(s, src, stream, value)
 
     async def _finish(
         self, src: SourceInfo, stream: str, started: datetime, state: _State, out: StreamResult
