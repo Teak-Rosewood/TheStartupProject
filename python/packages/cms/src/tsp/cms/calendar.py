@@ -26,6 +26,7 @@ from .api import Principal
 from .models import Item, Version
 from .service import CmsService
 
+States = Annotated[list[str] | None, Query(max_length=10)]
 MAX_ENTRIES = 1000
 MAX_ASSIGNEE = 100
 
@@ -251,8 +252,6 @@ def build_calendar_router(
             )
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-
-    States = Annotated[list[str] | None, Query(max_length=10)]
 
     @r.get("/calendar")
     async def calendar(

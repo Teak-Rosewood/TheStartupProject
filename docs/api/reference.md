@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 167 routes, 210 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -23,7 +23,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (33)
+- [/api/cms](#apicms) (37)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (16)
 - [/api/events](#apievents) (2)
@@ -59,6 +59,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 ## /api/cms
 
+- [GET /api/cms/calendar](#get-apicmscalendar)
+- [GET /api/cms/calendar.csv](#get-apicmscalendarcsv)
+- [GET /api/cms/calendar.ics](#get-apicmscalendarics)
 - [GET /api/cms/complaints](#get-apicmscomplaints)
 - [GET /api/cms/complaints/report](#get-apicmscomplaintsreport)
 - [GET /api/cms/complaints/report.csv](#get-apicmscomplaintsreportcsv)
@@ -74,6 +77,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items](#post-apicmsitems)
 - [GET /api/cms/items/{item_id}](#get-apicmsitemsitem_id)
 - [POST /api/cms/items/{item_id}/approve](#post-apicmsitemsitem_idapprove)
+- [PUT /api/cms/items/{item_id}/assignee](#put-apicmsitemsitem_idassignee)
 - [GET /api/cms/items/{item_id}/diff](#get-apicmsitemsitem_iddiff)
 - [POST /api/cms/items/{item_id}/notes](#post-apicmsitemsitem_idnotes)
 - [POST /api/cms/items/{item_id}/publish](#post-apicmsitemsitem_idpublish)
@@ -92,6 +96,57 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [GET /api/cms/windows](#get-apicmswindows)
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
+
+### GET /api/cms/calendar
+
+**Calendar**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CalendarOut](#calendarout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar.csv
+
+**Calendar Csv**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json` |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar.ics
+
+**Calendar Ics**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json` |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/complaints
 
@@ -325,6 +380,22 @@ Request body (required): `application/json`: [ItemBody](#itembody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [ItemOut](#itemout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/items/{item_id}/assignee
+
+**Assign**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [AssigneeBody](#assigneebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [AssigneeOut](#assigneeout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/items/{item_id}/diff
@@ -2590,6 +2661,18 @@ Whether this reader may read the item now, and why.
 |---|---|---|---|
 | `assignee` | string | yes | at least 1 characters; at most 200 characters |
 
+### AssigneeBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | no | at most 100 characters |
+
+### AssigneeOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | yes |  |
+
 ### AttributionIn
 
 | Field | Type | Required | Notes |
@@ -2638,6 +2721,25 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 | `new` | array of object | yes |  |
 | `old` | array of object | yes |  |
 | `op` | one of `"replace"`, `"delete"`, `"insert"` | yes |  |
+
+### CalendarEntryOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | yes |  |
+| `id` | string | yes |  |
+| `kind` | one of `"planned"`, `"published"`, `"created"` | yes |  |
+| `slug` | string | yes |  |
+| `state` | string | yes |  |
+| `title` | string | yes |  |
+| `type` | string | yes |  |
+| `when` | string (date-time) | yes |  |
+
+### CalendarOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `entries` | array of [CalendarEntryOut](#calendarentryout) | yes |  |
 
 ### CancelIn
 

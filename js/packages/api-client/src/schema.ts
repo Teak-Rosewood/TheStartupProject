@@ -21,6 +21,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar */
+        get: operations["calendar_api_cms_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/calendar.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar Csv */
+        get: operations["calendar_csv_api_cms_calendar_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/calendar.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar Ics */
+        get: operations["calendar_ics_api_cms_calendar_ics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/complaints": {
         parameters: {
             query?: never;
@@ -263,6 +314,23 @@ export interface paths {
         put?: never;
         /** Approve */
         post: operations["approve_api_cms_items__item_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/items/{item_id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Assign */
+        put: operations["assign_api_cms_items__item_id__assignee_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2628,6 +2696,16 @@ export interface components {
             /** Assignee */
             assignee: string;
         };
+        /** AssigneeBody */
+        AssigneeBody: {
+            /** Assignee */
+            assignee?: string | null;
+        };
+        /** AssigneeOut */
+        AssigneeOut: {
+            /** Assignee */
+            assignee: string | null;
+        };
         /** AttributionIn */
         AttributionIn: {
             /**
@@ -2709,6 +2787,36 @@ export interface components {
              * @enum {string}
              */
             op: "replace" | "delete" | "insert";
+        };
+        /** CalendarEntryOut */
+        CalendarEntryOut: {
+            /** Assignee */
+            assignee: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "planned" | "published" | "created";
+            /** Slug */
+            slug: string;
+            /** State */
+            state: string;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
+            /**
+             * When
+             * Format: date-time
+             */
+            when: string;
+        };
+        /** CalendarOut */
+        CalendarOut: {
+            /** Entries */
+            entries: components["schemas"]["CalendarEntryOut"][];
         };
         /** CancelIn */
         CancelIn: {
@@ -5434,6 +5542,114 @@ export interface operations {
             };
         };
     };
+    calendar_api_cms_calendar_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                state?: string[] | null;
+                assignee?: string | null;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calendar_csv_api_cms_calendar_csv_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                state?: string[] | null;
+                assignee?: string | null;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calendar_ics_api_cms_calendar_ics_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                state?: string[] | null;
+                assignee?: string | null;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listing_api_cms_complaints_get: {
         parameters: {
             query?: {
@@ -5946,6 +6162,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_api_cms_items__item_id__assignee_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssigneeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssigneeOut"];
                 };
             };
             /** @description Validation Error */
