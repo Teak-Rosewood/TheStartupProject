@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- `@tsp/reader`: reading time, a half-written take and a poll error no longer carry over to the next article, and a slow answer no longer replaces the takes of the side just picked.
 - The worker's sitemaps list the whole archive (up to 50,000 stories a language), not only the newest 5,000, and the news sitemap stops at the 1,000 URLs search engines accept.
 - A correction to a published story keeps its original publication date. It moved the story to the top of lists, into the current month and back into feeds and the weekly digest.
 - The public share card route answers only for the site's languages. Any other code rendered and stored a new image each time.

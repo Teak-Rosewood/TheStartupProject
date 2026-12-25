@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Takes } from "./Takes";
 import type { Take, TakeActions } from "./types";
@@ -84,5 +84,36 @@ describe("Takes", () => {
     await waitFor(() => expect(a.eligibility).toHaveBeenCalledTimes(1));
     rerender(<Takes itemId="i1" actions={a} sides={SIDES} eligibilityKey={true} />);
     await waitFor(() => expect(a.eligibility).toHaveBeenCalledTimes(2));
+  });
+
+  it("drops a slow answer for a side the reader has moved away from", async () => {
+    let slow: (p: { total: number; items: Take[] }) => void = () => {};
+    const a = actions({
+      takes: vi.fn((_item: string, o: { side?: string } = {}) =>
+        o.side === "against"
+          ? Promise.resolve({ total: 1, items: [take("2", "against")] })
+          : new Promise<{ total: number; items: Take[] }>((done) => (slow = done)),
+      ),
+    });
+    render(<Takes itemId="i1" actions={a} sides={SIDES} />);
+    fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
+    await screen.findByText("Take 2");
+    await act(async () => slow({ total: 1, items: [take("1")] }));
+    expect(screen.queryByText("Take 1")).toBeNull();
+    expect(screen.getByText("Take 2")).toBeTruthy();
+  });
+
+  it("starts an empty form on the next article", async () => {
+    const a = actions();
+    const { rerender } = render(<Takes itemId="i1" actions={a} sides={SIDES} />);
+    fireEvent.change(await screen.findByLabelText("Your take"), { target: { value: "About the roads." } });
+    rerender(<Takes itemId="i2" actions={a} sides={SIDES} />);
+    expect(((await screen.findByLabelText("Your take")) as HTMLTextAreaElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Your take"), { target: { value: "About schools." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    await screen.findByRole("status");
+    rerender(<Takes itemId="i3" actions={a} sides={SIDES} />);
+    await screen.findByRole("button", { name: "Send for review" });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

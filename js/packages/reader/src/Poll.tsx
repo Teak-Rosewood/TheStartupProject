@@ -227,6 +227,7 @@ export function usePolls(api: { polls(itemId: string): Promise<Poll[]> }, itemId
   useEffect(() => {
     let live = true;
     setPolls(null);
+    setError(null);
     api.polls(itemId).then(
       (p) => live && setPolls(p),
       (e: Error) => live && setError(e),
