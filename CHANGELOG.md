@@ -69,6 +69,7 @@ Upgrading from 0.3.0:
 - `tsp.crawl`: OCR path for scanned PDFs (`PdfFetcher(ocr=...)`, text-density detector, `FakeOcr`).
 - Translation memory for drafted translations (`CmsService(translation_memory=True)`, `CMS_TRANSLATION_MEMORY=1`; migration `cms_0007b`) and `missing_glossary_terms` as a standalone glossary check.
 - `tsp.sources`: `TabularStrategy` for bulk CSV, JSON Lines and Parquet dumps with resumable cursors.
+- `tsp.i18n.slugify`, `dedupe` and `unique_slug`: URL slugs that keep Devanagari and Arabic text (and Hebrew), with Latin accents folded.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
