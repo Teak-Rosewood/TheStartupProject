@@ -802,6 +802,7 @@ def build_app(
                 db_session,
                 cms.settings.public_org,
                 base_url=notifier.base_url,
+                timezone=cms.settings.timezone,
                 service_factory=cms.service,
                 access=(
                     story_access(

@@ -42,9 +42,20 @@ Replacing a published version needs a `kind` (`correction`, `clarification` or `
 
 ## Published stories for readers
 
-The same `build_public_router` serves published stories without sign-in. `GET /public/cms/stories` lists them newest first (`type` may repeat to filter, `limit` 1 to 50, default 20, and `offset`), each with its slug, title, summary, language, publication time and an estimated reading time (`reading_seconds`, 200 words a minute, at least 30 seconds). `GET /public/cms/stories/{slug}?lang=hi` returns one story: the published variant in `lang` when there is one, otherwise the primary language, with its body blocks, disclosures, `langs` (every published language) and `version_id`. Drafts, scheduled, unpublished and other organizations' items are a 404, and who saved a version never appears. Nothing here writes content.
+The same `build_public_router` serves published stories without sign-in. `GET /public/cms/stories` lists them newest first (`type` may repeat to filter, `limit` 1 to 50, default 20, and `offset`), each with its slug, title, summary, language, topics, publication time and an estimated reading time (`reading_seconds`, 200 words a minute, at least 30 seconds). `GET /public/cms/stories/{slug}?lang=hi` returns one story: the published variant in `lang` when there is one, otherwise the primary language, with its body blocks, disclosures, `langs` (every published language) and `version_id`. Drafts, scheduled, unpublished and other organizations' items are a 404, and who saved a version never appears. Nothing here writes content.
 
 Pass `access=` (a FastAPI dependency returning a `StoryCheck`) to gate the story route, for a paywall. The check gets a `ServedStory` (item id, organization, type, version, language, reading time) and returns a `StoryAccess` (`full`, `reason`, `remaining`, `wall`, `require_account`), or `None` to serve everything. When `full` is false only the first `preview_blocks` blocks (default 2) are sent and `preview` is true; the rest never leaves the server. With a check, story responses are `private, no-store`; without one, both routes are cached for a minute.
+
+### Search, topics, months and related stories
+
+The list also takes `q`, `topic` and `month`, and they combine with each other and with `type`.
+
+- **Search (`q`):** every word (the first 8) must appear in the title, the summary or the body, ignoring case, in the primary language. It matches parts of words and needs no extra service. It reads the stories one by one, which suits a publication with thousands of them; past that, index them with `tsp.vector` or a search service. With `access=` set, only the title, the summary and the preview blocks are searched, so a search never tells a reader what a paywalled story says further down.
+- **Topics:** editors replace an item's topics with `PUT /cms/items/{id}/topics` (at most 10, each at most 40 characters, kept in lowercase). Topics are not versioned: a change shows at once, without review, and is audited. `?topic=` (may repeat, any of them matches) filters the list, and `GET /public/cms/topics` lists the topics in use with their story counts.
+- **Months:** `?month=2026-12` lists one month, and `GET /public/cms/months` (with `topic=` if wanted) lists the months that have stories. Months are those of `timezone=` (`CMS_TIMEZONE` in the sample app), UTC by default.
+- **Related:** `GET /public/cms/stories/{slug}/related?limit=` (1 to 12, default 3) lists other published stories sharing a topic, the most shared first.
+
+Migration `cms_0006` adds the `topics` column.
 
 ## Review cadence and freezing
 

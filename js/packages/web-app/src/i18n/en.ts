@@ -295,6 +295,10 @@ export const en = {
   "editor.changeNote": "Change note (for editors)",
   "editor.save": "Save",
   "editor.submit": "Submit for review",
+  "topics.label": "Topics",
+  "topics.help": "Separate topics with commas. A change shows to readers at once.",
+  "topics.save": "Save topics",
+  "topics.saved": "Topics saved.",
 
   "compare.version": "Version {number} ({lang})",
   "compare.versionTitled": "Version {number}: {title} ({lang})",

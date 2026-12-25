@@ -3,13 +3,14 @@ from __future__ import annotations
 import difflib
 import json
 import logging
+import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Text, case, cast, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
@@ -32,6 +33,32 @@ DEFAULT_DISCLOSURES = {
 # (text, target language, source language) -> (translation, glossary terms it failed to use)
 Translator = Callable[[str, str, str], Awaitable[tuple[str, list[str]]]]
 _TEXT_FIELDS = ("text", "caption", "alt", "ai_label")
+
+
+MAX_TOPICS = 10
+MAX_TOPIC_LENGTH = 40
+
+
+def normalize_topic(topic: str) -> str:
+    """One spelling for a topic: NFC, lowercase, single spaces."""
+    return " ".join(unicodedata.normalize("NFC", topic).casefold().split())
+
+
+def _search_text(search_blocks: int | None) -> ColumnElement[str]:
+    """The words of a story's body as one string; only the first ``search_blocks`` blocks when set."""
+    if search_blocks == 0:
+        return literal_column("''")
+    blocks = "$" if search_blocks is None else f"$[0 to {int(search_blocks) - 1}]"
+    parts = [
+        cast(
+            func.jsonb_path_query_array(
+                Version.body, literal_column(f"'{blocks}.**.{key}'::jsonpath")
+            ),
+            Text,
+        )
+        for key in ("text", "items", "caption")
+    ]
+    return func.concat(*parts)
 
 
 class CmsError(Exception):
@@ -201,21 +228,46 @@ class CmsService:
         org_id: str,
         *,
         types: Sequence[str] = (),
+        topics: Sequence[str] = (),
+        words: Sequence[str] = (),
+        search_blocks: int | None = None,
+        published_from: datetime | None = None,
+        published_before: datetime | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> tuple[list[tuple[Item, Version]], int]:
         """What readers can open: published items, newest first, each with its published version
-        (in its primary language), and how many there are in all. ``types`` narrows the list."""
+        (in its primary language), and how many there are in all. ``types`` narrows the list, and
+        so do ``topics`` (any of them), the publication time, and ``words``: each must appear in
+        the title, the summary or the body, ignoring case. ``search_blocks`` limits how many body
+        blocks are searched, so that a search tells nothing about text a paywall holds back."""
         await rescope_org(self.s, org_id)
-        where = [
-            Item.org_id == org_id,
-            Item.state == "published",
-            Item.published_version_id.is_not(None),
-        ]
+        where = self._published(org_id)
         if types:
             where.append(Item.type.in_(list(types)))
+        if topics:
+            where.append(Item.topics.overlap([normalize_topic(t) for t in topics]))
+        if published_from is not None:
+            where.append(Item.published_at >= published_from)
+        if published_before is not None:
+            where.append(Item.published_at < published_before)
+        if words:
+            body = _search_text(search_blocks)
+            where += [
+                or_(
+                    Version.title.icontains(w, autoescape=True),
+                    Version.summary.icontains(w, autoescape=True),
+                    body.icontains(w, autoescape=True),
+                )
+                for w in words
+            ]
         total = (
-            await self.s.execute(select(func.count()).select_from(Item).where(*where))
+            await self.s.execute(
+                select(func.count())
+                .select_from(Item)
+                .join(Version, Version.id == Item.published_version_id)
+                .where(*where)
+            )
         ).scalar_one()
         rows = (
             await self.s.execute(
@@ -228,6 +280,75 @@ class CmsService:
             )
         ).all()
         return [(i, v) for i, v in rows], total
+
+    @staticmethod
+    def _published(org_id: str) -> list[ColumnElement[bool]]:
+        return [
+            Item.org_id == org_id,
+            Item.state == "published",
+            Item.published_version_id.is_not(None),
+        ]
+
+    async def published_topics(self, org_id: str) -> list[tuple[str, int]]:
+        """The topics of published items with how many have each, the most used first."""
+        await rescope_org(self.s, org_id)
+        tagged = (
+            select(func.unnest(Item.topics).label("topic"))
+            .where(*self._published(org_id))
+            .subquery()
+        )
+        rows = await self.s.execute(
+            select(tagged.c.topic, func.count())
+            .group_by(tagged.c.topic)
+            .order_by(func.count().desc(), tagged.c.topic)
+        )
+        return [(t, n) for t, n in rows.all()]
+
+    async def published_months(
+        self, org_id: str, *, timezone: str = "UTC", topics: Sequence[str] = ()
+    ) -> list[tuple[str, int]]:
+        """The months (``2026-12``, in ``timezone``) that have published items, newest first,
+        with how many each has."""
+        await rescope_org(self.s, org_id)
+        where = [*self._published(org_id), Item.published_at.is_not(None)]
+        if topics:
+            where.append(Item.topics.overlap([normalize_topic(t) for t in topics]))
+        dated = (
+            select(
+                func.to_char(func.timezone(timezone, Item.published_at), "YYYY-MM").label("month")
+            )
+            .where(*where)
+            .subquery()
+        )
+        rows = await self.s.execute(
+            select(dated.c.month, func.count())
+            .group_by(dated.c.month)
+            .order_by(dated.c.month.desc())
+        )
+        return [(m, n) for m, n in rows.all()]
+
+    async def related(self, item: Item, *, limit: int = 3) -> list[tuple[Item, Version]]:
+        """Published items sharing a topic with ``item``: the most shared topics first, then the
+        newest."""
+        if not item.topics:
+            return []
+        await rescope_org(self.s, item.org_id)
+        shared = sum(
+            (case((Item.topics.contains([t]), 1), else_=0) for t in item.topics[1:]),
+            start=case((Item.topics.contains([item.topics[0]]), 1), else_=0),
+        )
+        rows = await self.s.execute(
+            select(Item, Version)
+            .join(Version, Version.id == Item.published_version_id)
+            .where(
+                *self._published(item.org_id),
+                Item.id != item.id,
+                Item.topics.overlap(list(item.topics)),
+            )
+            .order_by(shared.desc(), Item.published_at.desc().nulls_last(), Item.id)
+            .limit(limit)
+        )
+        return [(i, v) for i, v in rows.all()]
 
     async def published_langs(self, item: Item) -> list[str]:
         """The languages readers can read ``item`` in: its primary language first."""
@@ -271,6 +392,22 @@ class CmsService:
         )
         self.s.add(item)
         await self.s.flush()
+        return item
+
+    async def set_topics(
+        self, org_id: str, item_id: uuid.UUID, topics: Sequence[str], actor: Actor
+    ) -> Item:
+        """Replace the item's topics. They are not versioned, so readers see them at once."""
+        item = await self.get(org_id, item_id)
+        clean = list(dict.fromkeys(n for t in topics if (n := normalize_topic(t))))
+        if len(clean) > MAX_TOPICS:
+            raise CmsError(f"an item takes at most {MAX_TOPICS} topics")
+        if any(len(t) > MAX_TOPIC_LENGTH for t in clean):
+            raise CmsError(f"a topic is at most {MAX_TOPIC_LENGTH} characters")
+        if clean != item.topics:
+            item.topics = clean
+            await self.s.flush()
+            await self._audit(item, "topics", actor, topics=clean)
         return item
 
     async def save_version(

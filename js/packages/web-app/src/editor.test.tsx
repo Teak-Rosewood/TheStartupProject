@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) =>
 const item = (over: Record<string, unknown> = {}) => ({
   id: "i1", type: "article", slug: "budget-vote", state: "draft", lang: "en",
   current_version_id: "v1", published_version_id: null, publish_at: null, lifecycle: "open",
-  review_due_at: null, frozen_at: null, frozen_reason: null, versions: [], ...over,
+  review_due_at: null, frozen_at: null, frozen_reason: null, topics: [], versions: [], ...over,
 });
 const poll = { type: "poll", poll_id: "p1" };
 const version = {
@@ -235,5 +235,26 @@ describe("story editor", () => {
     fireEvent.change(await screen.findByLabelText("Summary"), { target: { value: "Longer." } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toContain("author_kind must be human, ai or mixed");
+  });
+
+  it("saves topics on their own, without a new version", async () => {
+    const sent: unknown[] = [];
+    withSession(async (req) => {
+      const path = new URL(req.url).pathname;
+      if (req.method === "PUT") {
+        sent.push([path, await req.json()]);
+        return json(item({ topics: ["city hall", "money"] }));
+      }
+      if (path.endsWith("/versions/v1")) return json(version);
+      return json(item({ topics: ["money"] }));
+    });
+    routes("/orgs/o1/stories/i1");
+    const topics = (await screen.findByLabelText("Topics")) as HTMLInputElement;
+    expect(topics.value).toBe("money");
+    fireEvent.change(topics, { target: { value: "City Hall, money, " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save topics" }));
+    await waitFor(() => expect(screen.getByText("Topics saved.")).toBeTruthy());
+    expect(sent).toEqual([["/api/cms/items/i1/topics", { topics: ["City Hall", "money"] }]]);
+    expect(topics.value).toBe("city hall, money");
   });
 });

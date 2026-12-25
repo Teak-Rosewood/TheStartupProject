@@ -397,6 +397,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/{item_id}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Topics
+         * @description Replace the story's topics: at most 10, each at most 40 characters, kept in lowercase.
+         *     Readers see the change at once, without review.
+         */
+        put: operations["topics_api_cms_items__item_id__topics_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}/unfreeze": {
         parameters: {
             query?: never;
@@ -2215,6 +2236,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/cms/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Months */
+        get: operations["months_api_public_cms_months_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/cms/stories": {
         parameters: {
             query?: never;
@@ -2241,6 +2279,40 @@ export interface paths {
         };
         /** Story */
         get: operations["story_api_public_cms_stories__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/cms/stories/{slug}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Related */
+        get: operations["related_api_public_cms_stories__slug__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/cms/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topics */
+        get: operations["topics_api_public_cms_topics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3562,6 +3634,8 @@ export interface components {
             slug: string;
             /** State */
             state: string;
+            /** Topics */
+            topics: string[];
             /** Type */
             type: string;
             /** Variants */
@@ -3608,6 +3682,8 @@ export interface components {
             slug: string;
             /** State */
             state: string;
+            /** Topics */
+            topics: string[];
             /** Type */
             type: string;
         };
@@ -3647,6 +3723,8 @@ export interface components {
             state: string;
             /** Title */
             title: string;
+            /** Topics */
+            topics: string[];
             /** Type */
             type: string;
             /** Updated At */
@@ -3880,6 +3958,16 @@ export interface components {
              * @default 0
              */
             tokens_out?: number;
+        };
+        /** MonthCount */
+        MonthCount: {
+            /** Count */
+            count: number;
+            /**
+             * Month
+             * @description as 2026-12, in the publication's time zone
+             */
+            month: string;
         };
         /**
          * MySubmission
@@ -4286,6 +4374,14 @@ export interface components {
             /** Type */
             type: string;
         };
+        /** PublicMonths */
+        PublicMonths: {
+            /**
+             * Months
+             * @description newest first
+             */
+            months: components["schemas"]["MonthCount"][];
+        };
         /**
          * PublicStory
          * @description A published story as readers see it: never a draft, the internal notes or who saved it.
@@ -4333,6 +4429,8 @@ export interface components {
             summary: string;
             /** Title */
             title: string;
+            /** Topics */
+            topics: string[];
             /** Type */
             type: string;
             /**
@@ -4343,6 +4441,11 @@ export interface components {
             updated_at: string;
             /** Version Id */
             version_id: string;
+        };
+        /** PublicStoryList */
+        PublicStoryList: {
+            /** Stories */
+            stories: components["schemas"]["PublicStorySummary"][];
         };
         /** PublicStoryPage */
         PublicStoryPage: {
@@ -4370,6 +4473,8 @@ export interface components {
             summary: string;
             /** Title */
             title: string;
+            /** Topics */
+            topics: string[];
             /** Type */
             type: string;
         };
@@ -4394,6 +4499,14 @@ export interface components {
             items: components["schemas"]["PublicTake"][];
             /** Total */
             total: number;
+        };
+        /** PublicTopics */
+        PublicTopics: {
+            /**
+             * Topics
+             * @description the most used first
+             */
+            topics: components["schemas"]["TopicCount"][];
         };
         /** Queued */
         Queued: {
@@ -4893,6 +5006,18 @@ export interface components {
             new: string;
             /** Old */
             old: string;
+        };
+        /** TopicCount */
+        TopicCount: {
+            /** Count */
+            count: number;
+            /** Topic */
+            topic: string;
+        };
+        /** TopicsBody */
+        TopicsBody: {
+            /** Topics */
+            topics: string[];
         };
         /**
          * TranslatedOut
@@ -6040,6 +6165,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_api_cms_items__item_id__topics_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicsBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -9976,10 +10138,45 @@ export interface operations {
             };
         };
     };
+    months_api_public_cms_months_get: {
+        parameters: {
+            query?: {
+                topic?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMonths"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     stories_api_public_cms_stories_get: {
         parameters: {
             query?: {
                 type?: string[] | null;
+                topic?: string[] | null;
+                /** @description words that must all appear, in the primary language */
+                q?: string | null;
+                month?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -10038,6 +10235,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    related_api_public_cms_stories__slug__related_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStoryList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_api_public_cms_topics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTopics"];
                 };
             };
         };

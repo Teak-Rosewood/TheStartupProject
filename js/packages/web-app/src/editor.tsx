@@ -4,6 +4,7 @@ import { fromText, slugify, toText } from "./blocks";
 import { rich, useI18n } from "./i18n";
 import type { Block, ItemDetail } from "./cms";
 import { StateBadge, useAsync, useCms } from "./stories";
+import { Topics } from "./topics";
 import { AddLanguage, Variants } from "./variants";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -279,6 +280,7 @@ export function StoryEditor() {
           )}
         </p>
       </form>
+      <Topics key={it.id} cms={cms} item={it} onChange={item.reload} />
       <Variants item={it} onChange={item.reload} current={lang} busy={busy || dirty} />
       <AddLanguage item={it} onChange={item.reload} />
     </section>

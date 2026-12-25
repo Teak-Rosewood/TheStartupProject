@@ -299,6 +299,10 @@ export const hi: Catalogue = {
   "editor.changeNote": "बदलाव की टिप्पणी (संपादकों के लिए)",
   "editor.save": "सहेजें",
   "editor.submit": "समीक्षा के लिए भेजें",
+  "topics.label": "विषय",
+  "topics.help": "विषयों को अल्पविराम से अलग करें। बदलाव पाठकों को तुरंत दिखता है।",
+  "topics.save": "विषय सहेजें",
+  "topics.saved": "विषय सहेज लिए गए।",
 
   "compare.version": "संस्करण {number} ({lang})",
   "compare.versionTitled": "संस्करण {number}: {title} ({lang})",
