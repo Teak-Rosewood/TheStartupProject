@@ -657,6 +657,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Series */
+        get: operations["list_series_api_cms_series_get"];
+        put?: never;
+        /** Create Series */
+        post: operations["create_series_api_cms_series_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/series/{series_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Series Items
+         * @description Set the series' stories and their order. A story can be in one series only.
+         */
+        put: operations["set_series_items_api_cms_series__series_id__items_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/windows": {
         parameters: {
             query?: never;
@@ -2388,6 +2426,26 @@ export interface paths {
         };
         /** Months */
         get: operations["months_api_public_cms_months_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/cms/series/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Series
+         * @description A series and its published stories in order; unpublished parts are left out.
+         */
+        get: operations["series_api_public_cms_series__slug__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4625,6 +4683,20 @@ export interface components {
              */
             months: components["schemas"]["MonthCount"][];
         };
+        /** PublicSeries */
+        PublicSeries: {
+            /** Description */
+            description: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Stories
+             * @description published stories only, in series order
+             */
+            stories: components["schemas"]["PublicStorySummary"][];
+            /** Title */
+            title: string;
+        };
         /**
          * PublicStory
          * @description A published story as readers see it: never a draft, the internal notes or who saved it.
@@ -4973,6 +5045,39 @@ export interface components {
              * @description New signing secret; the old one also signs for 24 hours
              */
             secret: string;
+        };
+        /** SeriesBody */
+        SeriesBody: {
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
+        /** SeriesItemsBody */
+        SeriesItemsBody: {
+            /**
+             * Item Ids
+             * @description every story, in order
+             */
+            item_ids: string[];
+        };
+        /** SeriesOut */
+        SeriesOut: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Stories */
+            stories: number;
+            /** Title */
+            title: string;
         };
         /**
          * Source
@@ -6928,6 +7033,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_series_api_cms_series_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_series_api_cms_series_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_series_items_api_cms_series__series_id__items_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesItemsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesItemsBody"];
                 };
             };
             /** @description Validation Error */
@@ -10727,6 +10935,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicMonths"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    series_api_public_cms_series__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSeries"];
                 };
             };
             /** @description Validation Error */

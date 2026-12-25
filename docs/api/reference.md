@@ -1,10 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
-TheStartupProject sample API 0.3.0: 164 routes, 206 schemas.
-TheStartupProject sample API 0.3.0: 164 routes, 207 schemas.
-TheStartupProject sample API 0.3.0: 167 routes, 210 schemas.
-TheStartupProject sample API 0.3.0: 164 routes, 207 schemas.
+TheStartupProject sample API 0.3.0: 176 routes, 216 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -27,9 +23,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (34)
-- [/api/cms](#apicms) (36)
-- [/api/cms](#apicms) (37)
+- [/api/cms](#apicms) (42)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (16)
 - [/api/events](#apievents) (2)
@@ -43,8 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (57)
-- [/api/orgs](#apiorgs) (56)
+- [/api/orgs](#apiorgs) (58)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (13)
 - [/api/ready](#apiready) (1)
@@ -689,6 +682,13 @@ Copy an older version into a new draft version; nothing is overwritten.
 |---|---|---|---|---|
 | `item_id` | path | string (uuid) | yes |  |
 | `version_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [VersionRef](#versionref) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/cms/series
 
 **List Series**
@@ -699,7 +699,6 @@ Copy an older version into a new draft version; nothing is overwritten.
 
 | Status | Meaning | Body |
 |---|---|---|
-| 201 | Successful Response | `application/json`: [VersionRef](#versionref) |
 | 200 | Successful Response | `application/json`: array of [SeriesOut](#seriesout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
