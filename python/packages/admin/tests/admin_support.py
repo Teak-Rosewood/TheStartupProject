@@ -56,6 +56,9 @@ class FakeIdentity:
     async def disable(self, sub):
         self.calls.append(("disable", sub))
 
+    async def enable(self, sub):
+        self.calls.append(("enable", sub))
+
     async def delete(self, sub):
         self.calls.append(("delete", sub))
 

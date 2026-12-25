@@ -260,13 +260,15 @@ class BackendStack(cdk.Stack):
             self.crawl.grant(self.api.task_definition.task_role)
         if self.uploads:
             self.uploads.grant(self.api.task_definition.task_role)
-        # Account deletion: end sessions, disable and delete users of this pool only.
+        # Account deletion and the staff console: end sessions, disable, re-enable and delete users
+        # of this pool only.
         self.api.task_definition.task_role.add_to_principal_policy(
             iam.PolicyStatement(
                 actions=[
                     "cognito-idp:ListUsers",
                     "cognito-idp:AdminUserGlobalSignOut",
                     "cognito-idp:AdminDisableUser",
+                    "cognito-idp:AdminEnableUser",
                     "cognito-idp:AdminDeleteUser",
                 ],
                 resources=[self.auth.pool.user_pool_arn],

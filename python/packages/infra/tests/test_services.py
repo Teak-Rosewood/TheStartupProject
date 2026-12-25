@@ -440,7 +440,13 @@ def test_exports_bucket_is_private_short_lived_and_retained():
 
 def test_api_role_can_manage_only_this_pools_users_and_only_export_objects():
     blob = json.dumps(backend().find_resources("AWS::IAM::Policy"))
-    for action in ("AdminDeleteUser", "AdminDisableUser", "AdminUserGlobalSignOut", "ListUsers"):
+    for action in (
+        "AdminDeleteUser",
+        "AdminDisableUser",
+        "AdminEnableUser",
+        "AdminUserGlobalSignOut",
+        "ListUsers",
+    ):
         assert f"cognito-idp:{action}" in blob
     assert "cognito-idp:*" not in blob and "exports/*" in blob
 

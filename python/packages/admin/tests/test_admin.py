@@ -203,6 +203,7 @@ def test_disable_and_enable_are_audited_with_the_reason(env, staff):
         },
     )
     assert run(_q(select(User.disabled_at).where(User.sub == SUB)))[0][0] is None
+    assert env.identity.calls[-1] == ("enable", SUB)  # or they still cannot sign in
     rows = run(
         _q(
             select(AuditLog.action, AuditLog.actor_role, AuditLog.meta)

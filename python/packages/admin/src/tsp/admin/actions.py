@@ -181,8 +181,11 @@ def make_view(
                             reason=reason,
                             request=request,
                         )
-                        if compliance and compliance.identity and action == "disable_user":
-                            await compliance.identity.disable(sub)
+                        if compliance and compliance.identity:
+                            if action == "disable_user":
+                                await compliance.identity.disable(sub)
+                            else:
+                                await compliance.identity.enable(sub)
                     elif action == "sign_out_user":
                         if compliance and compliance.identity:
                             await compliance.identity.sign_out(sub)
