@@ -15,6 +15,7 @@ from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .content import CHECKS, content_matches
+from .images import THUMBNAIL, Derivative, DerivativeSpec, derivative_key, make_derivative
 from .models import StoredFile
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -195,6 +196,9 @@ class Uploads:
     # Called once the object is confirmed to exist; return False to reject it (malware scan, content
     # checks) or raise ScanUnavailable to leave it pending. ClamdScanner is a ready-made one.
     scan: Callable[[StoredFile], Awaitable[bool]] | None = None
+    # Copies made of pictures by ``derive`` (thumbnails, WebP); deleted with the file. They do not
+    # count against the organization's quota.
+    derivatives: tuple[DerivativeSpec, ...] = (THUMBNAIL,)
 
     async def used_bytes(self, session: AsyncSession, org_id: str) -> int:
         await rescope_org(session, org_id)  # the files table has row-level security
@@ -331,6 +335,8 @@ class Uploads:
         if f is None or f.org_id != org_id or f.status == "deleted":
             raise LookupError("file")
         await self.store.delete(f.key)
+        for spec in self.derivatives:
+            await self.store.delete(derivative_key(f.key, spec))
         f.status = "deleted"
         await record(
             session,
@@ -340,6 +346,36 @@ class Uploads:
             request=request,
             org=org_id,
         )
+
+    async def derive(self, session: AsyncSession, org_id: str, file_id: str) -> list[Derivative]:
+        """Make and store the configured copies of a ready picture. Does nothing for other types;
+        raises ``ImageRefused`` for a picture that is damaged or too big, ``LookupError`` for a
+        file that is not ready."""
+        await rescope_org(session, org_id)
+        f = await session.get(StoredFile, file_id)
+        if f is None or f.org_id != org_id or f.status != "ready":
+            raise LookupError("file")
+        if not f.content_type.startswith("image/") or f.content_type == "image/svg+xml":
+            return []
+        data = await self.store.get(f.key)
+        made = [make_derivative(data, spec) for spec in self.derivatives]
+        for d in made:
+            await self.store.write(derivative_key(f.key, d.spec), d.data, d.spec.content_type)
+        return made
+
+    async def derivative_url(
+        self, session: AsyncSession, org_id: str, file_id: str, name: str
+    ) -> str:
+        """A short-lived link to one copy, by its spec name (``thumb``)."""
+        await rescope_org(session, org_id)
+        f = await session.get(StoredFile, file_id)
+        spec = next((x for x in self.derivatives if x.name == name), None)
+        if f is None or f.org_id != org_id or f.status != "ready" or spec is None:
+            raise LookupError("file")
+        key = derivative_key(f.key, spec)
+        if await self.store.head(key) is None:
+            raise LookupError("derivative")
+        return await self.store.presign_get(key, self.policy.url_ttl_seconds)
 
     async def sweep_abandoned(
         self, session: AsyncSession, *, now: datetime | None = None, limit: int = 500

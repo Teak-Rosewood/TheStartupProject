@@ -4,6 +4,16 @@ from pathlib import Path
 
 from .api import build_router
 from .content import content_matches
+from .images import (
+    DERIVE,
+    MEDIUM,
+    THUMBNAIL,
+    Derivative,
+    DerivativeSpec,
+    ImageRefused,
+    make_derivative,
+    register_derive_job,
+)
 from .jobs import SWEEP, register_jobs
 from .models import StoredFile
 from .scan import ClamdScanner
@@ -20,6 +30,14 @@ from .service import (
 )
 
 __all__ = [
+    "DERIVE",
+    "MEDIUM",
+    "THUMBNAIL",
+    "Derivative",
+    "DerivativeSpec",
+    "ImageRefused",
+    "make_derivative",
+    "register_derive_job",
     "ClamdScanner",
     "LocalObjectStore",
     "ObjectStore",
