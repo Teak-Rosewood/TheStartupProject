@@ -189,6 +189,35 @@ async def test_paths_between_different_node_kinds(g):
     assert [k for k, _ in path.nodes] == ["entity", "claim", "document"]
 
 
+async def test_chain_follows_citations_one_way_with_depth_and_cycle_guard(g):
+    a, b, c, d = [await g.add_document(ORG, title=n) for n in "ABCD"]
+    await g.link(ORG, a, "cites", b)
+    await g.link(ORG, b, "amends", c)
+    await g.link(ORG, c, "cites", d)
+    await g.link(ORG, d, "cites", a)  # a cycle
+    await g.link(ORG, a, "mentions", d)  # not a citation relation
+    out = await g.chain(ORG, a)
+    assert [(e.rel, e.depth, e.dst[1]) for e in out] == [
+        ("cites", 1, b.id),
+        ("amends", 2, c.id),
+        ("cites", 3, d.id),
+    ]
+    assert [e.depth for e in await g.chain(ORG, a, max_depth=2)] == [1, 2]
+    back = await g.chain(ORG, c, direction="in")
+    assert [(e.src[1], e.depth) for e in back] == [(b.id, 1), (a.id, 2), (d.id, 3)]
+    assert [e.rel for e in await g.chain(ORG, a, rels=["mentions"])] == ["mentions"]
+    assert await g.chain(OTHER_ORG, a) == []
+    with pytest.raises(ValueError):
+        await g.chain(ORG, a, direction="sideways")
+
+
+async def test_chain_respects_validity_dates(g):
+    a, b = [await g.add_document(ORG, title=n) for n in "AB"]
+    await g.link(ORG, a, "cites", b, valid_from=D(2020, 1, 1), valid_to=D(2022, 1, 1))
+    assert len(await g.chain(ORG, a, at=D(2021, 1, 1))) == 1
+    assert await g.chain(ORG, a, at=D(2022, 1, 1)) == []
+
+
 # -- claims and stances ----------------------------------------------------------------------------
 
 

@@ -463,6 +463,63 @@ class GraphService:
         )
         return [_edge(r, r.depth) for r in rows]
 
+    async def chain(
+        self,
+        org_id: str,
+        node: Node | Entity | Document | Claim,
+        rels: Sequence[str] = ("cites", "amends", "repeals", "overrules"),
+        direction: Literal["out", "in"] = "out",
+        max_depth: int = 5,
+        at: date | None = None,
+        limit: int = 1000,
+    ) -> list[Edge]:
+        """Follow ``rels`` links one way from ``node``: ``out`` goes from a link's source to its
+        target (what this document cites), ``in`` goes back (what cites it).
+
+        Edges come nearest first with ``depth`` set to the hop count (``max_depth`` is capped at 20).
+        A node is never revisited on one route, so cycles end, and an edge reached by several routes
+        appears once. ``at`` keeps only edges valid on that date.
+        """
+        if direction not in ("out", "in"):
+            raise ValueError("direction must be 'out' or 'in'")
+        if not rels:
+            raise ValueError("rels must name at least one relation")
+        await rescope_org(self.s, org_id)
+        kind, id_ = as_node(node)
+        here, there = ("src", "dst") if direction == "out" else ("dst", "src")
+        rows = await self.s.execute(
+            text(
+                f"""
+                WITH RECURSIVE walk(kind, id, depth, visited, link_id) AS (
+                  SELECT CAST(:kind AS text), CAST(:id AS uuid), 0,
+                         ARRAY[CAST(:kind AS text) || ':' || CAST(:id AS text)], CAST(NULL AS uuid)
+                  UNION ALL
+                  SELECT l.{there}_kind, l.{there}_id, w.depth + 1,
+                         w.visited || (l.{there}_kind || ':' || l.{there}_id::text), l.id
+                  FROM walk w
+                  JOIN g_links l ON l.org_id = :org AND l.{here}_kind = w.kind AND l.{here}_id = w.id
+                  WHERE w.depth < :depth AND {_RELS} AND {_VALID}
+                    AND NOT (l.{there}_kind || ':' || l.{there}_id::text) = ANY(w.visited)
+                )
+                SELECT {_EDGE_COLS}, d.depth
+                FROM (SELECT link_id, min(depth) AS depth FROM walk WHERE link_id IS NOT NULL GROUP BY link_id) d
+                JOIN g_links l ON l.id = d.link_id
+                ORDER BY d.depth, l.created_at, l.id
+                LIMIT :limit
+                """
+            ),
+            {
+                "org": org_id,
+                "kind": kind,
+                "id": str(id_),
+                "depth": min(max(0, max_depth), 20),
+                "rels": list(rels),
+                "at": at,
+                "limit": limit,
+            },
+        )
+        return [_edge(r, r.depth) for r in rows]
+
     async def paths(
         self,
         org_id: str,
