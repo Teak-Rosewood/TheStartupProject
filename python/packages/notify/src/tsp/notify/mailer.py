@@ -163,14 +163,18 @@ class Notifier:
             stmt = stmt.on_conflict_do_nothing()
         await session.execute(stmt)
 
-    async def set_marketing(self, session: AsyncSession, email: str, allowed: bool) -> None:
+    async def set_marketing(
+        self, session: AsyncSession, email: str, allowed: bool, *, lang: str | None = None
+    ) -> None:
+        """Record consent. ``lang`` is the language the reader wants mail in; leaving it out keeps
+        what was stored before."""
         email = email.lower()
-        stmt = insert(EmailPreference).values(email=email, marketing=allowed)
-        await session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=["email"], set_={"marketing": allowed, "updated_at": _now()}
-            )
-        )
+        values: dict[str, Any] = {"email": email, "marketing": allowed}
+        update: dict[str, Any] = {"marketing": allowed, "updated_at": _now()}
+        if lang:
+            values["lang"] = update["lang"] = lang
+        stmt = insert(EmailPreference).values(**values)
+        await session.execute(stmt.on_conflict_do_update(index_elements=["email"], set_=update))
         if allowed:
             existing = await session.get(Suppression, email)
             if existing and existing.reason == "unsubscribed":

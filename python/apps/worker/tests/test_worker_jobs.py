@@ -441,3 +441,14 @@ async def test_the_worker_runs_due_schedules(parts, db):
     async with db.session() as s:
         done = dict((await s.execute(text("SELECT name, status FROM jobs ORDER BY name"))).all())
     assert done == {"graph.ingest": "done", "distribute.site": "done", "i18n.report": "done"}
+
+
+async def test_weekly_digest_uses_the_language_a_reader_chose(parts, db):
+    async with db.session() as s:
+        await publish(s, "toast", "Toast")
+        s.add(EmailPreference(email="a@reader.test", marketing=True, lang="hi"))
+        s.add(EmailPreference(email="b@reader.test", marketing=True, lang="fr"))  # not published
+        s.add(EmailPreference(email="c@reader.test", marketing=True))
+    async with db.session() as s:
+        counts = await parts.site.send_weekly_digest(s)
+    assert counts == {"hi": 1, "en": 2}

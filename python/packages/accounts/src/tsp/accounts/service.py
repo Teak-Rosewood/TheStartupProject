@@ -88,8 +88,17 @@ class _Compliance(Protocol):
     ) -> None: ...
 
 
+class SeatLimitError(AccountsError):
+    """The organization has as many members and open invites as its plan has seats."""
+
+    code = "seat_limit"
+
+
 class Accounts:
-    """``invite_hook(session, invite, token, org)`` and ``user_created_hook(session, user)`` let the app send
+    """``seat_limit_hook(session, org_id)`` returns the most members the organization may have, or
+    ``None`` for no limit (a plan's seats). Members plus open invites count against it.
+
+    ``invite_hook(session, invite, token, org)`` and ``user_created_hook(session, user)`` let the app send
     email without this module knowing about it. Those two are best effort: a failure is logged, never raised.
 
     ``org_closed_hook(session, org_id, sub)`` is not: it stops what an organization closing with its only
@@ -104,6 +113,7 @@ class Accounts:
         user_created_hook: Callable[[AsyncSession, User], Awaitable[None]] | None = None,
         org_closed_hook: Callable[[AsyncSession, str, str], Awaitable[None]] | None = None,
         invites_per_day: int | None = 50,
+        seat_limit_hook: Callable[[AsyncSession, str], Awaitable[int | None]] | None = None,
     ):
         """``invites_per_day`` caps the invites one organization creates in any 24 hours, since
         each one can send an email to any address; ``None`` turns the cap off."""
@@ -115,6 +125,35 @@ class Accounts:
         self.invite_hook = invite_hook
         self.user_created_hook = user_created_hook
         self.org_closed_hook = org_closed_hook
+        self.seat_limit_hook = seat_limit_hook
+
+    async def seats(self, session: AsyncSession, org_id: str) -> tuple[int, int | None]:
+        """Seats in use (members plus open invites) and the limit, ``None`` when there is none."""
+        members = (
+            await session.execute(
+                select(func.count()).select_from(Membership).where(Membership.org_id == org_id)
+            )
+        ).scalar_one()
+        open_invites = (
+            await session.execute(
+                select(func.count())
+                .select_from(Invite)
+                .where(
+                    Invite.org_id == org_id,
+                    Invite.accepted_at.is_(None),
+                    Invite.revoked_at.is_(None),
+                    Invite.expires_at > _now(),
+                )
+            )
+        ).scalar_one()
+        limit = await self.seat_limit_hook(session, org_id) if self.seat_limit_hook else None
+        return members + open_invites, limit
+
+    @staticmethod
+    async def _lock_seats(session: AsyncSession, org_id: str) -> None:
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('accounts.seats:' || :o))"), {"o": org_id}
+        )
 
     @staticmethod
     async def _hook(
@@ -380,6 +419,14 @@ class Accounts:
                     f"this organization sent {sent} invites in the last 24 hours, the most allowed;"
                     " try again later"
                 )
+        if self.seat_limit_hook is not None:
+            await self._lock_seats(session, org_id)
+            used, limit = await self.seats(session, org_id)
+            if limit is not None and used >= limit:
+                raise SeatLimitError(
+                    f"this organization's plan has {limit} seats and {used} are taken by members"
+                    " and open invites; remove a member or revoke an invite, or change plan"
+                )
         token = secrets.token_urlsafe(32)
         inv = Invite(
             org_id=org_id,
@@ -442,9 +489,18 @@ class Accounts:
         if org is None or org.deleted_at:
             raise InviteError("this invitation is invalid or has expired")
         existing = await self.membership(session, inv.org_id, sub)
-        inv.accepted_at = _now()
         if existing:
+            inv.accepted_at = _now()
             return existing
+        if self.seat_limit_hook is not None:
+            # This invite holds a seat itself, so only a limit lowered since it was sent bites.
+            await self._lock_seats(session, inv.org_id)
+            used, limit = await self.seats(session, inv.org_id)
+            if limit is not None and used > limit:
+                raise SeatLimitError(
+                    f"this organization's plan has {limit} seats and all are taken"
+                )
+        inv.accepted_at = _now()
         m = Membership(org_id=inv.org_id, user_sub=sub, role=inv.role)
         session.add(m)
         await record(
