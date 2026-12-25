@@ -38,6 +38,27 @@ def test_role_order():
     )
 
 
+async def test_two_owners_cannot_remove_each_other_at_once(db, acc):
+    async with db.session() as s:
+        await user(acc, s, A, "a@example.com")
+        await user(acc, s, B, "b@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, token = await acc.invite(s, org.id, A, "b@example.com")
+        await acc.accept_invite(s, token, B, "b@example.com")
+        await acc.set_role(s, org.id, A, B, "owner")
+
+    async def remove(actor: str, target: str) -> None:
+        async with db.session() as s:
+            await acc.remove_member(s, org.id, actor, target)
+            await asyncio.sleep(0.2)  # hold the transaction open while the other one runs
+
+    results = await asyncio.gather(remove(A, B), remove(B, A), return_exceptions=True)
+    assert sum(r is None for r in results) == 1
+    async with db.session() as s:
+        await scope_org(s, org.id)
+        assert [m.role for m, _ in await acc.members(s, org.id)] == ["owner"]
+
+
 async def test_ensure_user_is_idempotent_and_stores_only_verified_email(db, acc):
     async with db.session() as s:
         u = await acc.ensure_user(s, A, email="Ann@Example.com", email_verified=False)

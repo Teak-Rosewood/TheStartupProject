@@ -399,6 +399,10 @@ def test_social_providers_and_custom_domain_modes_synthesize():
     )
     blob = json.dumps(t.to_json())
     assert "resolve:secretsmanager:/tsp-prod/auth/google" in blob
+    idps = t.find_resources("AWS::Cognito::UserPoolIdentityProvider").values()
+    mappings = [i["Properties"]["AttributeMapping"] for i in idps]
+    assert len(mappings) == 2
+    assert all(m["email_verified"] == "email_verified" for m in mappings)
 
 
 @pytest.mark.parametrize(

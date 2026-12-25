@@ -134,7 +134,8 @@ class Accounts:
         email_verified: bool = False,
         name: str | None = None,
     ) -> User:
-        """Create the local profile on first sight and keep it fresh. Only verified emails are stored."""
+        """Create the local profile on first sight and keep it fresh. Only verified emails are stored.
+        ``name`` fills an empty profile; one already there, which the person may have set, is kept."""
         now = _now()
         created = await session.execute(
             insert(User)
@@ -146,7 +147,7 @@ class Accounts:
         user = (await session.execute(select(User).where(User.sub == sub))).scalar_one()
         if email and email_verified and user.email != email.lower():
             user.email = email.lower()
-        if name and user.name != name:
+        if name and not user.name:
             user.name = name
         if user.last_seen_at is None or now - user.last_seen_at > self.touch_interval:
             user.last_seen_at = now
@@ -247,6 +248,14 @@ class Accounts:
         )
         return [(m, u) for m, u in rows]
 
+    @staticmethod
+    async def _lock_owners(session: AsyncSession, org_id: str) -> None:
+        """One change of an organization's owners at a time, so two owners demoting or removing
+        each other cannot both see the other still there."""
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('accounts.owners:' || :o))"), {"o": org_id}
+        )
+
     async def _owner_count(self, session: AsyncSession, org_id: str) -> int:
         return int(
             (
@@ -271,6 +280,7 @@ class Accounts:
         if role not in ROLES:
             raise ForbiddenError("unknown role")
         await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
         actor = await self.require_membership(session, org_id, actor_sub, "admin")
         target = await self.membership(session, org_id, target_sub)
         if target is None:
@@ -306,6 +316,7 @@ class Accounts:
     ) -> None:
         # Members may remove themselves; otherwise admin+ (and only owners may remove owners).
         await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
         actor = await self.require_membership(
             session, org_id, actor_sub, "member" if actor_sub == target_sub else "admin"
         )
@@ -651,6 +662,7 @@ class Accounts:
     async def _erase(self, session: AsyncSession, sub: str) -> None:
         await rescope_all_orgs(session)
         for org, _ in await self.list_orgs(session, sub):
+            await self._lock_owners(session, org.id)
             m = await self.membership(session, org.id, sub)
             if m is None:
                 continue

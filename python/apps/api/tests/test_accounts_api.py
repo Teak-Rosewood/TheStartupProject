@@ -71,14 +71,14 @@ def client():
     async def keyed(info: ApiKeyInfo = Depends(api.api_key)):
         return {"org": info.org_id, "scopes": info.scopes}
 
-    who = {"sub": ANN, "email": "ann@example.com", "identities": None}
+    who = {"sub": ANN, "email": "ann@example.com", "identities": None, "verified": True}
     app.dependency_overrides[current_user] = lambda: Claims(
         sub=who["sub"],
         token_use="id",
         email=who["email"],
         raw={
             "email": who["email"],
-            "email_verified": True,
+            "email_verified": who["verified"],
             "name": "Someone",
             **({"identities": who["identities"]} if who["identities"] else {}),
         },
@@ -334,6 +334,39 @@ def test_sign_in_follows_the_organizations_single_sign_on(client):
     for _ in range(4):
         last = client.get("/api/public/sso/route", params={"email": "zoe@acme.test"})
     assert last.status_code == 429 and last.json()["error"]["type"] == "rate_limited"
+
+
+def test_a_connections_unverified_address_counts_only_on_its_verified_domains(client):
+    org = client.post("/api/orgs", json={"name": "Acme"}).json()
+    base = f"/api/orgs/{org['id']}/sso"
+    conn = client.put(
+        base,
+        json={
+            "protocol": "saml",
+            "settings": {"metadata_url": "https://id.acme.test/metadata.xml"},
+        },
+    ).json()
+    d = client.post(f"{base}/domains", json={"domain": "acme.test"}).json()
+    client.txt[d["record_name"]] = [d["record_value"]]
+    assert client.post(f"{base}/domains/acme.test/verify").status_code == 200
+    client.patch(base, json={"enabled": True})
+    through = [{"providerName": conn["provider"]}]
+    # The user pool marks a SAML address unverified; the organization's own domain is believed.
+    client.who.update(sub="sub-zoe", email="zoe@acme.test", identities=through, verified=False)
+    me = client.get("/api/me").json()
+    assert (me["email"], [o["id"] for o in me["organizations"]]) == ("zoe@acme.test", [org["id"]])
+    # Not an address elsewhere, and not an unverified address from any other sign-in.
+    client.who.update(sub="sub-eve", email="eve@rival.test")
+    assert client.get("/api/me").status_code == 403
+    client.who.update(sub="sub-bob", email="bob@acme.test", identities=None)
+    me = client.get("/api/me").json()
+    assert (me["email"], me["organizations"]) == (None, [])
+
+
+def test_a_name_the_person_chose_is_kept(client):
+    assert client.get("/api/me").json()["name"] == "Someone"
+    client.patch("/api/me", json={"name": "Ann"})
+    assert client.get("/api/me").json()["name"] == "Ann"
 
 
 def test_pool_federation_is_off_unless_asked_for():

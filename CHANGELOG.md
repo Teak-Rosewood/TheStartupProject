@@ -15,6 +15,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Single sign-on through SAML, or an OIDC provider that sends no `email_verified`, was refused, and Google and Apple sign-ins had no email, so they could not accept invites and were not held to required single sign-on. Upgrading: deploy the stack so the user pool maps `email_verified` ([#171](https://github.com/Teak-Rosewood/TheStartupProject/issues/171)).
+- Two owners demoting or removing each other at once could leave an organization without one, and a name set with `PATCH /api/me` was overwritten by the token's `name` on the next request.
 - Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
 - Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
 - A payment event arriving late could replace the gateway payment id of a captured order, so its refunds could not be matched; an order paid twice is now written to the audit log. The amount and currency of a checkout order are checked even after a failed attempt, and two marketplace transfers started at once can no longer exceed the payment.
