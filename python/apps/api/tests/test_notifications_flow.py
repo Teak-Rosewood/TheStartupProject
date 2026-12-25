@@ -182,7 +182,7 @@ def test_notification_routes_declare_their_shapes(client):
     assert ref("/api/me/email-preferences", "put") == "EmailPreferencesOut"
     assert ref("/api/me/notifications", "get") == "NotificationsOut"
     assert ref("/api/me/notifications/read", "post") == "MarkedReadOut"
-    assert set(client.get("/api/me/email-preferences").json()) == {"email", "marketing"}
+    assert set(client.get("/api/me/email-preferences").json()) == {"email", "marketing", "lang"}
 
 
 def test_housekeeping_and_schedules_are_registered(client):

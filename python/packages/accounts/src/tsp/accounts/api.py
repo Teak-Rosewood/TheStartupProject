@@ -21,6 +21,7 @@ from .service import (
     InviteLimitError,
     NotFoundError,
     OwnershipError,
+    SeatLimitError,
 )
 from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of, record_name
 
@@ -30,6 +31,7 @@ _STATUS = {
     OwnershipError: 409,
     InviteError: 400,
     InviteLimitError: 429,
+    SeatLimitError: 402,
     SsoError: 400,
     DomainTakenError: 409,
     SsoRequiredError: 403,

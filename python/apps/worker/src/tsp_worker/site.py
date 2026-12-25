@@ -135,18 +135,17 @@ class SiteJobs:
         if not items:
             return {}
         emails = (
-            (
-                await session.execute(
-                    select(EmailPreference.email)
-                    .where(EmailPreference.marketing.is_(True))
-                    .order_by(EmailPreference.email)
-                )
+            await session.execute(
+                select(EmailPreference.email, EmailPreference.lang)
+                .where(EmailPreference.marketing.is_(True))
+                .order_by(EmailPreference.email)
             )
-            .scalars()
-            .all()
-        )
-        # Readers' language is not stored with their consent, so everyone gets the default language.
-        recipients = [Recipient(email=e, lang=s.default_lang) for e in emails]
+        ).all()
+        # A reader who chose a language we do not publish in gets the default one.
+        recipients = [
+            Recipient(email=e, lang=lang if lang in s.languages else s.default_lang)
+            for e, lang in emails
+        ]
         return await send_digest(
             session,
             self.notifier,

@@ -11,6 +11,7 @@ from .service import (
     InviteLimitError,
     NotFoundError,
     OwnershipError,
+    SeatLimitError,
     has_role,
 )
 from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of
@@ -28,6 +29,7 @@ __all__ = [
     "NotFoundError",
     "Org",
     "OwnershipError",
+    "SeatLimitError",
     "Sso",
     "SsoConnection",
     "SsoDomain",

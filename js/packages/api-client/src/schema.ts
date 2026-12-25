@@ -3167,6 +3167,11 @@ export interface components {
              * @description The account's verified email, if it has one
              */
             email: string | null;
+            /**
+             * Lang
+             * @description Language chosen for marketing mail
+             */
+            lang?: string | null;
             /** Marketing */
             marketing: boolean;
         };
@@ -4329,6 +4334,11 @@ export interface components {
         };
         /** PrefsIn */
         PrefsIn: {
+            /**
+             * Lang
+             * @description Language for marketing mail; left out, the stored choice stays
+             */
+            lang?: string | null;
             /** Marketing */
             marketing: boolean;
         };
