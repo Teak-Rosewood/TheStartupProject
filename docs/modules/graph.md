@@ -78,6 +78,8 @@ await sv.compare(org, "rent.city", [(date(2020, 1, 1), date(2020, 12, 31)), (dat
 
 Posting the same period, estimate type and vintage again keeps the stored value; a revision is a new vintage. When two types share a vintage, `latest` takes the `actual`. `compare` takes the last observation inside each period, and returns absolute change, percent change and compound annual growth (per year, using the period end dates) from the first period to the last. With `deflator_key` the values are first restated in the money of the first period.
 
+`downsampled(org, key, by="month"|"quarter"|"year", agg="last"|"first"|"mean"|"sum"|"min"|"max", start, end)` regroups a series into calendar buckets (`downsample(rows, by, agg)` does it on rows you already hold): use `sum` for flows such as spend and `last` or `mean` for levels such as prices. Each `Bucket` has its start, end, value and the number of observations behind it; empty buckets are left out. `compare` also returns `steps`, the percent change from each period to the next, so a table of years needs one call.
+
 ## On-demand enrichment
 
 An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_demand(session, org, node, enricher)` runs it once per node, enricher and version and returns `True` if it ran. The claim on the work is a unique row, so two workers never both run it; a run that raises has its writes rolled back, is marked `failed` and runs again on the next call. Bump `version` when the logic changes.

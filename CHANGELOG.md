@@ -31,6 +31,7 @@ Upgrading from 0.3.0:
 - CMS story embargo: a published story stays out of public lists, pages, feeds, the corrections log and the worker's site files until its time (`PUT /cms/items/{id}/embargo`).
 - `tsp.graph`: alias CSV import and export, and Devanagari names that match their Latin spelling in `resolve` (romanised alias copies).
 - Job schedules: cron expressions, time zones (`daily 09:00 @Asia/Kolkata`) and a missed-run policy (`registry.schedule(..., missed="skip", grace=...)`).
+- `tsp.graph`: series downsampling into months, quarters and years, and per-step changes in `compare`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

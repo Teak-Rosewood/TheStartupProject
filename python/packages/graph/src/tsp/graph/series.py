@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
-from typing import Any
+from datetime import date, timedelta
+from typing import Any, Literal
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -24,6 +24,68 @@ class Comparison:
     pct: float | None  # None when the first value is 0
     cagr: float | None  # per year between the period ends; None when undefined
     adjusted_by: str | None = None  # deflator series key, when the values are in first-period money
+    steps: tuple[
+        float | None, ...
+    ] = ()  # percent change from each period to the next (None after 0)
+
+
+@dataclass(frozen=True)
+class Bucket:
+    """One month, quarter or year of a downsampled series."""
+
+    start: date
+    end: date
+    value: float
+    count: int  # observations that fed it
+
+
+Bucketing = Literal["month", "quarter", "year"]
+Aggregate = Literal["last", "first", "mean", "sum", "min", "max"]
+
+
+def _bucket_start(d: date, by: Bucketing) -> date:
+    if by == "year":
+        return date(d.year, 1, 1)
+    if by == "quarter":
+        return date(d.year, 3 * ((d.month - 1) // 3) + 1, 1)
+    return date(d.year, d.month, 1)
+
+
+def _bucket_end(start: date, by: Bucketing) -> date:
+    months = {"month": 1, "quarter": 3, "year": 12}[by]
+    m = start.month - 1 + months
+    return date(start.year + m // 12, m % 12 + 1, 1) - timedelta(days=1)
+
+
+_AGGREGATES: dict[str, Callable[[list[float]], float]] = {
+    "last": lambda v: v[-1],
+    "first": lambda v: v[0],
+    "mean": lambda v: sum(v) / len(v),
+    "sum": sum,
+    "min": min,
+    "max": max,
+}
+
+
+def downsample(rows: Iterable[Observation], by: Bucketing, agg: Aggregate = "last") -> list[Bucket]:
+    """Group observations by the month, quarter or year their period starts in and combine each group.
+
+    ``last``/``first`` take the value of the latest/earliest period in the bucket; ``sum`` suits flows
+    (spend), ``mean`` and ``last`` suit levels (prices, rates). Buckets with no data are left out.
+    """
+    if by not in ("month", "quarter", "year"):
+        raise ValueError("by must be month, quarter or year")
+    if agg not in _AGGREGATES:
+        raise ValueError(f"unknown aggregate {agg!r}")
+    groups: dict[date, list[Observation]] = {}
+    for o in sorted(rows, key=lambda o: o.period_start):
+        groups.setdefault(_bucket_start(o.period_start, by), []).append(o)
+    out: list[Bucket] = []
+    for start, obs in sorted(groups.items()):
+        vals = [float(o.value) for o in obs]
+        value = _AGGREGATES[agg](vals)
+        out.append(Bucket(start, _bucket_end(start, by), value, len(vals)))
+    return out
 
 
 class SeriesService:
@@ -127,6 +189,21 @@ class SeriesService:
         )
         return [Observation(**dict(r._mapping)) for r in rows]
 
+    async def downsampled(
+        self,
+        org_id: str,
+        series_key: str,
+        by: Bucketing,
+        agg: Aggregate = "last",
+        start: date | None = None,
+        end: date | None = None,
+        estimate_type: str = "latest",
+        as_of: date | None = None,
+    ) -> list[Bucket]:
+        """``get`` followed by ``downsample``: a daily or monthly series as months, quarters or years."""
+        rows = await self.get(org_id, series_key, start, end, estimate_type, as_of)
+        return downsample(rows, by, agg)
+
     async def _level(
         self, org_id: str, key: str, period: tuple[date, date], estimate_type: str
     ) -> float:
@@ -161,7 +238,11 @@ class SeriesService:
         first, last = values[0], values[-1]
         years = (periods[-1][1] - periods[0][1]).days / 365.25
         cagr = (last / first) ** (1 / years) - 1 if first > 0 and last > 0 and years > 0 else None
+        steps = tuple(
+            (b / a - 1) * 100 if a else None for a, b in zip(values, values[1:], strict=False)
+        )
         return Comparison(
+            steps=steps,
             periods=periods,
             values=values,
             absolute=last - first,
