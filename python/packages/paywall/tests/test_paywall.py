@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from paywall_support import SECRET, FakeDns, MemCache, browser
 from sqlalchemy import text
@@ -213,6 +215,32 @@ async def test_gift_creation_is_rate_limited(pw, db):
             await pw.create_gift(s, "giver", item(1), limit_per_day=3)
         with pytest.raises(ValueError):
             await pw.create_gift(s, "giver", item(1), limit_per_day=3)
+
+
+async def test_the_gift_limit_is_per_day_not_per_link_lifetime(pw, db):
+    async with db.session() as s:
+        for _ in range(3):
+            await pw.create_gift(s, "giver", item(1), limit_per_day=3, days=30)
+    async with db.session() as s:  # two days on, the links still work but no longer count
+        await scope_all_orgs(s)
+        await s.execute(text("update pw_gifts set created_at = now() - interval '2 days'"))
+    async with db.session() as s:
+        assert await pw.create_gift(s, "giver", item(1), limit_per_day=3)
+
+
+async def test_two_unlocks_at_once_charge_once(pw, db):
+    async with db.session() as s:
+        await pw.add_credits(s, "u1", ORG, 1)
+
+    async def unlock():
+        async with db.session() as s:
+            new = await pw.unlock(s, "u1", item(9))
+            await asyncio.sleep(0.2)  # hold the transaction open while the other one arrives
+            return new
+
+    assert sorted(await asyncio.gather(unlock(), unlock())) == [False, True]
+    async with db.session() as s:
+        assert await pw.balance(s, "u1", ORG) == 0
 
 
 async def test_credits_unlock_items_for_good(pw, db):

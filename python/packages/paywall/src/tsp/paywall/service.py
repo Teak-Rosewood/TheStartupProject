@@ -312,7 +312,7 @@ class Paywall:
             await session.execute(
                 select(func.count())
                 .select_from(Gift)
-                .where(Gift.giver_user_id == user_id, Gift.expires_at > since)
+                .where(Gift.giver_user_id == user_id, Gift.created_at > since)
             )
         ).scalar_one()
         if made >= limit_per_day:
@@ -394,6 +394,13 @@ class Paywall:
     async def unlock(self, session: AsyncSession, user_id: str, item: Item) -> bool:
         """Spend one credit to open an item for good. True when it was newly unlocked, False if it already was."""
         await rescope_org(session, item.org_id)
+        # One unlock at a time for this reader: a double click would otherwise get past the check
+        # below twice and fail on the second insert.
+        await session.execute(
+            select(Credit.balance)
+            .where(Credit.user_id == user_id, Credit.org_id == item.org_id)
+            .with_for_update()
+        )
         exists = await session.execute(
             select(Unlock.id).where(
                 Unlock.subject == f"u:{user_id}",
