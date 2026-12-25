@@ -3,6 +3,7 @@
 TheStartupProject sample API 0.3.0: 176 routes, 216 schemas.
 TheStartupProject sample API 0.3.0: 164 routes, 208 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
+TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -28,6 +29,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/cms](#apicms) (42)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (17)
+- [/api/engage](#apiengage) (18)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -832,6 +834,8 @@ Also the RFC 8058 one-click target mail clients POST to.
 - [GET /api/engage/polls/{poll_id}/aggregate](#get-apiengagepollspoll_idaggregate)
 - [POST /api/engage/polls/{poll_id}/answers](#post-apiengagepollspoll_idanswers)
 - [GET /api/engage/public/items/{item_id}/submissions](#get-apiengagepublicitemsitem_idsubmissions)
+- [GET /api/engage/reactions/{item_id}](#get-apiengagereactionsitem_id)
+- [PUT /api/engage/reactions/{item_id}](#put-apiengagereactionsitem_id)
 - [POST /api/engage/receipts/{item_id}/ping](#post-apiengagereceiptsitem_idping)
 - [GET /api/engage/staff/appeals](#get-apiengagestaffappeals)
 - [GET /api/engage/staff/moderation-stats](#get-apiengagestaffmoderation-stats)
@@ -962,6 +966,35 @@ Request body (required): `application/json`: [AnswerBody](#answerbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicTakes](#publictakes) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/engage/reactions/{item_id}
+
+**Mine**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/engage/reactions/{item_id}
+
+**React**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [ReactionBody](#reactionbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### POST /api/engage/receipts/{item_id}/ping
@@ -2502,6 +2535,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
 - [GET /api/public/cms/topics](#get-apipubliccmstopics)
 - [GET /api/public/engage/polls/{poll_id}/history](#get-apipublicengagepollspoll_idhistory)
+- [GET /api/public/engage/reactions/{item_id}](#get-apipublicengagereactionsitem_id)
 - [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
@@ -2664,6 +2698,18 @@ A series and its published stories in order; unpublished parts are left out.
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PollSeries](#pollseries) |
+### GET /api/public/engage/reactions/{item_id}
+
+**Public Counts**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/sso/route
@@ -4223,6 +4269,20 @@ A published story in a list, in its primary language.
 | `reasons` | array | yes | Why moderation held it for review |
 | `scores` | object | yes | The moderation scores, by category |
 | `side` | string | yes |  |
+
+### ReactionBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes | at least 1 characters; at most 40 characters |
+| `org_id` | string | yes |  |
+
+### ReactionCounts
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `counts` | object of integer | yes | Every configured kind, with how many readers chose it |
+| `mine` | string or null | no | The signed-in reader's own reaction |
 
 ### ReadIn
 

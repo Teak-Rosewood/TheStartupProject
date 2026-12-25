@@ -69,6 +69,7 @@ class EngageLimits:
 
     submits_per_hour: int = 10
     pings_per_minute: int = 30
+    reactions_per_minute: int = 20
 
 
 def engage_limits(env: Mapping[str, str] | None = None) -> EngageLimits:
@@ -79,6 +80,9 @@ def engage_limits(env: Mapping[str, str] | None = None) -> EngageLimits:
     return EngageLimits(
         submits_per_hour=max(0, int(e.get("ENGAGE_SUBMITS_PER_HOUR", base.submits_per_hour))),
         pings_per_minute=max(0, int(e.get("ENGAGE_PINGS_PER_MINUTE", base.pings_per_minute))),
+        reactions_per_minute=max(
+            0, int(e.get("ENGAGE_REACTIONS_PER_MINUTE", base.reactions_per_minute))
+        ),
     )
 
 
@@ -103,6 +107,20 @@ def engage_limiters(state: Any, limits: EngageLimits) -> tuple[Limiter | None, L
         limiter("engage-ping", limits.pings_per_minute, 60),
         limiter("engage-submit", limits.submits_per_hour, 3600),
     )
+
+
+def reaction_limiter(state: Any, limits: EngageLimits) -> Limiter | None:
+    """``allow_react`` for ``build_reactions_router``, on the app's cache like the others."""
+    if limits.reactions_per_minute <= 0:
+        return None
+
+    async def allow(key: str) -> bool:
+        cache = getattr(state, "cache", None)
+        return cache is None or await cache.allow(
+            f"engage-react:{key}", limits.reactions_per_minute, 60
+        )
+
+    return allow
 
 
 def engage_thresholds(env: Mapping[str, str] | None = None) -> dict[str, tuple[float, float]]:

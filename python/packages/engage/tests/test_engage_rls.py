@@ -23,6 +23,7 @@ OWN_ORG = (
     "en_badges",
     "en_onboarding",
     "en_submissions",
+    "en_reactions",
 )
 TABLES = (*OWN_ORG, "en_responses")
 
@@ -47,6 +48,7 @@ async def activity(db, clock) -> None:
             clock.at += timedelta(seconds=70)
             await e.receipts.ping("u1", item, 70, 1.0, True)
             assert (await e.record_read("u1", org, item)).newly_read
+            await e.reactions.react("u1", org, item, "like")
             await scope_org(s, org)
             await s.execute(
                 text(

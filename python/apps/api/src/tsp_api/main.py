@@ -53,7 +53,7 @@ from tsp.crawl import (
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
-from tsp.engage import Moderator
+from tsp.engage import Moderator, build_reactions_router
 from tsp.engage import build_public_router as engage_public_router
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
@@ -119,7 +119,13 @@ from .cms import (
     principal_dependency,
     story_access,
 )
-from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
+from .engage import (
+    EngageModeration,
+    engage_config,
+    engage_limiters,
+    engage_limits,
+    reaction_limiter,
+)
 from .growth import build_feedback_hook, build_leads, optional_sub, set_first_touch, signed_up_at
 from .notifications import (
     Hooks,
@@ -865,9 +871,19 @@ def build_app(
             prefix=settings.api_prefix,
         )
     # Readers: polls, read receipts, streaks and points; takes with moderation need an AI provider.
-    allow_ping, allow_submit = engage_limiters(app.state, engage_limits())
+    limits = engage_limits()
+    allow_ping, allow_submit = engage_limiters(app.state, limits)
     app.include_router(
         engage_router(api.account, db_session, engage_cfg, allow_ping=allow_ping),
+        prefix=settings.api_prefix,
+    )
+    app.include_router(
+        build_reactions_router(
+            api.account,
+            db_session,
+            engage_cfg,
+            allow_react=reaction_limiter(app.state, limits),
+        ),
         prefix=settings.api_prefix,
     )
     app.include_router(

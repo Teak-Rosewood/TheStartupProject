@@ -44,6 +44,8 @@ class EngageConfig:
     require_subscription: bool = (
         True  # submitting needs an active subscription (see Submissions.entitled)
     )
+    reaction_kinds: tuple[str, ...] = ("like", "insightful", "surprising", "sad")
+    reactions_need_read: bool = True  # only a reader who was served the story can react to it
     evidence_threshold: float = 0.7  # substance score that earns the evidence bonus
     required_onboarding: tuple[str, ...] = ("welcome", "interests")
     badges: tuple[BadgeRule, ...] = (
