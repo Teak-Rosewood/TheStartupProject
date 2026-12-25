@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Page:
     content_type: str
     fetcher: str
     canonical_url: str | None = None
+    tables: list[Any] = field(default_factory=list)  # ``Table`` objects found in the document
 
 
 @dataclass

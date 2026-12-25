@@ -97,6 +97,9 @@ title = "h1.headline"
 ```
 
 Selectors are XPath (starting with `/`, `./` or `(`) or a small CSS subset: `tag`, `.class`, `#id`, `[attr]`, `[attr=v]`, `^=`, `$=`, `*=`, `~=`, combined (`div.post#main`), with descendants (`main article`) and children (`ul > li`). Anything else is refused when the rules load (`RuleError`), so a typo fails at startup, not on the thousandth page. The chosen nodes go through the same Markdown extractor as every page, so tables and links come out the same; an exact host beats a wildcard. When no rule matches the host, no content selector finds anything, or the rule yields no text, the general extractor runs as before. Rules are checked on saved pages only (`tests/fixtures/portal_story.html`); add a fixture with each new rule.
+## Tables from PDFs
+
+`PdfFetcher` returns `Page.tables`: the pipe tables in the Markdown its converter (Docling) wrote. `Table.records()` gives one dict per row, keyed by the snake_case header (duplicate or empty headers get `_2`, `column_3`...), with numbers read as numbers: Indian and Western thousands separators (`1,05,530`), a leading currency sign, `12.5%`, `(300)` as -300, and `-`, `NA`, `nil` or an empty cell as `None`; other text is kept (`records(convert=False)` keeps everything as text). `markdown_tables(markdown)` and `parse_value(cell)` work on any Markdown, so the same code reads a table out of a converted HTML page. The tables are not stored by the crawler: load them from `Page.tables` in your own pipeline (for example into `tsp.graph` series), where the unit and the source of every number are yours to record. Tables that Docling cannot see (scanned pages, images) are not found; see the OCR path.
 
 ## Extraction quality set
 

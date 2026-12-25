@@ -35,6 +35,7 @@ from .rules import RuleError, SiteRule, SiteRules, css_to_xpath
 from .safe_url import ResolvedURL, safe_url
 from .service import CrawlService, in_scope
 from .sitemap import SitemapEntry, parse_sitemap
+from .tables import Table, markdown_tables, parse_value
 from .tools import (
     LiveTools,
     SearchProvider,
@@ -85,6 +86,11 @@ __all__ = [
     "SiteRule",
     "SiteRules",
     "css_to_xpath",
+
+
+    "Table",
+    "markdown_tables",
+    "parse_value",
     "SitemapEntry",
     "TooLarge",
     "TooManyRedirects",
