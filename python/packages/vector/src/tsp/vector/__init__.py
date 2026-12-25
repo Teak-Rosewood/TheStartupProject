@@ -14,7 +14,7 @@ from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
 from .s3 import S3VectorStore
-from .search import hybrid_search, rrf
+from .search import cap_per_document, hybrid_search, lexical_reranker, rrf
 from .service import (
     BadRequest,
     Embedded,
@@ -61,7 +61,9 @@ __all__ = [
     "RewriteQuery",
     "hinglish_rewriter",
     "looks_hinglish",
+    "cap_per_document",
     "hybrid_search",
+    "lexical_reranker",
     "normalize_devanagari",
     "migrations_path",
     "register_jobs",

@@ -78,6 +78,10 @@ Plan features `vector_docs` and `vector_chunks` in `plans.toml` cap documents an
 
 Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-3-small` returns 1536, and can be asked for fewer). Pick one size, set `VECTOR_DIMS` to it before the first migration, and keep to models that return it.
 
+## Result shaping
+
+`hybrid_search(..., max_per_document=2)` keeps at most that many chunks per document, so one long document cannot fill the results. `rerank=lexical_reranker` re-orders the fused candidates by the share of query words each contains, with no model or network call; pass your own async function with the same shape for a model-based re-ranker.
+
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:
 
