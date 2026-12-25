@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import inapp
 from .mailer import Notifier
 from .models import EmailPreference, Notification
+from .prefs import Preferences
 
 
 class PrefsIn(BaseModel):
@@ -173,5 +174,82 @@ def build_router(
         body: ReadIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
     ) -> MarkedReadOut:
         return MarkedReadOut(marked=await inapp.mark_read(s, u.sub, body.ids))
+
+    return r
+
+
+class PreferenceChanges(BaseModel):
+    """``{category: {channel: enabled}}``; cells left out stay as they are."""
+
+    changes: dict[str, dict[str, bool]]
+
+
+class CategoryOut(BaseModel):
+    key: str
+    label: str
+    required: list[str] = Field(description="Channels that cannot be switched off")
+    channels: dict[str, bool] = Field(
+        description="Each channel the category uses, and whether it is on"
+    )
+
+
+def build_preferences_router(
+    prefs: Preferences, account: Callable[..., Any], session: Callable[..., Any]
+) -> APIRouter:
+    """The settings page's notification matrix, and one-click unsubscribe links per category.
+    ``account`` returns an object with ``.sub``."""
+    r = APIRouter()
+
+    @r.get("/me/notification-preferences")
+    async def matrix(
+        u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> list[CategoryOut]:
+        m = await prefs.matrix(s, u.sub)
+        return [
+            CategoryOut(key=k, label=c.label, required=sorted(c.required), channels=m[k])
+            for k, c in prefs.categories.items()
+        ]
+
+    @r.put("/me/notification-preferences")
+    async def change(
+        body: PreferenceChanges,
+        u: Any = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> list[CategoryOut]:
+        try:
+            await prefs.set_many(s, u.sub, body.changes)
+        except (KeyError, ValueError) as e:
+            raise HTTPException(
+                422, detail={"type": "invalid_preference", "message": str(e).strip("'\"")}
+            ) from e
+        return await matrix(u, s)
+
+    @r.get("/notifications/unsubscribe", response_class=HTMLResponse)
+    async def page(token: str = Query(...)) -> str:
+        """A confirmation page, not an action: mail scanners follow links."""
+        parts = prefs.read_token(token)
+        if parts is None:
+            raise HTTPException(
+                400, detail={"type": "invalid_token", "message": "this link is not valid"}
+            )
+        label = prefs.categories[parts[1]].label
+        return (
+            f"<h1>Unsubscribe</h1><p>Stop <b>{html.escape(label)}</b> by {html.escape(parts[2])}?</p>"
+            f"<form method=post action='/api/notifications/unsubscribe?token={html.escape(token)}'>"
+            "<button>Unsubscribe</button></form>"
+        )
+
+    @r.post("/notifications/unsubscribe", response_class=PlainTextResponse)
+    async def unsubscribe(token: str = Query(...), s: AsyncSession = Depends(session)) -> str:
+        done = await prefs.unsubscribe(s, token)
+        if done is None:
+            raise HTTPException(
+                400,
+                detail={
+                    "type": "invalid_token",
+                    "message": "this link is not valid, or this kind of message cannot be switched off",
+                },
+            )
+        return f"You will no longer get {prefs.categories[done[0]].label} by {done[1]}."
 
     return r

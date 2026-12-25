@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from .api import build_preferences_router
 from .compliance import register as register_with_compliance
 from .events import poll_ses_events
 from .inapp import (
@@ -29,10 +30,12 @@ from .models import (
     Email,
     EmailPreference,
     Notification,
+    NotificationPreference,
     Suppression,
     WebhookDelivery,
     WebhookEndpoint,
 )
+from .prefs import CHANNELS, Category, Preferences
 from .push import FcmPush, PushResult
 from .sms import SnsSms
 from .templating import Rendered, Templates
@@ -47,6 +50,11 @@ from .webhooks import (
 from .webhooks_api import build_webhooks_router
 
 __all__ = [
+    "CHANNELS",
+    "Category",
+    "NotificationPreference",
+    "Preferences",
+    "build_preferences_router",
     "MARKETING",
     "RETRY_AFTER",
     "SEND_JOB",

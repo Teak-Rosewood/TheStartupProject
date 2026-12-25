@@ -46,6 +46,18 @@ Jobs this repo ships (`python/apps/api/src/tsp_api/notifications.py`): send emai
 - **SMS:** `SnsSms` via Amazon SNS. In India every transactional SMS needs a **DLT-registered sender id and content template**; registration takes days and the template ids go in as message attributes. Budget for per-message cost and prefer email, push or passkeys for sign-in codes.
 - **In-app:** `notify_user(...)`, `GET /me/notifications` (`NotificationsOut`: the unread count and a page of `NotificationOut`), `POST /me/notifications/read` (`MarkedReadOut`). The web app shows them behind a Notifications button in its header, with the unread count and "Mark all as read". A notice's `url` that starts with `/app/` opens that web app page in place and an `https://` one opens normally; the sample API's AI credits and webhook-disabled notices link to the organization's billing and Webhooks pages. `GET` and `PUT /me/email-preferences` answer with `EmailPreferencesOut`. The generated API client carries these shapes.
 
+### Notification preferences (`tsp.notify.prefs`)
+A matrix of categories (security, billing, product news ...) by channels (`email`, `push`, `in_app`, `sms`). You declare the categories, each with the channels it is sent on, the channels that are on by default and the ones that can never be switched off (a security alert by email):
+```python
+prefs = Preferences([
+    Category("security", "Security alerts", defaults=frozenset({"email", "push"}), required=frozenset({"email"})),
+    Category("product", "Product news", defaults=frozenset({"in_app"}), channels=frozenset({"email", "in_app"})),
+], secret=NOTIFY_SECRET)
+if await prefs.allowed(session, user_sub, "product", "email"): ...   # ask before sending
+app.include_router(build_preferences_router(prefs, account, db_session), prefix="/api")
+```
+Only a person's own choices are stored (`notification_preferences`, migration `notify_0005`); untouched cells follow the category defaults, so adding a category needs no migration. `GET/PUT /api/me/notification-preferences` serve the settings page (a change that touches a required channel, an unknown category or a channel the category never uses is refused, and nothing is applied). `prefs.unsubscribe_token(user, category, channel)` makes a signed link for one category and channel: `GET /api/notifications/unsubscribe?token=` shows a confirmation page and changes nothing (mail scanners follow links), `POST` switches that one cell off. Choices are included in a person's data export and removed when they are erased. This is separate from marketing consent for email (`email_preferences`), which stays opt-in.
+
 ### Outbound webhooks
 `Webhooks` (`tsp.notify.webhooks`) sends an organization's own systems signed JSON when something happens in its account. Admins register https endpoints and the events each wants (`*` for all) at `GET`/`POST /orgs/{org_id}/webhooks`, remove one with `DELETE /orgs/{org_id}/webhooks/{id}`, rotate its secret with `POST .../{id}/rotate`, queue a `webhook.test` event with `POST .../{id}/test`, turn one off or back on with `POST .../{id}/disable` and `POST .../{id}/enable`, see deliveries, newest first, at `GET /orgs/{org_id}/webhook-deliveries` (filter with `endpoint_id`, `status` and `event`; page back by passing the last id as `before`) and send a failed one again with `POST /orgs/{org_id}/webhook-deliveries/{id}/resend`; `GET /orgs/{org_id}/webhooks/events` lists the events on offer. Adding, removing, rotating, turning off and on and resending are written to the audit log. The secret is returned once, when the endpoint is made or rotated.
 
