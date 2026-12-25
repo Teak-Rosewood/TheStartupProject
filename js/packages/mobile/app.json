@@ -2,7 +2,7 @@
   "expo": {
     "name": "My Startup",
     "slug": "my-startup",
-    "scheme": "mystartup",
+    "scheme": "tspapp",
     "version": "0.1.0",
     "extra": {
       "apiBase": "https://app.example.com/api",
