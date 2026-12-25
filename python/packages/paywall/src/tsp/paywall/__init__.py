@@ -8,10 +8,11 @@ from .crawlers import Resolver, SystemResolver, paywall_jsonld, verify_crawler
 from .jobs import register_jobs
 from .meter import COOKIE, device_key, new_meter_id, sign, verify
 from .models import Credit, Gift, Policy, Read, Unlock
-from .service import Decision, Entitled, InsufficientCredits, Item, Paywall, Visitor
+from .service import Decision, Entitled, GiftHook, InsufficientCredits, Item, Paywall, Visitor
 
 __all__ = [
     "COOKIE",
+    "GiftHook",
     "Credit",
     "Decision",
     "Entitled",

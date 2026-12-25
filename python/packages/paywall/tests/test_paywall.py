@@ -374,3 +374,24 @@ async def test_a_policy_without_per_topic_ignores_topics(pw, db):
     d = await read(pw, db, browser(), Item("a", ORG, "article", "tax"))
     other = await read(pw, db, browser(cookie=d.set_cookie), Item("b", ORG, "article", "law"))
     assert d.allowed and not other.allowed
+
+
+async def test_gift_events_reach_the_hook_without_the_token(db):
+    from paywall_support import NoDns
+
+    events = []
+
+    async def on_gift(session, event, who, it, link):
+        events.append((event, who, it.id, link))
+
+    pw = Paywall(SECRET, MemCache(), resolver=NoDns(), on_gift=on_gift)
+    await one_free_per_week(pw, db)
+    async with db.session() as s:
+        token = await pw.create_gift(s, "giver", item(5), max_uses=2)
+    d = await read(pw, db, browser(gift=token), item(5))
+    await read(pw, db, browser(cookie=d.set_cookie, gift=token), item(5))  # coming back: not new
+    assert [(e[0], e[1] if e[0] == "created" else "reader", e[2]) for e in events] == [
+        ("created", "giver", "recipe-5"),
+        ("redeemed", "reader", "recipe-5"),
+    ]
+    assert all(len(e[3]) == 12 and e[3] not in token for e in events)

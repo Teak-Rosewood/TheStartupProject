@@ -129,6 +129,7 @@ from .notifications import (
     document_webhooks,
     webhook_disabled_notice,
 )
+from .paywall_audit import audit_gift
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -689,7 +690,7 @@ def build_app(
         background.insert(0, llm_lifespan(llm))
         background.append(catalog_lifespan(llm))
     paywall = (
-        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled)
+        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled, on_gift=audit_gift)
         if os.environ.get("PAYWALL_SECRET")
         else None
     )

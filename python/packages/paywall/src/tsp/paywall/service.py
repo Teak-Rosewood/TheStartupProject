@@ -29,6 +29,9 @@ class InsufficientCredits(Exception):
     pass
 
 
+GiftHook = Callable[[AsyncSession, str, str, "Item", str], Awaitable[None]]
+
+
 @dataclass(frozen=True)
 class Item:
     id: str
@@ -88,6 +91,11 @@ class Paywall:
     entitled: Entitled | None = None
     resolver: Resolver = field(default_factory=SystemResolver)
     shared_after: int = 3
+    #: ``on_gift(session, event, who, item, link)`` after a gift link is made (``"created"``, ``who``
+    #: the giver) or used up by a new reader (``"redeemed"``, ``who`` the reader's meter or user
+    #: subject). ``link`` is a short fingerprint of the token, never the token. It runs in the
+    #: caller's transaction, so an audit row commits or rolls back with the change.
+    on_gift: GiftHook | None = None
 
     # -- policies --------------------------------------------------------------------------
 
@@ -334,6 +342,8 @@ class Paywall:
             )
         )
         await session.flush()
+        if self.on_gift is not None:
+            await self.on_gift(session, "created", user_id, item, hash_token(token)[:12])
         return token
 
     async def _redeem_gift(
@@ -373,6 +383,8 @@ class Paywall:
             .values(subject=subject, org_id=item.org_id, item_id=item.id, via="gift")
             .on_conflict_do_nothing()
         )
+        if self.on_gift is not None:
+            await self.on_gift(session, "redeemed", subject, item, gift.token_hash[:12])
         return True
 
     async def add_credits(self, session: AsyncSession, user_id: str, org_id: str, n: int) -> int:
