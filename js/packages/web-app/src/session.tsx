@@ -76,6 +76,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  const signOut = async () => {
+    await auth.removeUser();
+    window.location.assign(logoutUrl(cfg));
+  };
+  const signOutButton = <button onClick={() => void signOut()}>{t("app.signOut")}</button>;
   if (ssoRequired) {
     const viaCompany = async () => {
       const email = typeof user?.profile.email === "string" ? user.profile.email : "";
@@ -100,15 +105,10 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
         setError(e instanceof Error ? e.message : String(e));
       }
     };
-    const leave = async () => {
-      await auth.removeUser();
-      window.location.assign(logoutUrl(cfg));
-    };
     return (
       <p role="alert">
         {t("settings.deletionScheduled", { date: deletionOn ? date(deletionOn) : "" })}{" "}
-        <button onClick={() => void keepAccount()}>{t("settings.cancelDeletion")}</button>{" "}
-        <button onClick={() => void leave()}>{t("app.signOut")}</button>
+        <button onClick={() => void keepAccount()}>{t("settings.cancelDeletion")}</button> {signOutButton}
       </p>
     );
   }
@@ -123,14 +123,11 @@ export function SessionProvider({ cfg, auth, children }: { cfg: AppConfig; auth:
               link: <StatusLink url={cfg.statusUrl}>{t("session.statusPage")}</StatusLink>,
             })}
           </>
-        )}
+        )}{" "}
+        {signOutButton}
       </p>
     );
   if (!user || !me) return <p>{t("common.loading")}</p>;
-  const signOut = async () => {
-    await auth.removeUser();
-    window.location.assign(logoutUrl(cfg));
-  };
   return (
     <Ctx.Provider value={{ cfg, api, client, me, reload, signOut }}>
       <I18nProvider lang={pickLang(me.language)}>{children}</I18nProvider>

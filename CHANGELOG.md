@@ -28,6 +28,7 @@ Upgrading from 0.3.0:
 
 ### Fixed
 - Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
+- Web app: the "could not load your account" screen has a Sign out button (#236).
 - Web app: a subscription whose renewal failed can be cancelled from the billing page, which also says that switching plans needs that first (#233).
 - Restarting the backup sidecar no longer takes another backup, so Sunday restarts can't expire older weekly fulls (#231).
 - A deploy can keep the web ACL a CloudFront plan requires (`cloudfront_web_acl_arn`), and the firewall rules to turn on are documented (#230).

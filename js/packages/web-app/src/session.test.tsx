@@ -50,6 +50,17 @@ const show = (auth: UserManager) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session", () => {
+  it("lets someone sign out when their account cannot be loaded", async () => {
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ detail: { type: "account_disabled", message: "account disabled" } }), {
+        status: 403, headers: { "content-type": "application/json" },
+      }),
+    );
+    show(fakeAuth(tokens("t", 3600)).auth);
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("account disabled");
+  });
+
   it("offers to cancel a scheduled deletion instead of only failing to load", async () => {
     let cancelled = false;
     vi.stubGlobal("fetch", async (req: Request) => {
