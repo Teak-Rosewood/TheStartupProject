@@ -1,4 +1,4 @@
-.PHONY: help up down test lint check synth backup-test legal-check docs-check docs-graph docs-adr landing api-client api-client-check
+.PHONY: help up down test lint check synth backup-test legal-check docs-check docs-graph docs-adr landing api-client api-client-check api-diff
 PY = cd python && uv run
 
 help:        ## list tasks
@@ -54,6 +54,9 @@ api-client:  ## regenerate the TypeScript API client and docs/api/reference.md f
 	$(PY) python -m tsp_api.openapi --out ../js/packages/api-client/openapi.json
 	$(PY) python -m tsp_api.reference --out ../docs/api/reference.md
 	cd js && npm run generate -w @tsp/api-client
+
+api-diff:    ## routes added, removed and changed since a tag: make api-diff REF=v0.3.0
+	python3 scripts/api_diff.py $(REF)
 
 api-client-check: ## fail if the committed API client or API reference no longer matches the API (what CI runs)
 	$(PY) python -m tsp_api.openapi --check --out ../js/packages/api-client/openapi.json

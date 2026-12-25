@@ -23,6 +23,7 @@ When you tag a release, add the tag to `TAGS` in `python/examples/tests/test_mig
 - A security-relevant or architectural decision gets a short record in `docs/adr/`.
 - Commit messages: imperative mood, one logical change each. Update `CHANGELOG.md` under "Unreleased".
 - Before a release, `python3 scripts/release_notes.py <previous tag>` lists the pull requests merged since, grouped by their `Group:` title prefix, as a draft for `CHANGELOG.md` and `docs/releases/X.Y.Z.md`.
+- To see what an upgrade changes for API clients, `make api-diff REF=<previous tag>` lists the routes added, removed and changed.
 - Infrastructure changes must pass cdk-nag; every acknowledged finding needs a written reason in `tsp/infra/nag.py`.
 
 ## Reporting bugs

@@ -94,6 +94,7 @@ Upgrading from 0.3.0:
 - `make docs-adr` writes an index of the architecture decision records (docs/adr/README.md); `make docs-check` fails when it is stale or a record lacks its status or date.
 - A module page template (docs/templates/module-page.md) and a lint (`scripts/check_module_pages.py`, part of `make docs-check`) for docs/modules.
 - Vector retention and delete-by-filter (GV-23): `delete_matching`, `apply_retention`, `VectorConfig.retention_days`, and `tsp-vector delete` and `retention`; dry run by default, audited, capped.
+- `make api-diff REF=v0.3.0` lists the routes added, removed and changed since a tag, from the committed OpenAPI schema (`scripts/api_diff.py`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
