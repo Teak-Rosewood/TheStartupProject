@@ -42,6 +42,8 @@ await g.valid_at(org, ann, "holds_role", date(2021, 6, 1))   # []  (valid_to is 
 
 "Latest wins" is opt-in per relation through `exclusive`: `"dst"` keeps one open link per target (one holder per role), `"src"` one per source (one group per member). A link added for an earlier date than one already there ends where the later one starts, so history can be loaded in any order, and a second link from the same day replaces the first. Other relations overlap freely. `neighbours(org, node, rels=None, depth=1, at=None)` returns edges within `depth` hops in either direction, nearest first, each edge once; `paths(org, a, b, max_hops=3)` returns the shortest routes without revisiting a node, so cycles end. Both run as recursive queries; keep `depth` and `max_hops` small (the read API caps depth at 3).
 
+`chain(org, node, rels=("cites", "amends", "repeals", "overrules"), direction="out", max_depth=5, at=None)` follows those relations one way: `out` lists what a document cites (and what that cites in turn), `in` lists what cites it. Edges come nearest first with `depth` set, an edge reached by several routes appears once, no node is revisited on a route so cycles end, and `max_depth` is capped at 20.
+
 ## Claims and stances
 
 `add_claim(org, subject_id, predicate, text, document_id=, chunk_id=, quote=(start, end), confidence=, extracted_by=)` stores the statement with its provenance. A claim has an object entity or an object value, not both. `set_stance` appends; `stances(org, topic_key, at=None)` returns each holder's latest stance as of a date.
