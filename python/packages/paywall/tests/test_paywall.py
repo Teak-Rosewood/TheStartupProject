@@ -350,3 +350,24 @@ async def test_switching_and_retiring_policies(pw, db):
         assert await pw.deactivate_policy(s, ORG, new) is False  # already retired
         assert await pw.deactivate_policy(s, "someone-else", old) is False
     assert (await read(pw, db, browser(), item(2))).reason == "open"  # no active policy left
+
+
+async def test_gift_events_reach_the_hook_without_the_token(db):
+    from paywall_support import NoDns
+
+    events = []
+
+    async def on_gift(session, event, who, it, link):
+        events.append((event, who, it.id, link))
+
+    pw = Paywall(SECRET, MemCache(), resolver=NoDns(), on_gift=on_gift)
+    await one_free_per_week(pw, db)
+    async with db.session() as s:
+        token = await pw.create_gift(s, "giver", item(5), max_uses=2)
+    d = await read(pw, db, browser(gift=token), item(5))
+    await read(pw, db, browser(cookie=d.set_cookie, gift=token), item(5))  # coming back: not new
+    assert [(e[0], e[1] if e[0] == "created" else "reader", e[2]) for e in events] == [
+        ("created", "giver", "recipe-5"),
+        ("redeemed", "reader", "recipe-5"),
+    ]
+    assert all(len(e[3]) == 12 and e[3] not in token for e in events)

@@ -20,6 +20,7 @@ A new person arriving without a cookie on a network the paywall has seen fewer t
 Googlebot and Bingbot are accepted only after reverse DNS ends in the engine's documented hostnames and the forward lookup returns the same address (`verify_crawler`). A crawler user agent alone proves nothing. Use `paywall_jsonld(headline, selector)` to emit `isAccessibleForFree: false` markup, so search engines treat the gate as a paywall and not cloaking. DNS is injectable (`Resolver`) and checked on every request; add a cache in front if crawlers are frequent.
 
 ## Gifts and pay-per-item
+- `Paywall(on_gift=hook)` is called in the caller's transaction when a link is made (`"created"`, by the giver) and when a new reader uses a slot (`"redeemed"`), with a 12-character fingerprint of the token, never the token. The sample API passes `tsp_api.paywall_audit.audit_gift`, which writes `paywall.gift_created` and `paywall.gift_redeemed` audit rows.
 - `create_gift(session, user_id, item, max_uses, days)` returns a token for a link such as `…/recipes/x?g=TOKEN`. Only its hash is stored; each reader uses one slot once; at most 10 links per giver per day.
 - `add_credits` (call it from your payments receipt hook when someone buys a credit pack) and `unlock` spend one credit to open an item for good. These credits belong to the reader in one publisher's catalogue and are separate from the organization credits in `tsp.payments`.
 
