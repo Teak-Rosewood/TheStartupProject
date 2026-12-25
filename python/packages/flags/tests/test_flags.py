@@ -162,6 +162,13 @@ async def test_http_helpers(db):
     flags = Flags(ttl=0)
     async with db.session() as s:
         await flags.set(s, "kill:search", FlagUpdate(enabled=True), actor=ADMIN, reason="r")
+        await flags.set(
+            s,
+            "beta",
+            FlagUpdate(enabled=True, rollout_percent=0, rules={"users": ["u1"]}),
+            actor=ADMIN,
+            reason="r",
+        )
 
     from types import SimpleNamespace
 
@@ -181,8 +188,24 @@ async def test_http_helpers(db):
     async def unreleased():
         return {"ok": True}
 
+    async def ctx_of():
+        return FlagContext(user="u1")
+
+    only_u1 = require_enabled(flags, "beta", db_session, ctx_of)
+    no_context = require_enabled(flags, "beta", db_session)
+
+    @app.get("/api/beta", dependencies=[Depends(only_u1)])
+    async def beta():
+        return {"ok": True}
+
+    @app.get("/api/beta-anon", dependencies=[Depends(no_context)])
+    async def beta_anon():
+        return {"ok": True}
+
     with TestClient(app) as c:
         r = c.get("/api/search")
         assert r.status_code == 503 and r.json()["error"]["type"] == "feature_disabled"
         assert c.get("/api/unreleased").status_code == 404
+        assert c.get("/api/beta").status_code == 200  # switched on for this person
+        assert c.get("/api/beta-anon").status_code == 404
         assert c.get("/api/flags").json() == {}
