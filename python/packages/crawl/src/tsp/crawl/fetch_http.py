@@ -17,6 +17,7 @@ from .errors import (
     UnsupportedContentType,
 )
 from .page import NotModified, Page, content_hash
+from .rules import SiteRules
 from .safe_url import ResolvedURL, Resolver, safe_url
 from .urls import try_normalise
 
@@ -98,6 +99,7 @@ class HttpFetcher:
         user_agent: str = DEFAULT_USER_AGENT,
         resolver: Resolver | None = None,
         allowed_ports: tuple[int, ...] = (80, 443),
+        rules: SiteRules | None = None,
     ):
         self._client = client or httpx.AsyncClient(timeout=timeout, follow_redirects=False)
         self.max_bytes = max_bytes
@@ -105,6 +107,7 @@ class HttpFetcher:
         self.user_agent = user_agent
         self._resolver = resolver
         self._ports = allowed_ports
+        self.rules = rules  # per-site extraction rules, tried before the general extractor
 
     async def check_url(self, url: str) -> ResolvedURL:
         """Validate ``url`` with this fetcher's resolver and port rules, without fetching it."""
@@ -189,12 +192,28 @@ class HttpFetcher:
             raise FetchError(f"HTTP {raw.status} for {url}", status=raw.status)
         return await self.to_page(raw)
 
+    def _extract(self, html: str, url: str) -> tuple[str, str | None]:
+        """The page as Markdown: by the site's rule when it has one and it finds the content, else
+        by the general extractor."""
+        if self.rules is not None:
+            try:
+                host = urlsplit(url).hostname or ""
+                ruled = self.rules.extract(html, host)
+            except Exception:  # a broken rule must not stop the crawl
+                ruled = None
+            if ruled is not None:
+                bare, title, _ = ruled
+                markdown, found = _extract(bare, url)
+                if markdown.strip():
+                    return markdown, title or found
+        return _extract(html, url)
+
     async def to_page(self, raw: RawResponse) -> Page:
         if raw.content_type in _HTML_TYPES or (
             raw.content_type == "" and raw.body[:15].lower().startswith(b"<!doctype html")
         ):
             text = raw.body.decode(_charset(raw.headers) or "utf-8", errors="replace")
-            markdown, title = await asyncio.to_thread(_extract, text, raw.final_url)
+            markdown, title = await asyncio.to_thread(self._extract, text, raw.final_url)
             links, canonical = extract_links(text, raw.final_url)
         elif raw.content_type in _TEXT_TYPES:
             markdown, title, links, canonical = (

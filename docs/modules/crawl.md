@@ -84,6 +84,20 @@ answer = await run_with_tools(client, live, "gpt-4o-mini", [{"role": "user", "co
 
 `run_with_tools` loops until the model answers (at most `max_rounds` tool rounds, then it is asked to answer without tools). Tool calling works the same on Anthropic and OpenAI-compatible providers: the Anthropic adapter translates OpenAI-style tools, `tool_choice`, `tool_calls` and `role: tool` results to and from `tool_use` / `tool_result` blocks.
 
+## Rules for stubborn sites
+
+When the general extractor keeps the wrong part of a site's pages, give that host a rule: `HttpFetcher(rules=SiteRules.from_toml("crawl-rules.toml"))` (or `SiteRules.from_config([...])`).
+
+```toml
+[[rule]]
+host = "news.example.com"            # or "*.example.com" for any subdomain
+content = ["article.story-body", "//div[@id='main-text']"]   # first one that matches wins
+remove = [".related", ".newsletter-box"]                      # cut out of the page first
+title = "h1.headline"
+```
+
+Selectors are XPath (starting with `/`, `./` or `(`) or a small CSS subset: `tag`, `.class`, `#id`, `[attr]`, `[attr=v]`, `^=`, `$=`, `*=`, `~=`, combined (`div.post#main`), with descendants (`main article`) and children (`ul > li`). Anything else is refused when the rules load (`RuleError`), so a typo fails at startup, not on the thousandth page. The chosen nodes go through the same Markdown extractor as every page, so tables and links come out the same; an exact host beats a wildcard. When no rule matches the host, no content selector finds anything, or the rule yields no text, the general extractor runs as before. Rules are checked on saved pages only (`tests/fixtures/portal_story.html`); add a fixture with each new rule.
+
 ## Extraction quality set
 
 `python/packages/crawl/tests/extraction/` holds 10 saved pages (help article, recipe, pricing table, blog post, changelog, FAQ, API reference, news article, spec sheet, tutorial), each with the usual chrome (navigation, cookie banner, newsletter box, share links, related articles, footer), and a hand-written reference Markdown for each. `tsp.crawl.evaluate.score_extraction(markdown, reference, boilerplate)` scores three numbers from 0 to 1: `recall` (how many reference words survived), `boilerplate_removed` (phrases from the page chrome that must not appear) and `table_retention` (reference table cells still present and still in table form). The tests run all 10 pages through the HTTP extractor: every page must have no chrome and recall of at least 0.9, tables at least 0.9, and the set must average 0.95 recall, 0.98 chrome removal and 0.95 table retention. The pages are clean synthetic ones, so this guards against regressions in the extractor settings and a trafilatura upgrade; it is not a benchmark on messy real sites. Add a page and its reference when you find a site that extracts badly.

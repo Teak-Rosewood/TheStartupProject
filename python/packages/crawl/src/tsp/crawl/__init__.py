@@ -31,6 +31,7 @@ from .politeness import DomainLimiter
 from .render_api import RenderResult, build_render_router
 from .render_scaler import RenderScaler, RenderTaskSpec, register_render_scaler
 from .robots import RobotsCache
+from .rules import RuleError, SiteRule, SiteRules, css_to_xpath
 from .safe_url import ResolvedURL, safe_url
 from .service import CrawlService, in_scope
 from .sitemap import SitemapEntry, parse_sitemap
@@ -80,6 +81,10 @@ __all__ = [
     "RenderUnavailable",
     "ResolvedURL",
     "RobotsCache",
+    "RuleError",
+    "SiteRule",
+    "SiteRules",
+    "css_to_xpath",
     "SitemapEntry",
     "TooLarge",
     "TooManyRedirects",
