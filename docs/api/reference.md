@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -25,7 +25,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/billing](#apibilling) (1)
 - [/api/cms](#apicms) (33)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (16)
+- [/api/engage](#apiengage) (18)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -422,7 +422,7 @@ Request body (required): `application/json`: [tsp__cms__api__ReviewBody](#tsp__c
 | `item_id` | path | string (uuid) | yes |  |
 | `x-org-id` | header | string or null | no |  |
 
-Request body (required): `application/json`: [ScheduleBody](#schedulebody)
+Request body (required): `application/json`: [tsp__cms__api__ScheduleBody](#tsp__cms__api__schedulebody)
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -675,6 +675,8 @@ Also the RFC 8058 one-click target mail clients POST to.
 - [POST /api/engage/receipts/{item_id}/ping](#post-apiengagereceiptsitem_idping)
 - [GET /api/engage/staff/appeals](#get-apiengagestaffappeals)
 - [POST /api/engage/staff/polls](#post-apiengagestaffpolls)
+- [POST /api/engage/staff/polls/{poll_id}/close](#post-apiengagestaffpollspoll_idclose)
+- [PUT /api/engage/staff/polls/{poll_id}/schedule](#put-apiengagestaffpollspoll_idschedule)
 - [GET /api/engage/staff/review-queue](#get-apiengagestaffreview-queue)
 - [POST /api/engage/staff/submissions/{submission_id}/appeal](#post-apiengagestaffsubmissionssubmission_idappeal)
 - [POST /api/engage/staff/submissions/{submission_id}/review](#post-apiengagestaffsubmissionssubmission_idreview)
@@ -844,6 +846,40 @@ Request body (required): `application/json`: [PollBody](#pollbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 201 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/engage/staff/polls/{poll_id}/close
+
+**Close Poll**
+
+Close a poll now and freeze its result.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/engage/staff/polls/{poll_id}/schedule
+
+**Schedule Poll**
+
+Set when a poll opens and closes. Once it has opened only the closing time can change.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [tsp__engage__api__ScheduleBody](#tsp__engage__api__schedulebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/engage/staff/review-queue
@@ -2841,6 +2877,7 @@ Required when the item is already published: what changed, for readers.
 |---|---|---|---|
 | `axes` | object | yes |  |
 | `closes_at` | string (date-time) or null | yes |  |
+| `frozen_at` | string (date-time) or null | no | When the poll closed and its result was frozen |
 | `id` | string | yes |  |
 | `item_id` | string | yes |  |
 | `kind` | string | yes |  |
@@ -3928,15 +3965,6 @@ Answer of ``POST /v1/retrieve``: the best chunks first.
 | `role` | string | yes |  |
 | `sub` | string | yes |  |
 
-### ScheduleBody
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `at` | string (date-time) | yes |  |
-| `internal_note` | string | no | default `""` |
-| `kind` | string or null | no |  |
-| `public_note` | string or null | no |  |
-
 ### SearchHit
 
 | Field | Type | Required | Notes |
@@ -4336,12 +4364,28 @@ item needs each attestation in ``require_check`` recorded in ``attrs["attested"]
 | `decision` | one of `"living"`, `"frozen"` | yes |  |
 | `reason` | string | no | default `""` |
 
+### tsp__cms__api__ScheduleBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `at` | string (date-time) | yes |  |
+| `internal_note` | string | no | default `""` |
+| `kind` | string or null | no |  |
+| `public_note` | string or null | no |  |
+
 ### tsp__engage__api__ReviewBody
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `accept` | boolean | yes |  |
 | `note` | string | no | at most 1000 characters; default `""` |
+
+### tsp__engage__api__ScheduleBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `closes_at` | string (date-time) or null | no |  |
+| `opens_at` | string (date-time) or null | no |  |
 
 ### tsp__payments__api__ProfileIn
 

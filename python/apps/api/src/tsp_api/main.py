@@ -623,7 +623,7 @@ def build_app(
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)
-    engage_jobs(registry)
+    engage_jobs(registry, min_k=engage_cfg.min_k, bins=engage_cfg.bins)
     # One subscriber check for the paywall and for submissions (None when payments are off).
     entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
