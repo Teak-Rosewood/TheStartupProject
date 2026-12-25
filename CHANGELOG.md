@@ -41,6 +41,7 @@ Upgrading from 0.3.0:
 - Paywall gift links are audited (`paywall.gift_created`, `paywall.gift_redeemed`) through a new `Paywall(on_gift=)` hook.
 - Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), a graph-to-paywall content site flow, a retrieval-grounded chat, each with a test.
 - `make docs-graph` writes [docs/architecture.md](docs/architecture.md), a dependency diagram and table of the packages; `make docs-check` fails when it is stale.
+- Payments: `PAYMENT_GRACE_DAYS` sets the grace after a failed renewal, and the billing overview says when it ends (`grace_ends_at`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

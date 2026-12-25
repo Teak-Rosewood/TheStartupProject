@@ -89,6 +89,8 @@ class Entitlements:
     subscription_status: str | None = None
     valid_until: datetime | None = None
     cancel_at_period_end: bool = False
+    # Set while a failed renewal still keeps access: when it stops (the period end plus the grace).
+    grace_ends_at: datetime | None = None
 
 
 @dataclass
@@ -439,6 +441,13 @@ class Payments:
             return end + self.grace >= now  # a failed renewal keeps access for a few days
         return s.status in ("cancelled", "completed") and end >= now  # paid-for time is honoured
 
+    def grace_ends_at(self, s: Subscription) -> datetime | None:
+        """When a renewal that failed (status ``pending``) stops keeping access; ``None`` for any
+        other subscription."""
+        if s.status != "pending" or s.current_period_end is None:
+            return None
+        return s.current_period_end + self.grace
+
     async def entitlements(self, session: AsyncSession, org_id: str) -> Entitlements:
         # Other modules ask this in the middle of their own transaction, so their scope comes back.
         async with org_scope(session, org_id):
@@ -452,6 +461,7 @@ class Payments:
                 sub.status,
                 sub.current_period_end,
                 bool(sub.cancel_at_period_end),
+                self.grace_ends_at(sub),
             )
 
     # -- credits -----------------------------------------------------------------------------

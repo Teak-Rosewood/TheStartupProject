@@ -519,6 +519,19 @@
             "title": "Features",
             "type": "object"
           },
+          "grace_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A renewal failed: access continues until then, then the plan ends",
+            "title": "Grace Ends At"
+          },
           "plan": {
             "anyOf": [
               {

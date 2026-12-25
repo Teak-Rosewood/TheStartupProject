@@ -2843,6 +2843,7 @@ Whether this reader may read the item now, and why.
 | `cancel_at_period_end` | boolean | no | The subscription is set to end at valid_until and not renew; default `false` |
 | `credits` | integer | yes | Prepaid credit balance |
 | `features` | object | yes |  |
+| `grace_ends_at` | string (date-time) or null | no | A renewal failed: access continues until then, then the plan ends |
 | `plan` | string or null | yes |  |
 | `subscription_status` | string or null | yes |  |
 | `valid_until` | string (date-time) or null | yes |  |

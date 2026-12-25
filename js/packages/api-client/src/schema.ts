@@ -2817,6 +2817,11 @@ export interface components {
             features: {
                 [key: string]: unknown;
             };
+            /**
+             * Grace Ends At
+             * @description A renewal failed: access continues until then, then the plan ends
+             */
+            grace_ends_at?: string | null;
             /** Plan */
             plan: string | null;
             /** Subscription Status */
