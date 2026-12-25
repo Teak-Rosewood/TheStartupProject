@@ -18,6 +18,7 @@ Upgrading from 0.3.0:
 - `tsp.vector`: `hybrid_search(max_per_document=...)` keeps one long document from filling the results, and `lexical_reranker` is a free re-ranker that needs no model.
 - Organizations can be renamed (admins) and deleted (owners): `PATCH/DELETE /api/orgs/{id}`, `Accounts.rename_org`, `Accounts.delete_org`, both audited.
 - CMS: restore an older version as a new draft (`CmsService.restore_version`, `POST /cms/items/{id}/versions/{version_id}/restore`).
+- Ownership transfer: `POST /api/orgs/{id}/transfer-ownership`, `Accounts.transfer_ownership` (confirmed with the slug, audited).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

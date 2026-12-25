@@ -6583,6 +6583,26 @@
         "title": "TopicsBody",
         "type": "object"
       },
+      "TransferIn": {
+        "properties": {
+          "confirm": {
+            "description": "the organization's slug",
+            "title": "Confirm",
+            "type": "string"
+          },
+          "to": {
+            "description": "sub of the member who becomes owner",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "confirm"
+        ],
+        "title": "TransferIn",
+        "type": "object"
+      },
       "TranslatedOut": {
         "description": "A machine-translated draft: the variant, its new version and any glossary terms missed.",
         "properties": {
@@ -13370,6 +13390,55 @@
           }
         },
         "summary": "Verify Domain"
+      }
+    },
+    "/api/orgs/{org_id}/transfer-ownership": {
+      "post": {
+        "operationId": "transfer_ownership_api_orgs__org_id__transfer_ownership_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Ownership"
       }
     },
     "/api/orgs/{org_id}/usage": {
