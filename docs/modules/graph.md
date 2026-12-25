@@ -27,7 +27,7 @@ await g.resolve(org, "widget pro max")      # exact alias match first, then trig
 await g.resolve(org, "विजेट प्रो", lang="hi")
 ```
 
-`upsert_entity` is idempotent: it finds the entity by an external id, else by an alias equal to the name, merges attributes and adds aliases. `resolve` returns candidates with a score (1.0 for an exact alias, otherwise trigram similarity above `min_score`); picking between several is up to you. Accents are removed from Latin, Greek and Cyrillic letters only; in Devanagari and similar scripts the combining marks are vowel signs and stay.
+`upsert_entity` is idempotent: it finds the entity by an external id, else by an alias equal to the name (never one that holds a different value for one of the given external ids, so namesakes stay apart), merges attributes and adds aliases. `resolve` returns candidates with a score (1.0 for an exact alias, otherwise trigram similarity above `min_score`); picking between several is up to you. With `lang`, an exact alias in that language comes first. Accents are removed from Latin, Greek and Cyrillic letters only; in Devanagari and similar scripts the combining marks are vowel signs and stay.
 
 ## Links that change over time
 
@@ -40,7 +40,7 @@ await g.holders(org, ceo, date(2020, 1, 1))          # [Ann]
 await g.valid_at(org, ann, "holds_role", date(2021, 6, 1))   # []  (valid_to is exclusive)
 ```
 
-"Latest wins" is opt-in per relation through `exclusive`: `"dst"` keeps one open link per target (one holder per role), `"src"` one per source (one group per member). Other relations overlap freely. `neighbours(org, node, rels=None, depth=1, at=None)` returns edges within `depth` hops in either direction, nearest first, each edge once; `paths(org, a, b, max_hops=3)` returns the shortest routes without revisiting a node, so cycles end. Both run as recursive queries; keep `depth` and `max_hops` small (the read API caps depth at 3).
+"Latest wins" is opt-in per relation through `exclusive`: `"dst"` keeps one open link per target (one holder per role), `"src"` one per source (one group per member). A link added for an earlier date than one already there ends where the later one starts, so history can be loaded in any order, and a second link from the same day replaces the first. Other relations overlap freely. `neighbours(org, node, rels=None, depth=1, at=None)` returns edges within `depth` hops in either direction, nearest first, each edge once; `paths(org, a, b, max_hops=3)` returns the shortest routes without revisiting a node, so cycles end. Both run as recursive queries; keep `depth` and `max_hops` small (the read API caps depth at 3).
 
 ## Claims and stances
 
@@ -70,11 +70,11 @@ await sv.compare(org, "rent.city", [(date(2020, 1, 1), date(2020, 12, 31)), (dat
                  deflator_key="cpi")
 ```
 
-Posting the same period, estimate type and vintage again keeps the stored value; a revision is a new vintage. `compare` takes the last observation inside each period, and returns absolute change, percent change and compound annual growth (per year, using the period end dates) from the first period to the last. With `deflator_key` the values are first restated in the money of the first period.
+Posting the same period, estimate type and vintage again keeps the stored value; a revision is a new vintage. When two types share a vintage, `latest` takes the `actual`. `compare` takes the last observation inside each period, and returns absolute change, percent change and compound annual growth (per year, using the period end dates) from the first period to the last. With `deflator_key` the values are first restated in the money of the first period.
 
 ## On-demand enrichment
 
-An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_demand(session, org, node, enricher)` runs it once per node, enricher and version and returns `True` if it ran. The claim on the work is a unique row, so two workers never both run it; a run that raises is marked `failed` and runs again on the next call. Bump `version` when the logic changes.
+An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_demand(session, org, node, enricher)` runs it once per node, enricher and version and returns `True` if it ran. The claim on the work is a unique row, so two workers never both run it; a run that raises has its writes rolled back, is marked `failed` and runs again on the next call. Bump `version` when the logic changes.
 
 ## API
 
