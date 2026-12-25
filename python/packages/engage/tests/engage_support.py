@@ -6,7 +6,7 @@ TABLES = (
     "en_submissions, en_onboarding, en_badges, en_points, en_streaks, en_receipts, en_responses, en_polls, "
     "pl_eval_runs, pl_events, pl_steps, pl_prompt_active, pl_prompts, pl_runs, "
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, "
-    "cms_check_results, cms_variants, cms_items, cms_versions, flags, jobs, cron_jobs, audit_log, alembic_version"
+    "cms_check_results, cms_series_items, cms_series, cms_variants, cms_items, cms_versions, flags, jobs, cron_jobs, audit_log, alembic_version"
 )
 ORG = "pub1"
 APP_ROLE = "tsp_engage_app"  # an ordinary role, so row-level security binds
