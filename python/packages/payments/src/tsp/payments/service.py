@@ -31,6 +31,7 @@ from .providers import InvalidSignature, PaymentEvent, PaymentProvider, Provider
 log = logging.getLogger("tsp.payments")
 
 ENTITLED_STATUSES = {"active", "authenticated"}
+SETTLED_STATUSES = ("captured", "refunded", "partially_refunded")  # the money arrived
 
 
 class PaymentsError(Exception):
@@ -453,12 +454,30 @@ class Payments:
         if org_id is None:
             raise PaymentsError(f"cannot tell which organization event {ev.event_id} belongs to")
 
+        if t == "payment.linked":
+            await self._link(session, ev)
         if t.startswith("subscription."):
             await self._subscription_event(session, prov, ev, org_id)
         if t in ("payment.captured", "subscription.charged"):
             await self._captured(session, prov, ev, org_id)
         elif t == "payment.failed":
             await self._failed(session, prov, ev, org_id)
+
+    async def _link(self, session: AsyncSession, ev: PaymentEvent) -> None:
+        """Record which gateway payment settled an order, so that its refunds can be matched."""
+        pay = (
+            (
+                await session.execute(
+                    select(Payment)
+                    .where(Payment.provider_order_id == ev.order_id)
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if pay and not pay.provider_payment_id:
+            pay.provider_payment_id = ev.payment_id
 
     async def _subscription_event(
         self, session: AsyncSession, prov: PaymentProvider, ev: PaymentEvent, org_id: str
@@ -525,7 +544,7 @@ class Payments:
         self, session: AsyncSession, prov: PaymentProvider, ev: PaymentEvent, org_id: str
     ) -> None:
         pay = await self._payment_for(session, prov, ev, org_id)
-        if pay.status not in ("captured", "refunded", "partially_refunded", "failed"):
+        if pay.status not in (*SETTLED_STATUSES, "failed", "amount_mismatch"):
             pay.status, pay.failure_reason = "failed", ev.failure_reason
             if self.on_payment_failed:
                 try:
@@ -541,7 +560,9 @@ class Payments:
         if ev.payment_id:
             pay = (
                 await session.execute(
-                    select(Payment).where(Payment.provider_payment_id == ev.payment_id)
+                    select(Payment)
+                    .where(Payment.provider_payment_id == ev.payment_id)
+                    .with_for_update()
                 )
             ).scalar_one_or_none()
         if pay is None and ev.order_id:
@@ -563,8 +584,10 @@ class Payments:
                 plan_code=ev.notes.get("plan"),
             )
             session.add(pay)
-        pay.provider_payment_id = ev.payment_id or pay.provider_payment_id
-        pay.method = ev.method or pay.method
+        # A late event for another attempt on the same order must not replace the one that paid.
+        if pay.status not in SETTLED_STATUSES:
+            pay.provider_payment_id = ev.payment_id or pay.provider_payment_id
+            pay.method = ev.method or pay.method
         await session.flush()
         return pay
 
@@ -574,13 +597,33 @@ class Payments:
         if ev.amount is None:
             raise PaymentsError(f"captured event {ev.event_id} has no amount")
         pay = await self._payment_for(session, prov, ev, org_id)
-        if pay.status in ("captured", "refunded", "partially_refunded"):
+        if pay.status in SETTLED_STATUSES:
+            if (
+                ev.payment_id
+                and pay.provider_payment_id
+                and ev.payment_id != pay.provider_payment_id
+            ):
+                # The order was paid twice: a person must refund one of them at the gateway.
+                await record(
+                    session,
+                    "billing.extra_payment",
+                    actor=Actor(None, "system"),
+                    target=("payment", pay.id),
+                    provider_payment_id=ev.payment_id,
+                    amount=ev.amount,
+                )
             return  # payment.captured and subscription.charged both announce the same payment
-        if pay.amount and pay.status == "created" and pay.amount != ev.amount:
+        # Subscription renewals set their own amount; a checkout order must be paid as asked.
+        wrong_currency = (ev.currency or pay.currency).upper() != pay.currency.upper()
+        if (
+            ev.subscription_id is None
+            and pay.amount
+            and (pay.amount != ev.amount or wrong_currency)
+        ):
             # Money arrived but not what we asked for: do not grant anything; a person must look.
             pay.status, pay.failure_reason = (
                 "amount_mismatch",
-                f"expected {pay.amount}, received {ev.amount}",
+                f"expected {pay.amount} {pay.currency}, received {ev.amount} {ev.currency}",
             )
             await record(
                 session,
@@ -681,12 +724,17 @@ class Payments:
             raise PaymentsError(f"refund for unknown payment {ev.payment_id}")
         if ev.type == "refund.failed":
             return
+        amount = ev.amount or 0
+        if ev.refunded_total is not None:
+            amount = ev.refunded_total - pay.refunded_amount
+            if amount <= 0:
+                return  # already counted, or an older total arriving late
         fresh = await session.execute(
             insert(Refund)
             .values(
                 payment_id=pay.id,
                 provider_refund_id=ev.refund_id,
-                amount=ev.amount or 0,
+                amount=amount,
                 status="processed",
             )
             .on_conflict_do_nothing()
@@ -694,7 +742,7 @@ class Payments:
         )
         if fresh.first() is None:
             return
-        pay.refunded_amount += ev.amount or 0
+        pay.refunded_amount += amount
         pay.status = "refunded" if pay.refunded_amount >= pay.amount else "partially_refunded"
         plan = await session.get(Plan, pay.plan_code) if pay.plan_code else None
         if plan and plan.credits and pay.status == "refunded":
@@ -713,7 +761,7 @@ class Payments:
             "billing.refund_processed",
             actor=Actor(None, "system"),
             target=("payment", pay.id),
-            amount=ev.amount,
+            amount=amount,
             status=pay.status,
         )
         if self.invoicer:
@@ -722,10 +770,10 @@ class Payments:
                     select(Invoice).where(Invoice.payment_id == pay.id, Invoice.kind == "invoice")
                 )
             ).scalar_one_or_none()
-            if original and ev.amount:
+            if original and amount:
                 try:
                     async with session.begin_nested():
-                        await self.invoicer.issue_credit_note(session, original, ev.amount)
+                        await self.invoicer.issue_credit_note(session, original, amount)
                 except Exception:
                     log.exception("credit note failed for refund %s", ev.refund_id)
 
@@ -812,7 +860,8 @@ class Payments:
     ) -> Transfer:
         """Send part of a captured payment to a seller's linked account through the licensed gateway."""
         await rescope_all_orgs(session)
-        pay = await session.get(Payment, payment_id)
+        # Locked, so that two transfers started at once cannot both fit under the cap.
+        pay = await session.get(Payment, payment_id, with_for_update=True)
         if pay is None or pay.status != "captured":
             raise NotAllowed("only captured payments can be split")
         sent = int(

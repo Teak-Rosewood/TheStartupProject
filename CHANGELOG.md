@@ -14,6 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
   files, built by `scripts/sbom.py`.
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
+### Fixed
+- Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
+- Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
+- A payment event arriving late could replace the gateway payment id of a captured order, so its refunds could not be matched; an order paid twice is now written to the audit log. The amount and currency of a checkout order are checked even after a failed attempt, and two marketplace transfers started at once can no longer exceed the payment.
+
 ## 0.3.0 — 2026-12-23
 
 Upgrading from 0.2.0: see [docs/releases/0.3.0.md](docs/releases/0.3.0.md).

@@ -50,6 +50,15 @@ def _flatten(prefix: str, value: Any, out: dict[str, str]) -> None:
         out[prefix] = str(value).lower() if isinstance(value, bool) else str(value)
 
 
+def _subscription_details(invoice: Mapping[str, Any]) -> Mapping[str, Any]:
+    return (invoice.get("parent") or {}).get("subscription_details") or {}
+
+
+def _subscription_of(invoice: Mapping[str, Any]) -> str | None:
+    """Where an invoice names its subscription, before and after API version 2025-03-31."""
+    return invoice.get("subscription") or _subscription_details(invoice).get("subscription")
+
+
 class StripeProvider:
     name = "stripe"
 
@@ -206,7 +215,7 @@ class StripeProvider:
             notes=dict(obj.get("metadata") or {}),
         )
         if (
-            name == "checkout.session.completed"
+            name in ("checkout.session.completed", "checkout.session.async_payment_succeeded")
             and obj.get("mode") == "payment"
             and obj.get("payment_status") == "paid"
         ):
@@ -220,33 +229,44 @@ class StripeProvider:
                 (obj.get("currency") or "").upper(),
                 (obj.get("customer_details") or {}).get("email"),
             )
-        elif name == "invoice.paid":
-            line = ((obj.get("lines") or {}).get("data") or [{}])[0]
-            ev.type, ev.subscription_id, ev.payment_id = (
-                "subscription.charged",
-                obj.get("subscription"),
-                obj.get("payment_intent"),
-            )
-            ev.amount, ev.currency, ev.email = (
-                obj.get("amount_paid"),
-                (obj.get("currency") or "").upper(),
-                obj.get("customer_email"),
-            )
-            end = (line.get("period") or {}).get("end")
-            ev.period_end = datetime.fromtimestamp(end, tz=UTC) if end else None
-            ev.notes = {**dict(line.get("metadata") or {}), **ev.notes}
-            ev.status = "active"
-        elif name == "invoice.payment_failed":
-            ev.type, ev.subscription_id, ev.payment_id = (
+        elif name == "checkout.session.async_payment_failed" and obj.get("mode") == "payment":
+            ev.type, ev.payment_id, ev.order_id = (
                 "payment.failed",
-                obj.get("subscription"),
                 obj.get("payment_intent"),
+                obj.get("id"),
             )
             ev.amount, ev.currency, ev.failure_reason = (
-                obj.get("amount_due"),
+                obj.get("amount_total"),
                 (obj.get("currency") or "").upper(),
                 "payment failed",
             )
+        elif name in ("invoice.paid", "invoice.payment_failed") and _subscription_of(obj):
+            # The invoice id stands in for the order: from API version 2025-03-31 the invoice no
+            # longer names its payment, which arrives in invoice_payment.paid.
+            ev.order_id, ev.subscription_id, ev.payment_id = (
+                obj.get("id"),
+                _subscription_of(obj),
+                obj.get("payment_intent"),
+            )
+            ev.currency = (obj.get("currency") or "").upper()
+            line = ((obj.get("lines") or {}).get("data") or [{}])[0]
+            ev.notes = {
+                **dict(line.get("metadata") or {}),
+                **dict(_subscription_details(obj).get("metadata") or {}),
+                **ev.notes,
+            }
+            if name == "invoice.paid":
+                ev.type, ev.status = "subscription.charged", "active"
+                ev.amount, ev.email = obj.get("amount_paid"), obj.get("customer_email")
+                end = (line.get("period") or {}).get("end")
+                ev.period_end = datetime.fromtimestamp(end, tz=UTC) if end else None
+            else:
+                ev.type, ev.failure_reason = "payment.failed", "payment failed"
+                ev.amount = obj.get("amount_due")
+        elif name == "invoice_payment.paid":
+            intent = (obj.get("payment") or {}).get("payment_intent")
+            if intent and obj.get("invoice"):
+                ev.type, ev.order_id, ev.payment_id = "payment.linked", obj["invoice"], intent
         elif name in ("customer.subscription.updated", "customer.subscription.deleted"):
             status = (
                 "cancelled"
@@ -261,16 +281,18 @@ class StripeProvider:
                 "paused": "subscription.paused",
             }.get(status, "subscription.updated")
             ev.subscription_id, ev.status = obj.get("id"), status
-            end = obj.get("current_period_end")
+            items = (obj.get("items") or {}).get("data") or [{}]
+            end = obj.get("current_period_end") or items[0].get("current_period_end")
             ev.period_end = datetime.fromtimestamp(end, tz=UTC) if end else None
         elif name == "charge.refunded":
-            ev.type, ev.payment_id, ev.amount = (
+            # amount_refunded is the total refunded on the charge so far, not this refund.
+            total = obj.get("amount_refunded") or 0
+            ev.type, ev.payment_id, ev.refunded_total = (
                 "refund.processed",
                 obj.get("payment_intent"),
-                obj.get("amount_refunded"),
+                total,
             )
-            refunds = (obj.get("refunds") or {}).get("data") or [{}]
-            ev.refund_id = refunds[0].get("id") or f"{obj.get('id')}:{obj.get('amount_refunded')}"
+            ev.refund_id = f"{obj.get('id')}:{total}"
             ev.currency = (obj.get("currency") or "").upper()
         return [ev]
 
