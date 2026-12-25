@@ -14,6 +14,7 @@ from tsp.payments import (
     Invoice,
     NotAllowed,
     Payment,
+    ProviderError,
     Refund,
     Subscription,
     Transfer,
@@ -573,3 +574,80 @@ async def test_entitlements_give_the_caller_back_its_scope(db, pay):
         assert await pay.credit_balance(s, "org1") == 0
         org = (await s.execute(text("SELECT current_setting('app.org_id', true)"))).scalar_one()
         assert org == "org2"
+
+
+async def test_closing_an_organization_cancels_what_would_still_charge_it(db, pay, gateway):
+    async with staff(db) as s:
+        await pay.sync_plans(s, PLANS)
+        for org, sid, status in [
+            ("o1", "sub_live", "active"),
+            ("o1", "sub_halted", "halted"),
+            ("o1", "sub_new", "created"),
+            ("o1", "sub_old", "cancelled"),
+            ("o2", "sub_other", "active"),
+        ]:
+            s.add(
+                Subscription(
+                    org_id=org,
+                    plan_code="pro_monthly",
+                    provider="razorpay",
+                    provider_subscription_id=sid,
+                    status=status,
+                )
+            )
+    async with db.session() as s:
+        await scope_org(s, "o2")
+        await pay.close_org(s, "o1", "u1")
+        # the caller's own scope is put back
+        assert (await s.execute(select(Subscription.org_id))).scalars().all() == ["o2"]
+    cancels = [(path, body) for _, path, body in gateway.calls if path.endswith("/cancel")]
+    assert sorted(cancels) == [
+        ("/v1/subscriptions/sub_halted/cancel", {"cancel_at_cycle_end": 0}),
+        ("/v1/subscriptions/sub_live/cancel", {"cancel_at_cycle_end": 0}),
+    ]
+    async with staff(db) as s:
+        rows = await s.execute(select(Subscription.provider_subscription_id, Subscription.status))
+        assert dict(rows.tuples().all()) == {
+            "sub_live": "cancelled",
+            "sub_halted": "cancelled",
+            "sub_new": "created",
+            "sub_old": "cancelled",
+            "sub_other": "active",
+        }
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "ended"),
+    [
+        (400, "Subscription is not cancellable in cancelled status.", True),
+        (404, "No such subscription: 'sub_x'", True),
+        (401, "Authentication failed", False),
+        (500, "server error", False),
+    ],
+)
+async def test_closing_again_accepts_only_an_already_ended_subscription(
+    db, pay, gateway, status, message, ended
+):
+    async with staff(db) as s:
+        await pay.sync_plans(s, PLANS)
+        s.add(
+            Subscription(
+                org_id="o1",
+                plan_code="pro_monthly",
+                provider="razorpay",
+                provider_subscription_id="sub_x",
+                status="active",
+            )
+        )
+
+    async def refuse(subscription_id, *, at_cycle_end=True):
+        raise ProviderError(message, status)
+
+    pay.provider("razorpay").cancel_subscription = refuse
+    if ended:
+        async with db.session() as s:
+            await pay.close_org(s, "o1", "u1")
+    else:
+        with pytest.raises(ProviderError):
+            async with db.session() as s:
+                await pay.close_org(s, "o1", "u1")

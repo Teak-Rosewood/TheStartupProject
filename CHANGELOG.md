@@ -16,6 +16,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Deleting an account that has no email address no longer fails every time (#220).
+- Deleting an account now cancels the subscription of an organization that goes with it; before, the gateway kept charging (#219). Check your gateway for subscriptions of already deleted accounts.
 - A reader take sent twice at once is refused instead of failing with a server error (#218).
 - The API and worker refuse to start with `SES_FROM` set and no `NOTIFY_SECRET` (#217); they signed email links with a public development value. A deployment run by hand must set it. The cloud stack already does.
 - The landing site counts one page view per page load, also when cookies are accepted again (#216).

@@ -90,7 +90,10 @@ class _Compliance(Protocol):
 
 class Accounts:
     """``invite_hook(session, invite, token, org)`` and ``user_created_hook(session, user)`` let the app send
-    email without this module knowing about it. Hooks are best effort: a failure is logged, never raised."""
+    email without this module knowing about it. Those two are best effort: a failure is logged, never raised.
+
+    ``org_closed_hook(session, org_id, sub)`` is not: it stops what an organization closing with its only
+    member would go on costing (a subscription), so a failure there fails the deletion, to be retried."""
 
     def __init__(
         self,
@@ -99,6 +102,7 @@ class Accounts:
         touch_interval: timedelta = timedelta(minutes=5),
         invite_hook: Callable[[AsyncSession, Invite, str, Org], Awaitable[None]] | None = None,
         user_created_hook: Callable[[AsyncSession, User], Awaitable[None]] | None = None,
+        org_closed_hook: Callable[[AsyncSession, str, str], Awaitable[None]] | None = None,
         invites_per_day: int | None = 50,
     ):
         """``invites_per_day`` caps the invites one organization creates in any 24 hours, since
@@ -110,6 +114,7 @@ class Accounts:
         self.touch_interval = touch_interval
         self.invite_hook = invite_hook
         self.user_created_hook = user_created_hook
+        self.org_closed_hook = org_closed_hook
 
     @staticmethod
     async def _hook(
@@ -663,6 +668,7 @@ class Accounts:
 
     async def _erase(self, session: AsyncSession, sub: str) -> None:
         await rescope_all_orgs(session)
+        closed: list[str] = []
         for org, _ in await self.list_orgs(session, sub):
             await self._lock_owners(session, org.id)
             m = await self.membership(session, org.id, sub)
@@ -686,9 +692,15 @@ class Accounts:
                 await session.execute(
                     update(ApiKey).where(ApiKey.org_id == org.id).values(revoked_at=_now())
                 )
+                closed.append(org.id)
+        # After the ownership checks, so a refused deletion changes nothing outside the database.
+        if self.org_closed_hook:
+            for org_id in closed:
+                await self.org_closed_hook(session, org_id, sub)
         user = await session.get(User, sub)
         if user is not None:
-            await session.execute(delete(Invite).where(Invite.email == (user.email or "\0")))
+            if user.email:
+                await session.execute(delete(Invite).where(Invite.email == user.email))
             await session.execute(delete(Membership).where(Membership.user_sub == sub))
 
     async def _erase_profile(self, session: AsyncSession, sub: str) -> None:

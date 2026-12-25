@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -31,7 +32,18 @@ from .providers import InvalidSignature, PaymentEvent, PaymentProvider, Provider
 log = logging.getLogger("tsp.payments")
 
 ENTITLED_STATUSES = {"active", "authenticated"}
+# Subscriptions a gateway goes on charging until it is told to stop.
+BILLING_STATUSES = ("active", "authenticated", "pending", "halted", "paused")
 SETTLED_STATUSES = ("captured", "refunded", "partially_refunded")  # the money arrived
+
+
+def _already_ended(e: ProviderError) -> bool:
+    """A cancel refused because there is nothing left to cancel (Stripe: 404, Razorpay: 400)."""
+    return e.status == 404 or (
+        e.status == 400
+        and re.search(r"(cancelled|completed|expired) status|already cancell?ed", str(e), re.I)
+        is not None
+    )
 
 
 class PaymentsError(Exception):
@@ -267,6 +279,39 @@ class Payments:
         )
         session.add(Customer(org_id=org_id, provider=prov.name, provider_customer_id=pid))
         return pid
+
+    async def close_org(self, session: AsyncSession, org_id: str, actor_sub: str) -> None:
+        """Cancel, at once, whatever would still charge an organization that is being closed.
+        Safe to run again: a gateway saying the subscription has already ended counts as done."""
+        async with org_scope(session, org_id):
+            subs = (
+                (
+                    await session.execute(
+                        select(Subscription).where(
+                            Subscription.org_id == org_id,
+                            Subscription.status.in_(BILLING_STATUSES),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for sub in subs:
+                try:
+                    await self.provider(sub.provider).cancel_subscription(
+                        sub.provider_subscription_id, at_cycle_end=False
+                    )
+                except ProviderError as e:
+                    if not _already_ended(e):
+                        raise
+                sub.status, sub.updated_at = "cancelled", _now()
+                await record(
+                    session,
+                    "billing.cancel_requested",
+                    actor=Actor(actor_sub),
+                    target=("org", org_id),
+                    at_cycle_end=False,
+                )
 
     async def cancel(
         self,

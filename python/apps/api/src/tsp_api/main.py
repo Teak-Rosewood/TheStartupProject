@@ -593,6 +593,8 @@ def build_app(
     accounts.register_with_compliance(compliance)
     webhooks.on_disabled = webhook_disabled_notice(accounts, notify_user)
     payments = build_payments(on_receipt=hooks.receipt, on_payment_failed=hooks.payment_failed)
+    if payments:  # an account deletion that closes an organization also stops its billing
+        accounts.org_closed_hook = payments.close_org
     llm = build_llm()
     registry = build_registry(notifier, compliance=compliance, payments=payments)
     if llm is not None:

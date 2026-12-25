@@ -342,6 +342,38 @@ async def test_cannot_delete_a_sole_owner_who_still_has_a_team(db, acc):
             await registry.erasers["accounts"](s, A)
 
 
+async def test_deleting_an_account_reports_each_organization_that_closes_with_it(db):
+    closed, fail = [], False
+
+    async def close(session, org_id, sub):
+        if fail:
+            raise RuntimeError("gateway down")
+        closed.append((org_id, sub))
+
+    acc = Accounts(org_closed_hook=close)
+    registry = SimpleNamespace(erasers={})
+    registry.register_exporter = lambda n, f: None
+    registry.register_eraser = lambda n, f, **_: registry.erasers.__setitem__(n, f)
+    registry.register_evidence = lambda n, f: None
+    acc.register_with_compliance(registry)
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B, "b@example.com")
+        shared = await acc.create_org(s, B, "Shared")
+        _, tok = await acc.invite(s, shared.id, B, "a@example.com")
+        own = [(await acc.create_org(s, A, "Solo")).id]
+    async with db.session() as s:
+        await acc.accept_invite(s, tok, A, "a@example.com")
+    fail = True
+    with pytest.raises(RuntimeError):
+        async with db.session() as s:
+            await registry.erasers["accounts"](s, A)
+    fail = False
+    async with db.session() as s:
+        await registry.erasers["accounts"](s, A)
+    assert closed == [(org_id, A) for org_id in own]  # not the one with another member
+
+
 async def test_memberships_invites_and_keys_are_isolated_by_organization(db):
     acc = Accounts()
     async with db.session() as s:
