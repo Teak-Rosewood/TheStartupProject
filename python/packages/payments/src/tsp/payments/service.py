@@ -287,6 +287,12 @@ class Payments:
         session.add(Customer(org_id=org_id, provider=prov.name, provider_customer_id=pid))
         return pid
 
+    async def seat_limit(self, session: AsyncSession, org_id: str) -> int | None:
+        """The most members the organization's current plan allows: ``features["seats"]``, with no
+        limit when the plan names none. Pass it as ``Accounts(seat_limit_hook=...)``."""
+        seats = (await self.entitlements(session, org_id)).features.get("seats")
+        return int(seats) if isinstance(seats, int | float | str) and str(seats).isdigit() else None
+
     async def close_org(self, session: AsyncSession, org_id: str, actor_sub: str) -> None:
         """Cancel, at once, whatever would still charge an organization that is being closed.
         Safe to run again: a gateway saying the subscription has already ended counts as done."""

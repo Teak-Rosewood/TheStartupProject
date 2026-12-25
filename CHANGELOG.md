@@ -15,6 +15,7 @@ Upgrading from 0.3.0:
 
 ### Added
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
+- Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
 - Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
 - `@tsp/api-client` and `@tsp/reader` can be installed in a product from a release: the release workflow attaches a tarball of each, compiled with type declarations, at the kit's version. Neither is published to npm. Relative imports in their sources now end in `.js`, so a bundler that compiles the sources itself has to resolve `./x.js` to `x.ts` (Vite and Vitest do).

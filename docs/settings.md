@@ -49,6 +49,7 @@ See [accounts and staff console](modules/accounts-admin.md) and [auth on AWS](aw
 | `ADMIN_ISSUER`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_DOMAIN`, `ADMIN_EXTERNAL_URL` | none | The staff console's sign-in. The console is off unless all five are set. |
 | `ADMIN_ALLOWED_CIDRS` | anywhere | Comma separated networks allowed to open the staff console. |
 | `INVITES_PER_DAY` | `50` | Invites one organization may create in 24 hours; `0` for no cap. |
+| `ENFORCE_SEATS` | off | `1` to refuse invites and joins past the current plan's `seats` feature (402 `seat_limit`). |
 
 ## Email, push and notices
 
