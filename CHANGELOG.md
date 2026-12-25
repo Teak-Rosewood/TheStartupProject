@@ -53,6 +53,7 @@ Upgrading from 0.3.0:
 - Engage: hourly poll snapshots and a public chart-data route (`GET /public/engage/polls/{id}/history`, `engage_0004`, job `engage.snapshot_polls`).
 - `tsp-vector eval`: nDCG, per-tag scores, passage-level labels (`expected_text`), several expected documents and `--show-misses`.
 - A test checks that every `from tsp.<module> import ...` line and every `tsp.module.Name` in the docs and package READMEs names something that exists (`python/examples/tests/test_docs_name_real_symbols.py`).
+- `scripts/release_notes.py <since>` drafts release notes from the pull requests merged since a tag; tested on a fixture history.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

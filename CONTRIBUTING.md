@@ -21,6 +21,7 @@ Tests that need a service skip themselves when it is not running, but CI runs al
 - Money is integer minor units plus a currency code. Timestamps are UTC.
 - A security-relevant or architectural decision gets a short record in `docs/adr/`.
 - Commit messages: imperative mood, one logical change each. Update `CHANGELOG.md` under "Unreleased".
+- Before a release, `python3 scripts/release_notes.py <previous tag>` lists the pull requests merged since, grouped by their `Group:` title prefix, as a draft for `CHANGELOG.md` and `docs/releases/X.Y.Z.md`.
 - Infrastructure changes must pass cdk-nag; every acknowledged finding needs a written reason in `tsp/infra/nag.py`.
 
 ## Reporting bugs
