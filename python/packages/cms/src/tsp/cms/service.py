@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import logging
@@ -464,6 +465,37 @@ class CmsService:
             item.state, item.publish_at = "draft", None  # approval covered the old content
             self._drop_pending_correction(item)  # and the note described it
         await self.s.flush()
+        return v
+
+    async def restore_version(
+        self, org_id: str, item_id: uuid.UUID, version_id: uuid.UUID, actor: Actor
+    ) -> Version:
+        """Copy an older version into a new draft version in its language. History is never
+        rewritten: the old version stays, the new one says where it came from, and the item goes
+        back to draft if it was in review, approved or scheduled (as for any new version). What is
+        published stays published until the new version is. A copy keeps the old version's author
+        kind, so restoring an AI-written text keeps its disclosure duty."""
+        old = await self.version(org_id, item_id, version_id)
+        v = await self.save_version(
+            org_id,
+            item_id,
+            old.lang,
+            title=old.title,
+            body=copy.deepcopy(old.body),
+            author_kind=old.author_kind,
+            created_by=actor.sub,
+            summary=old.summary,
+            disclosures=copy.deepcopy(old.disclosures),
+            ai_run_id=old.ai_run_id,
+            change_note=f"Restored version {old.number}",
+        )
+        await self._audit(
+            await self.get(org_id, item_id),
+            "restore",
+            actor,
+            restored=old.number,
+            version=v.number,
+        )
         return v
 
     async def mark_variant_ready(

@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 164 routes, 206 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -23,7 +23,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (33)
+- [/api/cms](#apicms) (34)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (16)
 - [/api/events](#apievents) (2)
@@ -89,6 +89,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items/{item_id}/variants/{lang}/translate](#post-apicmsitemsitem_idvariantslangtranslate)
 - [POST /api/cms/items/{item_id}/versions](#post-apicmsitemsitem_idversions)
 - [GET /api/cms/items/{item_id}/versions/{version_id}](#get-apicmsitemsitem_idversionsversion_id)
+- [POST /api/cms/items/{item_id}/versions/{version_id}/restore](#post-apicmsitemsitem_idversionsversion_idrestore)
 - [GET /api/cms/windows](#get-apicmswindows)
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
@@ -576,6 +577,23 @@ Request body (required): `application/json`: [VersionBody](#versionbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [VersionOut](#versionout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/items/{item_id}/versions/{version_id}/restore
+
+**Restore**
+
+Copy an older version into a new draft version; nothing is overwritten.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `version_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [VersionRef](#versionref) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/windows

@@ -558,6 +558,19 @@ def build_router(
         )
         return VersionRef(id=str(v.id), number=v.number)
 
+    @r.post("/items/{item_id}/versions/{version_id}/restore", status_code=201)
+    async def restore(
+        item_id: uuid.UUID,
+        version_id: uuid.UUID,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionRef:
+        """Copy an older version into a new draft version; nothing is overwritten."""
+        v = await call(
+            service_factory(s).restore_version(p.org_id, item_id, version_id, need(p, "editor"))
+        )
+        return VersionRef(id=str(v.id), number=v.number)
+
     @r.post("/items/{item_id}/submit")
     async def submit(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
