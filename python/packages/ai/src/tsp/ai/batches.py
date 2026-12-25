@@ -62,7 +62,10 @@ def parse_result(line: dict[str, Any], provider: AnthropicProvider) -> BatchResu
             routed_via=f"anthropic/{msg.get('model', '')}",
             choices=[
                 Choice(
-                    message=ChoiceMessage(content=data["choices"][0]["message"]["content"]),
+                    message=ChoiceMessage(
+                        content=data["choices"][0]["message"].get("content"),
+                        tool_calls=data["choices"][0]["message"].get("tool_calls"),
+                    ),
                     finish_reason=data["choices"][0].get("finish_reason"),
                 )
             ],
