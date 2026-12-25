@@ -16,7 +16,7 @@ BASE_URL = os.environ.get(
 # A database of its own: other suites drop shared tables while they run.
 URL = BASE_URL.rsplit("/", 1)[0] + "/tsp_pipeline_test"
 TABLES = (
-    "pl_eval_runs, pl_events, pl_steps, pl_prompt_active, pl_prompts, pl_runs, jobs, cron_jobs, flags, flag_exposures, "
+    "pl_eval_runs, pl_events, pl_steps, pl_prompt_active, pl_prompts, pl_runs, jobs, cron_jobs, flags, flag_exposures, flag_schedules, "
     "audit_log, alembic_version"
 )
 APP_ROLE = "tsp_pipeline_app"  # an ordinary role, so row-level security binds

@@ -30,7 +30,7 @@ TABLES = (
 
 
     "credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, transfers, refunds, payments, subscriptions, "
-    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, flag_exposures, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, evidence, audit_log, alembic_version"
+    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, flag_exposures, flag_schedules, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, evidence, audit_log, alembic_version"
 )
 MODULES = [
     "tsp.audit",

@@ -3,11 +3,31 @@
 from pathlib import Path
 
 from .api import build_router, require_enabled, require_not_killed
-from .models import Flag, FlagExposure
-from .service import FlagContext, Flags, FlagUpdate, bucket
+from .models import Flag, FlagExposure, FlagSchedule
+from .service import (
+    FlagChange,
+    FlagContext,
+    Flags,
+    FlagUpdate,
+    apply_due,
+    bucket,
+    cancel_scheduled,
+    history,
+    pending_schedules,
+    register_scheduled_flips,
+    schedule_change,
+)
 
 __all__ = [
     "Flag",
+    "FlagChange",
+    "FlagSchedule",
+    "apply_due",
+    "cancel_scheduled",
+    "history",
+    "pending_schedules",
+    "register_scheduled_flips",
+    "schedule_change",
     "FlagExposure",
     "FlagContext",
     "FlagUpdate",

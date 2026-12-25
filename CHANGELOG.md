@@ -64,6 +64,7 @@ Upgrading from 0.3.0:
 - Engage: reader reactions to stories (one per reader, `PUT /engage/reactions/{item_id}`, public counts, rate limit `ENGAGE_REACTIONS_PER_MINUTE`, migration `engage_0004b`).
 - `tsp.crawl`: per-site extraction rules (`SiteRules`, XPath and a CSS subset, TOML file) for pages the general extractor gets wrong.
 - `tsp.crawl`: tables of converted PDFs as structured rows (`Page.tables`, `markdown_tables`, `Table.records`).
+- Flags: change history and scheduled changes (`tsp.flags.history`, `schedule_change`, `apply_due`; migration `flags_0003`).
 - Flags: exposure log for partial rollouts (`Flags.flush_exposures`, `exposure_summary`; migration `flags_0002`).
 - `tsp.crawl`: OCR path for scanned PDFs (`PdfFetcher(ocr=...)`, text-density detector, `FakeOcr`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
