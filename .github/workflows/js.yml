@@ -1,9 +1,9 @@
 name: js
 on:
   push:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", "scripts/sbom.py", ".github/workflows/js.yml", ".github/workflows/release.yml"]
   pull_request:
-    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", ".github/workflows/js.yml", ".github/workflows/release.yml"]
+    paths: ["js/**", "docs/legal/**", "python/apps/api/plans.toml", "VERSION", "scripts/sbom.py", ".github/workflows/js.yml", ".github/workflows/release.yml"]
 
 jobs:
   landing:
@@ -77,3 +77,6 @@ jobs:
         working-directory: js
       - name: the release tarballs install into a new project, type-check and run
         run: node js/scripts/check-pack.mjs
+      - uses: astral-sh/setup-uv@v7
+      - name: the release's bills of materials build from the lock files
+        run: python3 scripts/sbom.py "$RUNNER_TEMP/sbom"

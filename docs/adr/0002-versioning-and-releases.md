@@ -16,7 +16,8 @@ maintains.
   copied into each `pyproject.toml` by `scripts/version.py set X.Y.Z` (CI runs
   `scripts/version.py check`). The JS packages in the repository are private and keep their own versions. `@tsp/api-client` and `@tsp/reader` are also packed at the kit's version and attached to each release (changed December 2026, from 0.4.0; see [js/README.md](../../js/README.md#using-api-client-and-reader-in-a-product)).
 - A release is a Git tag `vX.Y.Z` on `master`. The `release` workflow runs the full gate, builds a
-  wheel for every package and a tarball for each released JS package, and creates a GitHub release, or adds the files to one already published from GitHub's release page. Its notes come from
+  wheel for every package, a tarball for each released JS package and a CycloneDX list of each
+  lock file's packages (`scripts/sbom.py`), and creates a GitHub release, or adds the files to one already published from GitHub's release page. Its notes come from
   `docs/releases/X.Y.Z.md` when that file exists, and otherwise from the matching `CHANGELOG.md`
   section. With the `RELEASE_TOKEN` secret set, the release is published under the maintainer's
   account. Nothing is published to PyPI yet.
