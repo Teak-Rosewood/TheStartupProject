@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -14,3 +15,6 @@ class VectorConfig:
     embed_batch: int = 96
     candidates: int = 4  # each ranking contributes k * candidates hits to the fusion
     max_document_bytes: int = 20 * 1024 * 1024
+    retention_days: Mapping[str, int] = field(
+        default_factory=dict
+    )  # collection name -> days to keep

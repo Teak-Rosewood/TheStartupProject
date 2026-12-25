@@ -8,6 +8,7 @@ import asyncio
 import json
 import os
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from .config import VectorConfig
 from .evaluate import Scores, evaluate
 from .extract import UnsupportedDocument, extract
 from .pg import PgVectorStore
+from .retention import apply_retention, delete_matching
 from .service import VectorService, ai_embedder
 
 ACTOR = Actor(None, "cli")
@@ -93,6 +95,45 @@ async def run(args: argparse.Namespace) -> int:
                 col = await svc.collection(s, args.org, args.collection)
             await svc.reembed(col.id, args.model)
             print(f"{args.collection} now uses {args.model}")
+        elif args.cmd in ("delete", "retention"):
+            actor = Actor(args.by, "operator")
+            async with svc._session() as s:
+                if args.cmd == "retention":
+                    done = await apply_retention(
+                        svc,
+                        s,
+                        args.org,
+                        args.collection,
+                        days=args.days,
+                        actor=actor,
+                        dry_run=not args.apply,
+                    )
+                    if done is None:
+                        sys.exit("give --days (no retention is configured)")
+                else:
+                    meta = dict(kv.split("=", 1) for kv in args.meta)
+                    cutoff = (
+                        datetime.now(UTC) - timedelta(days=args.older_than_days)
+                        if args.older_than_days
+                        else None
+                    )
+                    done = await delete_matching(
+                        svc,
+                        s,
+                        args.org,
+                        args.collection,
+                        meta=meta or None,
+                        older_than=cutoff,
+                        status=args.status,
+                        actor=actor,
+                        reason=args.reason,
+                        dry_run=not args.apply,
+                        max_documents=args.max_documents,
+                    )
+            verb = "deleted" if args.apply else "would delete"
+            print(f"{verb} {done.deleted if args.apply else done.matched} documents")
+            for doc_id in done.document_ids:
+                print(f"  {doc_id}")
         elif args.cmd == "eval":
             questions = json.loads(Path(args.questions).read_text())
 
@@ -134,6 +175,17 @@ def main(argv: list[str] | None = None) -> None:
     common(
         sub.add_parser("reembed", help="switch a collection to another embedding model")
     ).add_argument("--model", required=True)
+    d = common(sub.add_parser("delete", help="delete documents by filter (dry run unless --apply)"))
+    d.add_argument("--meta", action="append", default=[], metavar="KEY=VALUE")
+    d.add_argument("--older-than-days", type=int)
+    d.add_argument("--status")
+    d.add_argument("--reason", required=True, help="goes in the audit log")
+    d.add_argument("--max-documents", type=int, default=1000)
+    rt = common(sub.add_parser("retention", help="delete documents past the retention period"))
+    rt.add_argument("--days", type=int, help="overrides the configured retention")
+    for sp in (d, rt):
+        sp.add_argument("--by", default="cli", help="who, for the audit log")
+        sp.add_argument("--apply", action="store_true")
     e = common(sub.add_parser("eval", help="recall@k and MRR over labelled questions"))
     e.add_argument("--questions", required=True)
     e.add_argument("-k", type=int, default=5)

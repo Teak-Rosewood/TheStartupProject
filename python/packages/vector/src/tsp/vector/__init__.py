@@ -13,6 +13,7 @@ from .lang import HINDI_STOPWORDS, detect_lang, hindi_query_text, normalize_deva
 from .metrics import SearchMetrics, ingest_stats, register_metrics_job
 from .models import Collection, Document
 from .pg import PgVectorStore
+from .retention import Deletion, apply_retention, delete_matching
 from .s3 import S3VectorStore
 from .search import hybrid_search, rrf
 from .service import (
@@ -28,6 +29,9 @@ from .service import (
 from .store import Hit, VectorItem, VectorStore
 
 __all__ = [
+    "Deletion",
+    "apply_retention",
+    "delete_matching",
     "SearchMetrics",
     "ingest_stats",
     "register_metrics_job",
