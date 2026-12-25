@@ -10,6 +10,9 @@ A series (`cms_series`, migration `cms_0007`) is an ordered group of stories, su
 ## Editorial calendar
 
 `tsp.cms.calendar` (`calendar_entries`, `set_assignee`, `to_csv`, `to_ics`, `build_calendar_router`) lists the organization's stories by date for the editors. A story sits at its scheduled time, else when it was published, else when it was created, so drafts show too. `GET /cms/calendar?start=&end=` (timezone-aware times, at most a year apart; repeat `state`; `assignee=` narrows) returns the entries, earliest first (at most 1000); `/cms/calendar.csv` and `/cms/calendar.ics` are the same list as a spreadsheet (cells that start with `=`, `+`, `-` or `@` are quoted so a spreadsheet does not run them) and an iCalendar file with one 30-minute event per story. `PUT /cms/items/{id}/assignee` (editor role) sets or clears who is responsible, kept in the item's `attrs` and audited as `cms.item.assign`. Editors and reviewers read; the sample API mounts the routes. Items now take `created_at` from the service clock.
+## Embargo
+
+`set_embargo(org, item_id, until, actor)` hides a story from readers until a time (`until` is timezone-aware; `None` lifts it; audited as `cms.item.embargo`). It is stored in the item's `attrs["embargo_until"]`, so there is no migration. The public list, story page, related stories, RSS feed and the corrections log leave an embargoed story out, and so do the worker's site files, share cards and newsletter; the editor API still shows it (`ItemOut.embargo_until`). The embargo ends by itself when its time passes. `PUT /cms/items/{id}/embargo` (reviewer role) sets or clears it. Code that lists published stories itself should add `tsp.cms.not_embargoed(now)` to its query.
 
 ## Items, versions, variants
 

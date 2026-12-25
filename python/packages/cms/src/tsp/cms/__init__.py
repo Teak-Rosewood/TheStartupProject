@@ -38,6 +38,7 @@ from .checks import (
 from .complaints import ComplaintsConfig, ComplaintsDesk, Level
 from .complaints_api import build_complaints_router, build_intake_router
 from .compliance import register_complaints_with_compliance
+from .embargo import is_embargoed, not_embargoed
 from .jobs import register_jobs
 from .lifecycle import LifecycleConfig, is_refreshable
 from .models import (
@@ -75,6 +76,10 @@ __all__ = [
     "set_assignee",
     "to_csv",
     "to_ics",
+
+
+    "is_embargoed",
+    "not_embargoed",
     "Translator",
     "Complaint",
     "ComplaintEvent",

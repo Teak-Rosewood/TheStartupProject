@@ -4,6 +4,7 @@ TheStartupProject sample API 0.3.0: 165 routes, 206 schemas.
 TheStartupProject sample API 0.3.0: 164 routes, 206 schemas.
 TheStartupProject sample API 0.3.0: 164 routes, 207 schemas.
 TheStartupProject sample API 0.3.0: 167 routes, 210 schemas.
+TheStartupProject sample API 0.3.0: 164 routes, 207 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -85,6 +86,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items/{item_id}/approve](#post-apicmsitemsitem_idapprove)
 - [PUT /api/cms/items/{item_id}/assignee](#put-apicmsitemsitem_idassignee)
 - [GET /api/cms/items/{item_id}/diff](#get-apicmsitemsitem_iddiff)
+- [PUT /api/cms/items/{item_id}/embargo](#put-apicmsitemsitem_idembargo)
 - [POST /api/cms/items/{item_id}/notes](#post-apicmsitemsitem_idnotes)
 - [POST /api/cms/items/{item_id}/publish](#post-apicmsitemsitem_idpublish)
 - [POST /api/cms/items/{item_id}/request-changes](#post-apicmsitemsitem_idrequest-changes)
@@ -424,6 +426,24 @@ Compare two versions of the item, block by block.
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [VersionDiff](#versiondiff) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/items/{item_id}/embargo
+
+**Embargo**
+
+Keep a story from readers (lists, pages, feeds) until a time; reviewers only.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [EmbargoBody](#embargobody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ItemOut](#itemout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### POST /api/cms/items/{item_id}/notes
@@ -3186,6 +3206,12 @@ Required when the item is already published: what changed, for readers.
 | `lang` | string or null | no | Language chosen for marketing mail |
 | `marketing` | boolean | yes |  |
 
+### EmbargoBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `until` | string (date-time) or null | no | timezone-aware time to show the story from; empty lifts it |
+
 ### EmbeddingData
 
 | Field | Type | Required | Notes |
@@ -3465,6 +3491,7 @@ Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``re
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |
@@ -3495,6 +3522,7 @@ An item as the editor API returns it.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |
@@ -3522,6 +3550,7 @@ A row of the items list: the item plus its current version's title and when it w
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |

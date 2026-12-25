@@ -452,3 +452,19 @@ async def test_weekly_digest_uses_the_language_a_reader_chose(parts, db):
     async with db.session() as s:
         counts = await parts.site.send_weekly_digest(s)
     assert counts == {"hi": 1, "en": 2}
+
+
+async def test_an_embargoed_story_is_left_out_of_the_site_files(db):
+    from datetime import timedelta
+
+    from tsp_worker.content import published_items
+
+    async with db.session() as s:
+        await publish(s, "open", "Open story")
+        held = await publish(s, "held", "Held story")
+        await CmsService(s).set_embargo(ORG, held.id, datetime.now(UTC) + timedelta(days=1), BO)
+    async with db.session() as s:
+        assert [i.slug for i in await published_items(s, ORG)] == ["open"]
+        await CmsService(s).set_embargo(ORG, held.id, None, BO)
+    async with db.session() as s:
+        assert {i.slug for i in await published_items(s, ORG)} == {"open", "held"}

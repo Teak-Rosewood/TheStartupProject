@@ -2045,6 +2045,25 @@
         "title": "EmailPreferencesOut",
         "type": "object"
       },
+      "EmbargoBody": {
+        "properties": {
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "timezone-aware time to show the story from; empty lifts it",
+            "title": "Until"
+          }
+        },
+        "title": "EmbargoBody",
+        "type": "object"
+      },
       "EmbeddingData": {
         "properties": {
           "embedding": {
@@ -3105,6 +3124,19 @@
             ],
             "title": "Current Version Id"
           },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
+          },
           "frozen_at": {
             "anyOf": [
               {
@@ -3269,6 +3301,19 @@
             ],
             "title": "Current Version Id"
           },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
+          },
           "frozen_at": {
             "anyOf": [
               {
@@ -3411,6 +3456,19 @@
               }
             ],
             "title": "Current Version Id"
+          },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
           },
           "frozen_at": {
             "anyOf": [
@@ -8998,6 +9056,73 @@
           }
         },
         "summary": "Diff"
+      }
+    },
+    "/api/cms/items/{item_id}/embargo": {
+      "put": {
+        "description": "Keep a story from readers (lists, pages, feeds) until a time; reviewers only.",
+        "operationId": "embargo_api_cms_items__item_id__embargo_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbargoBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Embargo"
       }
     },
     "/api/cms/items/{item_id}/notes": {

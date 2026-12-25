@@ -357,6 +357,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cms/items/{item_id}/embargo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Embargo
+         * @description Keep a story from readers (lists, pages, feeds) until a time; reviewers only.
+         */
+        put: operations["embargo_api_cms_items__item_id__embargo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cms/items/{item_id}/notes": {
         parameters: {
             query?: never;
@@ -3343,6 +3363,14 @@ export interface components {
             /** Marketing */
             marketing: boolean;
         };
+        /** EmbargoBody */
+        EmbargoBody: {
+            /**
+             * Until
+             * @description timezone-aware time to show the story from; empty lifts it
+             */
+            until?: string | null;
+        };
         /** EmbeddingData */
         EmbeddingData: {
             /** Embedding */
@@ -3804,6 +3832,11 @@ export interface components {
         ItemDetail: {
             /** Current Version Id */
             current_version_id: string | null;
+            /**
+             * Embargo Until
+             * @description hidden from readers until then
+             */
+            embargo_until?: string | null;
             /** Frozen At */
             frozen_at: string | null;
             /** Frozen Reason */
@@ -3852,6 +3885,11 @@ export interface components {
         ItemOut: {
             /** Current Version Id */
             current_version_id: string | null;
+            /**
+             * Embargo Until
+             * @description hidden from readers until then
+             */
+            embargo_until?: string | null;
             /** Frozen At */
             frozen_at: string | null;
             /** Frozen Reason */
@@ -3891,6 +3929,11 @@ export interface components {
         ItemSummary: {
             /** Current Version Id */
             current_version_id: string | null;
+            /**
+             * Embargo Until
+             * @description hidden from readers until then
+             */
+            embargo_until?: string | null;
             /** Frozen At */
             frozen_at: string | null;
             /** Frozen Reason */
@@ -6308,6 +6351,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionDiff"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    embargo_api_cms_items__item_id__embargo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbargoBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"];
                 };
             };
             /** @description Validation Error */
