@@ -132,12 +132,18 @@ jobs:
                 '{issuer:$issuer,clientId:$clientId,hostedLoginUrl:$hostedLoginUrl,razorpayScript:"https://checkout.razorpay.com/v1/checkout.js"} + (if $statusUrl == "" then {} else {statusUrl:$statusUrl} end)' \
                 > "$DIR/app/config.json"
             fi
-            aws s3 sync "$DIR" "s3://tsp-prod-frontend-${{ vars.AWS_ACCOUNT_ID }}" --delete \
-              --cache-control "public,max-age=31536000,immutable" --exclude index.html
-            aws s3 cp "$DIR/index.html" "s3://tsp-prod-frontend-${{ vars.AWS_ACCOUNT_ID }}/index.html" --cache-control "no-cache"
+            BUCKET="s3://tsp-prod-frontend-${{ vars.AWS_ACCOUNT_ID }}"
+            # Only build files with a content hash in their name may be kept for a year. They go up
+            # first, so that no new page names a file that is not there yet.
+            aws s3 sync "$DIR" "$BUCKET" --exclude "*" \
+              --include "_astro/*" --include "_expo/static/*" --include "assets/*" --include "app/assets/*" \
+              --cache-control "public,max-age=31536000,immutable"
+            # Everything else keeps its name from one deploy to the next (pages, sitemap,
+            # config.json), so browsers and CloudFront have to ask again.
+            aws s3 sync "$DIR" "$BUCKET" --delete --cache-control "no-cache"
             DIST=$(aws cloudformation describe-stacks --region us-east-1 --stack-name prod-tsp-prod-edge \
               --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
-            aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/index.html" "/app/*"
+            aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*"
           else
             echo "no frontend to publish"
           fi

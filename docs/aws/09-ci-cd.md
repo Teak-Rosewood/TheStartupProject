@@ -28,7 +28,7 @@ GitHub's OIDC identity provider is trusted by an IAM role (created by `OidcStack
 4. **ECS replaces the API container.** On start it applies Alembic migrations under a Postgres advisory lock (`TSP_MIGRATE_ON_START=1`) *before* serving. If a migration fails the container exits, the deployment circuit breaker rolls back to the previous task definition, and the deploy fails. Migrations must stay compatible with the previous release (expand, then contract in a later release). With several replicas later, the advisory lock makes the others wait and then no-op. The API finds its migrations in `TSP_MIGRATIONS` (the image sets `/app/migrations`), else `./migrations`, else the copy inside the installed `tsp_api` package, so an app that installs the kit from a tag can migrate on start too; `TSP_MIGRATE_MODULES` defaults to the API's full module list.
 5. **Wait for the service to be stable** (CloudFormation does this as part of `cdk deploy`).
 6. **Smoke test** `https://<domain>/api/health` and `/api/ready` through CloudFront.
-7. **Publish the frontend**: sync to S3 and invalidate `/index.html`.
+7. **Publish the frontend**: sync to S3 and invalidate `/*` ([caching](03-edge-and-domain.md#frontend-deploys)).
 
 ### Approvals
 Required reviewers on a GitHub environment need a public repository or a paid GitHub plan. If you have neither, deploy prod from **version tags** (`v1.2.3`) pushed by a maintainer, and protect the tag pattern. Both approaches are documented in `deploy.yml` comments.

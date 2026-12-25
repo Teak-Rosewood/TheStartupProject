@@ -25,4 +25,4 @@ Your DNS is not in Route 53, so CDK cannot create records for you. The deploy pr
 If you would rather automate this, delegate a sub-domain to Route 53 ($0.50/month per hosted zone) and set `domain.route53_zone` in config; CDK then manages every record. Nothing else changes.
 
 ## Frontend deploys
-CI runs `aws s3 sync` of your build output followed by a CloudFront invalidation of `/index.html`. Hashed asset files are cached for a year.
+CI runs `aws s3 sync` of your build output followed by a CloudFront invalidation of `/*`. Files with a content hash in their name (`_astro/`, `assets/`, `app/assets/`, `_expo/static/`) are cached for a year; pages, `config.json`, the sitemap and the rest are sent with `no-cache`, so a deploy shows at once. If your build puts hashed files somewhere else, add that folder to the workflow.
