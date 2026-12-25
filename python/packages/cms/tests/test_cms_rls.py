@@ -14,8 +14,8 @@ from tsp.db import scope_all_orgs, scope_org
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
 BODY = [{"type": "paragraph", "text": "Whisk the eggs."}]
-OWN_ORG = ("cms_items", "cms_corrections", "cms_disclosure_templates", "cms_windows")
-OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results")
+OWN_ORG = ("cms_items", "cms_corrections", "cms_disclosure_templates", "cms_windows", "cms_series")
+OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results", "cms_series_items")
 
 
 async def count(s, table: str) -> int:
@@ -45,6 +45,8 @@ async def activity(db, clock) -> dict[str, Item]:
             await Windows(s, clock=clock).create(
                 org, "election", clock.at, clock.at + timedelta(days=1)
             )
+            series = await svc.create_series(org, "explainer", "Explainer", BO)
+            await svc.set_series_items(org, series.id, [item.id], BO)
             items[org] = item
     return items
 

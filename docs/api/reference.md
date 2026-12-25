@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 167 routes, 210 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -23,7 +23,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (33)
+- [/api/cms](#apicms) (36)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (16)
 - [/api/events](#apievents) (2)
@@ -39,7 +39,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/notes](#apinotes) (2)
 - [/api/orgs](#apiorgs) (55)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (12)
+- [/api/public](#apipublic) (13)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -89,6 +89,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items/{item_id}/variants/{lang}/translate](#post-apicmsitemsitem_idvariantslangtranslate)
 - [POST /api/cms/items/{item_id}/versions](#post-apicmsitemsitem_idversions)
 - [GET /api/cms/items/{item_id}/versions/{version_id}](#get-apicmsitemsitem_idversionsversion_id)
+- [GET /api/cms/series](#get-apicmsseries)
+- [POST /api/cms/series](#post-apicmsseries)
+- [PUT /api/cms/series/{series_id}/items](#put-apicmsseriesseries_iditems)
 - [GET /api/cms/windows](#get-apicmswindows)
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
@@ -576,6 +579,52 @@ Request body (required): `application/json`: [VersionBody](#versionbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [VersionOut](#versionout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/series
+
+**List Series**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [SeriesOut](#seriesout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/series
+
+**Create Series**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [SeriesBody](#seriesbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [SeriesOut](#seriesout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/series/{series_id}/items
+
+**Set Series Items**
+
+Set the series' stories and their order. A story can be in one series only.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `series_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [SeriesItemsBody](#seriesitemsbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SeriesItemsBody](#seriesitemsbody) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/windows
@@ -2239,6 +2288,7 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/items/{slug}/corrections](#get-apipubliccmsitemsslugcorrections)
 - [GET /api/public/cms/items/{slug}/corrections.rss](#get-apipubliccmsitemsslugcorrectionsrss)
 - [GET /api/public/cms/months](#get-apipubliccmsmonths)
+- [GET /api/public/cms/series/{slug}](#get-apipubliccmsseriesslug)
 - [GET /api/public/cms/stories](#get-apipubliccmsstories)
 - [GET /api/public/cms/stories.rss](#get-apipubliccmsstoriesrss)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
@@ -2310,6 +2360,21 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicMonths](#publicmonths) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/series/{slug}
+
+**Series**
+
+A series and its published stories in order; unpublished parts are left out.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `slug` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PublicSeries](#publicseries) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/stories
@@ -3744,6 +3809,15 @@ One entry of the public corrections and updates log. Never carries the internal 
 |---|---|---|---|
 | `months` | array of [MonthCount](#monthcount) | yes | newest first |
 
+### PublicSeries
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | yes |  |
+| `slug` | string | yes |  |
+| `stories` | array of [PublicStorySummary](#publicstorysummary) | yes | published stories only, in series order |
+| `title` | string | yes |  |
+
 ### PublicStory
 
 A published story as readers see it: never a draft, the internal notes or who saved it.
@@ -3968,6 +4042,30 @@ Answer of ``POST /v1/retrieve``: the best chunks first.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `secret` | string | yes | New signing secret; the old one also signs for 24 hours |
+
+### SeriesBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | no | at most 2000 characters; default `""` |
+| `slug` | string | yes | at least 1 characters; at most 100 characters |
+| `title` | string | yes | at least 1 characters; at most 300 characters |
+
+### SeriesItemsBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `item_ids` | array of string (uuid) | yes | every story, in order; at most 200 items |
+
+### SeriesOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | yes |  |
+| `id` | string | yes |  |
+| `slug` | string | yes |  |
+| `stories` | integer | yes |  |
+| `title` | string | yes |  |
 
 ### Source
 

@@ -231,3 +231,32 @@ class Window(Base):
     rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_cms_windows_name"),)
+
+
+class Series(Base):
+    """An ordered group of stories, such as the parts of an explainer."""
+
+    __tablename__ = "cms_series"
+
+    id: Mapped[uuid.UUID] = _pk()
+    org_id: Mapped[str] = mapped_column(Text)
+    slug: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("org_id", "slug", name="uq_cms_series_slug"),)
+
+
+class SeriesItem(Base):
+    __tablename__ = "cms_series_items"
+
+    series_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cms_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cms_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (UniqueConstraint("item_id", name="uq_cms_series_items_item"),)

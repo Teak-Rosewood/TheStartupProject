@@ -254,6 +254,31 @@ class PublicStoryList(BaseModel):
     stories: list[PublicStorySummary]
 
 
+class PublicSeries(BaseModel):
+    slug: str
+    title: str
+    description: str
+    stories: list[PublicStorySummary] = Field(description="published stories only, in series order")
+
+
+class SeriesBody(BaseModel):
+    slug: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=2000)
+
+
+class SeriesItemsBody(BaseModel):
+    item_ids: list[uuid.UUID] = Field(max_length=200, description="every story, in order")
+
+
+class SeriesOut(BaseModel):
+    id: str
+    slug: str
+    title: str
+    description: str
+    stories: int
+
+
 class TopicCount(BaseModel):
     topic: str
     count: int
@@ -462,6 +487,47 @@ def build_router(
             versions=[_summary(v) for v in vs],
             variants=[_variant(v) for v in variants],
         )
+
+    @r.get("/series")
+    async def list_series(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[SeriesOut]:
+        can_read(p)
+        rows = await call(service_factory(s).list_series(p.org_id))
+        return [
+            SeriesOut(
+                id=str(x.id), slug=x.slug, title=x.title, description=x.description, stories=n
+            )
+            for x, n in rows
+        ]
+
+    @r.post("/series", status_code=201)
+    async def create_series(
+        body: SeriesBody, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> SeriesOut:
+        x = await call(
+            service_factory(s).create_series(
+                p.org_id, body.slug, body.title, need(p, "editor"), body.description
+            )
+        )
+        return SeriesOut(
+            id=str(x.id), slug=x.slug, title=x.title, description=x.description, stories=0
+        )
+
+    @r.put("/series/{series_id}/items")
+    async def set_series_items(
+        series_id: uuid.UUID,
+        body: SeriesItemsBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> SeriesItemsBody:
+        """Set the series' stories and their order. A story can be in one series only."""
+        ids = await call(
+            service_factory(s).set_series_items(
+                p.org_id, series_id, body.item_ids, need(p, "editor")
+            )
+        )
+        return SeriesItemsBody(item_ids=ids)
 
     @r.put("/items/{item_id}/topics")
     async def topics(
@@ -966,6 +1032,28 @@ def build_public_router(
             "public, max-age=60" if access is None else "private, no-store"
         )
         return PublicStory.model_validate(out)
+
+    @r.get("/series/{slug}")
+    async def series(
+        slug: str,
+        request: Request,
+        response: Response,
+        s: AsyncSession = Depends(session),
+    ) -> PublicSeries:
+        """A series and its published stories in order; unpublished parts are left out."""
+        try:
+            x, rows = await service_factory(s).published_series(org_of(request), slug)
+        except LookupError as e:
+            raise HTTPException(404, "not found") from e
+        browse_cache(response)
+        return PublicSeries.model_validate(
+            {
+                "slug": x.slug,
+                "title": x.title,
+                "description": x.description,
+                "stories": [summary(i, v) for i, v in rows],
+            }
+        )
 
     @r.get("/stories/{slug}/related")
     async def related(
