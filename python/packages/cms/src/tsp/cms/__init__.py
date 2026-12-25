@@ -56,9 +56,13 @@ from .models import (
     Window,
 )
 from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
+from .tm import TranslationMemory
+from .tm import missing_terms as missing_glossary_terms
 from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
+    "TranslationMemory",
+    "missing_glossary_terms",
     "AiImagesLabelled",
     "AllVariantsReady",
     "CheckRegistry",

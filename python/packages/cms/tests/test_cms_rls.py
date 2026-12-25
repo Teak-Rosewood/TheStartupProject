@@ -9,13 +9,17 @@ from cms_support import APP_ROLE
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor
-from tsp.cms import CmsService, Item, Windows
+from tsp.cms import CmsService, Item, TranslationMemory, Windows
 from tsp.db import scope_all_orgs, scope_org
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
 BODY = [{"type": "paragraph", "text": "Whisk the eggs."}]
 OWN_ORG = ("cms_items", "cms_corrections", "cms_disclosure_templates", "cms_windows", "cms_series")
 OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results", "cms_series_items")
+
+
+OWN_ORG = ("cms_items", "cms_corrections", "cms_disclosure_templates", "cms_windows", "cms_tm")
+OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results")
 
 
 async def count(s, table: str) -> int:
@@ -47,6 +51,9 @@ async def activity(db, clock) -> dict[str, Item]:
             )
             series = await svc.create_series(org, "explainer", "Explainer", BO)
             await svc.set_series_items(org, series.id, [item.id], BO)
+
+
+            await TranslationMemory(s, org).store("Hello.", "Namaste.", "en", "hi")
             items[org] = item
     return items
 

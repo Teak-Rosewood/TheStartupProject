@@ -7,7 +7,7 @@ import logging
 import re
 import unicodedata
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -33,6 +33,7 @@ from .models import (
     Variant,
     Version,
 )
+from .tm import TranslationMemory
 
 log = logging.getLogger(__name__)
 
@@ -132,7 +133,11 @@ class CmsService:
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
         on_change: OnChange | None = None,
+        glossary: Mapping[str, str] | None = None,
+        translation_memory: bool = False,
     ):
+        self.glossary = dict(glossary or {})
+        self.translation_memory = translation_memory
         self.s = session
         self.checks = checks or default_registry()
         self.now = clock
@@ -576,6 +581,9 @@ class CmsService:
         src = await self.s.get(Version, source.version_id)
         assert src is not None
         missed: list[str] = []
+        if self.translation_memory:
+            memory = TranslationMemory(self.s, org_id, self.glossary)
+            translate = memory.wrap(translate)
 
         async def tr(text: str) -> str:
             if not text.strip():

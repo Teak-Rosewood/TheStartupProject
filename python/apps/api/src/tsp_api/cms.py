@@ -55,6 +55,7 @@ class CmsSettings:
     lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
     timezone: str = "UTC"  # the months of the public archive
     complaints: ComplaintsConfig = field(default_factory=ComplaintsConfig)
+    translation_memory: bool = False  # reuse approved segment translations across stories
 
 
 def _levels(spec: str) -> tuple[Level, ...]:
@@ -97,6 +98,7 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
         lifecycle=lifecycle,
         timezone=e.get("CMS_TIMEZONE") or "UTC",
         complaints=complaints,
+        translation_memory=e.get("CMS_TRANSLATION_MEMORY", "0") == "1",
     )
 
 
@@ -197,6 +199,7 @@ class Cms:
             lifecycle=self.settings.lifecycle,
             notify_review_due=self.notify_review_due,
             on_change=self.on_change,
+            translation_memory=self.settings.translation_memory,
         )
 
     def desk(self, session: AsyncSession) -> ComplaintsDesk:

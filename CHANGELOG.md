@@ -67,6 +67,7 @@ Upgrading from 0.3.0:
 - Flags: change history and scheduled changes (`tsp.flags.history`, `schedule_change`, `apply_due`; migration `flags_0003`).
 - Flags: exposure log for partial rollouts (`Flags.flush_exposures`, `exposure_summary`; migration `flags_0002`).
 - `tsp.crawl`: OCR path for scanned PDFs (`PdfFetcher(ocr=...)`, text-density detector, `FakeOcr`).
+- Translation memory for drafted translations (`CmsService(translation_memory=True)`, `CMS_TRANSLATION_MEMORY=1`; migration `cms_0007b`) and `missing_glossary_terms` as a standalone glossary check.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

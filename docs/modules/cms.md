@@ -113,3 +113,7 @@ Rollback: migration `cms_0003` only adds `cms_complaints`, `cms_complaint_events
 ## Not built yet
 
 Captcha provider wiring beyond `tsp.growth.Captcha`, SMS notices for staff, and per-organization complaint settings (the sample app uses one set for all).
+
+## Translation memory
+
+`CmsService(..., translation_memory=True, glossary={...})` makes `draft_translation` (and the `cms.translate_missing` job) look each text up before it asks the model: first by its exact text (whitespace and Unicode normalized), then sentence by sentence, so a paragraph another story already had is not translated or paid for again. A text where no sentence is known goes whole, so the model keeps its context. Only translations that obeyed the glossary are remembered, and an entry that breaks the current glossary is ignored and replaced when the glossary changes. Memory is per organization (`cms_tm`, migration `cms_0007b`); `TranslationMemory(session, org).wrap(translator)` does the same for your own translator, and `forget(src, tgt)` clears it. The sample API turns it on with `CMS_TRANSLATION_MEMORY=1`. `missing_glossary_terms(source, translation, glossary)` is the glossary check on its own (case-insensitive, NFC), for checking an editor's own translation.
