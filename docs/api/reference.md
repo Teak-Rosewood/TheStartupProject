@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (57)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1347,8 +1347,10 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/crawl/sources](#post-apiorgsorg_idcrawlsources)
 - [PATCH /api/orgs/{org_id}/crawl/sources/{source_id}](#patch-apiorgsorg_idcrawlsourcessource_id)
 - [DELETE /api/orgs/{org_id}/crawl/sources/{source_id}](#delete-apiorgsorg_idcrawlsourcessource_id)
+- [GET /api/orgs/{org_id}/crawl/sources/{source_id}/changes](#get-apiorgsorg_idcrawlsourcessource_idchanges)
 - [GET /api/orgs/{org_id}/crawl/sources/{source_id}/pages](#get-apiorgsorg_idcrawlsourcessource_idpages)
 - [POST /api/orgs/{org_id}/crawl/sources/{source_id}/recrawl](#post-apiorgsorg_idcrawlsourcessource_idrecrawl)
+- [GET /api/orgs/{org_id}/crawl/sources/{source_id}/summary](#get-apiorgsorg_idcrawlsourcessource_idsummary)
 - [GET /api/orgs/{org_id}/files](#get-apiorgsorg_idfiles)
 - [POST /api/orgs/{org_id}/files](#post-apiorgsorg_idfiles)
 - [DELETE /api/orgs/{org_id}/files/{file_id}](#delete-apiorgsorg_idfilesfile_id)
@@ -1597,6 +1599,24 @@ Request body (required): `application/json`: [SourcePatch](#sourcepatch)
 | 202 | Successful Response | `application/json`: [Deleting](#deleting) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/orgs/{org_id}/crawl/sources/{source_id}/changes
+
+**Changes**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `source_id` | path | string | yes |  |
+| `since` | query | string (date-time) or null | no |  |
+| `limit` | query | integer | no | default `100` |
+
+Request body (optional): `application/json`: array of string or null
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [PageOut](#pageout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/orgs/{org_id}/crawl/sources/{source_id}/pages
 
 **Pages**
@@ -1626,6 +1646,21 @@ Request body (required): `application/json`: [SourcePatch](#sourcepatch)
 | Status | Meaning | Body |
 |---|---|---|
 | 202 | Successful Response | `application/json`: [Queued](#queued) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/crawl/sources/{source_id}/summary
+
+**Summary**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `source_id` | path | string | yes |  |
+| `since` | query | string (date-time) or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SourceSummary](#sourcesummary) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/files
@@ -3577,6 +3612,8 @@ One of the reader's own takes, with any publisher, and where moderation stands.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `change` | string or null | no | new, changed, unchanged or gone |
+| `changed_at` | string (date-time) or null | no |  |
 | `depth` | integer | yes |  |
 | `document_id` | string or null | yes | The vector document made from the page, if any |
 | `error` | string or null | yes |  |
@@ -4019,6 +4056,15 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `status` | string | yes |  |
+
+### SourceSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `by_change` | object of integer | yes |  |
+| `changed_since` | integer or null | yes |  |
+| `last_plan` | object or null | yes |  |
+| `pages` | integer | yes |  |
 
 ### SsoConnectionIn
 

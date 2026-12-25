@@ -1548,6 +1548,23 @@ export interface paths {
         patch: operations["patch_api_orgs__org_id__crawl_sources__source_id__patch"];
         trace?: never;
     };
+    "/api/orgs/{org_id}/crawl/sources/{source_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Changes */
+        get: operations["changes_api_orgs__org_id__crawl_sources__source_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/crawl/sources/{source_id}/pages": {
         parameters: {
             query?: never;
@@ -1576,6 +1593,23 @@ export interface paths {
         put?: never;
         /** Recrawl */
         post: operations["recrawl_api_orgs__org_id__crawl_sources__source_id__recrawl_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/crawl/sources/{source_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Summary */
+        get: operations["summary_api_orgs__org_id__crawl_sources__source_id__summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4138,6 +4172,13 @@ export interface components {
         };
         /** PageOut */
         PageOut: {
+            /**
+             * Change
+             * @description new, changed, unchanged or gone
+             */
+            change?: string | null;
+            /** Changed At */
+            changed_at?: string | null;
             /** Depth */
             depth: number;
             /**
@@ -4854,6 +4895,21 @@ export interface components {
         SourcePatch: {
             /** Status */
             status: string;
+        };
+        /** SourceSummary */
+        SourceSummary: {
+            /** By Change */
+            by_change: {
+                [key: string]: number;
+            };
+            /** Changed Since */
+            changed_since: number | null;
+            /** Last Plan */
+            last_plan: {
+                [key: string]: unknown;
+            } | null;
+            /** Pages */
+            pages: number;
         };
         /** SsoConnectionIn */
         SsoConnectionIn: {
@@ -8596,6 +8652,45 @@ export interface operations {
             };
         };
     };
+    changes_api_orgs__org_id__crawl_sources__source_id__changes_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": string[] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pages_api_orgs__org_id__crawl_sources__source_id__pages_get: {
         parameters: {
             query?: {
@@ -8651,6 +8746,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Queued"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_orgs__org_id__crawl_sources__source_id__summary_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSummary"];
                 };
             };
             /** @description Validation Error */

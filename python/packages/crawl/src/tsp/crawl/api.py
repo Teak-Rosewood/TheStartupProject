@@ -56,6 +56,15 @@ class PageOut(BaseModel):
     http_status: int | None
     fetched_at: datetime | None
     document_id: str | None = Field(description="The vector document made from the page, if any")
+    change: str | None = Field(default=None, description="new, changed, unchanged or gone")
+    changed_at: datetime | None = None
+
+
+class SourceSummary(BaseModel):
+    pages: int
+    by_change: dict[str, int]
+    changed_since: int | None
+    last_plan: dict[str, Any] | None
 
 
 class Queued(BaseModel):
@@ -84,7 +93,7 @@ def _page(p: CrawlPage) -> PageOut:
     return PageOut.model_validate({
         "id": p.id, "url": p.url, "final_url": p.final_url, "depth": p.depth, "status": p.status,
         "error": p.error, "http_status": p.http_status, "fetched_at": p.fetched_at,
-        "document_id": p.vector_document_id,
+        "document_id": p.vector_document_id, "change": p.change, "changed_at": p.changed_at,
     })  # fmt: skip
 
 
@@ -141,6 +150,29 @@ def build_router(
         except VectorError as e:
             raise _http(e) from e
         return [_page(p) for p in rows]
+
+    @r.get("/sources/{source_id}/changes")
+    async def changes(
+        org_id: str, source_id: str, since: datetime | None = None, kind: list[str] | None = None,
+        limit: int = 100, _: Any = Depends(member), s: AsyncSession = Depends(session),
+    ) -> list[PageOut]:  # fmt: skip
+        try:
+            rows = await svc.changes(s, org_id, source_id, since=since, kinds=kind, limit=limit)
+        except VectorError as e:
+            raise _http(e) from e
+        return [_page(p) for p in rows]
+
+    @r.get("/sources/{source_id}/summary")
+    async def summary(
+        org_id: str, source_id: str, since: datetime | None = None,
+        _: Any = Depends(member), s: AsyncSession = Depends(session),
+    ) -> SourceSummary:  # fmt: skip
+        try:
+            return SourceSummary.model_validate(
+                await svc.summary(s, org_id, source_id, since=since)
+            )
+        except VectorError as e:
+            raise _http(e) from e
 
     @r.post("/sources/{source_id}/recrawl", status_code=202)
     async def recrawl(
