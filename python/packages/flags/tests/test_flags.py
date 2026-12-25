@@ -33,7 +33,7 @@ async def db(tmp_path):
         await d.ping()
     except Exception:
         pytest.skip("no Postgres at TSP_TEST_DATABASE_URL")
-    drop = "DROP TABLE IF EXISTS flags, audit_log, alembic_version CASCADE"
+    drop = "DROP TABLE IF EXISTS flags, flag_exposures, audit_log, alembic_version CASCADE"
     async with d.session() as s:
         await s.execute(text("ALTER TABLE IF EXISTS audit_log DISABLE TRIGGER USER"))
         await s.execute(text(drop))
@@ -209,3 +209,86 @@ async def test_http_helpers(db):
         assert c.get("/api/beta").status_code == 200  # switched on for this person
         assert c.get("/api/beta-anon").status_code == 404
         assert c.get("/api/flags").json() == {}
+
+
+async def test_partial_rollouts_log_who_was_exposed_to_which_side(db):
+    from tsp.flags import FlagExposure
+
+    flags = Flags(ttl=3600)
+    async with db.session() as s:
+        await flags.set(
+            s, "new_checkout", FlagUpdate(enabled=True, rollout_percent=50), actor=ADMIN, reason="r"
+        )
+        await flags.set(s, "everyone", FlagUpdate(enabled=True), actor=ADMIN, reason="r")
+        await flags.set(
+            s, "off", FlagUpdate(enabled=False, rollout_percent=50), actor=ADMIN, reason="r"
+        )
+        people = [f"org-{i}" for i in range(40)]
+        results = {}
+        for p in people:
+            results[p] = await flags.enabled(s, "new_checkout", FlagContext(org=p))
+        for p in people[:10]:  # the same people again: counted, not duplicated
+            await flags.enabled(s, "new_checkout", FlagContext(org=p))
+        await flags.enabled(s, "new_checkout")  # nobody to bucket: not logged
+        await flags.enabled(s, "everyone", FlagContext(org="org-1"))  # not a partial rollout
+        await flags.enabled(s, "off", FlagContext(org="org-1"))
+        assert await flags.flush_exposures(s) == 40
+        assert await flags.flush_exposures(s) == 0  # nothing new
+    async with db.session() as s:
+        summary = await flags.exposure_summary(s, "new_checkout")
+        on = sum(results.values())
+        assert summary["on"]["subjects"] == on and summary["off"]["subjects"] == 40 - on
+        assert summary["on"]["hits"] + summary["off"]["hits"] == 50
+        assert 0 < on < 40
+        assert await flags.exposure_summary(s, "everyone") == {
+            "on": {"subjects": 0, "hits": 0},
+            "off": {"subjects": 0, "hits": 0},
+        }
+        # a later flush adds to the counts and moves last_at
+        await flags.enabled(s, "new_checkout", FlagContext(org="org-0"))
+        assert await flags.flush_exposures(s) == 1
+    async with db.session() as s:
+        row = (
+            await s.execute(select(FlagExposure).where(FlagExposure.subject == "org-0"))
+        ).scalar_one()
+        assert row.hits == 3 and row.last_at >= row.first_at
+
+
+async def test_the_pending_exposure_buffer_is_bounded(db):
+    flags = Flags(ttl=3600)
+    flags.MAX_PENDING_EXPOSURES = 3
+    async with db.session() as s:
+        await flags.set(
+            s, "f", FlagUpdate(enabled=True, rollout_percent=50), actor=ADMIN, reason="r"
+        )
+        for i in range(10):
+            await flags.enabled(s, "f", FlagContext(user=f"u{i}"))
+        assert await flags.flush_exposures(s) == 3
+
+
+async def test_exposures_are_exported_and_erased_with_the_person(db):
+    from types import SimpleNamespace
+
+    from tsp.flags.compliance import register_with_compliance
+
+    reg = {}
+    register_with_compliance(
+        SimpleNamespace(
+            register_exporter=lambda n, f: reg.update(export=f),
+            register_eraser=lambda n, f: reg.update(erase=f),
+        )
+    )
+    flags = Flags(ttl=3600)
+    async with db.session() as s:
+        await flags.set(
+            s, "f", FlagUpdate(enabled=True, rollout_percent=50), actor=ADMIN, reason="r"
+        )
+        await flags.enabled(s, "f", FlagContext(user="u1"))
+        await flags.enabled(s, "f", FlagContext(user="u2"))
+        await flags.flush_exposures(s)
+    async with db.session() as s:
+        assert [e["flag"] for e in (await reg["export"](s, "u1"))["flag_exposures"]] == ["f"]
+        await reg["erase"](s, "u1")
+    async with db.session() as s:
+        assert (await reg["export"](s, "u1"))["flag_exposures"] == []
+        assert len((await reg["export"](s, "u2"))["flag_exposures"]) == 1

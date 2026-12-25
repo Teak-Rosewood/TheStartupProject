@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -12,7 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 
-from .models import Flag
+from .models import Flag, FlagExposure
 
 KEY = re.compile(r"^[a-z0-9][a-z0-9_:.-]{0,63}$")
 
@@ -52,6 +53,10 @@ class Flags:
     def __init__(self, *, ttl: float = 30.0, clock: Callable[[], float] = time.monotonic):
         self.ttl, self._clock = ttl, clock
         self._snap: _Snapshot | None = None
+        # (flag, subject, result) -> evaluations since the last flush
+        self._exposures: Counter[tuple[str, str, bool]] = Counter()
+
+    MAX_PENDING_EXPOSURES = 10_000  # beyond this, new people are dropped until the next flush
 
     def invalidate(self) -> None:
         self._snap = None
@@ -101,7 +106,55 @@ class Flags:
         *,
         default: bool = False,
     ) -> bool:
-        return self.evaluate((await self._all(session)).get(key), ctx or FlagContext(), default)
+        ctx = ctx or FlagContext()
+        flag = (await self._all(session)).get(key)
+        result = self.evaluate(flag, ctx, default)
+        who = ctx.org or ctx.user
+        if flag is not None and flag.enabled and 0 < flag.rollout_percent < 100 and who:
+            k = (key, who, result)
+            if k in self._exposures or len(self._exposures) < self.MAX_PENDING_EXPOSURES:
+                self._exposures[k] += 1
+        return result
+
+    async def flush_exposures(self, session: AsyncSession) -> int:
+        """Write the exposures counted since the last flush (a rollout between 1 and 99 percent is
+        logged, one row per flag, subject and result). Returns how many rows were written."""
+        pending, self._exposures = self._exposures, Counter()
+        if not pending:
+            return 0
+        rows = [
+            {"flag_key": k, "subject": who, "enabled": res, "hits": n}
+            for (k, who, res), n in pending.items()
+        ]
+        stmt = insert(FlagExposure).values(rows)
+        try:
+            await session.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=["flag_key", "subject", "enabled"],
+                    set_={
+                        "hits": FlagExposure.hits + stmt.excluded.hits,
+                        "last_at": func.now(),
+                    },
+                )
+            )
+        except Exception:
+            self._exposures.update(pending)  # keep them for the next flush
+            raise
+        return len(rows)
+
+    async def exposure_summary(self, session: AsyncSession, key: str) -> dict[str, Any]:
+        """Who has been exposed to ``key``: distinct subjects and evaluations on each side."""
+        rows = (
+            await session.execute(
+                select(FlagExposure.enabled, func.count(), func.sum(FlagExposure.hits))
+                .where(FlagExposure.flag_key == key)
+                .group_by(FlagExposure.enabled)
+            )
+        ).all()
+        out: dict[str, Any] = {"on": {"subjects": 0, "hits": 0}, "off": {"subjects": 0, "hits": 0}}
+        for enabled, n, hits in rows:
+            out["on" if enabled else "off"] = {"subjects": int(n), "hits": int(hits or 0)}
+        return out
 
     async def killed(self, session: AsyncSession, name: str) -> bool:
         """True when the kill switch ``kill:<name>`` is switched on (the feature should refuse to run)."""
