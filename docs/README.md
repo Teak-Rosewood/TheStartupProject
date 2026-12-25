@@ -7,6 +7,7 @@
 - [Status](status.md) — what is built, what has only met fakes, and what is known to be broken
 - [Recipes](recipes/README.md) — add a payment plan, a language, a source connector, an AI workflow; each is run by a test
 - [Limits and defaults, and a glossary](limits.md) — the numbers each module uses unconfigured (a test keeps them true), and the terms used across the docs
+- [Architecture decisions](adr/README.md) — each decision, its status and date (`make docs-adr`)
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
 - [API reference](api/reference.md) — every route of the sample API with its parameters and answers, generated from its OpenAPI schema
 - Modules
