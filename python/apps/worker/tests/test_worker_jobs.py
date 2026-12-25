@@ -30,6 +30,7 @@ LIBRARY_JOBS = {
     "trends.collect",
     "trends.scan",
     "trends.prune",
+    "trends.weekly_report",
     "graph.ingest",
     "distribute.site",
     "distribute.cards",

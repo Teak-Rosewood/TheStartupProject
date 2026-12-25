@@ -42,6 +42,7 @@ Re-running a day's scan refreshes the scores of candidates still `new` and never
 
 - `register_jobs(registry, service)`: `trends.collect` hourly (every signal for every organization with active topics; each collect re-reads the last day and replaces the overlap rather than double counting), `trends.scan` daily at 05:00 UTC for the day just ended, `trends.prune` daily (signals older than `keep_days`, default 60).
 - `build_router(service, account, org_member, session)`: `GET /orgs/{org_id}/trends/candidates?day=`, `POST .../candidates/{id}/pick` and `/dismiss` with an optional note. A decision is final (a second one gets 409), scoped to the organization, and written to the audit log.
+- **Weekly report.** `weekly_report(session, org, monday)` builds the "what moved" report for a UTC week: the stories that trended (best score, days, latest decision), topics that rose or fell against the week before (`min_change` 25%, and one of the weeks at least `min_volume` 10), new terms (emerging terms with no volume the week before), and what editors picked. `report.to_json()` is plain data and `report.to_markdown()` is for people. `register_jobs(registry, service, report_sink=sink)` adds `trends.weekly_report` (daily 06:30, builds on Mondays for the week just ended, `{"force": true, "week": "2026-02-23"}` runs it by hand); without a sink it is not registered. The sample worker writes `reports/trends/<org>/<week>.json` and `.md` to its object store.
 - `tsp.trends.admin` (extra `admin`): read-only views of topics, signals and candidates.
 
 ## Setup

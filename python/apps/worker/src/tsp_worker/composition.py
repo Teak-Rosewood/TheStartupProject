@@ -12,6 +12,7 @@
 | ``trends.collect`` | every hour | every signal, every organization with topics |
 | ``trends.scan`` | daily 05:00 | yesterday's candidate list; new scores also go to graph series |
 | ``trends.prune`` | daily 06:00 | signal points older than 60 days |
+| ``trends.weekly_report`` | daily 06:30, builds on Mondays | last week's "what moved" report to ``reports/trends/<org>/<week>.json`` and ``.md`` |
 | ``distribute.site`` | every hour | robots.txt and sitemaps from published CMS items |
 | ``distribute.cards`` | every hour | share cards for published items |
 | ``distribute.digest`` | daily 07:00, sends on ``DIGEST_WEEKDAY`` | weekly newsletter to opted-in addresses |
@@ -20,6 +21,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -166,7 +168,18 @@ def register(registry: JobRegistry, parts: Parts) -> None:
     """Add the sources, trends, graph, distribute and i18n jobs and their schedules to ``registry``."""
     s = parts.settings
     register_source_jobs(registry, parts.runner, parts.checks)
-    register_trend_jobs(registry, parts.trends)
+
+    async def write_trend_report(org_id: str, report: Any) -> None:
+        week = report.week_start.isoformat()
+        base = f"reports/trends/{org_id}/{week}"
+        await parts.site.store.write(
+            base + ".json",
+            json.dumps(report.to_json(), ensure_ascii=False, indent=2).encode(),
+            "application/json",
+        )
+        await parts.site.store.write(base + ".md", report.to_markdown().encode(), "text/markdown")
+
+    register_trend_jobs(registry, parts.trends, report_sink=write_trend_report)
 
     @registry.job("graph.ingest")
     async def graph_ingest(ctx: JobContext, payload: dict[str, Any]) -> None:
