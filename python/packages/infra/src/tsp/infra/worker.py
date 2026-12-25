@@ -43,6 +43,17 @@ class Worker(Construct):
             enforce_ssl=True,
             removal_policy=cdk.RemovalPolicy.RETAIN,
         )
+        own = {
+            "WORKER_ORG_ID": w.org_id,
+            "SITE_URL": f"https://{config.domain.app}",
+            "SITE_NAME": config.notify.brand,
+            "TSP_WORKER_BUCKET": self.bucket.bucket_name,
+            "TSP_SOURCES_BUCKET": self.bucket.bucket_name,
+        }
+        if taken := sorted(set(own) & (set(environment) | set(secrets))):
+            raise ValueError(
+                f"app_env and app_secrets cannot set {', '.join(taken)} for the worker"
+            )
         self.service = AppService(
             self,
             "Service",
@@ -54,14 +65,7 @@ class Worker(Construct):
             memory_mib=w.memory_mib,
             command=["tsp-worker", "run"],
             desired_count=w.desired_count,
-            environment={
-                **environment,
-                "WORKER_ORG_ID": w.org_id,
-                "SITE_URL": f"https://{config.domain.app}",
-                "SITE_NAME": config.notify.brand,
-                "TSP_WORKER_BUCKET": self.bucket.bucket_name,
-                "TSP_SOURCES_BUCKET": self.bucket.bucket_name,
-            },
+            environment={**environment, **own},
             secrets=secrets,
         )
         role = self.service.task_definition.task_role

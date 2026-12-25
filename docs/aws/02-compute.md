@@ -43,6 +43,29 @@ The host needs room for that second task while the service is running, 384 MiB b
 
 To stop the worker, set `desired_count=0` and keep `enabled=True`. Setting `enabled=False` again removes the service, and its tables stay in the database with nothing to migrate them.
 
+## Your product's settings
+
+The stack sets the variables that wire the containers to its own resources. Everything else in [settings](../settings.md) that turns a feature on or tunes it (the public story pages, the paywall, push notifications, engagement rules) goes in two lists in `python/apps/infra/config/`:
+
+```python
+config = EnvConfig(
+    ...,
+    app_env={"CMS_PUBLIC_ORG": "<the publishing organization's id>", "CMS_TIMEZONE": "Asia/Kolkata"},
+    app_secrets=["PAYWALL_SECRET"],
+)
+```
+
+`app_env` values are plain environment variables. They are readable in the CloudFormation template, so names that look like secrets are refused.
+
+`app_secrets` names are read from one Secrets Manager secret that you create before the deploy, so the values never pass through CloudFormation. Each name is a field of its JSON:
+
+```bash
+aws secretsmanager create-secret --region ap-south-1 --name /<prefix>/app \
+  --secret-string file://app-secret.json   # {"PAYWALL_SECRET": "..."}; delete the file afterwards
+```
+
+Both lists reach the API and, when it is on, the worker. Synth fails if a name is one the stack already sets. A changed secret value is picked up when the service is next deployed or restarted.
+
 ## The data volume
 Postgres data lives on its own EBS volume mounted at `/data`. It outlives the instance (`RemovalPolicy.RETAIN`).
 

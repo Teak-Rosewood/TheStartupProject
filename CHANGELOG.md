@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Added
+- Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
 - `@tsp/api-client` and `@tsp/reader` can be installed in a product from a release: the release workflow attaches a tarball of each, compiled with type declarations, at the kit's version. Neither is published to npm. Relative imports in their sources now end in `.js`, so a bundler that compiles the sources itself has to resolve `./x.js` to `x.ts` (Vite and Vitest do).
 - Finding published stories: `GET /api/public/cms/stories` takes `q`, `topic` and `month`, and there are new public routes for topics, months, related stories and an RSS feed of stories ([details](docs/modules/cms.md#search-topics-months-and-related-stories)). Editors set a story's topics with `PUT /api/cms/items/{item_id}/topics`, or in the sample web app. With the paywall on, search matches only titles, summaries and the preview. `CMS_TIMEZONE` (default UTC) sets the time zone of the month archive. Upgrading: migration `cms_0006` adds a column and an index to `cms_items`.
 - A content screen for the AI gateway: `tsp.ai.llm_moderator` has a small model judge each request

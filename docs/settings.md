@@ -2,6 +2,8 @@
 
 Every environment variable that the sample API (`python/apps/api`), the sample worker (`python/apps/worker`) and `tsp.server` read, with its default. Unset means the feature is off or uses the default shown. The module pages say more about each feature; this page is the list to check a deployment against. `make docs-check` fails when the code reads a variable that is not listed here (`docs/check_settings.py`).
 
+On AWS, the CDK app sets the variables tied to its own resources; give it the others through `app_env` and `app_secrets` ([compute](aws/02-compute.md#your-products-settings)).
+
 Copy `.env.example` to `.env` for local work; real environment variables win over the file.
 
 ## Server and database

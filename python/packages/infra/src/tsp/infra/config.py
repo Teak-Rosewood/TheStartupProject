@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Literal
 
@@ -305,6 +306,15 @@ class GithubConfig(BaseModel):
     branch: str = "master"  # the default branch; scheduled drills run from it
 
 
+# Whole words of a variable name that mark it as a secret.
+_SECRET_NAME = re.compile(r"(^|_)(SECRET|PASSWORD|CREDENTIALS|TOKEN|KEY|DSN|HEADERS|ACCOUNT)(_|$)")
+
+
+def _env_name(field: str, name: str) -> None:
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+        raise ValueError(f"{field}: {name!r} is not an environment variable name")
+
+
 class EnvConfig(BaseModel):
     """A deployable environment (``prod`` today, ``dev`` later)."""
 
@@ -346,6 +356,37 @@ class EnvConfig(BaseModel):
     # One CloudWatch dashboard, <prefix>-overview (docs/aws/08-observability.md#dashboard). The first
     # three dashboards in an account are free; its log queries scan the API log when someone views it.
     dashboard: bool = True
+    # Product settings for the API and worker containers, as environment variables: CMS_PUBLIC_ORG,
+    # SITE_LANGUAGES and the others in docs/settings.md. Never secrets (they would be readable in the
+    # CloudFormation template), and never a name the stack sets itself.
+    app_env: dict[str, str] = Field(default_factory=dict)
+    # Product secrets for the same containers, such as PAYWALL_SECRET: each name is a field of the
+    # Secrets Manager secret /<prefix>/app, created by hand (docs/aws/02-compute.md).
+    app_secrets: list[str] = Field(default_factory=list)
+
+    @field_validator("app_env")
+    @classmethod
+    def _plain_settings(cls, v: dict[str, str]) -> dict[str, str]:
+        for name in v:
+            _env_name("app_env", name)
+            if _SECRET_NAME.search(name):
+                raise ValueError(f"app_env: {name} looks like a secret; list it in app_secrets")
+        return v
+
+    @field_validator("app_secrets")
+    @classmethod
+    def _secret_settings(cls, v: list[str]) -> list[str]:
+        for name in v:
+            _env_name("app_secrets", name)
+        if len(set(v)) != len(v):
+            raise ValueError("app_secrets lists a name twice")
+        return v
+
+    @model_validator(mode="after")
+    def _named_once(self) -> EnvConfig:
+        if both := sorted(set(self.app_env) & set(self.app_secrets)):
+            raise ValueError(f"app_env and app_secrets both set {', '.join(both)}")
+        return self
 
     @field_validator("log_retention_days")
     @classmethod
