@@ -620,6 +620,7 @@ def build_app(
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,
         on_change=cms.on_change,
+        translation_memory=cms.settings.translation_memory,
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)

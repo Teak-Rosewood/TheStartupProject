@@ -231,3 +231,18 @@ class Window(Base):
     rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_cms_windows_name"),)
+
+
+class TmEntry(Base):
+    """One translated segment of an organization's, reused when the same text turns up again."""
+
+    __tablename__ = "cms_tm"
+
+    org_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    src_lang: Mapped[str] = mapped_column(Text, primary_key=True)
+    tgt_lang: Mapped[str] = mapped_column(Text, primary_key=True)
+    src_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    target: Mapped[str] = mapped_column(Text)
+    uses: Mapped[int] = mapped_column(Integer, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
