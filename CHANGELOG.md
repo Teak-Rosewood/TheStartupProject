@@ -15,6 +15,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Web app: the webhooks and crawl screens no longer let a late answer replace the filter you chose, a rotated secret shows its new ending, assigning a complaint keeps your note, and version comparison stays within one language.
+- Complaints: the monthly report uses `CMS_TIMEZONE` (`ComplaintsConfig(timezone=)`) for its months, not always UTC.
 - Web app editor: text typed during a save stays unsaved, and switching languages can no longer show (and save) one language's text as another's.
 - Web app: the API keys page says why a key could not be created or revoked.
 - Web app: the sign-in is now renewed with its refresh token. Before, every call failed an hour after signing in, and unsaved work was lost on reload. An open tab now stays signed in as long as the refresh token lasts (30 days in the stack's user pool).

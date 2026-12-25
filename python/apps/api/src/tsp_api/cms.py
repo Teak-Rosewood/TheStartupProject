@@ -89,6 +89,7 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
             if e.get("CMS_COMPLAINT_CATEGORIES")
             else base.categories
         ),
+        timezone=e.get("CMS_TIMEZONE") or "UTC",
     )
     return CmsSettings(
         public_org=e.get("CMS_PUBLIC_ORG") or None,

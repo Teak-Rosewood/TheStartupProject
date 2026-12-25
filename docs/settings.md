@@ -129,7 +129,7 @@ See [CMS](modules/cms.md).
 | Variable | Default | What it does |
 |---|---|---|
 | `CMS_PUBLIC_ORG` | none | The publishing organization; turns on the public story, corrections and complaint routes. |
-| `CMS_TIMEZONE` | `UTC` | IANA time zone whose months the public archive uses, such as `Asia/Kolkata`. |
+| `CMS_TIMEZONE` | `UTC` | IANA time zone whose months the public archive and the complaints report use, such as `Asia/Kolkata`. |
 | `CMS_EDITOR_EMAILS` | none | Comma separated addresses for review reminders and complaint notices. |
 | `CMS_REVIEW_AFTER_DAYS` | `30` | Days after publishing until an item is due for review. |
 | `CMS_AUTO_FREEZE_AFTER_DAYS` | `7` | Days an undecided review waits before the item is frozen. |
