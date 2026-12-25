@@ -81,6 +81,9 @@ Many embedding models return fewer dimensions than 1024 (OpenAI `text-embedding-
 ## Result shaping
 
 `hybrid_search(..., max_per_document=2)` keeps at most that many chunks per document, so one long document cannot fill the results. `rerank=lexical_reranker` re-orders the fused candidates by the share of query words each contains, with no model or network call; pass your own async function with the same shape for a model-based re-ranker.
+## Re-ranking with a cross-encoder
+
+`VectorService(reranker=CrossEncoderReranker(encoder))` re-orders the fused candidates with a model that reads the query and each passage together. An encoder is any object with `async score(query, passages) -> list[float]`. `HttpCrossEncoder(url, documents_key="texts", api_key=...)` calls a rerank server that answers a list of `{index, score}` or `{results: [{index, relevance_score}]}` (a self-hosted text-embeddings-inference or Infinity server, or a hosted service; use `documents_key="documents"` for the latter), and `OverlapCrossEncoder` is a deterministic stand-in for tests. `top_n` and `min_score` cut the result; ties keep the fused order; and by default (`fail_open=True`) a failing encoder is logged and search keeps the fused order, so a rerank outage does not take search down.
 
 ## Metrics and alarms
 With `VECTOR_METRICS=cloudwatch` the API sends three metrics to CloudWatch namespace `TSP/Vector`:

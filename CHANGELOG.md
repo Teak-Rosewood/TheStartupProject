@@ -33,6 +33,7 @@ Upgrading from 0.3.0:
 - Job schedules: cron expressions, time zones (`daily 09:00 @Asia/Kolkata`) and a missed-run policy (`registry.schedule(..., missed="skip", grace=...)`).
 - `tsp.graph`: series downsampling into months, quarters and years, and per-step changes in `compare`.
 - Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), each with a test.
+- `tsp.vector`: `CrossEncoderReranker` with an HTTP rerank client and an offline stand-in, for `VectorService(reranker=...)`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
