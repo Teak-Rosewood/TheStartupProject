@@ -188,7 +188,7 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
             10,
             "active",
         )
-        assert e.cancel_at_period_end is False
+        assert e.cancel_at_period_end is False and e.grace_ends_at is None
         assert await pay.seat_limit(s, ORG) == 10
         await pay.cancel(s, ORG, "owner", at_cycle_end=True)
     async with db.session() as s:
@@ -201,6 +201,9 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
         assert (
             await pay.entitlements(s, ORG)
         ).plan_code == "pro_monthly"  # inside the 3-day grace window
+        in_grace = await pay.entitlements(s, ORG)
+        assert in_grace.grace_ends_at is not None
+        assert in_grace.grace_ends_at == in_grace.valid_until + timedelta(days=3)
     await deliver(
         pay,
         db,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -95,6 +95,7 @@ def build_payments(env: Mapping[str, str] | None = None, **hooks: Any) -> Paymen
         invoicer=invoicer,
         einvoicing=einvoicing,
         free_features={"seats": 1},
+        grace=timedelta(days=int(e.get("PAYMENT_GRACE_DAYS", "3"))),
     )
 
 

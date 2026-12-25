@@ -54,6 +54,10 @@ class BillingOut(BaseModel):
     cancel_at_period_end: bool = Field(
         default=False, description="The subscription is set to end at valid_until and not renew"
     )
+    grace_ends_at: datetime | None = Field(
+        default=None,
+        description="A renewal failed: access continues until then, then the plan ends",
+    )
     credits: int = Field(description="Prepaid credit balance")
 
 
@@ -172,6 +176,7 @@ def build_router(
             subscription_status=ent.subscription_status,
             valid_until=ent.valid_until,
             cancel_at_period_end=ent.cancel_at_period_end,
+            grace_ends_at=ent.grace_ends_at,
             credits=await p.credit_balance(s, org_id),
         )
 
