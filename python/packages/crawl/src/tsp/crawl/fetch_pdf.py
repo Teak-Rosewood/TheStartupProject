@@ -8,6 +8,7 @@ from io import BytesIO
 from .errors import FetchError, RenderUnavailable, UnsupportedContentType
 from .fetch_http import HttpFetcher, RawResponse
 from .page import NotModified, Page, content_hash
+from .tables import markdown_tables
 
 Converter = Callable[[bytes, str], str]  # (pdf bytes, file name) -> Markdown
 
@@ -33,7 +34,8 @@ def _docling_converter(ocr_languages: list[str]) -> Converter:
 
 
 class PdfFetcher:
-    """Downloads through ``HttpFetcher`` (same SSRF and size rules), converts with Docling."""
+    """Downloads through ``HttpFetcher`` (same SSRF and size rules), converts with Docling.
+    ``Page.tables`` holds the pipe tables of the converted Markdown (see ``tsp.crawl.tables``)."""
 
     name = "pdf"
 
@@ -78,4 +80,5 @@ class PdfFetcher:
             fetched_at=datetime.now(UTC),
             content_type="application/pdf",
             fetcher=self.name,
+            tables=markdown_tables(markdown),
         )
