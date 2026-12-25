@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Text, case, cast, func, literal_column, or_, select
+from sqlalchemy import ColumnElement, case, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
@@ -45,20 +45,21 @@ def normalize_topic(topic: str) -> str:
 
 
 def _search_text(search_blocks: int | None) -> ColumnElement[str]:
-    """The words of a story's body as one string; only the first ``search_blocks`` blocks when set."""
+    """The words of a story's body as one string; only the first ``search_blocks`` blocks when set.
+    Each string is taken as written, not as JSON, so that quotes in the text can be searched for."""
     if search_blocks == 0:
         return literal_column("''")
     blocks = "$" if search_blocks is None else f"$[0 to {int(search_blocks) - 1}]"
-    parts = [
-        cast(
-            func.jsonb_path_query_array(
-                Version.body, literal_column(f"'{blocks}.**.{key}'::jsonpath")
-            ),
-            Text,
+    parts = []
+    for path in ("text", "items[*]", "caption"):
+        found = func.jsonb_path_query_array(
+            Version.body, literal_column(f"'{blocks}.**.{path}'::jsonpath")
         )
-        for key in ("text", "items", "caption")
-    ]
-    return func.concat(*parts)
+        value = func.jsonb_array_elements_text(found).table_valued("value").render_derived()
+        parts.append(
+            select(func.string_agg(value.c.value, " ")).scalar_subquery().correlate(Version)
+        )
+    return func.concat_ws(" ", *parts)
 
 
 class CmsError(Exception):

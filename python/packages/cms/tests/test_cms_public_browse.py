@@ -38,6 +38,9 @@ async def test_search_wants_every_word_in_the_title_summary_or_body(db, svc, clo
         svc, clock, "budget", body=[{"type": "list", "items": ["the CITY budget rose 5%"]}]
     )
     await tagged(svc, clock, "paren", body=[{"type": "image", "caption": "शहर का बजट"}])
+    await tagged(
+        svc, clock, "quoted", body=[{"type": "paragraph", "text": 'She said "wait" \\ then left'}]
+    )
     await tagged(svc, clock, "theirs", org=OTHER)
     await session.commit()
     async with client(db) as c:
@@ -53,8 +56,12 @@ async def test_search_wants_every_word_in_the_title_summary_or_body(db, svc, clo
         assert await found("5%") == ["budget"]
         assert await found("%") == ["budget"]  # not a wildcard
         assert await found("_") == []
+        assert await found('"wait"') == ["quoted"]  # quotes and backslashes are as written
+        assert await found("\\") == ["quoted"]
+        assert await found(",") == []  # no punctuation of the stored form is searched
+        assert await found("[") == []
         assert await found("paragraph") == []  # block types and keys are not text
-        assert await found("   ") == ["paren", "budget", "pancakes"]
+        assert await found("   ") == ["quoted", "paren", "budget", "pancakes"]
         page = (await c.get("/public/cms/stories", params={"q": "milk", "limit": 1})).json()
         assert page["total"] == 1
         assert (await c.get("/public/cms/stories", params={"q": "a" * 201})).status_code == 422
