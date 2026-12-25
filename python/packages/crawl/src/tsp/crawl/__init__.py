@@ -26,6 +26,7 @@ from .fetch_http import HttpFetcher
 from .fetch_pdf import PdfFetcher
 from .jobs import register_jobs
 from .models import CrawlPage, CrawlSource
+from .ocr import FakeOcr, OcrEngine, count_pdf_pages, looks_scanned, text_density
 from .page import Fetcher, NotModified, Page
 from .politeness import DomainLimiter
 from .render_api import RenderResult, build_render_router
@@ -79,7 +80,12 @@ __all__ = [
     "RateLimited",
     "RenderUnavailable",
     "ResolvedURL",
+    "FakeOcr",
+    "OcrEngine",
     "RobotsCache",
+    "count_pdf_pages",
+    "looks_scanned",
+    "text_density",
     "SitemapEntry",
     "TooLarge",
     "TooManyRedirects",
