@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import Database, adopt_org, rescope_org, scope_org
@@ -236,15 +236,15 @@ class VectorService:
             if n + new_docs > cap:
                 raise LimitExceeded(f"your plan allows {cap} documents")
 
-    async def _chunk_total(self, session: AsyncSession, org_id: str) -> int:
+    async def _chunk_total(self, session: AsyncSession, org_id: str, excluding: str) -> int:
+        """Passages the organization holds in its other documents, whichever store has them."""
         await scope_org(session, org_id)
-        return int(
-            (
-                await session.execute(
-                    text("SELECT count(*) FROM vector_chunks WHERE org_id = :o"), {"o": org_id}
-                )
-            ).scalar_one()
+        total = await session.scalar(
+            select(func.sum(Document.chunk_count)).where(
+                Document.org_id == org_id, Document.id != excluding
+            )
         )
+        return int(total or 0)
 
     async def documents(
         self, session: AsyncSession, org_id: str, collection: str | None = None
@@ -317,7 +317,7 @@ class VectorService:
                 raise UnsupportedDocument("no text found in this document")
             async with self._session() as s:
                 await scope_org(s, org_id)
-                await self._check_chunk_limit(s, org_id, len(pieces))
+                await self._check_chunk_limit(s, org_id, document_id, len(pieces))
             vectors, tokens = await self._embed([p.content for p in pieces], model, "document")
             items: list[VectorItem] = [
                 {
@@ -352,6 +352,7 @@ class VectorService:
                 .with_for_update(read=True)
             )
             switched = current != model
+            doc.chunk_count = len(items)
             if not switched:
                 doc.status, doc.error, doc.body = "ready", None, None
             await record_usage(
@@ -377,11 +378,13 @@ class VectorService:
         except Exception:
             log.exception("on_status failed for document %s", doc.id)
 
-    async def _check_chunk_limit(self, session: AsyncSession, org_id: str, new: int) -> None:
+    async def _check_chunk_limit(
+        self, session: AsyncSession, org_id: str, document_id: str, new: int
+    ) -> None:
         if self.limits is None:
             return
         cap = (await self.limits(session, org_id)).get("vector_chunks")
-        if cap is not None and await self._chunk_total(session, org_id) + new > cap:
+        if cap is not None and await self._chunk_total(session, org_id, document_id) + new > cap:
             raise LimitExceeded(f"your plan allows {cap} indexed passages")
 
     async def _mark(self, document_id: str, status: str, error: str | None) -> None:

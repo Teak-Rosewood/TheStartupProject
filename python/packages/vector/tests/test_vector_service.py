@@ -202,6 +202,31 @@ async def test_uploaded_files_are_read_from_object_storage(db, embedder, tmp_pat
         assert "potassium" in (await svc.search(s, ORG, "kb", "potassium"))[0]["content"]
 
 
+async def test_passage_limit_counts_other_documents_only(db, embedder):
+    cap = {"vector_chunks": 1}
+
+    async def limits(session, org):
+        return cap
+
+    svc = make(db, embedder, limits=limits)
+    async with db.session() as s:
+        await svc.create_collection(s, ORG, "kb")
+        first = await svc.add_document(s, ORG, "kb", text_="one")
+    await svc.ingest(first.id)
+    async with as_org(db) as s:  # as when the job is delivered again after a partial failure
+        await s.execute(text("update vector_documents set status = 'pending'"))
+    await svc.ingest(first.id)
+    async with db.session() as s:
+        second = await svc.add_document(s, ORG, "kb", text_="two")
+    await svc.ingest(second.id)
+    async with as_org(db) as s:
+        rows = (await s.execute(text("select id, status, chunk_count from vector_documents"))).all()
+    assert {r.id: (r.status, r.chunk_count) for r in rows} == {
+        first.id: ("ready", 1),
+        second.id: ("failed", 0),
+    }
+
+
 async def test_plan_limits(db, embedder):
     async def limits(session, org):
         return {"vector_docs": 1, "vector_chunks": 1}

@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- The plan's passage limit applies with S3 Vectors too and no longer counts a document twice when it is indexed again (#212). Run the migrations (`vector_0005`). Documents already in S3 Vectors count from when they are next indexed.
 - A crawl source whose delete job failed for good is purged by the next refresh run (#211); before, its documents stayed searchable.
 - Crawling no longer stores text from another site that a page redirects to (#210). Content already stored that way stays until the source is deleted and added again.
 - The sample recipes connector (#209) encodes its API query; the `+` in the sync time arrived as a space. A connector copied from it needs the same change.
