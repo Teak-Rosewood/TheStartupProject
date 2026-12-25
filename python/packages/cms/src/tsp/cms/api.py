@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
+from .embargo import embargo_of
 from .models import Item, Variant, Version, Window
 from .service import CmsError, CmsService, PublishBlocked, Translator
 from .windows import WindowExists, Windows
@@ -90,6 +91,12 @@ class ReviewBody(BaseModel):
     reason: str = ""
 
 
+class EmbargoBody(BaseModel):
+    until: datetime | None = Field(
+        default=None, description="timezone-aware time to show the story from; empty lifts it"
+    )
+
+
 class ReasonBody(BaseModel):
     reason: str = Field(min_length=1)
 
@@ -105,6 +112,9 @@ class ItemOut(BaseModel):
     current_version_id: str | None
     published_version_id: str | None
     publish_at: datetime | None
+    embargo_until: datetime | None = Field(
+        default=None, description="hidden from readers until then"
+    )
     lifecycle: str
     review_due_at: datetime | None
     frozen_at: datetime | None
@@ -331,7 +341,7 @@ def _item(i: Item) -> ItemOut:
         id=str(i.id), type=i.type, slug=i.slug, state=i.state, lang=i.primary_lang,
         current_version_id=str(i.current_version_id) if i.current_version_id else None,
         published_version_id=str(i.published_version_id) if i.published_version_id else None,
-        publish_at=i.publish_at, lifecycle=i.lifecycle, review_due_at=i.review_due_at,
+        publish_at=i.publish_at, embargo_until=embargo_of(i), lifecycle=i.lifecycle, review_due_at=i.review_due_at,
         frozen_at=i.frozen_at, frozen_reason=i.frozen_reason, topics=list(i.topics),
     )  # fmt: skip
 
@@ -605,6 +615,19 @@ def build_router(
                 )
             )
         )
+
+    @r.put("/items/{item_id}/embargo")
+    async def embargo(
+        item_id: uuid.UUID,
+        body: EmbargoBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> ItemOut:
+        """Keep a story from readers (lists, pages, feeds) until a time; reviewers only."""
+        item = await call(
+            service_factory(s).set_embargo(p.org_id, item_id, body.until, need(p, "reviewer"))
+        )
+        return _item(item)
 
     @r.post("/items/{item_id}/unschedule")
     async def unschedule(
@@ -936,7 +959,7 @@ def build_public_router(
             item = await cms.by_slug(org_id, slug)
         except LookupError as e:
             raise HTTPException(404, "not found") from e
-        if item.state != "published" or item.published_version_id is None:
+        if item.state != "published" or item.published_version_id is None or cms.embargoed(item):
             raise HTTPException(404, "not found")
         v = await cms.get_published(org_id, slug, lang) if lang else None
         if v is None:
@@ -980,7 +1003,7 @@ def build_public_router(
             item = await cms.by_slug(org_id, slug)
         except LookupError as e:
             raise HTTPException(404, "not found") from e
-        if item.state != "published" or item.published_version_id is None:
+        if item.state != "published" or item.published_version_id is None or cms.embargoed(item):
             raise HTTPException(404, "not found")
         rows = await cms.related(item, limit=limit)
         browse_cache(response)

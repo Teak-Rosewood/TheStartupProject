@@ -17,6 +17,8 @@ from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
+from .embargo import KEY as EMBARGO_KEY
+from .embargo import is_embargoed, not_embargoed
 from .lifecycle import KINDS, LifecycleConfig, is_refreshable
 from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
 
@@ -282,13 +284,37 @@ class CmsService:
         ).all()
         return [(i, v) for i, v in rows], total
 
-    @staticmethod
-    def _published(org_id: str) -> list[ColumnElement[bool]]:
+    def _published(self, org_id: str) -> list[ColumnElement[bool]]:
         return [
             Item.org_id == org_id,
             Item.state == "published",
             Item.published_version_id.is_not(None),
+            not_embargoed(self.now()),
         ]
+
+    def embargoed(self, item: Item) -> bool:
+        """Whether readers must not see the story yet (see ``set_embargo``)."""
+        return is_embargoed(item, self.now())
+
+    async def set_embargo(
+        self, org_id: str, item_id: uuid.UUID, until: datetime | None, actor: Actor
+    ) -> Item:
+        """Hide the story from readers until ``until`` (timezone-aware, any time zone; stored in
+        UTC); ``None`` lifts it. It need not be in the future, but an embargo already past does
+        nothing. Audited as ``cms.item.embargo``."""
+        item = await self.get(org_id, item_id)
+        if until is not None and until.tzinfo is None:
+            raise CmsError("an embargo needs a timezone-aware time")
+        attrs = dict(item.attrs)
+        if until is None:
+            attrs.pop(EMBARGO_KEY, None)
+        else:
+            attrs[EMBARGO_KEY] = until.astimezone(UTC).isoformat()
+        if attrs != item.attrs:
+            item.attrs = attrs
+            await self.s.flush()
+            await self._audit(item, "embargo", actor, until=attrs.get(EMBARGO_KEY))
+        return item
 
     async def published_topics(self, org_id: str) -> list[tuple[str, int]]:
         """The topics of published items with how many have each, the most used first."""
@@ -914,7 +940,11 @@ class CmsService:
             select(Correction, Item.slug, Item.type, Version.title)
             .join(Item, Item.id == Correction.item_id)
             .join(Version, Version.id == Item.published_version_id)
-            .where(Correction.org_id == org_id, Item.state == "published")
+            .where(
+                Correction.org_id == org_id,
+                Item.state == "published",
+                not_embargoed(self.now()),
+            )
             .order_by(Correction.created_at.desc(), Correction.seq.desc())
             .limit(max(1, min(limit, 500)))
         )
