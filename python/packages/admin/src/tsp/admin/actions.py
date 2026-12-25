@@ -14,7 +14,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from tsp.accounts import Accounts
 from tsp.audit import Actor, record
-from tsp.compliance import Compliance, DataRequest
+from tsp.compliance import OPEN_DELETION, Compliance, DataRequest
 from tsp.flags import Flags, FlagUpdate
 from tsp.flags import service as flag_service
 from tsp.payments import Payments, export_csv
@@ -56,7 +56,9 @@ def make_view(
                     (
                         await s.execute(
                             select(DataRequest)
-                            .where(DataRequest.kind == "delete", DataRequest.status == "pending")
+                            .where(
+                                DataRequest.kind == "delete", DataRequest.status.in_(OPEN_DELETION)
+                            )
                             .order_by(DataRequest.scheduled_for)
                             .limit(50)
                         )
@@ -206,7 +208,7 @@ def make_view(
                                     select(DataRequest).where(
                                         DataRequest.user_sub == sub,
                                         DataRequest.kind == "delete",
-                                        DataRequest.status == "pending",
+                                        DataRequest.status.in_(OPEN_DELETION),
                                     )
                                 )
                             )
@@ -216,7 +218,11 @@ def make_view(
                         if req is None:
                             return "no pending deletion for that user", False
                         if action == "execute_deletion":
-                            await compliance.execute_deletion(s, req, actor=actor)
+                            try:
+                                await compliance.execute_deletion(s, req, actor=actor)
+                            except Exception:
+                                await s.commit()  # keep the record of the failed attempt
+                                raise
                         else:
                             await compliance.cancel_delete(s, sub, request=request)
                         await record(

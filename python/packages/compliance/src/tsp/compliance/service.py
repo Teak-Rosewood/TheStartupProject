@@ -18,8 +18,14 @@ from .identity import IdentityProvider
 from .models import Consent, DataRequest
 from .storage import ExportStore
 
+log = logging.getLogger("tsp.compliance")
+
 Exporter = Callable[[AsyncSession, str], Awaitable[Any]]
 Eraser = Callable[[AsyncSession, str], Awaitable[None]]
+
+
+# A deletion that failed is still owed: the account stays blocked and the next run tries again.
+OPEN_DELETION = ("pending", "failed")
 
 
 class ConsentError(Exception):
@@ -216,7 +222,7 @@ class Compliance:
                     select(DataRequest).where(
                         DataRequest.user_sub == sub,
                         DataRequest.kind == "delete",
-                        DataRequest.status == "pending",
+                        DataRequest.status.in_(OPEN_DELETION),
                     )
                 )
             )
@@ -250,7 +256,7 @@ class Compliance:
                 async with session.begin_nested():
                     await self.on_deletion_requested(session, sub, req)
             except Exception:
-                logging.getLogger("tsp.compliance").exception("deletion hook failed")
+                log.exception("deletion hook failed")
         return req
 
     async def cancel_delete(self, session: AsyncSession, sub: str, *, request: Any = None) -> bool:
@@ -270,16 +276,21 @@ class Compliance:
     async def execute_deletion(
         self, session: AsyncSession, req: DataRequest, *, actor: Actor | None = None
     ) -> None:
-        """Erase the user's data, then their identity. Run by an admin or the scheduled job."""
-        if req.kind != "delete" or req.status != "pending":
+        """Erase the user's data, then their identity. Run by an admin or the scheduled job.
+
+        All or nothing in the database: if an eraser or the identity provider fails, what the
+        others changed is rolled back and the request is marked ``failed``, to be run again.
+        Erasers must therefore cope with running twice for work outside the database."""
+        if req.kind != "delete" or req.status not in OPEN_DELETION:
             raise ValueError("not a pending deletion request")
         sub = req.user_sub
         try:
-            for fn in self._erasers.values():
-                await fn(session, sub)
-            if self.identity:
-                await self.identity.delete(sub)
-            req.status, req.completed_at = "completed", _now()
+            async with session.begin_nested():
+                for fn in self._erasers.values():
+                    await fn(session, sub)
+                if self.identity:
+                    await self.identity.delete(sub)
+            req.status, req.completed_at, req.error = "completed", _now(), None
         except Exception as e:
             req.status, req.error = "failed", str(e)[:500]
             raise
@@ -293,13 +304,14 @@ class Compliance:
             )
 
     async def run_due_deletions(self, session: AsyncSession, *, now: datetime | None = None) -> int:
-        """Execute every deletion whose grace period has ended. Returns how many completed."""
+        """Execute every deletion whose grace period has ended, failed ones included. Returns how
+        many completed; a failure is logged and recorded on its request."""
         due = (
             (
                 await session.execute(
                     select(DataRequest).where(
                         DataRequest.kind == "delete",
-                        DataRequest.status == "pending",
+                        DataRequest.status.in_(OPEN_DELETION),
                         DataRequest.scheduled_for <= (now or _now()),
                     )
                 )
@@ -313,7 +325,7 @@ class Compliance:
                 await self.execute_deletion(session, req)
                 done += 1
             except Exception:  # recorded on the request; keep going with the others
-                continue
+                log.exception("account deletion %s failed; it will be tried again", req.id)
         return done
 
     # -- built-in data ------------------------------------------------------------------------

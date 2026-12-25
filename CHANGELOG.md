@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- A failed account deletion is rolled back, keeps the account blocked and is tried again, instead of being left half done; one failure no longer holds up the deletions behind it.
 - Deploys no longer mark pages as cached for a year: only hashed build files are, so new prices, legal pages and web app releases reach returning visitors.
 - Landing site: the waitlist form asks for a fresh captcha after each try, and the pricing page shows paise or cents instead of rounding.
 - Web app: the webhooks and crawl screens no longer let a late answer replace the filter you chose, a rotated secret shows its new ending, assigning a complaint keeps your note, and version comparison stays within one language.
