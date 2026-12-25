@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.distribute import (
+    NEWS_SITEMAP_URLS,
     Item,
     Recipient,
     card_key,
@@ -33,6 +34,7 @@ log = logging.getLogger("tsp_worker.site")
 
 SITE_PREFIX = "site/"  # where the generated robots.txt and sitemaps go in the object store
 REPORT_PREFIX = "reports/i18n/"
+SITEMAP_URLS = 50_000  # the most one sitemap file may list
 
 
 @dataclass
@@ -52,10 +54,12 @@ class SiteJobs:
     catalog: Catalog
     notifier: Notifier | None = None
 
-    async def items(self, session: AsyncSession, since: datetime | None = None) -> list[Item]:
+    async def items(
+        self, session: AsyncSession, since: datetime | None = None, *, limit: int = 5000
+    ) -> list[Item]:
         s = self.settings
         return await published_items(
-            session, s.org_id, since=since, paywalled_types=s.paywalled_types
+            session, s.org_id, since=since, paywalled_types=s.paywalled_types, limit=limit
         )
 
     # -- distribute ----------------------------------------------------------------------------
@@ -66,17 +70,20 @@ class SiteJobs:
         """Write robots.txt, the sitemap index, one sitemap per language and the news sitemap under
         ``site/``. Serve them from your site's root (or a CDN path). Returns URLs listed per file."""
         s, now = self.settings, now or datetime.now(UTC)
-        items = await self.items(session)
+        items = await self.items(session, limit=SITEMAP_URLS)
         langs = list(s.languages)
         files: dict[str, tuple[str, int]] = {
             "robots.txt": (robots_txt(s.site_url, sitemaps=[f"{s.site_url}/sitemap.xml"]), 0),
             "sitemap.xml": (sitemap_index(s.site_url, langs), len(langs) + 1),
             "sitemap-news.xml": (
                 news_sitemap(items, s.site_url, langs, s.site_name, now=now),
-                sum(
-                    len([lg for lg in i.languages if lg in langs])
-                    for i in items
-                    if i.published_at >= now - timedelta(days=2)
+                min(
+                    NEWS_SITEMAP_URLS,
+                    sum(
+                        len([lg for lg in i.languages if lg in langs])
+                        for i in items
+                        if i.published_at >= now - timedelta(days=2)
+                    ),
                 ),
             ),
         }

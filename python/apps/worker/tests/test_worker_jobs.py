@@ -306,6 +306,38 @@ async def test_a_corrected_story_keeps_its_date_and_says_when_it_changed(parts, 
     assert after.updated_at > first
 
 
+async def test_sitemaps_keep_every_story_not_just_the_newest(parts, db, files):
+    async with db.session() as s:
+        await publish(s, "toast", "Toast")
+        await scope_org(s, ORG)
+        # an archive bigger than one query's worth of parameters, written straight to the tables
+        await s.execute(
+            text(
+                "INSERT INTO cms_items (id, org_id, type, slug, primary_lang, state, published_at)"
+                " SELECT gen_random_uuid(), :o, 'recipe', 'old-' || n, 'en', 'published',"
+                " now() - interval '30 days' FROM generate_series(1, 33000) n"
+            ),
+            {"o": ORG},
+        )
+        await s.execute(
+            text(
+                "INSERT INTO cms_versions (id, item_id, number, lang, title, summary, body,"
+                " created_at) SELECT gen_random_uuid(), id, 1, 'en', slug, '', '[]'::jsonb,"
+                " published_at FROM cms_items WHERE slug LIKE 'old-%'"
+            )
+        )
+        await s.execute(
+            text(
+                "UPDATE cms_items i SET published_version_id = v.id, current_version_id = v.id"
+                " FROM cms_versions v WHERE v.item_id = i.id AND i.slug LIKE 'old-%'"
+            )
+        )
+    async with db.session() as s:
+        counts = await parts.site.publish_files(s)
+    assert counts["sitemap-en.xml"] == 33001
+    assert (await files.get("site/sitemap-en.xml")).count(b"<url>") == 33001
+
+
 async def test_share_cards_are_drawn_once_per_item_and_language(parts, db, files):
     reg = build_registry(parts)
     async with db.session() as s:

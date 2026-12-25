@@ -15,10 +15,18 @@ from .images import (
 )
 from .items import Item, Variant
 from .newsletter import Recipient, digest_context, in_segment, send_digest, templates_dir
-from .seo import jsonld_article, news_sitemap, robots_txt, sitemap, sitemap_index
+from .seo import (
+    NEWS_SITEMAP_URLS,
+    jsonld_article,
+    news_sitemap,
+    robots_txt,
+    sitemap,
+    sitemap_index,
+)
 from .social import meta_html, social_copy, social_meta
 
 __all__ = [
+    "NEWS_SITEMAP_URLS",
     "GeneratedImage",
     "ImageGenerator",
     "Item",
