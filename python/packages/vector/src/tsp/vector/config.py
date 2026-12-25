@@ -14,3 +14,4 @@ class VectorConfig:
     embed_batch: int = 96
     candidates: int = 4  # each ranking contributes k * candidates hits to the fusion
     max_document_bytes: int = 20 * 1024 * 1024
+    embedding_cache: bool = True  # reuse the vector of a passage this organization already stored
