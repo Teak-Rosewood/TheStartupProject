@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 
 ### Fixed
+- Deletion request records no longer keep the deleted user's id (#226).
 - Paying two open checkouts no longer leaves both subscriptions renewing (#225).
 - Starting a new subscription ends an unpaid one, and cancelling a halted subscription no longer grants its unpaid period (#224).
 - A reader take whose automatic check failed or never finished now goes to the review queue instead of staying pending for good (#223).

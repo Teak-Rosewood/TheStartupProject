@@ -301,6 +301,7 @@ class Compliance:
                 if self.identity:
                     await self.identity.delete(sub)
             req.status, req.completed_at, req.error = "completed", _now(), None
+            req.user_sub = _pseudonym(sub)  # last: the request had to be found by the id until now
         except Exception as e:
             req.status, req.error = "failed", str(e)[:500]
             raise
@@ -377,4 +378,9 @@ class Compliance:
             update(DataRequest)
             .where(DataRequest.user_sub == sub, DataRequest.kind == "export")
             .values(user_sub=alias, result_key=None)
+        )
+        await session.execute(
+            update(DataRequest)
+            .where(DataRequest.user_sub == sub, DataRequest.status == "cancelled")
+            .values(user_sub=alias)
         )

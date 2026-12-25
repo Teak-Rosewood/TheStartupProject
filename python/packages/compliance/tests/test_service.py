@@ -173,6 +173,9 @@ async def test_deletion_grace_cancel_and_execution(db, tmp_path):
         r.startswith("deleted:") and SUB not in r for r in remaining
     )  # proof kept, person detached
     assert len(done) == 1
+    async with db.session() as s:
+        holders = (await s.execute(text("select user_sub from data_requests"))).scalars().all()
+    assert len(holders) == 2 and all(h.startswith("deleted:") for h in holders)
     assert actions[-1] == "account.deleted" and "account.deletion_cancelled" in actions
 
 
