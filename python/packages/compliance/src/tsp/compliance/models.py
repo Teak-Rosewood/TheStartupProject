@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Index, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Index, Integer, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from tsp.db import Base
@@ -64,3 +64,16 @@ class Evidence(Base):
     sha256: Mapped[str] = mapped_column(Text)
 
     __table_args__ = (Index("ix_evidence_period_collector", "period", "collector"),)
+
+
+class RetentionPolicy(Base):
+    """An operator's override for one data class, and when its purge last ran."""
+
+    __tablename__ = "retention_policies"
+
+    data_class: Mapped[str] = mapped_column(Text, primary_key=True)
+    days: Mapped[int | None] = mapped_column(Integer)  # None: the class's default
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_deleted: Mapped[int | None] = mapped_column(Integer)

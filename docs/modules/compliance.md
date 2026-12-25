@@ -33,6 +33,15 @@ For a SOC 2 or ISO 27001 audit, `tsp.compliance` keeps a dated record of what th
 
 A collection can only be made of the present. A month that passed before the job was running has no snapshot, so switch it on before the audit window starts.
 
+## Data retention (`tsp.compliance.retention`)
+
+The [retention schedule](../legal/data-retention.md) says how long each kind of data stays; this module deletes what is older. A `RetentionClass(name, table, column, days, where=)` is written in code, so table and column names never come from a request; `DEFAULT_CLASSES` covers the first-party events (400 days) and AI usage records (395 days), and your app adds classes for its own tables (finished jobs, webhook payloads, unconfirmed waitlist signups). `audit_log`, `evidence`, `consents` and `data_requests` are refused as classes: they are append-only or proof that you responded.
+
+- `purge(session)` is a dry run by default and returns, per class, the cutoff and how many rows would go. `purge(session, dry_run=False)` deletes in batches of 5,000, so one run never holds a long lock, and records the run in `retention_policies` (migration `compliance_0003`, with `last_run_at` and `last_deleted`). A class whose table this deployment lacks is skipped.
+- `set_policy(session, "analytics_events", days=200)` changes a class's days (a minimum of one), `days=None` restores the default and `enabled=False` switches its purge off. `policies(session)` lists every class with its effective days and last run.
+- `register_jobs(registry, classes=..., every="0 3 * * *", dry_run=False)` adds the daily `compliance.purge_retention` job. In a new deployment start with `dry_run=True`, read the log, then turn deletion on.
+- Rollback: downgrading `compliance_0003` drops `retention_policies` and touches no other data. Deleted rows are gone; backups age out as the schedule says.
+
 ## Wiring (see `python/apps/api`)
 ```python
 compliance = Compliance(manifest, store=S3ExportStore(bucket), identity=CognitoIdentity(pool_id))
