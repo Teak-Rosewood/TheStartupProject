@@ -89,8 +89,12 @@ def create_app(client: LLMClient, api_key: str | None = None) -> FastAPI:
         )
 
     @app.get("/health")
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
+    async def health() -> dict[str, Any]:
+        """Always 200 while the process is up. ``providers`` shows each provider's circuit breaker;
+        ``status`` is ``degraded`` while any is open."""
+        providers = client.provider_health()
+        down = any(p["state"] != "closed" for p in providers.values())
+        return {"status": "degraded" if down else "ok", "providers": providers}
 
     @app.get("/v1/models", dependencies=[Depends(require_auth)])
     async def list_models() -> dict[str, Any]:
