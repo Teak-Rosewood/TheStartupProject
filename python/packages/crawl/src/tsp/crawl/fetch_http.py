@@ -9,10 +9,16 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 import trafilatura
 
-from .errors import FetchError, TooLarge, TooManyRedirects, UnsupportedContentType
+from .errors import (
+    FetchError,
+    NetworkError,
+    TooLarge,
+    TooManyRedirects,
+    UnsupportedContentType,
+)
 from .page import NotModified, Page, content_hash
 from .safe_url import ResolvedURL, Resolver, safe_url
-from .urls import normalise
+from .urls import try_normalise
 
 DEFAULT_USER_AGENT = "TSPBot/1.0 (+https://example.com/bot)"
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
@@ -67,10 +73,10 @@ def extract_links(html: str, base_url: str) -> tuple[list[str], str | None]:
     parser.feed(html)
     seen: dict[str, None] = {}
     for href in parser.hrefs:
-        absolute = urljoin(base_url, href.strip())
-        if urlsplit(absolute).scheme in ("http", "https"):
-            seen[normalise(absolute)] = None
-    canonical = urljoin(base_url, parser.canonical) if parser.canonical else None
+        absolute = try_normalise(href.strip(), base_url)
+        if absolute and urlsplit(absolute).scheme in ("http", "https"):
+            seen[absolute] = None
+    canonical = try_normalise(parser.canonical, base_url) if parser.canonical else None
     return list(seen), canonical
 
 
@@ -116,7 +122,20 @@ class HttpFetcher:
         headers: dict[str, str] | None = None,
     ) -> RawResponse:
         """GET without content conversion. ``headers`` (for example an API key) are sent only to
-        ``url``'s host: they are dropped if a redirect leaves it."""
+        ``url``'s host: they are dropped if a redirect leaves it. Raises ``NetworkError`` when the
+        server cannot be reached."""
+        try:
+            return await self._get(url, etag, last_modified, headers)
+        except (httpx.HTTPError, httpx.InvalidURL) as e:
+            raise NetworkError(f"{type(e).__name__} fetching {url}") from e
+
+    async def _get(
+        self,
+        url: str,
+        etag: str | None,
+        last_modified: str | None,
+        headers: dict[str, str] | None,
+    ) -> RawResponse:
         base = {"User-Agent": self.user_agent, "Accept-Encoding": "gzip, deflate"}
         origin = urlsplit(url).netloc.lower()
         headers_in = dict(headers or {})

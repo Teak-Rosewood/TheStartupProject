@@ -19,7 +19,15 @@ from tsp.vector import BadRequest, LimitExceeded, NotFound, VectorService
 
 from .chain import needs_render
 from .config import MAX_PAGES_HARD_CAP, MAX_PATTERNS, CrawlSettings
-from .errors import CrawlError, FetchError, RateLimited, UnsafeURL
+from .errors import (
+    CrawlError,
+    FetchError,
+    RateLimited,
+    TooLarge,
+    TooManyRedirects,
+    UnsafeURL,
+    UnsupportedContentType,
+)
 from .fetch_http import HttpFetcher
 from .models import CrawlPage, CrawlSource
 from .page import Fetcher, NotModified, Page, content_hash
@@ -27,7 +35,7 @@ from .politeness import DomainLimiter
 from .render_api import RenderResult
 from .robots import RobotsCache
 from .sitemap import parse_sitemap
-from .urls import normalise
+from .urls import normalise, try_normalise
 
 PLAN_JOB, FETCH_JOB, REFRESH_JOB, PURGE_JOB = (
     "crawl.plan",
@@ -143,7 +151,9 @@ class CrawlService:
             raise BadRequest("render must be never, auto or always")
         if not (0 <= max_depth <= 10) or not (1 <= max_pages <= MAX_PAGES_HARD_CAP):
             raise BadRequest(f"max_depth 0-10 and max_pages 1-{MAX_PAGES_HARD_CAP}")
-        seed_url = normalise(seed_url)
+        if (seed := try_normalise(seed_url)) is None:
+            raise BadRequest("seed_url: malformed URL")
+        seed_url = seed
         for label, url in (("seed_url", seed_url), ("sitemap_url", sitemap_url)):
             if url is None:
                 continue
@@ -298,11 +308,13 @@ class CrawlService:
                 if raw.status >= 400:
                     continue
                 for e in parse_sitemap(raw.body):
+                    if (loc := try_normalise(e.loc)) is None:
+                        continue
                     if e.is_sitemap:
                         if depth < 2:
-                            queue.append((e.loc, depth + 1))
+                            queue.append((loc, depth + 1))
                     else:
-                        out.append(normalise(e.loc))
+                        out.append(loc)
             except CrawlError:
                 continue  # a broken sitemap must not stop the crawl from the seed
         return out
@@ -465,7 +477,9 @@ class CrawlService:
                 return "gone", e.status
             if e.status is not None:
                 await limiter.report(host, e.status)
-            transient = e.status is None or e.status == 429 or e.status >= 500
+            # An image, a redirect loop or an oversized file will be the same next time.
+            permanent = isinstance(e, TooLarge | TooManyRedirects | UnsupportedContentType)
+            transient = not permanent and (e.status is None or e.status == 429 or e.status >= 500)
             return "error", (str(e), e.status, transient)
         except CrawlError as e:
             return "error", (str(e), None, False)

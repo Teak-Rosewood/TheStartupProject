@@ -99,3 +99,9 @@ async def test_verdict_distinguishes_outage_from_disallow_and_invalidate_refetch
     await r.invalidate("https://a.test/x")
     await r.allowed("https://a.test/", UA)
     assert len(calls) == 2
+
+
+def test_a_damaged_gzip_sitemap_is_a_crawl_error():
+    broken = gzip.compress(b"<urlset/>")[:10] + b"not deflate data"
+    with pytest.raises(FetchError):
+        parse_sitemap(broken)

@@ -20,7 +20,7 @@ An organization adds a **source** (seed URL, optional sitemap, include/exclude g
 | `crawl.refresh` | Hourly; plans each active source whose `refresh_hours` have passed. |
 | `crawl.purge` | Deletes a source's documents in batches, then the source. `DELETE` on a source hides it at once and queues this. |
 
-Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's backoff; permanent failures are recorded on the page. Each fetched page writes a `crawl.page` usage record. Two pages with identical text share one vector document (the store de-duplicates by content), and the document is deleted only when no page points at it any more.
+Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's backoff; permanent failures are recorded on the page, and a file that is not a page (an image, say), a redirect loop or an oversized response counts as one. Every fetcher raises `NetworkError` when a server cannot be reached, and a link too malformed to be a URL is left out rather than failing its page. Each fetched page writes a `crawl.page` usage record. Two pages with identical text share one vector document (the store de-duplicates by content), and the document is deleted only when no page points at it any more.
 
 **Plan limits** come from a `limits(session, org_id)` callable (the sample API reads them from the plan's features): `crawl_pages_month`, `crawl_depth`, `crawl_refresh_min_hours`. The monthly page cap is checked before each fetch and again when the page is stored, under a per-organization lock, so parallel workers never count past it; a page fetched once the cap is used is marked `monthly page limit reached` and not stored or metered.
 
