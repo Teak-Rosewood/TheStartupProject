@@ -806,6 +806,18 @@
       },
       "CheckoutIn": {
         "properties": {
+          "coupon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A coupon code; one-time plans and credit packs only",
+            "title": "Coupon"
+          },
           "plan_code": {
             "title": "Plan Code",
             "type": "string"

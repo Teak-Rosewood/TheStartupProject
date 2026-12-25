@@ -18,6 +18,7 @@ Upgrading from 0.3.0:
 - `tsp.vector`: `hybrid_search(max_per_document=...)` keeps one long document from filling the results, and `lexical_reranker` is a free re-ranker that needs no model.
 - Organizations can be renamed (admins) and deleted (owners): `PATCH/DELETE /api/orgs/{id}`, `Accounts.rename_org`, `Accounts.delete_org`, both audited.
 - CMS: restore an older version as a new draft (`CmsService.restore_version`, `POST /cms/items/{id}/versions/{version_id}/restore`).
+- Coupon codes for one-time plans and credit packs (`payments_0004`, `coupon` on checkout, `tsp.payments.coupons`).
 - Ownership transfer: `POST /api/orgs/{id}/transfer-ownership`, `Accounts.transfer_ownership` (confirmed with the slug, audited).
 - Customer support desk (`tsp.support`): tickets with a thread, internal notes, assignment, priorities, first-response targets, audit trail, row-level security and data export and erasure.
 - AI router circuit breaker per provider with half-open probes; the AI server's `GET /health` reports each provider's state (`tsp.ai.CircuitBreakers`).

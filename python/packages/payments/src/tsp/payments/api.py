@@ -21,6 +21,9 @@ from .service import NotAllowed, Payments, PaymentsError, UnknownPlan
 class CheckoutIn(BaseModel):
     plan_code: str
     provider: str | None = None
+    coupon: str | None = Field(
+        default=None, description="A coupon code; one-time plans and credit packs only"
+    )
 
 
 class ConfirmIn(BaseModel):
@@ -192,6 +195,7 @@ def build_router(
                 user_sub=u.sub,
                 email=u.email or "",
                 provider=body.provider,
+                coupon=body.coupon,
                 request=request,
             )
         except (PaymentsError, ProviderError) as e:

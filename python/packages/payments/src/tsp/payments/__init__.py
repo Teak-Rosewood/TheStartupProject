@@ -15,6 +15,8 @@ from .einvoicing import EInvoicing
 from .invoicing import Invoicer, Seller, export_csv
 from .models import (
     BillingProfile,
+    Coupon,
+    CouponRedemption,
     CreditAccount,
     CreditEntry,
     Customer,
@@ -48,6 +50,8 @@ from .storage import LocalInvoiceStore, S3InvoiceStore
 
 __all__ = [
     "BillingProfile",
+    "Coupon",
+    "CouponRedemption",
     "Checkout",
     "CreditAccount",
     "CreditEntry",

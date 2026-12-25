@@ -2895,6 +2895,7 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `coupon` | string or null | no | A coupon code; one-time plans and credit packs only |
 | `plan_code` | string | yes |  |
 | `provider` | string or null | no |  |
 
