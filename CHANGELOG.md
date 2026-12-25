@@ -14,7 +14,6 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
-- `CONTENT_ROUTES=1` mounts the trend candidate and knowledge graph routes in the sample API.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
@@ -28,6 +27,7 @@ Upgrading from 0.3.0:
 - Releases carry a software bill of materials (CycloneDX) for the Python and the JavaScript lock
   files, built by `scripts/sbom.py`.
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
+- `CONTENT_ROUTES=1` mounts the trend candidate and knowledge graph routes in the sample API.
 
 ### Fixed
 - Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
