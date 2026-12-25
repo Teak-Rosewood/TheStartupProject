@@ -18,6 +18,15 @@ class PushResult:
         self.sent, self.invalid_tokens = sent, invalid_tokens
 
 
+def _dead_token(resp: httpx.Response) -> bool:
+    """Whether a 400 is about the token itself: FCM answers INVALID_ARGUMENT for an oversized or
+    malformed message too."""
+    details = resp.json().get("error", {}).get("details") or []
+    return any(d.get("errorCode") == "UNREGISTERED" for d in details) or any(
+        v.get("field") == "message.token" for d in details for v in d.get("fieldViolations") or []
+    )
+
+
 class FcmPush:
     def __init__(
         self,
@@ -79,12 +88,7 @@ class FcmPush:
             )
             if resp.status_code == 200:
                 sent += 1
-            elif resp.status_code in (400, 404) and any(
-                d.get("errorCode") in ("UNREGISTERED", "INVALID_ARGUMENT")
-                for d in (resp.json().get("error", {}).get("details") or [])
-            ):
-                invalid.append(token)
-            elif resp.status_code == 404:
+            elif resp.status_code == 404 or (resp.status_code == 400 and _dead_token(resp)):
                 invalid.append(token)
             else:
                 resp.raise_for_status()

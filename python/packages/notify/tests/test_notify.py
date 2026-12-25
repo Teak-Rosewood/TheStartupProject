@@ -161,6 +161,19 @@ async def test_bounced_and_complaining_addresses_are_never_mailed(db, notifier, 
     assert transport.sent == []
 
 
+async def test_a_bounce_after_an_unsubscribe_blocks_all_mail(db, notifier, transport):
+    async with db.session() as s:
+        await notifier.set_marketing(s, "fan@example.com", False)
+        await notifier.suppress(s, "fan@example.com", "bounce")
+        await notifier.suppress(s, "fan@example.com", "unsubscribed")  # does not weaken it again
+    async with db.session() as s:
+        await notifier.set_marketing(s, "fan@example.com", True)  # opting in keeps the bounce
+        mid = await notifier.queue(s, "fan@example.com", "receipt", PEOPLE["receipt"])
+    async with db.session() as s:
+        assert await notifier.deliver(s, mid) == "suppressed"
+    assert transport.sent == []
+
+
 async def test_marketing_requires_opt_in_and_carries_one_click_unsubscribe(db, notifier, transport):
     ctx = PEOPLE["marketing_update"]
     async with db.session() as s:
@@ -362,6 +375,25 @@ async def test_fcm_exchanges_a_token_once_and_reports_dead_devices():
     assert calls["send"][0][:2] == ("/v1/projects/demo-proj/messages:send", "Bearer ya29.test")
     await push.send(["good-3"], "Hi", "There")
     assert calls["token"] == 1  # and the next call
+
+
+async def test_push_drops_a_token_only_when_the_token_is_the_problem():
+    def handler(request):
+        if request.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json={"access_token": "ya29.test", "expires_in": 3600})
+        token = json.loads(request.content)["message"]["token"]
+        field = "message.token" if token == "malformed" else "message.data[0].value"
+        details = [{"errorCode": "INVALID_ARGUMENT"}, {"fieldViolations": [{"field": field}]}]
+        return httpx.Response(400, json={"error": {"details": details}})
+
+    push = FcmPush(
+        _service_account(),
+        http=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        clock=lambda: 1_790_000_000,
+    )
+    assert (await push.send(["malformed"], "Hi", "There")).invalid_tokens == ["malformed"]
+    with pytest.raises(httpx.HTTPStatusError):  # a bad message is the caller's to fix
+        await push.send(["good-1"], "Hi", "There")
 
 
 def test_sms_uses_dlt_attributes_and_validates_numbers():

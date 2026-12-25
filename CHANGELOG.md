@@ -16,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Fixed
 - Single sign-on through SAML, or an OIDC provider that sends no `email_verified`, was refused, and Google and Apple sign-ins had no email, so they could not accept invites and were not held to required single sign-on. Upgrading: deploy the stack so the user pool maps `email_verified` ([#171](https://github.com/Teak-Rosewood/TheStartupProject/issues/171)).
+- An email address that bounced or complained after unsubscribing still got transactional mail, and a push message FCM refused as invalid deleted the person's device tokens ([#172](https://github.com/Teak-Rosewood/TheStartupProject/issues/172)).
 - Two owners demoting or removing each other at once could leave an organization without one, and a name set with `PATCH /api/me` was overwritten by the token's `name` on the next request.
 - Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
 - Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).

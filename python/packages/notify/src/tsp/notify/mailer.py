@@ -151,9 +151,17 @@ class Notifier:
         )  # an unsubscribe only blocks marketing
 
     async def suppress(self, session: AsyncSession, email: str, reason: str) -> None:
-        await session.execute(
-            insert(Suppression).values(email=email.lower(), reason=reason).on_conflict_do_nothing()
-        )
+        stmt = insert(Suppression).values(email=email.lower(), reason=reason)
+        if reason in ("bounce", "complaint"):
+            # These block all mail, so they replace an earlier opt-out, which blocks only marketing.
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["email"],
+                set_={"reason": reason},
+                where=Suppression.reason == "unsubscribed",
+            )
+        else:
+            stmt = stmt.on_conflict_do_nothing()
+        await session.execute(stmt)
 
     async def set_marketing(self, session: AsyncSession, email: str, allowed: bool) -> None:
         email = email.lower()
