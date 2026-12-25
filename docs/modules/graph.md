@@ -86,6 +86,10 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 
 ## Not built yet
 
+## Where a link came from
+
+`link(..., provenance=Provenance(source_document_id, extractor, confidence))` records the document a link was taken from, the extractor and its version, and a confidence from 0 to 1. It is kept in the link's `attrs["provenance"]` (no migration), the document must belong to the same organization, and `provenance.read(edge.attrs)` returns it from any edge. `GraphService(session, require_provenance=True)` refuses a link that lacks any of the three. `low_confidence_links(g, org, below=0.6, rel=None, include_unrated=False)` lists links under a confidence, least sure first, for a reviewer; `include_unrated` adds links with no confidence after them.
+
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
 ## In the sample worker

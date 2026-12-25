@@ -316,3 +316,46 @@ async def test_resolve_ranks_the_asked_language_first(g):
     await g.upsert_entity(ORG, "paper", "Daily One", aliases=[("Samachar", "en")])
     hindi = await g.upsert_entity(ORG, "paper", "Daily Two", aliases=[("Samachar", "hi")])
     assert (await g.resolve(ORG, "Samachar", lang="hi"))[0].entity.id == hindi.id
+
+
+# -- link provenance -----------------------------------------------------------------------------
+
+
+async def test_link_provenance_is_stored_read_and_queried_by_confidence(g):
+    from tsp.graph import Provenance, low_confidence_links
+    from tsp.graph.provenance import read
+
+    a, b, c = await make(g, "org", "A", "B", "C")
+    doc = await g.add_document(ORG, title="Act")
+    sure = await g.link(ORG, a, "cites", b, provenance=Provenance(doc.id, "ner 1.4", 0.95))
+    unsure = await g.link(ORG, a, "amends", c, provenance=Provenance(doc.id, "ner 1.4", 0.4))
+    plain = await g.link(ORG, b, "cites", c, attrs={"note": "kept"})
+
+    p = read(unsure.attrs)
+    assert (p.source_document_id, p.extractor, p.confidence) == (doc.id, "ner 1.4", 0.4)
+    assert read(plain.attrs) is None and plain.attrs == {"note": "kept"}
+
+    low = await low_confidence_links(g, ORG, 0.6)
+    assert [e.id for e in low] == [unsure.id]
+    assert [e.id for e in await low_confidence_links(g, ORG, 0.99)] == [unsure.id, sure.id]
+    both = await low_confidence_links(g, ORG, 0.6, include_unrated=True)
+    assert [e.id for e in both] == [unsure.id, plain.id]
+    assert await low_confidence_links(g, ORG, 0.6, rel="cites") == []
+    assert await low_confidence_links(g, OTHER_ORG, 0.99) == []
+    assert read((await g.neighbours(ORG, a, rels=["amends"]))[0].attrs).confidence == 0.4
+
+
+async def test_provenance_is_validated_and_can_be_required(g, session):
+    from tsp.graph import GraphService, Provenance
+
+    a, b = await make(g, "org", "A", "B")
+    other_doc = await g.add_document(OTHER_ORG, title="Elsewhere")
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        await g.link(ORG, a, "cites", b, provenance=Provenance(None, "x", 1.5))
+    with pytest.raises(ValueError, match="not in this organization"):
+        await g.link(ORG, a, "cites", b, provenance=Provenance(other_doc.id, "x", 0.5))
+    strict = GraphService(session, require_provenance=True)
+    with pytest.raises(ValueError, match="needs source document"):
+        await strict.link(ORG, a, "cites", b)
+    doc = await g.add_document(ORG, title="Act")
+    await strict.link(ORG, a, "cites", b, provenance=Provenance(doc.id, "ner 1", 0.8))

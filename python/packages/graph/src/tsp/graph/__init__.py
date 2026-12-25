@@ -15,6 +15,7 @@ from .models import (
     Series,
     Stance,
 )
+from .provenance import Provenance, low_confidence_links
 from .resolve import normalise
 from .series import Comparison, SeriesService
 from .service import SUPERSEDES, GraphService
@@ -40,7 +41,9 @@ __all__ = [
     "Observation",
     "Series",
     "SeriesService",
+    "Provenance",
     "Stance",
+    "low_confidence_links",
     "as_node",
     "build_router",
     "enrich_on_demand",
