@@ -32,6 +32,29 @@ export type TakePage = Schemas["PublicTakes"];
 export type TakeReceipt = Schemas["SubmissionRef"];
 export type Correction = Schemas["PublicCorrection"];
 
+export type Story = Schemas["PublicStory"];
+export type StorySummary = Schemas["PublicStorySummary"];
+export type StoryPage = Schemas["PublicStoryPage"];
+export type TopicCount = Schemas["TopicCount"];
+export type MonthCount = Schemas["MonthCount"];
+
+/** What a reader can narrow the story list by. */
+export interface StoryFilters {
+  /** Words to search for. */
+  q?: string;
+  topic?: string;
+  /** As "2026-12". */
+  month?: string;
+}
+
+/** What the story list and related stories need from the API; `ReaderApi` provides it. */
+export interface StoryActions {
+  stories(query?: StoryFilters & { limit?: number; offset?: number }): Promise<StoryPage>;
+  topics(): Promise<TopicCount[]>;
+  months(topic?: string): Promise<MonthCount[]>;
+  related(slug: string, limit?: number): Promise<StorySummary[]>;
+}
+
 /** One end of a poll axis as `Polls.create` stores it. */
 export interface Axis {
   label?: string;

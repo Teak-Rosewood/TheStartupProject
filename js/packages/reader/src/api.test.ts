@@ -62,6 +62,22 @@ describe("ReaderApi", () => {
     const { reader } = api(() => json({ error: { type: "submission_rejected", message: "Read it first." } }, 422));
     await expect(reader.submitTake("i1", "for", "x")).rejects.toMatchObject({ status: 422, type: "submission_rejected", message: "Read it first." });
   });
+
+  it("asks for published stories with the reader's filters", async () => {
+    const { reader, seen } = api(() => json({ stories: [], total: 0, topics: [], months: [] }));
+    await reader.stories({ q: "city budget", topic: "money", month: "2026-12", limit: 10, offset: 20 });
+    await reader.topics();
+    await reader.months("money");
+    await reader.related("budget-vote", 4);
+    await reader.story("budget-vote", "hi");
+    expect(seen.map((r) => new URL(r.url)).map((u) => u.pathname + u.search)).toEqual([
+      "/api/public/cms/stories?q=city%20budget&topic=money&month=2026-12&limit=10&offset=20",
+      "/api/public/cms/topics",
+      "/api/public/cms/months?topic=money",
+      "/api/public/cms/stories/budget-vote/related?limit=4",
+      "/api/public/cms/stories/budget-vote?lang=hi",
+    ]);
+  });
 });
 
 describe("readingReporter", () => {

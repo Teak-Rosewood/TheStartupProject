@@ -8,7 +8,14 @@ import type {
   PollAggregate,
   PollAnswerResult,
   PollPhase,
+  MonthCount,
   ReadingProgress,
+  Story,
+  StoryActions,
+  StoryFilters,
+  StoryPage,
+  StorySummary,
+  TopicCount,
   TakeActions,
   TakePage,
   TakeReceipt,
@@ -19,7 +26,7 @@ import type {
  * the publisher (a namespace on the engage routes, not a permission). Polls, pings and submitting
  * take a signed-in client; reading takes and corrections does not.
  */
-export class ReaderApi implements PollActions, TakeActions {
+export class ReaderApi implements PollActions, TakeActions, StoryActions {
   constructor(
     private client: ApiClient,
     private orgId: string,
@@ -84,6 +91,42 @@ export class ReaderApi implements PollActions, TakeActions {
         body: { org_id: this.orgId, side, body },
       }),
     );
+  }
+
+  // The story routes are served only when the API sets `CMS_PUBLIC_ORG`, which also names the publisher.
+
+  /** Published stories, newest first. */
+  async stories(query: StoryFilters & { type?: string[]; limit?: number; offset?: number } = {}): Promise<StoryPage> {
+    const { q, topic, month, type, limit, offset } = query;
+    return unwrap(
+      this.client.GET("/api/public/cms/stories", {
+        params: { query: { q, topic: topic ? [topic] : undefined, month, type, limit, offset } },
+      }),
+    );
+  }
+
+  /** One published story. With a paywall, `preview` says the body is only its first blocks. */
+  async story(slug: string, lang?: string): Promise<Story> {
+    return unwrap(this.client.GET("/api/public/cms/stories/{slug}", { params: { path: { slug }, query: { lang } } }));
+  }
+
+  async topics(): Promise<TopicCount[]> {
+    const out = await unwrap(this.client.GET("/api/public/cms/topics"));
+    return out.topics;
+  }
+
+  async months(topic?: string): Promise<MonthCount[]> {
+    const out = await unwrap(
+      this.client.GET("/api/public/cms/months", { params: { query: { topic: topic ? [topic] : undefined } } }),
+    );
+    return out.months;
+  }
+
+  async related(slug: string, limit?: number): Promise<StorySummary[]> {
+    const out = await unwrap(
+      this.client.GET("/api/public/cms/stories/{slug}/related", { params: { path: { slug }, query: { limit } } }),
+    );
+    return out.stories;
   }
 
   /** The item's public corrections and updates log (served only when the API sets `CMS_PUBLIC_ORG`). */
