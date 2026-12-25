@@ -2,9 +2,9 @@ import Constants from "expo-constants";
 import * as AuthSession from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
-import { request, type Tokens } from "./session";
+import { request, type Method, type Tokens } from "./session";
 
-export { SignedOut } from "./session";
+export { Refused, SignedOut } from "./session";
 
 WebBrowser.maybeCompleteAuthSession();
 const extra = Constants.expoConfig!.extra as Record<string, string>;
@@ -60,13 +60,14 @@ export function useSignIn() {
 export const signedIn = async () => (await load()) !== null;
 export const signOut = () => save(null);
 
-export const api = <T,>(path: string) =>
+export const api = <T,>(path: string, method: Method = "GET") =>
   request<T>(
     {
       load,
       save,
       refresh,
-      get: (p, token) => fetch(`${extra.apiBase}${p}`, { headers: { Authorization: `Bearer ${token}` } }),
+      send: (p, token, m) => fetch(`${extra.apiBase}${p}`, { method: m, headers: { Authorization: `Bearer ${token}` } }),
     },
     path,
+    method,
   );
