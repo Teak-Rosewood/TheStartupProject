@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
 from .embargo import embargo_of
+from . import feeds
 from .models import Item, Variant, Version, Window
 from .service import CmsError, CmsService, PublishBlocked, Translator
 from .windows import WindowExists, Windows
@@ -866,40 +868,20 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
     )
 
 
-# Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
-_NOT_XML = dict.fromkeys(
-    [c for c in range(0x20) if chr(c) not in "\t\n\r"] + [*range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
-)
-
-
-def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
-    from email.utils import format_datetime
-    from xml.sax.saxutils import escape
-
-    def clean(value: str) -> str:
-        return escape(value.translate(_NOT_XML))
-
-    base = base_url.rstrip("/")
-    items = "".join(
-        f"<item><title>{clean(v.title)}</title><link>{clean(f'{base}/{i.slug}')}</link>"
-        f'<guid isPermaLink="false">{i.id}</guid>'
-        + (f"<pubDate>{format_datetime(i.published_at)}</pubDate>" if i.published_at else "")
-        + "".join(f"<category>{clean(t)}</category>" for t in i.topics)
-        + f"<description>{clean(v.summary)}</description></item>"
-        for i, v in stories
-    )
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<rss version="2.0"><channel><title>{clean(title)}</title><link>{clean(base_url)}</link>'
-        f"<description>{clean(title)}</description>{items}</channel></rss>"
-    )
-
-
 # A year of 1900 to 2199, so that the end of the month is still a date.
 _MONTH = r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$"
 
 _RSS: dict[int | str, dict[str, Any]] = {
-    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}}
+    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
+}
+_ATOM: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/atom+xml": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
+}
+_JSON_FEED: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/feed+json": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
 }
 
 
@@ -923,8 +905,10 @@ def build_public_router(
     or narrows them by ``type``, ``topic`` and ``month``; ``GET
     /public/cms/stories/{slug}?lang=`` returns one (its published variant in ``lang`` when there is
     one, else the primary language), and ``.../related`` the stories that share its topics.
-    ``GET /public/cms/stories.rss?topic=`` is the newest 30 as a feed (titles and summaries only,
-    linking to ``base_url/slug``). ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
+    ``GET /public/cms/stories.rss?topic=&lang=&limit=`` is the newest 30 as a feed (titles and summaries only,
+    linking to ``base_url/slug``), and ``stories.atom`` and ``stories.json`` (JSON Feed 1.1) are the same feed in
+    those formats; ``lang`` keeps the stories published in that language, shown in it. Feeds carry ``ETag`` and
+    ``Last-Modified`` and answer 304 to a reader that has the current copy. ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
     ``timezone`` (an IANA name). Nothing here writes content.
 
     ``access`` is an optional FastAPI dependency that returns a :data:`StoryCheck`: given the story
@@ -1009,21 +993,73 @@ def build_public_router(
             {"stories": [summary(i, v) for i, v in rows], "total": total}
         )
 
+    async def story_feed(
+        request: Request,
+        kind: str,
+        topic: list[str] | None,
+        lang: str | None,
+        limit: int,
+        s: AsyncSession,
+    ) -> Response:
+        cms, org = service_factory(s), org_of(request)
+        if lang:
+            rows = await cms.list_published_in(org, lang, topics=topic or (), limit=limit)
+        else:
+            rows, _ = await cms.list_published(org, topics=topic or (), limit=limit)
+        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
+        if lang:
+            name = f"{name} ({lang})"
+        url = str(request.url).split("?")[0]
+        if topic or lang:
+            url += "?" + urlencode(
+                [("topic", t) for t in topic or ()] + ([("lang", lang)] if lang else [])
+            )
+        if kind == "atom":
+            body, media = feeds.atom(name, base_url, rows, self_url=url, lang=lang), feeds.ATOM_TYPE
+        elif kind == "json":
+            body, media = (
+                feeds.json_feed(name, base_url, rows, self_url=url, lang=lang),
+                feeds.JSON_TYPE,
+            )
+        else:
+            body, media = feeds.rss(name, base_url, rows, lang=lang), feeds.RSS_TYPE
+        return feeds.conditional(request, body, media, feeds.newest(rows))
+
     @r.get("/stories.rss", response_class=Response, responses=_RSS)
     async def stories_rss(
         request: Request,
         topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
         s: AsyncSession = Depends(session),
     ) -> Response:
-        rows, _ = await service_factory(s).list_published(
-            org_of(request), topics=topic or (), limit=30
-        )
-        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
-        return Response(
-            _stories_rss(name, base_url, rows),
-            media_type="application/rss+xml",
-            headers={"Cache-Control": "public, max-age=300"},
-        )
+        return await story_feed(request, "rss", topic, lang, limit, s)
+
+    @r.get("/stories.atom", response_class=Response, responses=_ATOM)
+    async def stories_atom(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        return await story_feed(request, "atom", topic, lang, limit, s)
+
+    @r.get("/stories.json", response_class=Response, responses=_JSON_FEED)
+    async def stories_json(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        return await story_feed(request, "json", topic, lang, limit, s)
 
     @r.get("/stories/{slug}")
     async def story(

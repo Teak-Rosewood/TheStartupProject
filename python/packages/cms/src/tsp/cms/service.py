@@ -301,6 +301,45 @@ class CmsService:
         ).all()
         return [(i, v) for i, v in rows], total
 
+    async def list_published_in(
+        self,
+        org_id: str,
+        lang: str,
+        *,
+        topics: Sequence[str] = (),
+        limit: int = 30,
+    ) -> list[tuple[Item, Version]]:
+        """Published stories that readers can open in ``lang``, newest first, each with its
+        version in that language: items whose primary language it is, and items with a published
+        variant in it."""
+        await rescope_org(self.s, org_id)
+        where = self._published(org_id)
+        if topics:
+            where.append(Item.topics.overlap([normalize_topic(t) for t in topics]))
+        rows = (
+            await self.s.execute(
+                select(Item, Version)
+                .outerjoin(
+                    Variant,
+                    (Variant.item_id == Item.id)
+                    & (Variant.lang == lang)
+                    & (Variant.state == "published"),
+                )
+                .join(
+                    Version,
+                    Version.id
+                    == case(
+                        (Item.primary_lang == lang, Item.published_version_id),
+                        else_=Variant.version_id,
+                    ),
+                )
+                .where(*where, or_(Item.primary_lang == lang, Variant.item_id.is_not(None)))
+                .order_by(Item.published_at.desc().nulls_last(), Item.id)
+                .limit(limit)
+            )
+        ).all()
+        return [(i, v) for i, v in rows]
+
     def _published(self, org_id: str) -> list[ColumnElement[bool]]:
         return [
             Item.org_id == org_id,
