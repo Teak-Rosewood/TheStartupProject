@@ -2,6 +2,8 @@
 
 Keeps a customer's website indexed in [`tsp.vector`](vector.md): safe fetching, robots.txt and rate limits, sitemaps, Markdown extraction, change detection, and optional browser rendering. Plan: [docs/plans/08b-crawl.md](../plans/08b-crawl.md); design and costs: [docs/aws/18-web-ingestion.md](../aws/18-web-ingestion.md). `tsp.sources` builds on the fetchers here.
 
+**Duplicate pages.** `identity_key(url, mirrors=None)` gives URLs that serve the same page one key: tracking parameters, fragments, a trailing slash, `index.html` and friends, `www.`, `http` vs `https` and default ports all fold away, while letter case in paths and real query parameters keep URLs apart. `resolve_duplicates(pages, mirrors=None)` groups fetched pages by their same-host `rel=canonical` (a canonical on another host counts only when that host is a declared mirror), by the same address, or last by identical content (pages under 200 characters are never grouped by content), and names the page to keep: https, no query, shortest. It decides nothing by itself; callers drop or redirect the others. Tests: `tests/test_duplicate_pages.py`.
+
 ## Safe fetching (the library part)
 
 - `safe_url(url)` allows only `http` and `https` on ports 80 and 443, refuses credentials in URLs, resolves DNS and rejects any non-public answer (private, loopback, link-local including `169.254.169.254` and `fd00:ec2::254`, multicast, IPv4-mapped and NAT64 forms, legacy decimal/hex/octal IPv4). It returns the IP to connect to; fetchers connect to that pinned address and never resolve again, which stops DNS rebinding.
