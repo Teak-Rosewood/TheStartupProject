@@ -31,6 +31,10 @@ A person's waitlist signup (matched by their email), the events linked to their 
 - After sign-in, `POST /api/events/identify` attaches the visitor's earlier anonymous events to the account.
 - Events older than 400 days are deleted nightly ([retention](../legal/data-retention.md)).
 
+## A/B experiments
+
+`tsp.growth.experiments` needs no table. `Experiment("pricing_page", {"control": 1, "short": 1})` gives each visitor a stable variant (`assign(anonymous_id)`, a hash of the key and the visitor, so the same person sees the same page everywhere; the first variant is the control and weights are relative). When the visitor is shown the test, store `exposure_event(exp, anonymous_id)` with `events.store`: it is an ordinary `experiment_exposed` event with `experiment` and `variant` properties. `readout(session, exp, "signup_completed")` counts visitors by their first exposure and those who then did the goal event, and gives each variant's rate, lift and a two-sided two-proportion p-value against the control. The verdict stays `waiting` until every variant has 100 visitors, then reads `winner`, `loser` or `no difference` at p < 0.05. Stop a test only when you decided its length in advance: checking daily until it turns significant gives false winners.
+
 ## Attribution and referrals
 Right after sign-up the app sends `POST /api/me/attribution` with the first-touch UTM parameters, referrer host and landing path (stored once on the user, never overwritten) and an optional referral code. `GET /me/referral` returns the user's code (8 characters, no look-alike letters) and how many people it brought. Self-referrals, unknown codes and repeat credits are ignored. What a referral earns is yours to decide (`on_referral` hook).
 

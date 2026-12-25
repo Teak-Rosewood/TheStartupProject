@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from . import events, feedback, metrics, referrals
+from . import events, experiments, feedback, metrics, referrals
 from .leads import Captcha, Leads
 from .models import Event, Feedback, Lead, Referral, ReferralCode
 
@@ -15,6 +15,7 @@ __all__ = [
     "Referral",
     "ReferralCode",
     "events",
+    "experiments",
     "feedback",
     "metrics",
     "migrations_path",
