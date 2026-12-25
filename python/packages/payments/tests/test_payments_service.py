@@ -219,6 +219,10 @@ async def test_subscription_lifecycle_drives_entitlements(db, pay):
     await deliver(pay, db, sub_event("subscription.halted", "halted", end), "e5")
     async with db.session() as s:
         assert (await pay.entitlements(s, ORG)).plan_code == "free"
+    # cancelling a halted subscription does not bring back the period it never paid for
+    await deliver(pay, db, sub_event("subscription.cancelled", "cancelled", end), "e6")
+    async with db.session() as s:
+        assert (await pay.entitlements(s, ORG)).plan_code == "free"
 
 
 async def test_renewal_charge_updates_period_records_one_payment_and_grants_plan_credits(db, pay):
@@ -665,3 +669,19 @@ async def test_a_second_subscription_is_refused_while_the_first_still_bills(db, 
     async with db.session() as s:
         await pay.cancel(s, ORG, USER)
     await checkout(pay, db, "pro_monthly")
+
+
+async def test_a_new_subscription_ends_the_unpaid_one(db, pay, gateway):
+    await checkout(pay, db, "pro_monthly")
+    later = datetime.now(UTC) + timedelta(days=30)
+    async with staff(db) as s:
+        row = (await s.execute(select(Subscription))).scalar_one()
+        row.status, row.current_period_end = "halted", later
+        old = row.provider_subscription_id
+    await checkout(pay, db, "pro_monthly")
+    assert [path for _, path, _ in gateway.calls if path.endswith("/cancel")] == [
+        f"/v1/subscriptions/{old}/cancel"
+    ]
+    async with db.session() as s:
+        # the period it never paid for is not handed out as paid-for time
+        assert (await pay.entitlements(s, ORG)).plan_code == "free"

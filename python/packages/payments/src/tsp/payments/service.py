@@ -216,6 +216,9 @@ class Payments:
                 raise NotAllowed("cancel the current plan before choosing another")
             if not plan.provider_plan_id:
                 raise PaymentsError(f"plan {plan.code} has no provider_plan_id for {prov.name}")
+            # One that stopped being paid is still open at the gateway, and would charge again
+            # beside the new one once the card works.
+            await self._end_now(session, org_id, user_sub, skip_cancelling=True)
             customer_id = await self._customer(session, prov, org_id, email)
             sub = await prov.create_subscription(
                 plan_id=plan.provider_plan_id,
@@ -288,34 +291,36 @@ class Payments:
         """Cancel, at once, whatever would still charge an organization that is being closed.
         Safe to run again: a gateway saying the subscription has already ended counts as done."""
         async with org_scope(session, org_id):
-            subs = (
-                (
-                    await session.execute(
-                        select(Subscription).where(
-                            Subscription.org_id == org_id,
-                            Subscription.status.in_(BILLING_STATUSES),
-                        )
-                    )
+            await self._end_now(session, org_id, actor_sub)
+
+    async def _end_now(
+        self, session: AsyncSession, org_id: str, actor_sub: str, *, skip_cancelling: bool = False
+    ) -> None:
+        """Cancel every subscription of the organization that can still charge it.
+        ``skip_cancelling`` leaves those already set to stop at the end of their period."""
+        query = select(Subscription).where(
+            Subscription.org_id == org_id, Subscription.status.in_(BILLING_STATUSES)
+        )
+        if skip_cancelling:
+            query = query.where(Subscription.cancel_at_period_end.isnot(True))
+        for sub in (await session.execute(query)).scalars().all():
+            try:
+                await self.provider(sub.provider).cancel_subscription(
+                    sub.provider_subscription_id, at_cycle_end=False
                 )
-                .scalars()
-                .all()
+            except ProviderError as e:
+                if not _already_ended(e):
+                    raise
+            if sub.status == "halted":
+                sub.current_period_end = None  # that period was never paid for
+            sub.status, sub.updated_at = "cancelled", _now()
+            await record(
+                session,
+                "billing.cancel_requested",
+                actor=Actor(actor_sub),
+                target=("org", org_id),
+                at_cycle_end=False,
             )
-            for sub in subs:
-                try:
-                    await self.provider(sub.provider).cancel_subscription(
-                        sub.provider_subscription_id, at_cycle_end=False
-                    )
-                except ProviderError as e:
-                    if not _already_ended(e):
-                        raise
-                sub.status, sub.updated_at = "cancelled", _now()
-                await record(
-                    session,
-                    "billing.cancel_requested",
-                    actor=Actor(actor_sub),
-                    target=("org", org_id),
-                    at_cycle_end=False,
-                )
 
     async def cancel(
         self,
@@ -571,6 +576,10 @@ class Payments:
                 session.add(sub)
         if sub is None:
             raise PaymentsError(f"unknown subscription {ev.subscription_id}")
+        # Nothing was paid for the period a halted subscription is in, so ending it grants none.
+        unpaid = sub.status == "halted" or (
+            sub.status == "cancelled" and sub.current_period_end is None
+        )
         status = {
             "subscription.activated": "active",
             "subscription.charged": "active",
@@ -585,7 +594,9 @@ class Payments:
             sub.status = status
         elif ev.type == "subscription.updated" and ev.status:
             sub.status = ev.status
-        if ev.period_end:
+        if unpaid and sub.status == "cancelled":
+            sub.current_period_end = None
+        elif ev.period_end:
             sub.current_period_end = ev.period_end
         sub.updated_at = _now()
 
