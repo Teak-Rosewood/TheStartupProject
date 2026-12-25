@@ -5,6 +5,10 @@ from pathlib import Path
 from .api import build_router
 from .jobs import register_jobs
 from .models import CandidateRow, SignalRow, TopicChange, TopicRow
+
+
+from .models import CandidateRow, SignalRow, TopicRow
+from .report import Movement, Picked, Trending, WeeklyReport, week_of, weekly_report
 from .scorer import Point, Scored, combine, daily_value, dedupe, series_z, zscore
 from .service import Conflict, NotFound, TrendsConfig, TrendsError, TrendsService
 from .signals import (
@@ -24,6 +28,12 @@ from .signals import (
 )
 
 __all__ = [
+    "Movement",
+    "Picked",
+    "Trending",
+    "WeeklyReport",
+    "week_of",
+    "weekly_report",
     "CandidateRow",
     "Conflict",
     "CustomFeedSignal",
