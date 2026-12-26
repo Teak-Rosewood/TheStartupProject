@@ -61,6 +61,8 @@ class Membership(Base):
     )
     role: Mapped[str] = mapped_column(Text)  # owner | admin | member
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (Index("ix_memberships_user_sub", "user_sub"),)
 

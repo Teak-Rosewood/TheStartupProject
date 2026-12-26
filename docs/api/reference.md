@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -37,7 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (18)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (58)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (12)
 - [/api/ready](#apiready) (1)
@@ -1362,6 +1362,9 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [GET /api/orgs/{org_id}/members](#get-apiorgsorg_idmembers)
 - [PATCH /api/orgs/{org_id}/members/{sub}](#patch-apiorgsorg_idmemberssub)
 - [DELETE /api/orgs/{org_id}/members/{sub}](#delete-apiorgsorg_idmemberssub)
+- [POST /api/orgs/{org_id}/members/{sub}/offboard](#post-apiorgsorg_idmemberssuboffboard)
+- [POST /api/orgs/{org_id}/members/{sub}/reactivate](#post-apiorgsorg_idmemberssubreactivate)
+- [POST /api/orgs/{org_id}/members/{sub}/suspend](#post-apiorgsorg_idmemberssubsuspend)
 - [GET /api/orgs/{org_id}/sso](#get-apiorgsorg_idsso)
 - [PUT /api/orgs/{org_id}/sso](#put-apiorgsorg_idsso)
 - [PATCH /api/orgs/{org_id}/sso](#patch-apiorgsorg_idsso)
@@ -1807,6 +1810,50 @@ Request body (required): `application/json`: [RoleIn](#rolein)
 |---|---|---|---|---|
 | `org_id` | path | string | yes |  |
 | `sub` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/members/{sub}/offboard
+
+**Offboard**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [OffboardOut](#offboardout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/members/{sub}/reactivate
+
+**Reactivate**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/members/{sub}/suspend
+
+**Suspend**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+Request body (required): `application/json`: [SuspendIn](#suspendin)
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -3432,6 +3479,7 @@ A row of the items list: the item plus its current version's title and when it w
 | `name` | string or null | yes |  |
 | `role` | string | yes | owner, admin or member |
 | `sub` | string | yes |  |
+| `suspended` | boolean | no | Locked out until reactivated; default `false` |
 
 ### ModelEntry
 
@@ -3533,6 +3581,12 @@ One of the reader's own takes, with any publisher, and where moderation stands.
 |---|---|---|---|
 | `items` | array of [NotificationOut](#notificationout) | yes |  |
 | `unread` | integer | yes | Unread notifications in all, not only on this page |
+
+### OffboardOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keys_revoked` | integer | yes |  |
 
 ### OnboardingOut
 
@@ -4115,6 +4169,12 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 | `body` | string | yes | at least 1 characters; at most 5000 characters |
 | `org_id` | string | yes |  |
 | `side` | string | yes | at least 1 characters; at most 40 characters |
+
+### SuspendIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reason` | string | no | at most 300 characters; default `""` |
 
 ### TextBody
 

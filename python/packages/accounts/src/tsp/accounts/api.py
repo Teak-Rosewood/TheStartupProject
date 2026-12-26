@@ -107,6 +107,15 @@ class MemberOut(BaseModel):
     role: str = Field(description="owner, admin or member")
     email: str | None
     name: str | None
+    suspended: bool = Field(default=False, description="Locked out until reactivated")
+
+
+class SuspendIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+class OffboardOut(BaseModel):
+    keys_revoked: int
 
 
 class RoleOut(BaseModel):
@@ -352,7 +361,13 @@ def build(
         s: AsyncSession = Depends(session),
     ) -> list[MemberOut]:
         return [
-            MemberOut(sub=mem.user_sub, role=mem.role, email=usr.email, name=usr.name)
+            MemberOut(
+                sub=mem.user_sub,
+                role=mem.role,
+                email=usr.email,
+                name=usr.name,
+                suspended=mem.suspended_at is not None,
+            )
             for mem, usr in await accounts.members(s, org_id)
         ]
 
@@ -368,6 +383,41 @@ def build(
     ) -> RoleOut:
         await accounts.set_role(s, org_id, u.sub, sub, body.role, request=request)
         return RoleOut(sub=sub, role=body.role)
+
+    @r.post("/orgs/{org_id}/members/{sub}/suspend", status_code=204)
+    @guard
+    async def suspend(
+        org_id: str,
+        sub: str,
+        body: SuspendIn,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> None:
+        await accounts.suspend_member(s, org_id, u.sub, sub, reason=body.reason, request=request)
+
+    @r.post("/orgs/{org_id}/members/{sub}/reactivate", status_code=204)
+    @guard
+    async def reactivate(
+        org_id: str,
+        sub: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> None:
+        await accounts.reactivate_member(s, org_id, u.sub, sub, request=request)
+
+    @r.post("/orgs/{org_id}/members/{sub}/offboard", response_model=OffboardOut)
+    @guard
+    async def offboard(
+        org_id: str,
+        sub: str,
+        request: Request,
+        u: User = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> OffboardOut:
+        n = await accounts.offboard_member(s, org_id, u.sub, sub, request=request)
+        return OffboardOut(keys_revoked=n)
 
     @r.delete("/orgs/{org_id}/members/{sub}", status_code=204)
     @guard

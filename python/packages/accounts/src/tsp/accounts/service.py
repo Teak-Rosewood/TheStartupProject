@@ -101,6 +101,9 @@ class Accounts:
     ``invite_hook(session, invite, token, org)`` and ``user_created_hook(session, user)`` let the app send
     email without this module knowing about it. Those two are best effort: a failure is logged, never raised.
 
+    ``member_offboarded_hook(session, org_id, sub)`` runs when a member is offboarded, to end what
+    this module cannot see (their sign-in sessions elsewhere); a failure fails the offboarding.
+
     ``org_closed_hook(session, org_id, sub)`` is not: it stops what an organization closing with its only
     member would go on costing (a subscription), so a failure there fails the deletion, to be retried."""
 
@@ -114,6 +117,7 @@ class Accounts:
         org_closed_hook: Callable[[AsyncSession, str, str], Awaitable[None]] | None = None,
         invites_per_day: int | None = 50,
         seat_limit_hook: Callable[[AsyncSession, str], Awaitable[int | None]] | None = None,
+        member_offboarded_hook: Callable[[AsyncSession, str, str], Awaitable[None]] | None = None,
     ):
         """``invites_per_day`` caps the invites one organization creates in any 24 hours, since
         each one can send an email to any address; ``None`` turns the cap off."""
@@ -126,6 +130,7 @@ class Accounts:
         self.user_created_hook = user_created_hook
         self.org_closed_hook = org_closed_hook
         self.seat_limit_hook = seat_limit_hook
+        self.member_offboarded_hook = member_offboarded_hook
 
     async def seats(self, session: AsyncSession, org_id: str) -> tuple[int, int | None]:
         """Seats in use (members plus open invites) and the limit, ``None`` when there is none."""
@@ -278,6 +283,8 @@ class Accounts:
         m = await self.membership(session, org_id, sub)
         if m is None:
             raise NotFoundError("org")  # do not reveal that the org exists
+        if m.suspended_at is not None:
+            raise ForbiddenError("your access to this organization is suspended")
         if not has_role(m.role, minimum):
             raise ForbiddenError(f"requires {minimum}")
         return m
@@ -348,6 +355,110 @@ class Accounts:
             before=before,
             after=role,
         )
+
+    async def suspend_member(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        actor_sub: str,
+        target_sub: str,
+        *,
+        reason: str = "",
+        request: Any = None,
+    ) -> None:
+        """Lock a member out without removing them: they keep their role and seat, and their API
+        keys stop working. Admins suspend members; only owners suspend admins; owners are demoted
+        first. Nobody suspends themselves."""
+        await rescope_org(session, org_id)
+        await self._lock_owners(session, org_id)
+        actor = await self.require_membership(session, org_id, actor_sub, "admin")
+        if target_sub == actor_sub:
+            raise OwnershipError("you cannot suspend yourself")
+        target = await self.membership(session, org_id, target_sub)
+        if target is None:
+            raise NotFoundError("member")
+        if target.role == "owner":
+            raise OwnershipError("change an owner to admin before suspending them")
+        if target.role == "admin" and actor.role != "owner":
+            raise ForbiddenError("only an owner can suspend an admin")
+        if target.suspended_at is None:
+            target.suspended_at, target.suspended_reason = _now(), reason.strip() or None
+            await record(
+                session,
+                "org.member_suspended",
+                actor=Actor(actor_sub),
+                target=("org", org_id),
+                request=request,
+                member=target_sub,
+                reason=reason.strip(),
+            )
+
+    async def reactivate_member(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        actor_sub: str,
+        target_sub: str,
+        *,
+        request: Any = None,
+    ) -> None:
+        await rescope_org(session, org_id)
+        actor = await self.require_membership(session, org_id, actor_sub, "admin")
+        target = await self.membership(session, org_id, target_sub)
+        if target is None:
+            raise NotFoundError("member")
+        if target.role == "admin" and actor.role != "owner":
+            raise ForbiddenError("only an owner can reactivate an admin")
+        if target.suspended_at is not None:
+            target.suspended_at = target.suspended_reason = None
+            await record(
+                session,
+                "org.member_reactivated",
+                actor=Actor(actor_sub),
+                target=("org", org_id),
+                request=request,
+                member=target_sub,
+            )
+
+    async def offboard_member(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        actor_sub: str,
+        target_sub: str,
+        *,
+        request: Any = None,
+    ) -> int:
+        """Remove a member and revoke every API key they created here; returns how many keys.
+        The same rules as `remove_member`, but by an admin (a person leaving uses that)."""
+        await rescope_org(session, org_id)
+        await self.require_membership(session, org_id, actor_sub, "admin")
+        await self.remove_member(session, org_id, actor_sub, target_sub, request=request)
+        keys = list(
+            (
+                await session.execute(
+                    select(ApiKey).where(
+                        ApiKey.org_id == org_id,
+                        ApiKey.created_by == target_sub,
+                        ApiKey.revoked_at.is_(None),
+                    )
+                )
+            ).scalars()
+        )
+        for key in keys:
+            key.revoked_at = _now()
+        await record(
+            session,
+            "org.member_offboarded",
+            actor=Actor(actor_sub),
+            target=("org", org_id),
+            request=request,
+            member=target_sub,
+            keys_revoked=len(keys),
+        )
+        if self.member_offboarded_hook:
+            await self.member_offboarded_hook(session, org_id, target_sub)
+        return len(keys)
 
     async def remove_member(
         self,
@@ -633,6 +744,9 @@ class Accounts:
         org = await session.get(Org, key.org_id)
         if org is None or org.deleted_at:
             return None
+        owner = await self.membership(session, key.org_id, key.created_by)
+        if owner is not None and owner.suspended_at is not None:
+            return None  # a suspended member's keys are on hold with them
         if key.last_used_at is None or now - key.last_used_at > self.touch_interval:
             key.last_used_at = now
         return ApiKeyInfo(key.id, key.org_id, key.name, list(key.scopes or []))

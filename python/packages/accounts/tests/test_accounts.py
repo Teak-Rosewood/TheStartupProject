@@ -470,3 +470,74 @@ async def test_seat_limit_counts_members_and_open_invites(db):
         await user(acc, s, C, "d@example.com")
         with pytest.raises(SeatLimitError):
             await acc.accept_invite(s, tok3, C, "d@example.com")
+
+
+async def _team(db, acc):
+    async with db.session() as s:
+        for sub in (A, B, C):
+            await user(acc, s, sub, f"{sub}@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        for sub, role in ((B, "member"), (C, "admin")):
+            _, tok = await acc.invite(s, org.id, A, f"{sub}@example.com", role)
+            await acc.accept_invite(s, tok, sub, f"{sub}@example.com")
+    return org
+
+
+async def test_suspended_member_is_locked_out_until_reactivated(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, key = await acc.create_api_key(s, org.id, A, "owner key")
+    async with db.session() as s:
+        await acc.suspend_member(s, org.id, C, B, reason="left the project")
+        with pytest.raises(ForbiddenError, match="suspended"):
+            await acc.require_membership(s, org.id, B)
+        assert {m.user_sub: m.suspended_at is not None for m, _ in await acc.members(s, org.id)}[B]
+        await acc.reactivate_member(s, org.id, C, B)
+        assert (await acc.require_membership(s, org.id, B)).role == "member"
+
+
+async def test_suspension_rules(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        with pytest.raises(OwnershipError):
+            await acc.suspend_member(s, org.id, A, A)
+        with pytest.raises(OwnershipError):
+            await acc.suspend_member(s, org.id, C, A)  # an owner must be demoted first
+        with pytest.raises(ForbiddenError):
+            await acc.suspend_member(s, org.id, B, C)  # a member cannot suspend anyone
+        with pytest.raises(NotFoundError):
+            await acc.suspend_member(s, org.id, A, "nobody")
+        await acc.suspend_member(s, org.id, A, C)  # an owner may suspend an admin
+        with pytest.raises(ForbiddenError):
+            await acc.require_membership(s, org.id, C, "member")
+
+
+async def test_a_suspended_members_api_keys_stop_working(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, raw = await acc.create_api_key(s, org.id, C, "ci")
+        assert await acc.verify_api_key(s, raw) is not None
+        await acc.suspend_member(s, org.id, A, C)
+        assert await acc.verify_api_key(s, raw) is None
+        await acc.reactivate_member(s, org.id, A, C)
+        assert await acc.verify_api_key(s, raw) is not None
+
+
+async def test_offboarding_removes_the_member_and_revokes_their_keys(db):
+    seen = []
+
+    async def hook(s, org_id, sub):
+        seen.append((org_id, sub))
+
+    acc = Accounts(member_offboarded_hook=hook)
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, mine = await acc.create_api_key(s, org.id, C, "ci")
+        _, theirs = await acc.create_api_key(s, org.id, A, "owner key")
+        assert await acc.offboard_member(s, org.id, A, C) == 1
+        assert await acc.verify_api_key(s, mine) is None
+        assert await acc.verify_api_key(s, theirs) is not None
+        assert await acc.membership(s, org.id, C) is None
+        with pytest.raises(ForbiddenError):
+            await acc.offboard_member(s, org.id, B, A)
+    assert seen == [(org.id, C)]
