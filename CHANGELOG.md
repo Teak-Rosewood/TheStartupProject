@@ -136,6 +136,7 @@ Upgrading from 0.3.0:
 - Releases carry a software bill of materials (CycloneDX) for the Python and the JavaScript lock
   files, built by `scripts/sbom.py`.
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
+- Audit log tamper evidence: hash-chained seals (`tsp.audit.seal`, `verify`, `python -m tsp.audit seal|verify`), no migration.
 
 ### Fixed
 - `tsp.vector.chunk` cut a long run of text with no sentence end in the middle of a word; it now cuts at a space when it can. Property tests (hypothesis) cover the chunker and GST money rules.

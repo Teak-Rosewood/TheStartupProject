@@ -73,7 +73,7 @@ Open the console URL (stack output `StaffConsoleUrl`), sign in with the temporar
 Add a `ModelView` in `tsp/admin/views.py` (read-only), grant it to roles in `roles.py`, and add reasoned write operations to `actions.py`. Later modules (payments, flags) register their own views the same way.
 
 ### Limits to know
-- The audit log is append-only to the application, but a database owner can drop its trigger; give the app a less privileged database role as you grow.
+- The audit log is append-only to the application, but a database owner can drop its trigger; give the app a less privileged database role as you grow. To make that visible, run `python -m tsp.audit seal` on a schedule (hourly): it hashes every older row, chained to the previous seal, and appends the result as an `audit.seal` row. `python -m tsp.audit verify [--expect <hash>]` recomputes the chain and exits non-zero on an edited or deleted row, a removed or reordered seal, or a row slipped into a sealed range. Keep the latest seal hash somewhere the database owner cannot write and pass it as `--expect`; rows younger than five minutes wait for the next seal so late commits are not mistaken for tampering. `tsp.audit.seal` and `verify` are the same calls in code.
 - The console has no session list or force-logout across devices; rotating the staff client secret signs everyone out.
 - Bulk CSV export is disabled on purpose (personal data); enable it for `superadmin` only if you must, and audit it.
 
