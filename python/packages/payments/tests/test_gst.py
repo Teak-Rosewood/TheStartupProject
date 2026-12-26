@@ -7,9 +7,11 @@ from tsp.payments.gst import (
     EXPORT,
     INTER,
     INTRA,
+    STATES,
     financial_year,
     invoice_number,
     split_inclusive,
+    state_name,
     state_of_gstin,
     supply_type,
     valid_gstin,
@@ -80,3 +82,44 @@ def test_parts_always_sum_to_the_amount_charged(gross, rate, supply):
     assert t.total == gross
     assert min(t.taxable, t.cgst, t.sgst, t.igst) >= 0
     assert t.cgst == t.sgst
+
+
+def _gstin(state: str) -> str:
+    from payments_support import make_gstin
+
+    return make_gstin(state)
+
+
+@pytest.mark.parametrize("code", sorted(STATES))
+def test_every_state_code_makes_a_valid_gstin_and_resolves_to_a_name(code):
+    g = _gstin(code)
+    assert valid_gstin(g) and state_of_gstin(g) == code
+    assert state_name(code) == STATES[code] and STATES[code]
+
+
+@pytest.mark.parametrize("code", ["00", "39", "40", "50", "96", "98"])
+def test_unknown_state_codes_are_not_gstins(code):
+    assert not valid_gstin(_gstin(code))
+    assert state_name(code) is None
+
+
+def test_place_of_supply_for_every_pair_of_states():
+    for seller in STATES:
+        for buyer in STATES:
+            expected = INTRA if seller == buyer else INTER
+            assert supply_type(seller, "IN", buyer) == expected
+        assert supply_type(seller, "in", None) == INTRA
+        assert supply_type(seller, "GB", buyer) == EXPORT
+
+
+def test_the_state_table_is_sorted_two_digit_codes():
+    assert all(len(c) == 2 and c.isdigit() for c in STATES)
+    assert list(STATES) == sorted(STATES)
+    assert len(set(STATES.values())) == len(STATES)
+
+
+def test_gstin_rejects_lowercase_whitespace_and_wrong_lengths_but_trims():
+    g = _gstin("27")
+    assert valid_gstin(f"  {g.lower()} ")
+    assert not valid_gstin(g + "0") and not valid_gstin(g[:-1])
+    assert not valid_gstin(g[:2] + g[2:7].lower().replace("a", "1") + g[7:])
