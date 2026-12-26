@@ -3,6 +3,15 @@
 from pathlib import Path
 
 from .compliance import register as register_with_compliance
+from .deliverylog import (
+    ReplayRefused,
+    build_staff_router,
+    delivery_log,
+    list_suppressions,
+    remove_suppression,
+    replay,
+    replay_failed,
+)
 from .events import poll_ses_events
 from .inapp import (
     forget_tokens,
@@ -47,6 +56,12 @@ from .webhooks import (
 from .webhooks_api import build_webhooks_router
 
 __all__ = [
+    "build_staff_router",
+    "delivery_log",
+    "list_suppressions",
+    "remove_suppression",
+    "replay",
+    "replay_failed",
     "MARKETING",
     "RETRY_AFTER",
     "SEND_JOB",
@@ -60,6 +75,7 @@ __all__ = [
     "NoSuchEndpoint",
     "Notification",
     "Notifier",
+    "ReplayRefused",
     "Outgoing",
     "PushResult",
     "Rendered",
