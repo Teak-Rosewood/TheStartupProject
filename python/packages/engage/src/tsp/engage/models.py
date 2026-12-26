@@ -218,7 +218,7 @@ class Reply(Base):
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="accepted")
     reason: Mapped[str] = mapped_column(Text, server_default="")  # why it was rejected or removed
-    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=text("clock_timestamp()"))
     decided_at: Mapped[datetime | None] = mapped_column(_TS)
 
     __table_args__ = (
