@@ -4,8 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Breaking
-- Webhooks: replacing a live story with a correction now sends `story.updated` instead of `story.published` with a `correction`. Subscribe your endpoints to `story.updated` too (or `*`).
 Upgrading from 0.3.0:
+- Webhooks: replacing a live story with a correction now sends `story.updated` instead of `story.published` with a `correction`. Subscribe your endpoints to `story.updated` too (or `*`).
 - Run the new migrations: `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
