@@ -7,6 +7,9 @@ from .chunker import Chunk, chunk, estimate_tokens
 from .compliance import register_with_compliance
 from .config import VectorConfig
 from .dedupe import LshIndex, signature, similarity
+
+
+from .config import VectorConfig, Weights
 from .extract import UnsupportedDocument, extract
 from .filters import FilterError, matches
 from .filters import validate as validate_filter
@@ -59,6 +62,7 @@ __all__ = [
     "S3VectorStore",
     "UnsupportedDocument",
     "VectorConfig",
+    "Weights",
     "VectorError",
     "VectorItem",
     "VectorService",

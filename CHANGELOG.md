@@ -108,6 +108,7 @@ Upgrading from 0.3.0:
 - CMS: bulk import and export of stories as Markdown with front matter or JSON, with a dry run (`tsp.cms.bulk`, `POST /cms/bulk/import`, `GET /cms/bulk/export`).
 - Graph link provenance (GV-29): `Provenance` on `link()`, `require_provenance`, and `low_confidence_links` for review.
 - Crawl duplicate-page resolver (GV-30): `identity_key` and `resolve_duplicates` fold tracking parameters, trailing slashes, index files, `www.`, http/https, declared mirrors and `rel=canonical`.
+- Vector hybrid weights and explain (GV-31): `Weights`, `VectorConfig.search_weights`, `search(explain=True)` and `tsp-vector search --explain`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

@@ -5,6 +5,19 @@ from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
+class Weights:
+    """How much each ranking counts in hybrid search. 1 and 1 is plain reciprocal-rank fusion;
+    ``Weights(vector=2)`` favours meaning, ``Weights(text=2)`` favours exact words."""
+
+    vector: float = 1.0
+    text: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.vector < 0 or self.text < 0 or self.vector + self.text == 0:
+            raise ValueError("weights must not be negative and not both zero")
+
+
+@dataclass(frozen=True)
 class VectorConfig:
     """``dims`` must equal the ``VECTOR_DIMS`` the database was migrated with."""
 
@@ -25,3 +38,8 @@ class VectorConfig:
 
 
     embedding_cache: bool = True  # reuse the vector of a passage this organization already stored
+
+
+    search_weights: Mapping[str, Weights] = field(
+        default_factory=dict
+    )  # collection name -> weights
