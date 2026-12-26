@@ -102,6 +102,7 @@ Upgrading from 0.3.0:
 - Graph scale test (GV-24): paths and neighbourhoods on a generated 50,000-edge graph checked against breadth-first search, with relationship filters and `at` dates.
 - Chunk boundary regression suite (GV-25). The chunker no longer cuts after abbreviations and citations, cuts long tables between rows with the header repeated, and keeps a heading with the text that follows it.
 - Paywall: trial extension and winback offer rules in plan config (`load_offers`, `Offers`: eligibility with reasons, grant, redeem, void, audit hook; table `pw_offers`, migration `paywall_0005`).
+- `tsp-sources new KEY --url SITE` writes a connector, parser stub, fixtures and an offline test (GV-26).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

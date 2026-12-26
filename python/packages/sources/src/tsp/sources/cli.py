@@ -29,6 +29,7 @@ from .models import Run, Source
 from .registry import validate_strategies
 from .rewind import RewindError, replay, rewind_cursor
 from .runner import SourceRunner
+from .scaffold import ScaffoldError, scaffold
 from .store import LocalRawStore, RawStore, S3RawStore
 
 _LIST_COLS = ("languages", "allowed_uses")
@@ -124,7 +125,21 @@ def main(argv: list[str] | None = None) -> int:
     rec.add_argument("--source", required=True)
     rec.add_argument("--stream", required=True)
     rec.add_argument("--sample", type=int, default=50)
+    new = sub.add_parser("new", help="write a connector, parser stub, fixtures and a test")
+    new.add_argument("key")
+    new.add_argument("--url", required=True, help="the site, such as https://example.org")
+    new.add_argument("--stream", default="items")
+    new.add_argument("--dir", default="connectors")
     args = p.parse_args(argv)
+
+    if args.cmd == "new":  # needs no database
+        try:
+            for path in scaffold(args.key, args.url, args.dir, args.stream):
+                print(f"wrote {path}")
+        except ScaffoldError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        return 0
 
     url = os.environ.get("DATABASE_URL")
     if not url:
