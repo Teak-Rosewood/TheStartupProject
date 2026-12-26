@@ -141,6 +141,14 @@ class CreatedPoll(BaseModel):
     axes: dict[str, Any]
     opens_at: datetime | None
     closes_at: datetime | None
+    frozen_at: datetime | None = Field(
+        default=None, description="When the poll closed and its result was frozen"
+    )
+
+
+class ScheduleBody(BaseModel):
+    opens_at: datetime | None = None
+    closes_at: datetime | None = None
 
 
 class QueuedSubmission(BaseModel):
@@ -407,6 +415,50 @@ def build_staff_router(
             opens_at=poll.opens_at,
             closes_at=poll.closes_at,
         )
+
+    def created(poll: Any) -> CreatedPoll:
+        return CreatedPoll(
+            id=str(poll.id),
+            item_id=poll.item_id,
+            kind=poll.kind,
+            axes=poll.axes,
+            opens_at=poll.opens_at,
+            closes_at=poll.closes_at,
+            frozen_at=poll.frozen_at,
+        )
+
+    @r.put("/polls/{poll_id}/schedule")
+    async def schedule_poll(
+        poll_id: uuid.UUID,
+        body: ScheduleBody,
+        p: Any = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> CreatedPoll:
+        """Set when a poll opens and closes. Once it has opened only the closing time can change."""
+        if "editor" not in p.roles:
+            raise HTTPException(403, "needs the editor role")
+        try:
+            poll = await Engage(s, cfg).polls.reschedule(
+                p.org_id, poll_id, opens_at=body.opens_at, closes_at=body.closes_at
+            )
+        except LookupError as ex:
+            raise HTTPException(404, str(ex)) from ex
+        except PollError as ex:
+            raise HTTPException(422, str(ex)) from ex
+        return created(poll)
+
+    @r.post("/polls/{poll_id}/close")
+    async def close_poll(
+        poll_id: uuid.UUID, p: Any = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> CreatedPoll:
+        """Close a poll now and freeze its result."""
+        if "editor" not in p.roles:
+            raise HTTPException(403, "needs the editor role")
+        try:
+            poll = await Engage(s, cfg).polls.close_now(p.org_id, poll_id)
+        except LookupError as ex:
+            raise HTTPException(404, str(ex)) from ex
+        return created(poll)
 
     return r
 

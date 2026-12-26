@@ -74,6 +74,74 @@ class Polls:
         await self.s.flush()
         return p
 
+    async def reschedule(
+        self,
+        org_id: str,
+        poll_id: uuid.UUID,
+        *,
+        opens_at: datetime | None,
+        closes_at: datetime | None,
+    ) -> Poll:
+        """Set when a poll opens and closes (``None`` for no limit). A frozen poll cannot change.
+        Once a poll has opened its opening time stays, because readers have already answered under it;
+        its closing time can still move, later or earlier."""
+        p = await self.get(poll_id)
+        if p.org_id != org_id:
+            raise LookupError("no such poll")
+        if p.frozen_at is not None:
+            raise PollError("this poll is closed and frozen")
+        now = self.now()
+        if opens_at and closes_at and closes_at <= opens_at:
+            raise PollError("a poll must close after it opens")
+        if p.opens_at and p.opens_at <= now and opens_at != p.opens_at:
+            raise PollError("this poll has opened: its opening time cannot change")
+        p.opens_at, p.closes_at = opens_at, closes_at
+        await self.s.flush()
+        return p
+
+    async def close_now(self, org_id: str, poll_id: uuid.UUID) -> Poll:
+        """Close a poll at this moment and freeze its result."""
+        p = await self.get(poll_id)
+        if p.org_id != org_id:
+            raise LookupError("no such poll")
+        if p.frozen_at is None:
+            now = self.now()
+            if p.closes_at is None or p.closes_at > now:
+                p.closes_at = now
+            await self._freeze(p)
+        return p
+
+    async def _freeze(self, p: Poll) -> None:
+        p.final = await self.aggregate(p.id)
+        p.frozen_at = self.now()
+        await self.s.flush()
+
+    async def freeze_due(self) -> int:
+        """Freeze every poll, of any organization, whose closing time has passed: its result as it
+        stands is stored and shown from then on. Safe to run again; returns how many were frozen."""
+        await scope_all(self.s)
+        due = (
+            (
+                await self.s.execute(
+                    select(Poll.id).where(
+                        Poll.frozen_at.is_(None),
+                        Poll.closes_at.is_not(None),
+                        Poll.closes_at <= self.now(),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        n = 0
+        for pid in due:
+            p = await self.get(pid)  # scopes to the poll's organization
+            if p.frozen_at is None:
+                await self._freeze(p)
+                n += 1
+            await scope_all(self.s)
+        return n
+
     async def get(self, poll_id: uuid.UUID) -> Poll:
         """The poll, with the transaction scoped to its organization."""
         p = await adopt(self.s, Poll, poll_id)
@@ -95,7 +163,11 @@ class Polls:
         if phase not in ("before", "after"):
             raise PollError("phase must be before or after")
         now = self.now()
-        if (p.opens_at and now < p.opens_at) or (p.closes_at and now >= p.closes_at):
+        if (
+            p.frozen_at is not None
+            or (p.opens_at and now < p.opens_at)
+            or (p.closes_at and now >= p.closes_at)
+        ):
             raise PollError("this poll is not open")
         lo, hi = _axis(p.axes, "x")
         if not lo <= x <= hi:
@@ -166,6 +238,8 @@ class Polls:
         """Histograms for before and after, and the mean shift. Anything based on fewer than ``min_k``
         people is withheld, so a small crowd cannot be read person by person."""
         p = await self.get(poll_id)
+        if p.final is not None:
+            return dict(p.final)  # frozen: what it showed when it closed, whatever happened since
         rows = (
             (await self.s.execute(select(Response).where(Response.poll_id == poll_id)))
             .scalars()

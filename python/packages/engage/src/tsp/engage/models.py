@@ -41,6 +41,8 @@ class Poll(Base):
     axes: Mapped[dict[str, Any]] = mapped_column(JSONB)
     opens_at: Mapped[datetime | None] = mapped_column(_TS)
     closes_at: Mapped[datetime | None] = mapped_column(_TS)
+    frozen_at: Mapped[datetime | None] = mapped_column(_TS)  # set when the closing job froze it
+    final: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the result at that moment
 
     __table_args__ = (Index("ix_en_polls_item", "org_id", "item_id"),)
 

@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.pipeline.models import Run
 
 from .models import Poll, Submission
+
+
+from .models import Submission
+from .polls import Polls
 from .scope import scope_all
 
 SNAPSHOT = "engage.snapshot_polls"
@@ -93,6 +97,18 @@ async def snapshot_polls(
     return written
 
 
+CLOSE_POLLS = "engage.close_polls"
+
+
+async def close_polls(
+    session: AsyncSession, *, min_k: int = 20, bins: int = 10, now: datetime | None = None
+) -> int:
+    """Freeze the polls whose closing time has passed (see ``Polls.freeze_due``)."""
+    clock = (lambda: now) if now else (lambda: datetime.now(UTC))
+    polls = Polls(session, clock=clock, min_k=min_k, bins=bins)
+    return await polls.freeze_due()
+
+
 def register_jobs(registry: Any, *, keep_days: int = 90, min_k: int = 20, bins: int = 10) -> None:
     """A daily job that applies the retention schedule to rejected takes, and an hourly one that
     queues takes the automatic check left undecided."""
@@ -114,3 +130,10 @@ def register_jobs(registry: Any, *, keep_days: int = 90, min_k: int = 20, bins: 
         await snapshot_polls(ctx.session, min_k=min_k, bins=bins)
 
     registry.schedule("engage-poll-snapshots", "every 1h", SNAPSHOT)
+
+
+    @registry.job(CLOSE_POLLS)
+    async def close(ctx: Any, payload: dict[str, Any]) -> None:
+        await close_polls(ctx.session, min_k=min_k, bins=bins)
+
+    registry.schedule("engage-close-polls", "every 15m", CLOSE_POLLS)

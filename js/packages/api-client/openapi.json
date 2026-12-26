@@ -1671,6 +1671,19 @@
             ],
             "title": "Closes At"
           },
+          "frozen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the poll closed and its result was frozen",
+            "title": "Frozen At"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -6518,47 +6531,6 @@
         "title": "RoleOut",
         "type": "object"
       },
-      "ScheduleBody": {
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "title": "At",
-            "type": "string"
-          },
-          "internal_note": {
-            "default": "",
-            "title": "Internal Note",
-            "type": "string"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
-          "public_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Public Note"
-          }
-        },
-        "required": [
-          "at"
-        ],
-        "title": "ScheduleBody",
-        "type": "object"
-      },
       "SearchHit": {
         "properties": {
           "chunk_id": {
@@ -8375,6 +8347,47 @@
         "title": "ReviewBody",
         "type": "object"
       },
+      "tsp__cms__api__ScheduleBody": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "internal_note": {
+            "default": "",
+            "title": "Internal Note",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "public_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Note"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "ScheduleBody",
+        "type": "object"
+      },
       "tsp__engage__api__ReviewBody": {
         "properties": {
           "accept": {
@@ -8392,6 +8405,36 @@
           "accept"
         ],
         "title": "ReviewBody",
+        "type": "object"
+      },
+      "tsp__engage__api__ScheduleBody": {
+        "properties": {
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "title": "ScheduleBody",
         "type": "object"
       },
       "tsp__payments__api__ProfileIn": {
@@ -10385,7 +10428,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScheduleBody"
+                "$ref": "#/components/schemas/tsp__cms__api__ScheduleBody"
               }
             }
           },
@@ -12264,6 +12307,130 @@
           }
         },
         "summary": "Create Poll"
+      }
+    },
+    "/api/engage/staff/polls/{poll_id}/close": {
+      "post": {
+        "description": "Close a poll now and freeze its result.",
+        "operationId": "close_poll_api_engage_staff_polls__poll_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPoll"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Poll"
+      }
+    },
+    "/api/engage/staff/polls/{poll_id}/schedule": {
+      "put": {
+        "description": "Set when a poll opens and closes. Once it has opened only the closing time can change.",
+        "operationId": "schedule_poll_api_engage_staff_polls__poll_id__schedule_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tsp__engage__api__ScheduleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPoll"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schedule Poll"
       }
     },
     "/api/engage/staff/review-queue": {
