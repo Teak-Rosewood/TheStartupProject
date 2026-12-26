@@ -231,3 +231,19 @@ class Window(Base):
     rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_cms_windows_name"),)
+
+
+class RelatedPin(Base):
+    """An editor's pin: ``item_id`` shows ``related_id`` first (see ``tsp.cms.related``)."""
+
+    __tablename__ = "cms_related_pins"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    related_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    pinned_by: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("item_id", "related_id", name="uq_cms_related_pins"),)

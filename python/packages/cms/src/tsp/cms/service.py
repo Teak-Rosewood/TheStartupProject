@@ -19,6 +19,7 @@ from tsp.db import rescope_all_orgs, rescope_org
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
 from .lifecycle import KINDS, LifecycleConfig, is_refreshable
 from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+from .related import Related
 
 log = logging.getLogger(__name__)
 
@@ -118,6 +119,7 @@ class CmsService:
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
         on_change: OnChange | None = None,
+        related: Related | None = None,
     ):
         self.s = session
         self.checks = checks or default_registry()
@@ -126,6 +128,7 @@ class CmsService:
         self.lifecycle = lifecycle or LifecycleConfig()
         self.notify_review_due = notify_review_due
         self.on_change = on_change
+        self.suggester = related
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -331,6 +334,9 @@ class CmsService:
     async def related(self, item: Item, *, limit: int = 3) -> list[tuple[Item, Version]]:
         """Published items sharing a topic with ``item``: the most shared topics first, then the
         newest."""
+        if self.suggester is not None:
+            got = await self.suggester.suggest(self.s, item, limit=limit)
+            return [(x.item, x.version) for x in got]
         if not item.topics:
             return []
         await rescope_org(self.s, item.org_id)

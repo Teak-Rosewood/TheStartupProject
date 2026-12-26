@@ -9,12 +9,18 @@ from cms_support import APP_ROLE
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor
-from tsp.cms import CmsService, Item, Windows
+from tsp.cms import CmsService, Item, RelatedPin, Windows
 from tsp.db import scope_all_orgs, scope_org
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
 BODY = [{"type": "paragraph", "text": "Whisk the eggs."}]
-OWN_ORG = ("cms_items", "cms_corrections", "cms_disclosure_templates", "cms_windows")
+OWN_ORG = (
+    "cms_items",
+    "cms_corrections",
+    "cms_disclosure_templates",
+    "cms_windows",
+    "cms_related_pins",
+)
 OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results")
 
 
@@ -45,6 +51,9 @@ async def activity(db, clock) -> dict[str, Item]:
             await Windows(s, clock=clock).create(
                 org, "election", clock.at, clock.at + timedelta(days=1)
             )
+            other = await svc.create(org, "recipe", "pinned-story", "ann")
+            await scope_org(s, org)
+            s.add(RelatedPin(org_id=org, item_id=item.id, related_id=other.id, position=0))
             items[org] = item
     return items
 
@@ -161,11 +170,11 @@ async def test_the_items_list_holds_only_the_organizations_own_items(db, clock):
         svc = CmsService(s, clock=clock)
         await svc.create("org-b", "recipe", "waffles", "zed")
         rows, total = await svc.list_items("org-a")
-        assert total == 1 and [(i.id, v.title) for i, v in rows] == [
-            (items["org-a"].id, "Pancakes")
-        ]
+        # the activity's story and the one a related pin points at
+        assert total == 2 and {i.org_id for i, _ in rows} == {"org-a"}
+        assert items["org-a"].id in {i.id for i, _ in rows}
         rows, total = await svc.list_items("org-b")
-        assert total == 2 and {i.org_id for i, _ in rows} == {"org-b"}
+        assert total == 3 and {i.org_id for i, _ in rows} == {"org-b"}
         # a version id of another organization's item does not open from yours
         with pytest.raises(LookupError):
             await svc.version("org-a", items["org-a"].id, items["org-b"].current_version_id)

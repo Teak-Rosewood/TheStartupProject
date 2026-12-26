@@ -39,15 +39,23 @@ from .models import (
     Correction,
     DisclosureTemplate,
     Item,
+    RelatedPin,
     Review,
     Variant,
     Version,
     Window,
 )
+from .related import Related, RelatedError, Suggestion
+from .related_api import build_related_router
 from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
 from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
+    "Related",
+    "RelatedError",
+    "RelatedPin",
+    "Suggestion",
+    "build_related_router",
     "AiImagesLabelled",
     "AllVariantsReady",
     "CheckRegistry",
