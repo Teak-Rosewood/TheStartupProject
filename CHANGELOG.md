@@ -113,6 +113,7 @@ Upgrading from 0.3.0:
 - Vector hybrid weights and explain (GV-31): `Weights`, `VectorConfig.search_weights`, `search(explain=True)` and `tsp-vector search --explain`.
 - Engage: threaded replies on accepted takes with a depth cap (`ENGAGE_REPLY_DEPTH`, off by default), inherited moderation, staff removal (table `en_replies`, migration `engage_0004d`).
 - A "which module do I need" page that maps each product need to a module page and an example, with a test that every name on it exists.
+- Per-organization settings store with validation and change history (`accounts_0006`, `tsp.accounts.OrgSettings`).
 - Member lifecycle: suspend, reactivate and offboard (`accounts_0005`; `Accounts.suspend_member`, `reactivate_member`, `offboard_member`, `member_offboarded_hook`).
 - CMS: richer story webhooks (`tsp.cms.webhooks`): the payload now has `title`, `summary`, `url`, `topics` and every published language, and a corrected live story sends the new event `story.updated`.
 - CMS: a link checker for published stories (`tsp.cms.links`): internal links against the CMS, external ones through a fetcher you give, results per link, a daily job and `GET /cms/links` (table `cms_link_checks`, migration `cms_0007c`; `CMS_CHECK_LINKS=1` in the sample API).

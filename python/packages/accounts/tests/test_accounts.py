@@ -582,3 +582,50 @@ async def test_offboarding_removes_the_member_and_revokes_their_keys(db):
         with pytest.raises(ForbiddenError):
             await acc.offboard_member(s, org.id, B, A)
     assert seen == [(org.id, C)]
+
+
+async def test_org_settings_are_typed_audited_and_have_a_history(db, acc):
+    from tsp.accounts import OrgSettings, SettingError
+
+    settings = OrgSettings(acc)
+    settings.register("digest.hour", int, default=8, description="hour")
+    settings.register("brand.name", str, default="")
+    org = await _team(db, acc)
+    with pytest.raises(ValueError):
+        settings.register("digest.hour", int, default=1)
+    with pytest.raises(ValueError):
+        settings.register("bad", int, default="x")
+    async with db.session() as s:
+        assert await settings.get(s, org.id, "digest.hour") == 8
+        assert await settings.set(s, org.id, A, "digest.hour", 6) == 6
+        assert await settings.set(s, org.id, A, "digest.hour", "9") == 9  # coerced by the type
+        await settings.set(s, org.id, A, "digest.hour", 9)  # same value: no new history
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "digest.hour", "late")
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "nope", 1)
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "brand.name", None)
+        with pytest.raises(ForbiddenError):
+            await settings.set(s, org.id, B, "digest.hour", 1)  # members cannot
+        assert await settings.all(s, org.id) == {"brand.name": "", "digest.hour": 9}
+        hist = await settings.history(s, org.id, A, "digest.hour")
+        assert [(h.before, h.after) for h in hist] == [(6, 9), (None, 6)]
+        await settings.reset(s, org.id, A, "digest.hour")
+        assert await settings.get(s, org.id, "digest.hour") == 8
+        assert (await settings.history(s, org.id, A, "digest.hour"))[0].after is None
+        actions = (await s.execute(select(AuditLog.action))).scalars().all()
+    assert "org.setting_changed" in actions and "org.setting_reset" in actions
+
+
+async def test_org_settings_are_private_to_their_organization(db, acc):
+    from tsp.accounts import OrgSettings
+
+    settings = OrgSettings(acc)
+    settings.register("brand.name", str, default="")
+    org = await _team(db, acc)
+    async with db.session() as s:
+        await settings.set(s, org.id, A, "brand.name", "Acme")
+    async with db.session() as s:
+        other = await acc.create_org(s, A, "Other")
+        assert await settings.get(s, other.id, "brand.name") == ""

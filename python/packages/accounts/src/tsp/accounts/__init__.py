@@ -14,6 +14,7 @@ from .service import (
     SeatLimitError,
     has_role,
 )
+from .settings import OrgSettings, SettingError
 from .sso import DomainTakenError, Sso, SsoError, SsoRequiredError, provider_of
 
 __all__ = [
@@ -28,8 +29,10 @@ __all__ = [
     "Membership",
     "NotFoundError",
     "Org",
+    "OrgSettings",
     "OwnershipError",
     "SeatLimitError",
+    "SettingError",
     "Sso",
     "SsoConnection",
     "SsoDomain",
