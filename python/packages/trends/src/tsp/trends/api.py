@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -14,6 +14,30 @@ from .service import TrendsError, TrendsService
 
 class Decision(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
+
+
+class Contributed(BaseModel):
+    signal: str
+    z: float = Field(description="how far above its recent baseline the signal is, in spreads")
+    weight: float
+    weight_source: Literal["region", "default", "fallback"] = Field(
+        description="region: set for this candidate's region; default: the global weight; fallback: 1.0"
+    )
+    contribution: float = Field(
+        description="weight times z; zero when the signal is not above baseline"
+    )
+    counted: bool
+
+
+class ExplainOut(BaseModel):
+    candidate_id: str
+    label: str
+    region: str
+    stored_score: float = Field(description="the score the candidate was given when it was made")
+    score: float = Field(description="the score from the weights in force now")
+    config_changed: bool = Field(description="the weights changed since the candidate was scored")
+    summary: str
+    contributions: list[Contributed]
 
 
 def _candidate(c: CandidateRow) -> dict[str, Any]:
@@ -44,6 +68,36 @@ def build_router(
     ) -> list[dict[str, Any]]:
         d = day or (datetime.now(UTC) - timedelta(days=1)).date()
         return [_candidate(c) for c in await svc.candidates(s, org_id, d)]
+
+    @r.get("/candidates/{cid}/explain")
+    async def explain(
+        org_id: str,
+        cid: str,
+        _: Any = Depends(member),
+        s: AsyncSession = Depends(session),
+    ) -> ExplainOut:
+        """Why a candidate scored what it did: per signal, its z-score, the weight (and whether the
+        region set it) and what it contributed."""
+        try:
+            row, ex = await svc.explain(s, org_id, cid)
+        except TrendsError as e:
+            raise HTTPException(e.status, detail={"type": e.type, "message": str(e)}) from e
+        return ExplainOut(
+            candidate_id=row.id,
+            label=row.label,
+            region=row.region,
+            stored_score=row.score,
+            score=round(ex.score, 3),
+            config_changed=abs(ex.score - row.score) > 0.01,
+            summary=ex.summary,
+            contributions=[
+                Contributed(
+                    signal=c.signal, z=c.z, weight=c.weight, weight_source=c.weight_source,
+                    contribution=round(c.contribution, 3), counted=c.counted,
+                )
+                for c in ex.contributions
+            ],
+        )  # fmt: skip
 
     async def decide(
         org_id: str, cid: str, body: Decision, u: Any, s: AsyncSession, pick: bool

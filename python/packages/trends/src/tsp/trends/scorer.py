@@ -7,6 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Literal
 
 BASELINE_DAYS = 28
 HALF_LIFE_HOURS = 12.0
@@ -70,10 +71,87 @@ def series_z(
     return zscore(daily_value(points, day_end, half_life_h), history)
 
 
-def combine(z_by_signal: Mapping[str, float], weights: Mapping[str, float]) -> float:
+RegionWeights = Mapping[str, Mapping[str, float]]
+WeightSource = Literal["region", "default", "fallback"]
+
+
+def weight_for(
+    signal: str,
+    region: str,
+    weights: Mapping[str, float],
+    region_weights: RegionWeights | None = None,
+) -> tuple[float, WeightSource]:
+    """The weight of ``signal`` for candidates of ``region``, and where it came from: the region's
+    own setting (``region``), the global one (``default``) or 1.0 (``fallback``). Regions compare
+    without regard to case."""
+    for reg, w in (region_weights or {}).items():
+        if region and reg.upper() == region.upper() and signal in w:
+            return float(w[signal]), "region"
+    if signal in weights:
+        return float(weights[signal]), "default"
+    return 1.0, "fallback"
+
+
+def combine(
+    z_by_signal: Mapping[str, float],
+    weights: Mapping[str, float],
+    region_weights: RegionWeights | None = None,
+    region: str = "",
+) -> float:
     """Weighted sum of positive evidence. A signal that is below baseline does not cancel another
-    that spikes; being quiet on one channel is not evidence against a story."""
-    return sum(weights.get(s, 1.0) * z for s, z in z_by_signal.items() if z > 0)
+    that spikes; being quiet on one channel is not evidence against a story. A region can weigh a
+    signal differently from the rest (``region_weights[region][signal]``)."""
+    return sum(
+        weight_for(s, region, weights, region_weights)[0] * z
+        for s, z in z_by_signal.items()
+        if z > 0
+    )
+
+
+@dataclass(frozen=True)
+class Contribution:
+    signal: str
+    z: float
+    weight: float
+    weight_source: WeightSource
+    contribution: float  # weight * z when counted, else 0
+    counted: bool  # only a signal above its baseline counts
+
+
+@dataclass(frozen=True)
+class Explanation:
+    region: str
+    score: float
+    contributions: tuple[Contribution, ...]  # biggest contribution first
+
+    @property
+    def summary(self) -> str:
+        """One line for an editor: what drove the score."""
+        if not self.contributions:
+            return f"score {self.score:.2f}: no signals"
+        parts = []
+        for c in self.contributions:
+            if not c.counted:
+                parts.append(f"{c.signal} z {c.z:+.2f} (below baseline, not counted)")
+                continue
+            where = f", {self.region} weight" if c.weight_source == "region" else ""
+            parts.append(f"{c.signal} {c.contribution:+.2f} (z {c.z:.2f} x {c.weight:g}{where})")
+        return f"score {self.score:.2f}: " + "; ".join(parts)
+
+
+def explain(
+    z_by_signal: Mapping[str, float],
+    weights: Mapping[str, float],
+    region_weights: RegionWeights | None = None,
+    region: str = "",
+) -> Explanation:
+    """How ``combine`` got its number: each signal's z-score, the weight it was given and why."""
+    rows = []
+    for sig, z in z_by_signal.items():
+        w, src = weight_for(sig, region, weights, region_weights)
+        rows.append(Contribution(sig, z, w, src, w * z if z > 0 else 0.0, z > 0))
+    rows.sort(key=lambda c: (-c.contribution, c.signal))
+    return Explanation(region, sum(c.contribution for c in rows), tuple(rows))
 
 
 _WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)?", re.UNICODE)

@@ -5,8 +5,27 @@ from pathlib import Path
 from .api import build_router
 from .jobs import register_jobs
 from .models import CandidateRow, SignalRow, TopicRow
-from .scorer import Point, Scored, combine, daily_value, dedupe, series_z, zscore
-from .service import Conflict, NotFound, TrendsConfig, TrendsError, TrendsService
+from .scorer import (
+    Contribution,
+    Explanation,
+    Point,
+    Scored,
+    combine,
+    daily_value,
+    dedupe,
+    explain,
+    series_z,
+    weight_for,
+    zscore,
+)
+from .service import (
+    Conflict,
+    NotFound,
+    TrendsConfig,
+    TrendsError,
+    TrendsService,
+    config_from_dict,
+)
 from .signals import (
     CustomFeedSignal,
     EmergingTermsSignal,
@@ -26,6 +45,8 @@ from .signals import (
 __all__ = [
     "CandidateRow",
     "Conflict",
+    "Contribution",
+    "Explanation",
     "CustomFeedSignal",
     "EmergingTermsSignal",
     "FeedVolumeSignal",
@@ -47,6 +68,9 @@ __all__ = [
     "TrendsService",
     "build_router",
     "combine",
+    "config_from_dict",
+    "explain",
+    "weight_for",
     "daily_value",
     "dedupe",
     "migrations_path",
