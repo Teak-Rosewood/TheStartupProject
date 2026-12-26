@@ -2131,6 +2131,57 @@ export interface paths {
         patch: operations["change_role_api_orgs__org_id__members__sub__patch"];
         trace?: never;
     };
+    "/api/orgs/{org_id}/members/{sub}/offboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Offboard */
+        post: operations["offboard_api_orgs__org_id__members__sub__offboard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/members/{sub}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reactivate */
+        post: operations["reactivate_api_orgs__org_id__members__sub__reactivate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orgs/{org_id}/members/{sub}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend */
+        post: operations["suspend_api_orgs__org_id__members__sub__suspend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orgs/{org_id}/sso": {
         parameters: {
             query?: never;
@@ -4666,6 +4717,12 @@ export interface components {
             role: string;
             /** Sub */
             sub: string;
+            /**
+             * Suspended
+             * @description Locked out until reactivated
+             * @default false
+             */
+            suspended?: boolean;
         };
         /** ModelEntry */
         ModelEntry: {
@@ -4882,6 +4939,11 @@ export interface components {
              * @description Unread notifications in all, not only on this page
              */
             unread: number;
+        };
+        /** OffboardOut */
+        OffboardOut: {
+            /** Keys Revoked */
+            keys_revoked: number;
         };
         /** OnboardingOut */
         OnboardingOut: {
@@ -5983,6 +6045,15 @@ export interface components {
              * @description The story type this template is for
              */
             type: string;
+
+
+        /** SuspendIn */
+        SuspendIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason?: string;
         };
         /** TextBody */
         TextBody: {
@@ -10930,6 +11001,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RoleOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offboard_api_orgs__org_id__members__sub__offboard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OffboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reactivate_api_orgs__org_id__members__sub__reactivate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspend_api_orgs__org_id__members__sub__suspend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+                sub: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

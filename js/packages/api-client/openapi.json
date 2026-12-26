@@ -4372,6 +4372,12 @@
           "sub": {
             "title": "Sub",
             "type": "string"
+          },
+          "suspended": {
+            "default": false,
+            "description": "Locked out until reactivated",
+            "title": "Suspended",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4847,6 +4853,19 @@
           "items"
         ],
         "title": "NotificationsOut",
+        "type": "object"
+      },
+      "OffboardOut": {
+        "properties": {
+          "keys_revoked": {
+            "title": "Keys Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keys_revoked"
+        ],
+        "title": "OffboardOut",
         "type": "object"
       },
       "OnboardingOut": {
@@ -7628,6 +7647,18 @@
           "blocks"
         ],
         "title": "TemplateOut",
+
+
+      "SuspendIn": {
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SuspendIn",
         "type": "object"
       },
       "TextBody": {
@@ -15737,6 +15768,146 @@
           }
         },
         "summary": "Change Role"
+      }
+    },
+    "/api/orgs/{org_id}/members/{sub}/offboard": {
+      "post": {
+        "operationId": "offboard_api_orgs__org_id__members__sub__offboard_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Offboard"
+      }
+    },
+    "/api/orgs/{org_id}/members/{sub}/reactivate": {
+      "post": {
+        "operationId": "reactivate_api_orgs__org_id__members__sub__reactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reactivate"
+      }
+    },
+    "/api/orgs/{org_id}/members/{sub}/suspend": {
+      "post": {
+        "operationId": "suspend_api_orgs__org_id__members__sub__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suspend"
       }
     },
     "/api/orgs/{org_id}/sso": {

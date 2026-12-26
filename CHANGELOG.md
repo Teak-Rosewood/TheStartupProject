@@ -111,6 +111,7 @@ Upgrading from 0.3.0:
 - Vector hybrid weights and explain (GV-31): `Weights`, `VectorConfig.search_weights`, `search(explain=True)` and `tsp-vector search --explain`.
 - Engage: threaded replies on accepted takes with a depth cap (`ENGAGE_REPLY_DEPTH`, off by default), inherited moderation, staff removal (table `en_replies`, migration `engage_0004d`).
 - A "which module do I need" page that maps each product need to a module page and an example, with a test that every name on it exists.
+- Member lifecycle: suspend, reactivate and offboard (`accounts_0005`; `Accounts.suspend_member`, `reactivate_member`, `offboard_member`, `member_offboarded_hook`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
