@@ -6,7 +6,17 @@ from .api import build_router, build_staff_router, build_submissions_router
 from .compliance import register_with_compliance
 from .config import BadgeRule, EngageConfig, ReadPolicy
 from .jobs import purge_rejected, register_jobs
-from .models import Badge, OnboardingStep, Point, Poll, Receipt, Response, Streak, Submission
+from .models import (
+    Badge,
+    OnboardingStep,
+    Point,
+    Poll,
+    Receipt,
+    Reply,
+    Response,
+    Streak,
+    Submission,
+)
 from .moderation import (
     Blocklist,
     Draft,
@@ -32,11 +42,17 @@ from .onboarding import Onboarding
 from .points import Points
 from .polls import PollError, Polls
 from .receipts import Receipts, TooManyPings
+from .replies import Replies, ReplyError
+from .replies_api import build_replies_router
 from .service import Engage, ReadOutcome
 from .streaks import Streaks, StreakState, previous_week_key, week_key
 from .submissions import APPEAL_CATEGORY, Eligibility, SubmissionError, Submissions
 
 __all__ = [
+    "Replies",
+    "Reply",
+    "ReplyError",
+    "build_replies_router",
     "APPEAL_CATEGORY",
     "Badge",
     "Decided",

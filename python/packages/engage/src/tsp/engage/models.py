@@ -126,7 +126,7 @@ class OnboardingStep(Base):
 
 
 class Submission(Base):
-    """A reader's take on an item: a side and some text. No parent, no replies, by design."""
+    """A reader's take on an item: a side and some text. Replies, when switched on, are ``Reply`` rows."""
 
     __tablename__ = "en_submissions"
 
@@ -156,4 +156,39 @@ class Submission(Base):
 
     __table_args__ = (
         UniqueConstraint("item_id", "user_id", "side", name="uq_en_submissions_take"),
+    )
+
+
+class Reply(Base):
+    """A reply to an accepted take, or to another reply of the same take (see ``tsp.engage.replies``).
+    Off unless ``EngageConfig.reply_depth`` is set. ``status``: accepted | rejected | removed."""
+
+    __tablename__ = "en_replies"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        server_default=text("gen_random_uuid()"),
+    )
+    org_id: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[str] = mapped_column(Text)
+    take_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("en_submissions.id", ondelete="CASCADE")
+    )
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("en_replies.id", ondelete="CASCADE")
+    )
+    depth: Mapped[int] = mapped_column(Integer)  # 1 = a reply to the take itself
+    user_id: Mapped[str] = mapped_column(Text)
+    author_name: Mapped[str] = mapped_column(Text, server_default="")
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="accepted")
+    reason: Mapped[str] = mapped_column(Text, server_default="")  # why it was rejected or removed
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+    decided_at: Mapped[datetime | None] = mapped_column(_TS)
+
+    __table_args__ = (
+        Index("ix_en_replies_take", "take_id", "created_at"),
+        Index("ix_en_replies_user", "user_id"),
     )
