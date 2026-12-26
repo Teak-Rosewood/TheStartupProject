@@ -19,6 +19,9 @@ from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
 from tsp.cms import build_calendar_router as cms_calendar_router
+
+
+from tsp.cms import build_bulk_router as cms_bulk_router
 from tsp.cms import (
     build_complaints_router,
     build_intake_router,
@@ -831,6 +834,9 @@ def build_app(
     )
     app.include_router(
         cms_calendar_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
+
+
+        cms_bulk_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
     )
     app.include_router(
         build_complaints_router(cms_principal, db_session, cms.desk), prefix=settings.api_prefix

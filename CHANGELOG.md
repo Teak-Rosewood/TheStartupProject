@@ -105,6 +105,7 @@ Upgrading from 0.3.0:
 - `tsp-sources new KEY --url SITE` writes a connector, parser stub, fixtures and an offline test (GV-26).
 - Crawl change detection ignores dates, counters and footers (GV-27): `content_hash` now hashes `stable_text`. Pages are re-embedded once after upgrading because stored hashes were computed differently.
 - Vector embedding cache (GV-28): passages an organization already stores are not embedded or billed again (`VectorConfig.embedding_cache`, `PgVectorStore.known_embeddings`).
+- CMS: bulk import and export of stories as Markdown with front matter or JSON, with a dry run (`tsp.cms.bulk`, `POST /cms/bulk/import`, `GET /cms/bulk/export`).
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

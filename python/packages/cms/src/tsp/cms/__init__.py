@@ -25,6 +25,10 @@ from .calendar import (
     to_csv,
     to_ics,
 )
+
+
+from .bulk import Bulk, Doc, parse_json, parse_markdown, to_markdown
+from .bulk_api import build_bulk_router
 from .checks import (
     AiImagesLabelled,
     AllVariantsReady,
@@ -69,6 +73,12 @@ __all__ = [
     "Templates",
     "load_templates",
     "AiImagesLabelled",
+    "Bulk",
+    "Doc",
+    "build_bulk_router",
+    "parse_json",
+    "parse_markdown",
+    "to_markdown",
     "AllVariantsReady",
     "CheckRegistry",
     "CheckResult",

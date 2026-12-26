@@ -2,6 +2,7 @@
 
 TheStartupProject sample API 0.3.0: 193 routes, 235 schemas.
 TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
+TheStartupProject sample API 0.3.0: 165 routes, 212 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -25,6 +26,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 - [/api/billing](#apibilling) (1)
 - [/api/cms](#apicms) (44)
+- [/api/cms](#apicms) (35)
 - [/api/email](#apiemail) (2)
 - [/api/engage](#apiengage) (19)
 - [/api/engage](#apiengage) (18)
@@ -64,6 +66,8 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [GET /api/cms/calendar](#get-apicmscalendar)
 - [GET /api/cms/calendar.csv](#get-apicmscalendarcsv)
 - [GET /api/cms/calendar.ics](#get-apicmscalendarics)
+- [GET /api/cms/bulk/export](#get-apicmsbulkexport)
+- [POST /api/cms/bulk/import](#post-apicmsbulkimport)
 - [GET /api/cms/complaints](#get-apicmscomplaints)
 - [GET /api/cms/complaints/report](#get-apicmscomplaintsreport)
 - [GET /api/cms/complaints/report.csv](#get-apicmscomplaintsreportcsv)
@@ -116,6 +120,18 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 | `end` | query | string (date-time) | yes |  |
 | `state` | query | array of string or null | no | at most 10 items |
 | `assignee` | query | string or null | no | at most 100 characters |
+### GET /api/cms/bulk/export
+
+**Export**
+
+The organization's stories in the given states. Markdown gives one file per story
+(``<slug>.<lang>.md``); JSON gives a single ``stories.json``.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `format` | query | one of `"markdown"`, `"json"` | no | default `"markdown"` |
+| `state` | query | array of string or null | no |  |
+| `limit` | query | integer | no | at least 1; at most 500; default `500` |
 | `x-org-id` | header | string or null | no |  |
 
 | Status | Meaning | Body |
@@ -155,6 +171,23 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `text/calendar`: string |
+| 200 | Successful Response | `application/json`: [ExportOut](#exportout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/bulk/import
+
+**Import **
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `dry_run` | query | boolean | no | check and report without writing anything; default `true` |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [ImportBody](#importbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ImportOut](#importout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/complaints
@@ -3656,6 +3689,21 @@ The reader's private history with one publisher (polls cover every publisher).
 |---|---|---|---|
 | `stored` | integer | yes |  |
 
+### ExportFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `content` | string | yes |  |
+| `path` | string | yes |  |
+
+### ExportOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `count` | integer | yes |  |
+| `files` | array of [ExportFile](#exportfile) | yes |  |
+| `format` | one of `"markdown"`, `"json"` | yes |  |
+
 ### FeedbackIn
 
 | Field | Type | Required | Notes |
@@ -3775,6 +3823,40 @@ Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``re
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `anonymous_id` | string | yes |  |
+
+### ImportBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `files` | array of [ImportFile](#importfile) | yes | one Markdown file per story, or JSON files each holding items; at least 1 items; at most 500 items |
+| `format` | one of `"markdown"`, `"json"` | yes |  |
+
+### ImportFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `content` | string | yes | at most 2000000 characters |
+| `path` | string | no | a name for messages, e.g. the file name; at most 300 characters; default `""` |
+
+### ImportOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `created` | integer | yes |  |
+| `dry_run` | boolean | yes |  |
+| `errors` | integer | yes |  |
+| `ok` | boolean | yes |  |
+| `rows` | array of [ImportRow](#importrow) | yes |  |
+| `unchanged` | integer | yes |  |
+| `updated` | integer | yes |  |
+
+### ImportRow
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | one of `"create"`, `"update"`, `"unchanged"`, `"error"` | yes |  |
+| `message` | string | yes |  |
+| `slug` | string | yes |  |
 
 ### IntakeBody
 

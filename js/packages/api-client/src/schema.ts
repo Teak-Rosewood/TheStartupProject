@@ -22,6 +22,9 @@ export interface paths {
         trace?: never;
     };
     "/api/cms/calendar": {
+
+
+    "/api/cms/bulk/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -30,6 +33,14 @@ export interface paths {
         };
         /** Calendar */
         get: operations["calendar_api_cms_calendar_get"];
+
+
+        /**
+         * Export
+         * @description The organization's stories in the given states. Markdown gives one file per story
+         *     (``<slug>.<lang>.md``); JSON gives a single ``stories.json``.
+         */
+        get: operations["export_api_cms_bulk_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -39,6 +50,9 @@ export interface paths {
         trace?: never;
     };
     "/api/cms/calendar.csv": {
+
+
+    "/api/cms/bulk/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -66,6 +80,12 @@ export interface paths {
         get: operations["calendar_ics_api_cms_calendar_ics_get"];
         put?: never;
         post?: never;
+
+
+        get?: never;
+        put?: never;
+        /** Import */
+        post: operations["import__api_cms_bulk_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3946,6 +3966,25 @@ export interface components {
             /** Stored */
             stored: number;
         };
+        /** ExportFile */
+        ExportFile: {
+            /** Content */
+            content: string;
+            /** Path */
+            path: string;
+        };
+        /** ExportOut */
+        ExportOut: {
+            /** Count */
+            count: number;
+            /** Files */
+            files: components["schemas"]["ExportFile"][];
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "markdown" | "json";
+        };
         /** FeedbackIn */
         FeedbackIn: {
             /**
@@ -4145,6 +4184,59 @@ export interface components {
         IdentifyIn: {
             /** Anonymous Id */
             anonymous_id: string;
+        };
+        /** ImportBody */
+        ImportBody: {
+            /**
+             * Files
+             * @description one Markdown file per story, or JSON files each holding items
+             */
+            files: components["schemas"]["ImportFile"][];
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "markdown" | "json";
+        };
+        /** ImportFile */
+        ImportFile: {
+            /** Content */
+            content: string;
+            /**
+             * Path
+             * @description a name for messages, e.g. the file name
+             * @default
+             */
+            path?: string;
+        };
+        /** ImportOut */
+        ImportOut: {
+            /** Created */
+            created: number;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Errors */
+            errors: number;
+            /** Ok */
+            ok: boolean;
+            /** Rows */
+            rows: components["schemas"]["ImportRow"][];
+            /** Unchanged */
+            unchanged: number;
+            /** Updated */
+            updated: number;
+        };
+        /** ImportRow */
+        ImportRow: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "update" | "unchanged" | "error";
+            /** Message */
+            message: string;
+            /** Slug */
+            slug: string;
         };
         /** IntakeBody */
         IntakeBody: {
@@ -6369,6 +6461,14 @@ export interface operations {
                 end: string;
                 state?: string[] | null;
                 assignee?: string | null;
+
+
+    export_api_cms_bulk_export_get: {
+        parameters: {
+            query?: {
+                format?: "markdown" | "json";
+                state?: string[] | null;
+                limit?: number;
             };
             header?: {
                 "x-org-id"?: string | null;
@@ -6385,6 +6485,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarOut"];
+
+
+                    "application/json": components["schemas"]["ExportOut"];
                 };
             };
             /** @description Validation Error */
@@ -6405,6 +6508,13 @@ export interface operations {
                 end: string;
                 state?: string[] | null;
                 assignee?: string | null;
+
+
+    import__api_cms_bulk_import_post: {
+        parameters: {
+            query?: {
+                /** @description check and report without writing anything */
+                dry_run?: boolean;
             };
             header?: {
                 "x-org-id"?: string | null;
@@ -6413,6 +6523,13 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+
+
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -6457,6 +6574,9 @@ export interface operations {
                 };
                 content: {
                     "text/calendar": string;
+
+
+                    "application/json": components["schemas"]["ImportOut"];
                 };
             };
             /** @description Validation Error */
