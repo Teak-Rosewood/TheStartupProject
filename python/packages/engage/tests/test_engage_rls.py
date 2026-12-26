@@ -16,12 +16,15 @@ AX = {"x": {"label": "Again?", "min": 0, "max": 10}, "before_required": False}
 CFG = EngageConfig(timezone="UTC")
 OWN_ORG = (
     "en_polls",
+    "en_poll_snapshots",
     "en_receipts",
     "en_streaks",
     "en_points",
     "en_badges",
     "en_onboarding",
     "en_submissions",
+    "en_reactions",
+    "en_replies",
 )
 TABLES = (*OWN_ORG, "en_responses")
 
@@ -39,17 +42,26 @@ async def activity(db, clock) -> None:
             poll = await e.polls.create(org, item, "scale1d", AX)
             await e.respond_to_poll("u1", poll.id, "before", 3)
             await e.respond_to_poll("u1", poll.id, "after", 6)
+            await e.polls.snapshot(poll.id)
             for step in CFG.required_onboarding:
                 await e.complete_onboarding("u1", org, step)
             await e.receipts.start("u1", org, item, "v1", expected_seconds=60)
             clock.at += timedelta(seconds=70)
             await e.receipts.ping("u1", item, 70, 1.0, True)
             assert (await e.record_read("u1", org, item)).newly_read
+            await e.reactions.react("u1", org, item, "like")
             await scope_org(s, org)
             await s.execute(
                 text(
                     "INSERT INTO en_submissions (org_id, item_id, user_id, side, body) "
                     "VALUES (:o, :i, 'u1', 'for', 'A take.')"
+                ),
+                {"o": org, "i": item},
+            )
+            await s.execute(
+                text(
+                    "INSERT INTO en_replies (org_id, item_id, take_id, depth, user_id, body) "
+                    "SELECT :o, :i, id, 1, 'u1', 'A reply.' FROM en_submissions WHERE org_id = :o"
                 ),
                 {"o": org, "i": item},
             )
@@ -135,11 +147,15 @@ async def test_export_and_erasure_cover_every_publisher(db, clock):
     async with db.session() as s:
         out = await c.export(s, "u1")
         assert {p["org"] for p in out["points"]} == {"org-a", "org-b"}
-        assert len(out["submissions"]) == 2 and len(out["poll_responses"]) == 4
+        assert (
+            len(out["submissions"]) == 2
+            and len(out["replies"]) == 2
+            and len(out["poll_responses"]) == 4
+        )
     async with db.session() as s:
         await c.erase(s, "u1")
     async with db.session() as s:
         await scope_all_orgs(s)
         for table in TABLES:
-            if table != "en_polls":
+            if table not in ("en_polls", "en_poll_snapshots"):  # aggregates, not a person's rows
                 assert await count(s, table) == 0, table

@@ -34,8 +34,30 @@ A complete version with saved-fixture tests is in `python/packages/sources/examp
 - `HttpListStrategy(start_url, parse)`: a paginated HTML listing. You supply the start URL and a function from a `Page` to the entries and the next-page link; each entry's page is fetched as Markdown.
 - `SitemapStrategy`: every URL in the source's sitemap, index files followed two levels deep, oldest `lastmod` first. A `lastmod` that is a date with no time is read again until a later day has been reached, because more pages may carry the same date.
 - `BulkFileStrategy(manifest_url)`: download the files named in a JSON manifest.
+- `TabularStrategy(files, id_column=..., updated_column=...)`: bulk dumps as tables; see [Bulk table dumps](#bulk-table-dumps).
 - `JsonApiStrategy(url_for, parse, auth_key=...)`: a paged JSON API. The key comes from the runner's `config` and is sent only to the API's own host, never to robots.txt or to a redirect target.
 - `PaidApiStrategy(inner, cost_per_item)`: wraps any strategy and bills each item against the source's `paid_cap_monthly`.
+
+## Bulk table dumps
+
+`TabularStrategy` reads CSV, TSV, JSON Lines (and Parquet when `pyarrow` is installed) dump files, gzip included, and yields one item per row: `external_id` from `id_column`, the row as JSON in `content`. `files` is a URL, a list of URLs (one per shard) or a function of `(ctx, stream)`; the format comes from the file name, then the content type, or `format=`. Rows without an id (or, in date mode, without a usable date) are skipped and listed in the run's error summary; a file that does not parse fails the strategy, so the next one in the source's order runs.
+
+There are two ways to resume. With `updated_column`, each file's rows are sorted oldest first and carry `updated_at`, so the default cursor (the newest date seen) is enough and a rerun skips what is already stored. Without it the cursor is the position, `"<file>:<rows read>"`, and the connector says so: `def next_cursor(self, item, current): return row_cursor(item, current)`. In both modes an interrupted run restarts from the last committed batch, with no duplicates. Whole files are read into memory (the fetcher's `max_bytes` applies), so split very large dumps into shards of a few hundred thousand rows.
+## Building a corpus in steps (`tsp-seed`)
+
+For a first fill of a corpus (fetch, parse, normalise, embed, link, verify, snapshot...), `tsp.sources.seed` is the runner and command line, not the steps. A step is a class with a `name`, `inputs(ctx, source)` (an async iterator of `SeedItem(id, checksum, payload)`) and `process(ctx, item)` (does one unit and returns details). `run_step` keeps an append-only manifest per step and source, `<root>/manifests/<step>/<source>.jsonl`, and a `.summary.json` beside it:
+
+- a unit already done with the same checksum is skipped, so a second run does nothing and a crashed run resumes where it stopped (a torn last line is ignored);
+- a changed checksum is done again; a failed unit is recorded and the run goes on, up to `--max-failures`, and it is retried only with `--retry-failed`;
+- `--dry-run` counts and writes nothing; `--limit N` does at most N units;
+- `verify_counts(ctx, source, earlier, later)` lists failed units and steps that produced fewer units than the one before.
+
+```bash
+tsp-seed --steps myapp.seed:steps --root seed run parse --source in_indiacode --retry-failed
+tsp-seed --steps myapp.seed:steps --root seed status
+```
+
+`--steps` names a dict (or a function returning a dict, or a list) of your step objects. The step names the sources docs use are in `tsp.sources.seed.STEP_ORDER`.
 
 ## How a sync runs
 
@@ -71,19 +93,26 @@ tsp-sources list
 tsp-sources check --all
 tsp-sources sync --source recipes-example [--stream S] [--since X] [--strategy api_free] [--dry-run]
 tsp-sources backfill --source recipes-example --since 2025-01-01
+tsp-sources new city-news --url https://news.example.org [--stream items] [--dir connectors]
 tsp-sources status
 tsp-sources reconcile --source recipes-example --stream recipes
+tsp-sources rewind --source recipes-example --stream recipes --to 2025-06-01T00:00:00+00:00 --reason "parser bug" [--apply]
+tsp-sources replay --source recipes-example --stream recipes --to 2025-06-01T00:00:00+00:00 --reason "parser bug" [--apply]
 ```
 
 CSV columns: `key,name,url` (required), `tier,country,languages,licence,terms_url,allowed_uses,strategies,schedule,rate_limit_rps,owner,paid_cap_monthly,notes,enabled`. List columns use `;` between values. Use `TSP_SOURCES_BUCKET` instead of `TSP_SOURCES_DIR` for S3 (install the `s3` extra). API keys: `TSP_SOURCES_SECRET_RECIPES_API_KEY` becomes config key `recipes_api_key`.
 
 `reconcile` compares the first N items from two strategies: ids only in one, and ids whose own modification time disagrees.
 
+**Rewind and replay.** `rewind` moves a stream's cursor back so the next run reads old items again; `replay` does that and runs the stream once. Both are a dry run unless you pass `--apply`: the dry run shows `cursor before -> after` and, for `replay`, reads from the new position and reports what a run would add or update, writing nothing. `--reason` is required, and an applied change writes a `sources.cursor_rewound` audit row (who, stream, before, after, reason) in the same transaction as the cursor. A cursor later than the current one would skip items, so it is refused without `--allow-forward`. Replaying is safe: unchanged items are not rewritten and changed ones are updated in place. In code: `rewind_cursor` and `replay` in `tsp.sources`.
+**New connector.** `tsp-sources new KEY --url SITE` writes `connectors/<key>/` with a connector class (a scrape strategy and a `parse_listing` stub), sample `fixtures/listing.html` and `item.html`, and an offline test that parses the fixture. It needs no database and refuses to overwrite files. Edit the parser and fixtures for the real site, import the module through `TSP_SOURCES_CONNECTORS`, then add the CSV row printed at the top of the connector file.
+
 ## Jobs, API, admin
 
 - `register_jobs(registry, runner, checks)` adds `sources.sync`, `sources.check`, `sources.reconcile` and `sources.dispatch`. Dispatch runs every five minutes and enqueues a sync for each enabled source whose `schedule` (`every 6h`, `daily 02:00`) is due, once per slot. Checks fan out per source once a week; reconcile runs on Mondays for sources with two or more strategies and logs differences.
 - `build_router(account, session, admin)`: `GET /api/sources`, `GET /api/sources/{key}/runs`, `POST /api/sources/{key}/sync` (queues a job). All three require your `admin` dependency.
-- `tsp.sources.admin` (extra `admin`) has read-only `SourceView`, `RunView` and `CheckView` for sqladmin.
+- `tsp.sources.admin` (extra `admin`) has read-only `SourceView`, `RunView` and `CheckView` for sqladmin, and `make_health_page(db)`, a "Source health" page (`admin.add_view(make_health_page(db))`, identity `source-health`) with one row per source.
+- `GET /api/sources/health?window_days=7` (operator routes) and `tsp.sources.source_health(session)` give one record per source: `status`, last run, last success and the lag since it, consecutive failures, runs and error rate in the window, new items, the last error and the latest check's `reachable` and `robots_ok`. `status` is the first that fits of `disabled`, `never_run`, `failing` (last two runs failed), `stale` (a scheduled source more than one schedule interval overdue), `degraded` (last run failed or partial, or over 30% of the window's runs had errors) and `healthy`; rows come worst first.
 
 ## Setup
 

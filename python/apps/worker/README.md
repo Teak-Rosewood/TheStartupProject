@@ -23,6 +23,7 @@ The example content is recipes, like the libraries' own examples. Nothing here i
 | `trends.collect` | hourly | every signal for every organization with topics |
 | `trends.scan` | daily 05:00 | yesterday's candidate list; each new topic candidate's score is also kept as a daily observation of the graph series `trends.<topic>` |
 | `trends.prune` | daily 06:00 | signal points older than 60 days |
+| `trends.weekly_report` | daily 06:30, builds on Mondays | last week's "what moved" report, saved as `reports/trends/<org>/<week>.json` and `.md` |
 | `distribute.site` | hourly | `robots.txt`, `sitemap.xml`, `sitemap-<lang>.xml` and `sitemap-news.xml` under `site/` in the object store, from the organization's published CMS items |
 | `distribute.cards` | hourly | a share card per published item and language (at most 200 new per run), stored under a key that changes with the text |
 | `distribute.digest` | daily 07:00, sends on `DIGEST_WEEKDAY` | the week's published items to every address that opted in to marketing mail (`email_preferences`); consent, suppression and the unsubscribe link are checked again at delivery |
@@ -56,6 +57,7 @@ The sample source points at an invented site, `https://recipes.example.com`. Set
 | `WORKER_ORG_ID` | `sample` | the organization whose topics, graph and published items the jobs use |
 | `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | for sitemaps, cards and the newsletter |
 | `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | |
+| `SITEMAP_PAGE_SIZE` | `50000` | URLs per sitemap file; longer language lists are split into pages. |
 | `WORKER_SOURCES`, `WORKER_SOURCE_STREAM` | `recipes-sample`, `recipes` | sources that feed the graph and trends |
 | `TRENDS_FEEDS`, `TRENDS_GDELT` | none, off | extra trends signals |
 | `PAYWALLED_TYPES` | none | CMS item types marked as gated in structured data |

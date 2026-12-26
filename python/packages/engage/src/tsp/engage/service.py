@@ -12,6 +12,7 @@ from .models import Receipt
 from .onboarding import Onboarding
 from .points import Points
 from .polls import Polls
+from .reactions import Reactions
 from .receipts import Receipts
 from .streaks import Streaks
 
@@ -38,6 +39,7 @@ class Engage:
         *,
         clock: Callable[[], datetime] = _utcnow,
         allow_ping: Callable[[str], Awaitable[bool]] | None = None,
+        allow_react: Callable[[str], Awaitable[bool]] | None = None,
     ):
         self.s, self.cfg, self.now = session, cfg or EngageConfig(), clock
         self.receipts = Receipts(session, clock=clock, allow=allow_ping)
@@ -45,6 +47,13 @@ class Engage:
         self.streaks = Streaks(session, self.cfg, clock=clock)
         self.points = Points(session, self.cfg)
         self.onboarding = Onboarding(session, self.cfg)
+        self.reactions = Reactions(
+            session,
+            self.cfg.reaction_kinds,
+            need_read=self.cfg.reactions_need_read,
+            clock=clock,
+            allow=allow_react,
+        )
 
     async def record_read(self, user_id: str, org_id: str, item_id: str) -> ReadOutcome:
         """Call after a ping. The first time the item counts as read it pays points, advances the
@@ -72,10 +81,16 @@ class Engage:
         return out
 
     async def respond_to_poll(
-        self, user_id: str, poll_id: Any, phase: str, x: float, y: float | None = None
+        self,
+        user_id: str,
+        poll_id: Any,
+        phase: str,
+        x: float | None = None,
+        y: float | None = None,
+        picks: list[int] | None = None,
     ) -> int:
         """Record an answer and pay the poll points once per poll (when both answers are in)."""
-        await self.polls.respond(user_id, poll_id, phase, x, y)
+        await self.polls.respond(user_id, poll_id, phase, x, y, picks)
         poll = await self.polls.get(poll_id)
         paid = 0
         if await self.polls.shift(user_id, poll_id) is not None:

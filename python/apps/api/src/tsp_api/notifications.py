@@ -231,6 +231,7 @@ WEBHOOK_EVENTS: tuple[str, ...] = (
     "credits.low",
     "credits.empty",
     "story.published",
+    "story.updated",
     "story.unpublished",
 )
 

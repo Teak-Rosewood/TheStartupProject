@@ -4,9 +4,12 @@ import base64
 import hashlib
 import hmac
 import logging
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 import aioboto3
 from sqlalchemy import select
@@ -90,6 +93,11 @@ class SesTransport:
                 }
                 raise TransportError(f"{code or type(e).__name__}: {e}", permanent=permanent) from e
         return str(resp["MessageId"])
+
+
+def normalize_topic(topic: str) -> str:
+    """One spelling for a topic, the same as the CMS uses: NFC, lowercase, single spaces."""
+    return " ".join(unicodedata.normalize("NFC", topic).casefold().split())
 
 
 def _now() -> datetime:
@@ -182,6 +190,36 @@ class Notifier:
         else:
             await self.suppress(session, email, "unsubscribed")
 
+    async def set_digest_preferences(
+        self,
+        session: AsyncSession,
+        email: str,
+        *,
+        topics: Sequence[str] = (),
+        send_hour: int | None = None,
+        tz: str | None = None,
+    ) -> None:
+        """Which topics the reader's digest covers (none means everything) and the local hour they
+        want it at, in ``tz`` (an IANA name). Replaces what was stored. This is not consent: a
+        reader with no marketing consent still gets nothing."""
+        email = email.lower()
+        if send_hour is not None and not 0 <= send_hour <= 23:
+            raise ValueError("send_hour is 0 to 23")
+        if send_hour is not None:
+            ZoneInfo(tz or "UTC")  # raises for an unknown zone
+        clean = list(dict.fromkeys(t for t in map(normalize_topic, topics) if t))
+        values: dict[str, Any] = {
+            "topics": clean,
+            "send_hour": send_hour,
+            "tz": tz if send_hour is not None else None,
+        }
+        stmt = insert(EmailPreference).values(email=email, marketing=False, **values)
+        await session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["email"], set_={**values, "updated_at": _now()}
+            )
+        )
+
     async def marketing_allowed(self, session: AsyncSession, email: str) -> bool:
         pref = await session.get(EmailPreference, email.lower())
         return bool(pref and pref.marketing) and not await self.is_suppressed(
@@ -198,8 +236,10 @@ class Notifier:
         ctx: dict[str, Any],
         *,
         category: str = TRANSACTIONAL,
+        send_at: datetime | None = None,
     ) -> str:
-        """Write the message to the outbox and schedule delivery, in the caller's transaction."""
+        """Write the message to the outbox and schedule delivery, in the caller's transaction.
+        With ``send_at`` delivery waits until then (consent and suppression are checked at that time)."""
         if category not in (TRANSACTIONAL, MARKETING):
             raise ValueError("category must be transactional or marketing")
         self.templates.render(
@@ -208,7 +248,9 @@ class Notifier:
         mail = Email(to_addr=to.strip().lower(), template=template, context=ctx, category=category)
         session.add(mail)
         await session.flush()
-        await enqueue(session, SEND_JOB, {"email_id": mail.id}, unique_key=f"email:{mail.id}")
+        await enqueue(
+            session, SEND_JOB, {"email_id": mail.id}, unique_key=f"email:{mail.id}", run_at=send_at
+        )
         return mail.id
 
     def _context(self, to: str, category: str, ctx: dict[str, Any]) -> dict[str, Any]:

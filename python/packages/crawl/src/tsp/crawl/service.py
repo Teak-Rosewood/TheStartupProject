@@ -238,6 +238,55 @@ class CrawlService:
         q = q.order_by(CrawlPage.url).limit(max(1, min(limit, 500))).offset(max(0, offset))
         return list((await session.execute(q)).scalars())
 
+    async def changes(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        source_id: str,
+        *,
+        since: datetime | None = None,
+        kinds: list[str] | None = None,
+        limit: int = 100,
+    ) -> list[CrawlPage]:
+        """Pages that were new, changed or went away, newest first, optionally since a time."""
+        await self.source(session, org_id, source_id)
+        q = select(CrawlPage).where(
+            CrawlPage.source_id == source_id, CrawlPage.changed_at.is_not(None)
+        )
+        if since is not None:
+            q = q.where(CrawlPage.changed_at >= since)
+        if kinds:
+            q = q.where(CrawlPage.change.in_(kinds))
+        q = q.order_by(CrawlPage.changed_at.desc(), CrawlPage.url).limit(max(1, min(limit, 500)))
+        return list((await session.execute(q)).scalars())
+
+    async def summary(
+        self, session: AsyncSession, org_id: str, source_id: str, *, since: datetime | None = None
+    ) -> dict[str, Any]:
+        """Counts of pages by what last happened to them, how many changed since ``since``, and what
+        the last plan did (queued, skipped by the sitemap, dropped from it)."""
+        src = await self.source(session, org_id, source_id)
+        base = select(CrawlPage.change, func.count()).where(CrawlPage.source_id == source_id)
+        counts = {
+            k or "pending": n
+            for k, n in (await session.execute(base.group_by(CrawlPage.change))).all()
+        }
+        changed = 0
+        if since is not None:
+            changed = (
+                await session.execute(
+                    select(func.count()).where(
+                        CrawlPage.source_id == source_id, CrawlPage.changed_at >= since
+                    )
+                )
+            ).scalar_one()
+        return {
+            "pages": sum(counts.values()),
+            "by_change": counts,
+            "changed_since": changed if since is not None else None,
+            "last_plan": src.last_plan,
+        }
+
     async def set_status(
         self, session: AsyncSession, org_id: str, source_id: str, status: str, *, actor: Actor
     ) -> CrawlSource:
@@ -314,8 +363,9 @@ class CrawlService:
                 await self._enqueue_purge(s, source_id)
         return n
 
-    async def _sitemap_urls(self, src: CrawlSource) -> list[str]:
-        out: list[str] = []
+    async def _sitemap_urls(self, src: CrawlSource) -> dict[str, str | None]:
+        """Page URLs the sitemap lists, with each one's ``lastmod`` (None when it gives none)."""
+        out: dict[str, str | None] = {}
         queue, seen = [(src.sitemap_url, 0)] if src.sitemap_url else [], set()
         while queue and len(out) < src.max_pages:
             url, depth = queue.pop(0)
@@ -333,7 +383,7 @@ class CrawlService:
                         if depth < 2:
                             queue.append((loc, depth + 1))
                     else:
-                        out.append(loc)
+                        out.setdefault(loc, e.lastmod)
             except CrawlError:
                 continue  # a broken sitemap must not stop the crawl from the seed
         return out
@@ -345,7 +395,8 @@ class CrawlService:
             src = await adopt_org(s, CrawlSource, source_id)  # the job knows only the id
             if src is None or src.status != "active":
                 return 0
-            candidates = [src.seed_url, *await self._sitemap_urls(src)]
+            listed = await self._sitemap_urls(src)
+            candidates = [src.seed_url, *listed]
             urls = [
                 u
                 for u in dict.fromkeys(candidates)
@@ -386,10 +437,10 @@ class CrawlService:
                         .on_conflict_do_nothing(constraint="uq_crawl_pages_source_url")
                     )
             src.last_run_at = now
-            ids = (
+            rows = (
                 (
                     await s.execute(
-                        select(CrawlPage.id).where(
+                        select(CrawlPage).where(
                             CrawlPage.source_id == src.id, CrawlPage.status != "gone"
                         )
                     )
@@ -397,9 +448,29 @@ class CrawlService:
                 .scalars()
                 .all()
             )
-            for pid in ids:
-                await self._enqueue_fetch(s, src.id, pid, now, render=src.render == "always")
-            return len(ids)
+            queued, skipped, dropped = 0, 0, 0
+            for page in rows:
+                mod = listed.get(page.url)
+                if mod is None and page.sitemap_lastmod is not None and listed:
+                    dropped += 1  # it was in the sitemap, no longer is: still fetched below
+                if (
+                    mod is not None
+                    and mod == page.sitemap_lastmod
+                    and page.status in ("ok", "not_modified")
+                ):
+                    skipped += 1  # the sitemap says it has not changed since we last read it
+                    continue
+                page.lastmod_seen = mod
+                await self._enqueue_fetch(s, src.id, page.id, now, render=src.render == "always")
+                queued += 1
+            src.last_plan = {
+                "at": now.isoformat(),
+                "queued": queued,
+                "skipped_unchanged": skipped,
+                "dropped_from_sitemap": dropped,
+                "in_sitemap": len(listed),
+            }
+            return queued
 
     async def _enqueue_fetch(
         self, s: AsyncSession, source_id: str, page_id: str, now: datetime, *, render: bool = False
@@ -532,12 +603,14 @@ class CrawlService:
         elif kind == "gone":
             page.status, page.http_status, page.error = "gone", data, None
             await self._release_document(s, page)
+            page.change, page.changed_at = "gone", now
         elif kind == "error":
             message, status, transient = data
             page.status, page.error, page.http_status = "error", message[:500], status
             return message if transient else None
         elif kind == "not_modified":
             page.status, page.error = "not_modified", None
+            page.change, page.sitemap_lastmod = "unchanged", page.lastmod_seen
         else:
             await self._store_page(s, job, page, data, now)
         return None
@@ -562,6 +635,12 @@ class CrawlService:
             page.status, page.error = "error", "no extractable text"
             return
         page.status = "ok"
+        page.sitemap_lastmod = page.lastmod_seen
+        if got.content_hash == job.content_hash and job.vector_document_id is not None:
+            page.change = "unchanged"
+        else:
+            page.change = "new" if job.content_hash is None else "changed"
+            page.changed_at = now
         if got.content_hash != job.content_hash or job.vector_document_id is None:
             previous = page.vector_document_id
             doc = await self.vector.add_document(

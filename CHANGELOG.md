@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 
 ### Breaking
 Upgrading from 0.3.0:
+- Run the new migrations: `cms_0006`, `cms_0007`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `cms_0006`, `paywall_0004`, `paywall_0005`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `jobs_0004`, `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Run the new migrations: `cms_0006`, `engage_0004`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Webhooks: replacing a live story with a correction now sends `story.updated` instead of `story.published` with a `correction`. Subscribe your endpoints to `story.updated` too (or `*`).
 - Run the new migrations: `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
@@ -14,8 +19,112 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
+- The take-moderation budget reads its prices from `AI_PROVIDER_PRICES` when `ENGAGE_PRICE_IN` and `ENGAGE_PRICE_OUT` are not set.
+- `tsp.vector`: `hybrid_search(max_per_document=...)` keeps one long document from filling the results, and `lexical_reranker` is a free re-ranker that needs no model.
+- Organizations can be renamed (admins) and deleted (owners): `PATCH/DELETE /api/orgs/{id}`, `Accounts.rename_org`, `Accounts.delete_org`, both audited.
+- CMS: restore an older version as a new draft (`CmsService.restore_version`, `POST /cms/items/{id}/versions/{version_id}/restore`).
+- Coupon codes for one-time plans and credit packs (`payments_0004`, `coupon` on checkout, `tsp.payments.coupons`).
+- Ownership transfer: `POST /api/orgs/{id}/transfer-ownership`, `Accounts.transfer_ownership` (confirmed with the slug, audited).
+- Customer support desk (`tsp.support`): tickets with a thread, internal notes, assignment, priorities, first-response targets, audit trail, row-level security and data export and erasure.
+- AI router circuit breaker per provider with half-open probes; the AI server's `GET /health` reports each provider's state (`tsp.ai.CircuitBreakers`).
+- CMS series: ordered groups of stories (`cms_0007`, `GET/POST /cms/series`, `PUT /cms/series/{id}/items`, public `GET /public/cms/series/{slug}`).
+- AI gateway response cache for `temperature: 0` requests, per organization behind the `ai_cache` flag, with a configurable charge for hits (`AiGateway.cache_ttl`, `cache_hit_percent`).
+- CMS editorial calendar: stories by date and state with an assignee, as JSON, CSV and ICS (`/cms/calendar`, `PUT /cms/items/{id}/assignee`).
+- AI gateway: per-API-key rate limit (`AiGateway.key_rpm`, plan feature `ai_key_rpm`) and `Retry-After` on every 429 (`Cache.retry_after`).
+- Prompt registry validation: `tsp-pipeline prompts check`, well-formedness checks on push, and an optional `variables:` front-matter list checked against the body.
+- `tsp.graph`: `GraphService.chain` follows citation-style links one way (what a document cites, or what cites it) with a depth cap and cycle guard.
+- CMS story embargo: a published story stays out of public lists, pages, feeds, the corrections log and the worker's site files until its time (`PUT /cms/items/{id}/embargo`).
+- `tsp.graph`: alias CSV import and export, and Devanagari names that match their Latin spelling in `resolve` (romanised alias copies).
+- Job schedules: cron expressions, time zones (`daily 09:00 @Asia/Kolkata`) and a missed-run policy (`registry.schedule(..., missed="skip", grace=...)`).
+- `tsp.graph`: series downsampling into months, quarters and years, and per-step changes in `compare`.
+- Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), each with a test.
+- `tsp.vector`: `CrossEncoderReranker` with an HTTP rerank client and an offline stand-in, for `VectorService(reranker=...)`.
+- Dead-letter queue for background jobs: list, summarize, retry and purge dead jobs through `tsp.jobs.build_admin_router`, audited. `tsp-jobs` now depends on `tsp-audit` and `fastapi`.
+- Paywall: a policy can meter free stories per topic (`per_topic`, migration `paywall_0005`).
+- Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), a graph-to-paywall content site flow, each with a test.
+- Paywall gift links are audited (`paywall.gift_created`, `paywall.gift_redeemed`) through a new `Paywall(on_gift=)` hook.
+- Runnable examples in `python/examples`: a vector chunk-and-fuse script and a one-file quickstart API (roles, plans, GST quote, AI answer), a graph-to-paywall content site flow, a retrieval-grounded chat, each with a test.
+- `make docs-graph` writes [docs/architecture.md](docs/architecture.md), a dependency diagram and table of the packages; `make docs-check` fails when it is stale.
+- Payments: `PAYMENT_GRACE_DAYS` sets the grace after a failed renewal, and the billing overview says when it ends (`grace_ends_at`).
+- `tsp.vector`: one metadata filter language (`$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or`) for the Postgres and S3 Vectors stores, validated on search.
+- `docs/settings.md` now lists the variables the packages read too (command-line tools, render worker and scaler, tracing and error tracking), and `docs/check_settings.py` checks them.
+- Background jobs: priorities and per-queue concurrency limits (`enqueue(priority=)`, `Worker(queue_limits=)`, `tsp-jobs worker --queue-limit`; migration `jobs_0004`).
+- `tsp.vector`: `chunk_legal` cuts statutes and constitutions by part, chapter, section and sub-section with the heading path in each chunk (`metadata={"chunking": "legal"}`).
+- [Troubleshooting and FAQ](docs/faq.md): test, database, merge and deploy questions with pointers.
+- Tutorial [build your first module](docs/tutorials/first-module.md); a test builds the module from the page's code blocks, migrates a scratch database and runs the page's test.
+- Engage: hourly poll snapshots and a public chart-data route (`GET /public/engage/polls/{id}/history`, `engage_0004`, job `engage.snapshot_polls`).
+- `tsp-vector eval`: nDCG, per-tag scores, passage-level labels (`expected_text`), several expected documents and `--show-misses`.
+- A test checks that every `from tsp.<module> import ...` line and every `tsp.module.Name` in the docs and package READMEs names something that exists (`python/examples/tests/test_docs_name_real_symbols.py`).
+- `scripts/release_notes.py <since>` drafts release notes from the pull requests merged since a tag; tested on a fixture history.
+- Quiet hours and push batching (`tsp.notify.Delivery`, `register_push_flush`; migration `notify_0006`).
+- Notification preferences matrix (category by channel) with defaults, required channels, signed one-click unsubscribe links and data export and erasure (`tsp.notify.Preferences`, `notify_0005`).
+- `tsp.vector`: near-duplicate detection (`VectorConfig(near_duplicate=...)`) with MinHash; skipped documents get the status `duplicate`. Run migration `vector_0006`.
+- Engage: `GET /engage/staff/moderation-stats` and `Submissions.moderator_stats` show the take review queue (waiting, oldest wait, open appeals), time to decide, how many appeals were upheld, and each reviewer's counts.
+- Email templates: shipped `partials.html` macros (button, details, note), optional `<name>.txt` plain-text override, better text for lists and tables, snapshot tests of every built-in template.
+- [Recipes](docs/recipes/README.md): add a payment plan, a language, a connector and a workflow, each run by a test.
+- `tsp.crawl`: incremental recrawls from the sitemap's `lastmod`, per-page change tracking and change summaries (`/changes`, `/summary`). Run migration `crawl_0003`.
+- Engage: reader reactions to stories (one per reader, `PUT /engage/reactions/{item_id}`, public counts, rate limit `ENGAGE_REACTIONS_PER_MINUTE`, migration `engage_0004b`).
+- `tsp.crawl`: per-site extraction rules (`SiteRules`, XPath and a CSS subset, TOML file) for pages the general extractor gets wrong.
+- `tsp.crawl`: tables of converted PDFs as structured rows (`Page.tables`, `markdown_tables`, `Table.records`).
+- Flags: change history and scheduled changes (`tsp.flags.history`, `schedule_change`, `apply_due`; migration `flags_0003`).
+- Flags: exposure log for partial rollouts (`Flags.flush_exposures`, `exposure_summary`; migration `flags_0002`).
+- `tsp.crawl`: OCR path for scanned PDFs (`PdfFetcher(ocr=...)`, text-density detector, `FakeOcr`).
+- Translation memory for drafted translations (`CmsService(translation_memory=True)`, `CMS_TRANSLATION_MEMORY=1`; migration `cms_0007b`) and `missing_glossary_terms` as a standalone glossary check.
+- `tsp.sources`: `TabularStrategy` for bulk CSV, JSON Lines and Parquet dumps with resumable cursors.
+- `tsp.i18n.slugify`, `dedupe` and `unique_slug`: URL slugs that keep Devanagari and Arabic text (and Hebrew), with Latin accents folded.
+- Storage makes image derivatives (256px WebP thumbnail by default, optional 1024px medium) in a `storage.derive` job, with a pixel limit, rotation by camera orientation and no metadata (`tsp.storage.images`, `Uploads.derive`, `Uploads.derivative_url`).
+- Storage quota report per organization (`GET /orgs/{id}/storage/quota`: use by status and type, largest files) and an optional shorter lifetime for signed download links (`?ttl=`).
+- `tsp.sources`: source health (`GET /api/sources/health`, `source_health`, staff console page) with last success, lag and error rate.
+- Story feeds in Atom and JSON Feed as well as RSS, per topic and per language (`lang=`), with `ETag`, `Last-Modified` and 304 answers.
+- [Limits and defaults, and a glossary](docs/limits.md); a test fails when a listed default stops matching the code.
+- `tsp.sources`: `tsp-seed`, a resumable step runner with manifests for building a corpus (`run_step`, `verify_counts`).
+- Distribute: `jsonld_script` (safe `NewsArticle` script tag), a JSON-LD route, a `sections` filter for the news sitemap, and `url` and `articleSection` in the structured data. The news sitemap no longer breaks on a title with characters XML cannot hold.
+- A test upgrades a database built from each released tag's migrations (v0.2.0, v0.3.0) to today's and checks the schema equals a new database's.
+- Graph export (GV-17): `export_subgraph` with node and edge caps, `to_jsonld` and `to_graphml` for the subgraph around an entity.
+- `tsp-testing` (`tsp.testing`): `scratch_database`, `migrated_database`, `app_role`, and `make_user`, `make_org`, `make_story` builders, so suites stop copying their own set-up.
+- Weekly digest by topic and send time: `GET/PUT /me/digest-preferences` (topics, local send hour and zone; migration `notify_0005`), `Recipient.topics/send_hour/tz`, and `Notifier.queue(send_at=)`.
+- Vector stats and cost estimate (GV-18): `collection_stats`, `estimate_reembed`, and `tsp-vector stats` and `estimate` commands.
+- Usage statements per organization and month (JSON or CSV) and monthly credit budgets with one alert each at 80 and 100 percent (`tsp.metering.statements`, `metering_0003`).
+- robots.txt conformance suite over saved files (GV-19); `RobotsCache` now skips a leading byte order mark, which used to hide the first rule.
+- A/B experiments in `tsp.growth.experiments`: stable weighted variant assignment, an exposure event and a conversion readout with lift and p-value over `events`.
+- Trends: `merge_topics` and `split_topic` (with routes and a change log, migration `trends_0004`) keep the history of topics that are combined or divided.
+- Multi-query retrieval (GV-20): `VectorService(expand_query=...)`, `llm_expander`, `fake_expander`; rewrites are searched by vector and full text and fused with RRF.
+- Data retention: `tsp.compliance.retention` with a policy table (`compliance_0003`), a purge per data class with dry-run mode and a daily job.
+- Duplicate-entity candidates for review (GV-21): `duplicate_candidates` and `to_csv`; no automatic merge.
+- Trends: a weekly "what moved" report (`weekly_report`, JSON and Markdown) and the `trends.weekly_report` job; the sample worker saves it under `reports/trends/`.
+- Sources cursor rewind and replay (GV-22): `tsp-sources rewind` and `replay` with dry run by default and an audit row for each applied change.
+- `make docs-adr` writes an index of the architecture decision records (docs/adr/README.md); `make docs-check` fails when it is stale or a record lacks its status or date.
+- A module page template (docs/templates/module-page.md) and a lint (`scripts/check_module_pages.py`, part of `make docs-check`) for docs/modules.
+- Vector retention and delete-by-filter (GV-23): `delete_matching`, `apply_retention`, `VectorConfig.retention_days`, and `tsp-vector delete` and `retention`; dry run by default, audited, capped.
+- `make api-diff REF=v0.3.0` lists the routes added, removed and changed since a tag, from the committed OpenAPI schema (`scripts/api_diff.py`).
+- CMS story templates: block skeletons per story type, `start_from_template`, and required blocks checked when a story is submitted (`CMS_TEMPLATES_FILE` in the sample API).
+- [Upgrading](docs/upgrading.md): breaking changes for each release in one page, generated by `make docs-upgrading`; `make docs-check` fails when it is stale (run it after editing a Breaking list).
+- GST: `STATES` table of state codes; a GSTIN with an unknown state code is now refused; place of supply is tested for every pair of states.
+- Engage: poll windows. `Polls.reschedule` and `close_now`, the job `engage.close_polls` that freezes a closed poll's result (migration `engage_0004c`), and staff routes `PUT /engage/staff/polls/{id}/schedule` and `POST .../close`.
+- Graph scale test (GV-24): paths and neighbourhoods on a generated 50,000-edge graph checked against breadth-first search, with relationship filters and `at` dates.
+- Chunk boundary regression suite (GV-25). The chunker no longer cuts after abbreviations and citations, cuts long tables between rows with the header repeated, and keeps a heading with the text that follows it.
+- Paywall: trial extension and winback offer rules in plan config (`load_offers`, `Offers`: eligibility with reasons, grant, redeem, void, audit hook; table `pw_offers`, migration `paywall_0005`).
+- `tsp-sources new KEY --url SITE` writes a connector, parser stub, fixtures and an offline test (GV-26).
+- Crawl change detection ignores dates, counters and footers (GV-27): `content_hash` now hashes `stable_text`. Pages are re-embedded once after upgrading because stored hashes were computed differently.
+- Vector embedding cache (GV-28): passages an organization already stores are not embedded or billed again (`VectorConfig.embedding_cache`, `PgVectorStore.known_embeddings`).
+- CMS: bulk import and export of stories as Markdown with front matter or JSON, with a dry run (`tsp.cms.bulk`, `POST /cms/bulk/import`, `GET /cms/bulk/export`).
+- Graph link provenance (GV-29): `Provenance` on `link()`, `require_provenance`, and `low_confidence_links` for review.
+- Crawl duplicate-page resolver (GV-30): `identity_key` and `resolve_duplicates` fold tracking parameters, trailing slashes, index files, `www.`, http/https, declared mirrors and `rel=canonical`.
+- Vector hybrid weights and explain (GV-31): `Weights`, `VectorConfig.search_weights`, `search(explain=True)` and `tsp-vector search --explain`.
+- Engage: threaded replies on accepted takes with a depth cap (`ENGAGE_REPLY_DEPTH`, off by default), inherited moderation, staff removal (table `en_replies`, migration `engage_0004d`).
+- A "which module do I need" page that maps each product need to a module page and an example, with a test that every name on it exists.
+- Per-organization settings store with validation and change history (`accounts_0006`, `tsp.accounts.OrgSettings`).
+- Member lifecycle: suspend, reactivate and offboard (`accounts_0005`; `Accounts.suspend_member`, `reactivate_member`, `offboard_member`, `member_offboarded_hook`).
+- CMS: richer story webhooks (`tsp.cms.webhooks`): the payload now has `title`, `summary`, `url`, `topics` and every published language, and a corrected live story sends the new event `story.updated`.
+- CMS: a link checker for published stories (`tsp.cms.links`): internal links against the CMS, external ones through a fetcher you give, results per link, a daily job and `GET /cms/links` (table `cms_link_checks`, migration `cms_0007c`; `CMS_CHECK_LINKS=1` in the sample API).
+- Trends: per-region signal weights (`TrendsConfig.region_weights`, `config_from_dict`) and an explanation of each candidate's score (`explain`, `GET /orgs/{org}/trends/candidates/{id}/explain`). No migration.
+- CMS: related-story suggestions by shared topics and embedding similarity, with manual pins (`tsp.cms.related`, `CmsService(related=)`, `GET /cms/items/{id}/related`, `PUT .../related/pins`; table `cms_related_pins`, migration `cms_0007d`).
+- Distribute: sitemaps with `hreflang` codes in search-engine form, an `x-default` alternate, and paging for long languages (`sitemap_pages`, `SITEMAP_PAGE_SIZE`); the worker writes every page and lists them in the index.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
+- Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
+- `CONTENT_ROUTES=1` mounts the trend candidate and knowledge graph routes in the sample API.
+- Email delivery log for staff with replay of failed sends and a suppression list view and removal (`tsp.notify.deliverylog`, routes under `/staff/email`).
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
 - Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
 - `@tsp/api-client` and `@tsp/reader` can be installed in a product from a release: the release workflow attaches a tarball of each, compiled with type declarations, at the kit's version. Neither is published to npm. Relative imports in their sources now end in `.js`, so a bundler that compiles the sources itself has to resolve `./x.js` to `x.ts` (Vite and Vitest do).
@@ -27,9 +136,13 @@ Upgrading from 0.3.0:
 - Releases carry a software bill of materials (CycloneDX) for the Python and the JavaScript lock
   files, built by `scripts/sbom.py`.
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
+- Audit log tamper evidence: hash-chained seals (`tsp.audit.seal`, `verify`, `python -m tsp.audit seal|verify`), no migration.
+- Engage polls can be single or multiple choice (`kind` `single` or `multi`, `axes.options`, answers as `picks`), with per-type validation and per-option counts that stay hidden below `min_k` ([docs](docs/modules/engage.md)). Upgrading: migration `engage_0004e`.
 
 ### Fixed
+- `tsp.vector.chunk` cut a long run of text with no sentence end in the middle of a word; it now cuts at a space when it can. Property tests (hypothesis) cover the chunker and GST money rules.
 - Web app: signing in to an account scheduled for deletion now shows the date and a button to cancel; before, there was only an error (#235).
+- A `pg_dump` of the database restores again: loading it failed to create `vector_chunks`, because the search function named a helper without its schema (#332). Run the migrations (`vector_0007`); dumps taken before that still fail to restore that table.
 - Web app: the "could not load your account" screen has a Sign out button (#236).
 - Phone app starter: the account can be deleted from inside the app, as the app stores require, and a scheduled deletion can be cancelled (#237). Not yet run on a device.
 - Phone app starter: it now builds. It moves from Expo SDK 52, where bundling failed, to SDK 58, lists every package it needs, and CI type-checks and bundles it for iOS and Android (#242). A product that copied the old starter takes the new `package.json` and `tsconfig.json` together.
@@ -101,6 +214,7 @@ Upgrading from 0.3.0:
 - Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
 - Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
 - A payment event arriving late could replace the gateway payment id of a captured order, so its refunds could not be matched; an order paid twice is now written to the audit log. The amount and currency of a checkout order are checked even after a failed attempt, and two marketplace transfers started at once can no longer exceed the payment.
+- AWS host database: backups never ran, because the backup container signed in as `postgres`, which is not a role in the database. It now signs in as `database.username`. Redeploy to pick this up (#329).
 
 ## 0.3.0 — 2026-12-23
 

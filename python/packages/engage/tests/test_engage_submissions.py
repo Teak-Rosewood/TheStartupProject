@@ -741,3 +741,43 @@ async def test_a_take_whose_check_failed_is_queued_at_once(env, db, clock):
         )
     async with db.session() as s:
         assert await queue_unchecked(s) == 1
+
+
+async def test_moderator_stats_count_each_reviewer_and_only_this_publisher(env, db, clock):
+    await make_eligible(db, clock)
+    harsh = "Honestly borderline harsh but I cooked it twice and it was dry."
+    a = await send(env, clock, side="for", body=harsh)
+    b = await send(env, clock, side="against", body=harsh)
+    rej = await send(
+        env, clock, user="u1", item="pancakes", side="for-2",
+        body="Only an idiot would bake this, I made it twice and it was awful.",
+    )  # fmt: skip
+    async with db.session() as s:
+        stats = await env.subs(s, clock).moderator_stats(ORG)
+        assert stats["waiting"] == 2 and stats["open_appeals"] == 0
+        assert stats["moderators"] == [] and stats["overturn_rate"] is None
+    clock.at += timedelta(seconds=90)
+    async with db.session() as s:
+        await env.subs(s, clock).appeal(
+            "u1", rej.id, name="Asha", email="a@example.com", message="It was a quote."
+        )
+        subs = env.subs(s, clock)
+        await subs.review(ORG, a.id, Actor("bo", "reviewer"), accept=True)
+        await subs.review(ORG, b.id, Actor("cy", "reviewer"), accept=False, note="Too sharp")
+        await subs.resolve_appeal(
+            ORG, rej.id, Actor("bo", "reviewer"), upheld=True, resolution="Fine in context."
+        )
+    async with db.session() as s:
+        subs = env.subs(s, clock)
+        stats = await subs.moderator_stats(ORG)
+        assert stats["waiting"] == 0 and stats["decided_reviews"] == 2
+        assert stats["median_seconds_to_decide"] is not None  # created_at is the database clock
+        assert stats["appeals_decided"] == 1 and stats["overturn_rate"] == 1.0
+        assert stats["moderators"] == [
+            {"sub": "bo", "reviews": 1, "accepted": 1, "rejected": 0, "appeals": 1, "upheld": 1},
+            {"sub": "cy", "reviews": 1, "accepted": 0, "rejected": 1, "appeals": 0, "upheld": 0},
+        ]
+        future = datetime.now(UTC) + timedelta(days=1)  # audit rows use the database clock
+        assert (await subs.moderator_stats(ORG, since=future))["decided_reviews"] == 0
+        other = await subs.moderator_stats("other-org")
+        assert other["decided_reviews"] == 0 and other["moderators"] == []

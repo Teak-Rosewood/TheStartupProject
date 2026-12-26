@@ -19,11 +19,16 @@ from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
 from tsp.cms import (
+    LinkChecker,
     build_complaints_router,
     build_intake_router,
     build_public_router,
+    http_fetcher,
     register_complaints_with_compliance,
 )
+from tsp.cms import build_bulk_router as cms_bulk_router
+from tsp.cms import build_calendar_router as cms_calendar_router
+from tsp.cms import build_links_router as cms_links_router
 from tsp.cms import build_router as cms_router
 from tsp.cms import register_jobs as cms_jobs
 from tsp.cms.admin import CMS_VIEWS
@@ -48,11 +53,14 @@ from tsp.crawl import (
     RobotsCache,
     build_render_router,
     register_render_scaler,
+    safe_url,
 )
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
-from tsp.engage import Moderator
+from tsp.engage import Blocklist, Length, Moderator, Replies, build_reactions_router
+from tsp.engage import build_public_router as engage_public_router
+from tsp.engage import build_replies_router as engage_replies_router
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
 from tsp.engage import build_submissions_router as engage_submissions_router
@@ -104,6 +112,7 @@ from tsp.vector import register_jobs as vector_jobs
 from tsp.vector import register_metrics_job as register_vector_metrics
 from tsp.vector import register_with_compliance as vector_compliance
 
+from . import content
 from .ai import AiGateway, admin_notices, catalog_lifespan, register_catalog_jobs
 from .ai import build_router as build_ai_router
 from .ai_batches import register_batch_jobs
@@ -116,7 +125,13 @@ from .cms import (
     principal_dependency,
     story_access,
 )
-from .engage import EngageModeration, engage_config, engage_limiters, engage_limits
+from .engage import (
+    EngageModeration,
+    engage_config,
+    engage_limiters,
+    engage_limits,
+    reaction_limiter,
+)
 from .growth import build_feedback_hook, build_leads, optional_sub, set_first_touch, signed_up_at
 from .notifications import (
     Hooks,
@@ -127,6 +142,7 @@ from .notifications import (
     document_webhooks,
     webhook_disabled_notice,
 )
+from .paywall_audit import audit_gift
 from .routes import erase_notes, export_notes, gated, router
 from .subscribers import subscriber_check, subscriber_plans
 
@@ -609,6 +625,9 @@ def build_app(
     cms = Cms(cms_settings(), notifier, push=send_push, webhooks=webhooks)
     # CMS_AUTO_TRANSLATE=hi,fr drafts those languages for items that lack them (needs a model).
     auto_langs, auto_limit = auto_translate_settings()
+    # CMS_CHECK_LINKS=1 checks the links of published stories every day (and serves /cms/links).
+    site_url = os.environ.get("SITE_URL", "http://localhost:8000")
+    link_fetcher = http_fetcher(safe_url) if os.environ.get("CMS_CHECK_LINKS") == "1" else None
     cms_jobs(
         registry,
         flags=flags,
@@ -616,14 +635,17 @@ def build_app(
         translate=cms_translator(llm) if llm is not None and auto_langs else None,
         translate_languages=auto_langs,
         translate_limit=auto_limit,
+        link_fetcher=link_fetcher,
+        site_url=site_url,
         checks=cms.checks,
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,
         on_change=cms.on_change,
+        translation_memory=cms.settings.translation_memory,
     )
     engage_cfg = engage_config()
     engage_compliance(compliance)
-    engage_jobs(registry)
+    engage_jobs(registry, min_k=engage_cfg.min_k, bins=engage_cfg.bins)
     # One subscriber check for the paywall and for submissions (None when payments are off).
     entitled = subscriber_check(accounts, payments, subscriber_plans())
     moderation = (
@@ -687,7 +709,7 @@ def build_app(
         background.insert(0, llm_lifespan(llm))
         background.append(catalog_lifespan(llm))
     paywall = (
-        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled)
+        Paywall(os.environ["PAYWALL_SECRET"], NullCache(), entitled=entitled, on_gift=audit_gift)
         if os.environ.get("PAYWALL_SECRET")
         else None
     )
@@ -819,6 +841,12 @@ def build_app(
         prefix=settings.api_prefix,
     )
     app.include_router(
+        cms_calendar_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
+    )
+    app.include_router(
+        cms_bulk_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
+    )
+    app.include_router(
         build_complaints_router(cms_principal, db_session, cms.desk), prefix=settings.api_prefix
     )
     if cms.settings.public_org:
@@ -858,14 +886,34 @@ def build_app(
             prefix=settings.api_prefix,
         )
     # Readers: polls, read receipts, streaks and points; takes with moderation need an AI provider.
-    allow_ping, allow_submit = engage_limiters(app.state, engage_limits())
+    limits = engage_limits()
+    allow_ping, allow_submit = engage_limiters(app.state, limits)
     app.include_router(
         engage_router(api.account, db_session, engage_cfg, allow_ping=allow_ping),
+        prefix=settings.api_prefix,
+    )
+    if link_fetcher is not None:
+        app.include_router(
+            cms_links_router(
+                cms_principal,
+                db_session,
+                lambda s: LinkChecker(s, link_fetcher, site_url=site_url),
+            ),
+            prefix=settings.api_prefix,
+        )
+    app.include_router(
+        build_reactions_router(
+            api.account,
+            db_session,
+            engage_cfg,
+            allow_react=reaction_limiter(app.state, limits),
+        ),
         prefix=settings.api_prefix,
     )
     app.include_router(
         engage_staff_router(cms_principal, db_session, engage_cfg), prefix=settings.api_prefix
     )
+    app.include_router(engage_public_router(db_session, engage_cfg), prefix=settings.api_prefix)
     if moderation is not None:
         app.include_router(
             engage_submissions_router(
@@ -877,6 +925,26 @@ def build_app(
             ),
             prefix=settings.api_prefix,
         )
+        if engage_cfg.reply_depth > 0:
+            reply_checks: list[Moderator] = [
+                Length(min_chars=3, max_chars=engage_cfg.reply_max_chars),
+                *[m for m in moderation.moderators if isinstance(m, Blocklist)],
+            ]
+
+            def replies_for(s: Any) -> Replies:
+                return Replies(
+                    s,
+                    engage_cfg,
+                    reply_checks,
+                    can_reply=moderation.submissions(s).can_submit,
+                )
+
+            app.include_router(
+                engage_replies_router(
+                    api.account, db_session, replies_for, cms_principal, allow_reply=allow_submit
+                ),
+                prefix=settings.api_prefix,
+            )
     if vector is not None:
 
         async def vector_killed(s: Any) -> bool:
@@ -909,6 +977,15 @@ def build_app(
                 paywall, api.account, optional_sub, db_session, secure_cookie=settings.env != "dev"
             ),
             prefix=settings.api_prefix,
+        )
+    if content.enabled():
+        content.mount_content_routes(
+            app,
+            prefix=settings.api_prefix,
+            accounts=accounts,
+            account=api.account,
+            org_member=api.org_member,
+            session=db_session,
         )
     app.state.flags = flags
     # Demo routes: refuse accounts pending deletion; writes also need accepted terms and privacy.

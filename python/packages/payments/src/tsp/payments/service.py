@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import org_scope, rescope_all_orgs, rescope_org
 
-from . import credits
+from . import coupons, credits
 from .einvoicing import EInvoicing
 from .invoicing import Invoicer, validate_profile
 from .models import (
@@ -89,6 +89,8 @@ class Entitlements:
     subscription_status: str | None = None
     valid_until: datetime | None = None
     cancel_at_period_end: bool = False
+    # Set while a failed renewal still keeps access: when it stops (the period end plus the grace).
+    grace_ends_at: datetime | None = None
 
 
 @dataclass
@@ -201,6 +203,7 @@ class Payments:
         user_sub: str,
         email: str,
         provider: str | None = None,
+        coupon: str | None = None,
         request: Any = None,
     ) -> Checkout:
         await rescope_org(session, org_id)
@@ -210,6 +213,8 @@ class Payments:
         prov = self.provider(provider)
         notes = {"org_id": org_id, "plan": plan.code, "user": user_sub}
         if plan.kind == "subscription":
+            if coupon:
+                raise NotAllowed("codes do not apply to subscriptions")
             current = await self._current_subscription(session, org_id)
             if current and current.status in BILLING_STATUSES and not current.cancel_at_period_end:
                 # Both would be charged every cycle, and only one of them decides what they get.
@@ -245,18 +250,27 @@ class Payments:
                 kind="subscription",
             )
             return Checkout(prov.name, "subscription", sub.checkout, row.id)
+        offer = None
+        if coupon:
+            try:
+                offer = await coupons.quote(session, coupon, plan, lock=True)
+            except coupons.CouponError as e:
+                raise NotAllowed(str(e)) from e
+        amount = offer.amount if offer else plan.amount
         pay = Payment(
             org_id=org_id,
             provider=prov.name,
             plan_code=plan.code,
-            amount=plan.amount,
+            amount=amount,
             currency=plan.currency,
             status="created",
         )
         session.add(pay)
         await session.flush()
+        if offer:
+            await coupons.reserve(session, offer, org_id, pay.id)
         order = await prov.create_order(
-            amount=plan.amount, currency=plan.currency, receipt=pay.id[:40], notes=notes
+            amount=amount, currency=plan.currency, receipt=pay.id[:40], notes=notes
         )
         pay.provider_order_id = order.id
         await record(
@@ -267,6 +281,7 @@ class Payments:
             request=request,
             plan=plan.code,
             kind="order",
+            coupon=offer.coupon.code if offer else None,
         )
         return Checkout(prov.name, "order", order.checkout, pay.id)
 
@@ -426,6 +441,13 @@ class Payments:
             return end + self.grace >= now  # a failed renewal keeps access for a few days
         return s.status in ("cancelled", "completed") and end >= now  # paid-for time is honoured
 
+    def grace_ends_at(self, s: Subscription) -> datetime | None:
+        """When a renewal that failed (status ``pending``) stops keeping access; ``None`` for any
+        other subscription."""
+        if s.status != "pending" or s.current_period_end is None:
+            return None
+        return s.current_period_end + self.grace
+
     async def entitlements(self, session: AsyncSession, org_id: str) -> Entitlements:
         # Other modules ask this in the middle of their own transaction, so their scope comes back.
         async with org_scope(session, org_id):
@@ -439,6 +461,7 @@ class Payments:
                 sub.status,
                 sub.current_period_end,
                 bool(sub.cancel_at_period_end),
+                self.grace_ends_at(sub),
             )
 
     # -- credits -----------------------------------------------------------------------------
@@ -747,6 +770,7 @@ class Payments:
             ).scalar_one_or_none()
             if sub:
                 pay.subscription_id, pay.plan_code = sub.id, pay.plan_code or sub.plan_code
+        await coupons.redeem(session, pay.id, org_id)
         plan = await session.get(Plan, pay.plan_code) if pay.plan_code else None
         if plan and plan.credits > 0:
             await credits.grant(

@@ -1,0 +1,11 @@
+Subject: Confirm your email to join the Acme list
+
+Acme
+
+Thanks for your interest in Acme.
+To confirm that this is your address and that you want to hear from us, please confirm your email (https://app.example.com/api/leads/confirm?token=abc).
+If you did not sign up, ignore this email and nothing will happen.
+
+Acme Pvt Ltd, Bengaluru
+
+Unsubscribe from these emails (https://x.test/u?t=1)

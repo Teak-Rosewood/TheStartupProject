@@ -1,24 +1,41 @@
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import logging
+import re
 import unicodedata
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, case, func, literal_column, or_, select
+from sqlalchemy import ColumnElement, case, delete, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor, record
 from tsp.db import rescope_all_orgs, rescope_org
 
 from .checks import CheckContext, CheckRegistry, CheckResult, default_registry
+from .embargo import KEY as EMBARGO_KEY
+from .embargo import is_embargoed, not_embargoed
 from .lifecycle import KINDS, LifecycleConfig, is_refreshable
-from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+from .models import (
+    CheckResultRow,
+    Correction,
+    DisclosureTemplate,
+    Item,
+    Review,
+    Series,
+    SeriesItem,
+    Variant,
+    Version,
+)
+from .related import Related
+from .templates import Templates
+from .tm import TranslationMemory
 
 log = logging.getLogger(__name__)
 
@@ -118,7 +135,13 @@ class CmsService:
         lifecycle: LifecycleConfig | None = None,
         notify_review_due: Callable[[AsyncSession, Item, datetime], Awaitable[None]] | None = None,
         on_change: OnChange | None = None,
+        glossary: Mapping[str, str] | None = None,
+        translation_memory: bool = False,
+        templates: Templates | None = None,
+        related: Related | None = None,
     ):
+        self.glossary = dict(glossary or {})
+        self.translation_memory = translation_memory
         self.s = session
         self.checks = checks or default_registry()
         self.now = clock
@@ -126,6 +149,9 @@ class CmsService:
         self.lifecycle = lifecycle or LifecycleConfig()
         self.notify_review_due = notify_review_due
         self.on_change = on_change
+        self.templates = templates or Templates()
+
+        self.suggester = related
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -282,13 +308,76 @@ class CmsService:
         ).all()
         return [(i, v) for i, v in rows], total
 
-    @staticmethod
-    def _published(org_id: str) -> list[ColumnElement[bool]]:
+    async def list_published_in(
+        self,
+        org_id: str,
+        lang: str,
+        *,
+        topics: Sequence[str] = (),
+        limit: int = 30,
+    ) -> list[tuple[Item, Version]]:
+        """Published stories that readers can open in ``lang``, newest first, each with its
+        version in that language: items whose primary language it is, and items with a published
+        variant in it."""
+        await rescope_org(self.s, org_id)
+        where = self._published(org_id)
+        if topics:
+            where.append(Item.topics.overlap([normalize_topic(t) for t in topics]))
+        rows = (
+            await self.s.execute(
+                select(Item, Version)
+                .outerjoin(
+                    Variant,
+                    (Variant.item_id == Item.id)
+                    & (Variant.lang == lang)
+                    & (Variant.state == "published"),
+                )
+                .join(
+                    Version,
+                    Version.id
+                    == case(
+                        (Item.primary_lang == lang, Item.published_version_id),
+                        else_=Variant.version_id,
+                    ),
+                )
+                .where(*where, or_(Item.primary_lang == lang, Variant.item_id.is_not(None)))
+                .order_by(Item.published_at.desc().nulls_last(), Item.id)
+                .limit(limit)
+            )
+        ).all()
+        return [(i, v) for i, v in rows]
+
+    def _published(self, org_id: str) -> list[ColumnElement[bool]]:
         return [
             Item.org_id == org_id,
             Item.state == "published",
             Item.published_version_id.is_not(None),
+            not_embargoed(self.now()),
         ]
+
+    def embargoed(self, item: Item) -> bool:
+        """Whether readers must not see the story yet (see ``set_embargo``)."""
+        return is_embargoed(item, self.now())
+
+    async def set_embargo(
+        self, org_id: str, item_id: uuid.UUID, until: datetime | None, actor: Actor
+    ) -> Item:
+        """Hide the story from readers until ``until`` (timezone-aware, any time zone; stored in
+        UTC); ``None`` lifts it. It need not be in the future, but an embargo already past does
+        nothing. Audited as ``cms.item.embargo``."""
+        item = await self.get(org_id, item_id)
+        if until is not None and until.tzinfo is None:
+            raise CmsError("an embargo needs a timezone-aware time")
+        attrs = dict(item.attrs)
+        if until is None:
+            attrs.pop(EMBARGO_KEY, None)
+        else:
+            attrs[EMBARGO_KEY] = until.astimezone(UTC).isoformat()
+        if attrs != item.attrs:
+            item.attrs = attrs
+            await self.s.flush()
+            await self._audit(item, "embargo", actor, until=attrs.get(EMBARGO_KEY))
+        return item
 
     async def published_topics(self, org_id: str) -> list[tuple[str, int]]:
         """The topics of published items with how many have each, the most used first."""
@@ -331,6 +420,9 @@ class CmsService:
     async def related(self, item: Item, *, limit: int = 3) -> list[tuple[Item, Version]]:
         """Published items sharing a topic with ``item``: the most shared topics first, then the
         newest."""
+        if self.suggester is not None:
+            got = await self.suggester.suggest(self.s, item, limit=limit)
+            return [(x.item, x.version) for x in got]
         if not item.topics:
             return []
         await rescope_org(self.s, item.org_id)
@@ -389,11 +481,35 @@ class CmsService:
             slug=slug,
             primary_lang=primary_lang,
             created_by=created_by,
+            created_at=self.now(),
             attrs=attrs or {},
         )
         self.s.add(item)
         await self.s.flush()
         return item
+
+    async def start_from_template(
+        self,
+        org_id: str,
+        type: str,
+        slug: str,
+        created_by: str | None = None,
+        *,
+        title: str = "",
+        lang: str = "en",
+    ) -> tuple[Item, Version]:
+        """Create an item and save its first version from the type's skeleton, so the editor
+        opens it with every block in place. A type with no template starts empty."""
+        item = await self.create(org_id, type, slug, created_by, primary_lang=lang)
+        v = await self.save_version(
+            org_id,
+            item.id,
+            lang,
+            title=title,
+            body=self.templates.skeleton(type),
+            created_by=created_by,
+        )
+        return item, v
 
     async def set_topics(
         self, org_id: str, item_id: uuid.UUID, topics: Sequence[str], actor: Actor
@@ -466,6 +582,37 @@ class CmsService:
         await self.s.flush()
         return v
 
+    async def restore_version(
+        self, org_id: str, item_id: uuid.UUID, version_id: uuid.UUID, actor: Actor
+    ) -> Version:
+        """Copy an older version into a new draft version in its language. History is never
+        rewritten: the old version stays, the new one says where it came from, and the item goes
+        back to draft if it was in review, approved or scheduled (as for any new version). What is
+        published stays published until the new version is. A copy keeps the old version's author
+        kind, so restoring an AI-written text keeps its disclosure duty."""
+        old = await self.version(org_id, item_id, version_id)
+        v = await self.save_version(
+            org_id,
+            item_id,
+            old.lang,
+            title=old.title,
+            body=copy.deepcopy(old.body),
+            author_kind=old.author_kind,
+            created_by=actor.sub,
+            summary=old.summary,
+            disclosures=copy.deepcopy(old.disclosures),
+            ai_run_id=old.ai_run_id,
+            change_note=f"Restored version {old.number}",
+        )
+        await self._audit(
+            await self.get(org_id, item_id),
+            "restore",
+            actor,
+            restored=old.number,
+            version=v.number,
+        )
+        return v
+
     async def mark_variant_ready(
         self, org_id: str, item_id: uuid.UUID, lang: str, actor: Actor | None = None
     ) -> Variant:
@@ -506,6 +653,9 @@ class CmsService:
         src = await self.s.get(Version, source.version_id)
         assert src is not None
         missed: list[str] = []
+        if self.translation_memory:
+            memory = TranslationMemory(self.s, org_id, self.glossary)
+            translate = memory.wrap(translate)
 
         async def tr(text: str) -> str:
             if not text.strip():
@@ -651,6 +801,10 @@ class CmsService:
         if item.state == "published" and item.current_version_id == item.published_version_id:
             raise CmsError("nothing to review: the current version is already published")
         self._need(item, "draft", "published", "unpublished")
+        current = await self.s.get(Version, item.current_version_id)
+        problems = self.templates.problems(item.type, current.body or []) if current else []
+        if problems:
+            raise CmsError(f"the {item.type} template is not met: " + "; ".join(problems))
         item.state = "in_review"
         await self._audit(item, "submit", actor, version=str(item.current_version_id))
         return item
@@ -914,7 +1068,11 @@ class CmsService:
             select(Correction, Item.slug, Item.type, Version.title)
             .join(Item, Item.id == Correction.item_id)
             .join(Version, Version.id == Item.published_version_id)
-            .where(Correction.org_id == org_id, Item.state == "published")
+            .where(
+                Correction.org_id == org_id,
+                Item.state == "published",
+                not_embargoed(self.now()),
+            )
             .order_by(Correction.created_at.desc(), Correction.seq.desc())
             .limit(max(1, min(limit, 500)))
         )
@@ -1073,3 +1231,136 @@ class CmsService:
         item.review_due_at = self.lifecycle.review_due(item.type, self.now())
         await self._audit(item, "unfreeze", actor, reason=reason)
         return item
+
+    # -- series ------------------------------------------------------------------------------
+
+    async def create_series(
+        self, org_id: str, slug: str, title: str, actor: Actor, description: str = ""
+    ) -> Series:
+        """A named, ordered group of stories. ``slug`` is unique in the organization."""
+        await rescope_org(self.s, org_id)
+        if not re.fullmatch(r"[\w-]{1,100}", slug):
+            raise CmsError("a series slug is letters, digits, - and _, at most 100 characters")
+        if not title.strip():
+            raise CmsError("a series needs a title")
+        if (
+            await self.s.execute(
+                select(func.count()).where(Series.org_id == org_id, Series.slug == slug)
+            )
+        ).scalar_one():
+            raise CmsError(f"series slug {slug!r} is already used")
+        series = Series(org_id=org_id, slug=slug, title=title.strip(), description=description)
+        self.s.add(series)
+        await self.s.flush()
+        await record(
+            self.s, "cms.series.create", actor=actor, target=("cms_series", str(series.id)),
+            org_id=org_id, slug=slug,
+        )  # fmt: skip
+        return series
+
+    async def list_series(self, org_id: str) -> list[tuple[Series, int]]:
+        """Every series with how many stories it holds, by title."""
+        await rescope_org(self.s, org_id)
+        rows = await self.s.execute(
+            select(Series, func.count(SeriesItem.item_id))
+            .outerjoin(SeriesItem, SeriesItem.series_id == Series.id)
+            .where(Series.org_id == org_id)
+            .group_by(Series.id)
+            .order_by(Series.title, Series.id)
+        )
+        return [(s, n) for s, n in rows.all()]
+
+    async def _series(self, org_id: str, series_id: uuid.UUID) -> Series:
+        await rescope_org(self.s, org_id)
+        series = await self.s.get(Series, series_id)
+        if series is None or series.org_id != org_id:
+            raise LookupError(f"no series {series_id}")
+        return series
+
+    async def set_series_items(
+        self, org_id: str, series_id: uuid.UUID, item_ids: Sequence[uuid.UUID], actor: Actor
+    ) -> list[uuid.UUID]:
+        """Replace the series' stories and their order. An item belongs to at most one series, so
+        one already in another is refused; drop it there first. Items named twice or of another
+        organization are refused."""
+        series = await self._series(org_id, series_id)
+        ids = list(item_ids)
+        if len(set(ids)) != len(ids):
+            raise CmsError("a story can be in a series once")
+        if ids:
+            found = set(
+                (
+                    await self.s.execute(
+                        select(Item.id).where(Item.org_id == org_id, Item.id.in_(ids))
+                    )
+                ).scalars()
+            )
+            if found != set(ids):
+                raise LookupError("a story in the list does not exist")
+            elsewhere = (
+                (
+                    await self.s.execute(
+                        select(Item.slug)
+                        .join(SeriesItem, SeriesItem.item_id == Item.id)
+                        .where(SeriesItem.item_id.in_(ids), SeriesItem.series_id != series_id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if elsewhere:
+                raise CmsError(f"already in another series: {', '.join(sorted(elsewhere))}")
+        await self.s.execute(delete(SeriesItem).where(SeriesItem.series_id == series_id))
+        self.s.add_all(
+            SeriesItem(series_id=series_id, item_id=i, position=n) for n, i in enumerate(ids)
+        )
+        await self.s.flush()
+        await record(
+            self.s, "cms.series.items", actor=actor, target=("cms_series", str(series_id)),
+            org_id=org_id, slug=series.slug, count=len(ids),
+        )  # fmt: skip
+        return ids
+
+    async def series_items(self, org_id: str, series_id: uuid.UUID) -> list[Item]:
+        """The series' stories in order, drafts included (for the editor)."""
+        await self._series(org_id, series_id)
+        rows = await self.s.execute(
+            select(Item)
+            .join(SeriesItem, SeriesItem.item_id == Item.id)
+            .where(SeriesItem.series_id == series_id)
+            .order_by(SeriesItem.position)
+        )
+        return list(rows.scalars())
+
+    async def published_series(
+        self, org_id: str, slug: str
+    ) -> tuple[Series, list[tuple[Item, Version]]]:
+        """A series with only its published stories, in the series' order; ``LookupError`` if
+        there is no such series."""
+        await rescope_org(self.s, org_id)
+        series = (
+            await self.s.execute(select(Series).where(Series.org_id == org_id, Series.slug == slug))
+        ).scalar_one_or_none()
+        if series is None:
+            raise LookupError(f"no series {slug!r}")
+        rows = await self.s.execute(
+            select(Item, Version)
+            .join(SeriesItem, SeriesItem.item_id == Item.id)
+            .join(Version, Version.id == Item.published_version_id)
+            .where(SeriesItem.series_id == series.id, *self._published(org_id))
+            .order_by(SeriesItem.position)
+        )
+        return series, [(i, v) for i, v in rows.all()]
+
+    async def series_of(self, item: Item) -> tuple[Series, int] | None:
+        """The series a story is in and its place in it (from 1, counting every story in the
+        series), if any."""
+        await rescope_org(self.s, item.org_id)
+        row = (
+            await self.s.execute(
+                select(Series, SeriesItem.position)
+                .join(SeriesItem, SeriesItem.series_id == Series.id)
+                .where(SeriesItem.item_id == item.id)
+            )
+        ).first()
+        return (row[0], row[1] + 1) if row else None

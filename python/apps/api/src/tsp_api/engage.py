@@ -25,6 +25,7 @@ from tsp.engage import (
     push_notices,
     push_prompts,
 )
+from tsp.growth.metrics import parse_prices
 from tsp.notify import notify_user
 from tsp.pipeline import Price, Runner
 
@@ -49,7 +50,8 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
     """Settings from the environment; everything has a default.
 
     ``ENGAGE_TIMEZONE`` (weeks start Monday there), ``ENGAGE_WEEKLY_GOAL``, ``ENGAGE_ONBOARDING_STEPS``
-    (comma separated), ``ENGAGE_REQUIRE_SUBSCRIPTION`` (``0`` lets any onboarded reader submit)."""
+    (comma separated), ``ENGAGE_REQUIRE_SUBSCRIPTION`` (``0`` lets any onboarded reader submit), ``ENGAGE_REPLY_DEPTH``
+    (how deep replies to takes nest; ``0``, the default, switches replies off)."""
     e = os.environ if env is None else env
     base = EngageConfig()
     steps = tuple(s.strip() for s in e.get("ENGAGE_ONBOARDING_STEPS", "").split(",") if s.strip())
@@ -58,6 +60,7 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
         weekly_goal=int(e.get("ENGAGE_WEEKLY_GOAL", base.weekly_goal)),
         require_subscription=e.get("ENGAGE_REQUIRE_SUBSCRIPTION", "1") != "0",
         required_onboarding=steps or base.required_onboarding,
+        reply_depth=max(0, int(e.get("ENGAGE_REPLY_DEPTH", base.reply_depth))),
     )
 
 
@@ -68,6 +71,7 @@ class EngageLimits:
 
     submits_per_hour: int = 10
     pings_per_minute: int = 30
+    reactions_per_minute: int = 20
 
 
 def engage_limits(env: Mapping[str, str] | None = None) -> EngageLimits:
@@ -78,6 +82,9 @@ def engage_limits(env: Mapping[str, str] | None = None) -> EngageLimits:
     return EngageLimits(
         submits_per_hour=max(0, int(e.get("ENGAGE_SUBMITS_PER_HOUR", base.submits_per_hour))),
         pings_per_minute=max(0, int(e.get("ENGAGE_PINGS_PER_MINUTE", base.pings_per_minute))),
+        reactions_per_minute=max(
+            0, int(e.get("ENGAGE_REACTIONS_PER_MINUTE", base.reactions_per_minute))
+        ),
     )
 
 
@@ -102,6 +109,20 @@ def engage_limiters(state: Any, limits: EngageLimits) -> tuple[Limiter | None, L
         limiter("engage-ping", limits.pings_per_minute, 60),
         limiter("engage-submit", limits.submits_per_hour, 3600),
     )
+
+
+def reaction_limiter(state: Any, limits: EngageLimits) -> Limiter | None:
+    """``allow_react`` for ``build_reactions_router``, on the app's cache like the others."""
+    if limits.reactions_per_minute <= 0:
+        return None
+
+    async def allow(key: str) -> bool:
+        cache = getattr(state, "cache", None)
+        return cache is None or await cache.allow(
+            f"engage-react:{key}", limits.reactions_per_minute, 60
+        )
+
+    return allow
 
 
 def engage_thresholds(env: Mapping[str, str] | None = None) -> dict[str, tuple[float, float]]:
@@ -137,6 +158,21 @@ async def user_email(session: AsyncSession, sub: str) -> str | None:
     return user.email
 
 
+def moderation_price(env: Mapping[str, str], model: str) -> Price:
+    """USD per million tokens for the moderation model: ``ENGAGE_PRICE_IN`` and ``ENGAGE_PRICE_OUT``
+    when set, else the model's entry in ``AI_PROVIDER_PRICES`` (the prices the staff console uses),
+    else placeholders for a small model."""
+    if "ENGAGE_PRICE_IN" in env or "ENGAGE_PRICE_OUT" in env:
+        return Price(
+            float(env.get("ENGAGE_PRICE_IN", "1.0")), float(env.get("ENGAGE_PRICE_OUT", "5.0"))
+        )
+    try:
+        listed = parse_prices(env.get("AI_PROVIDER_PRICES", "")).get(model)
+    except ValueError:
+        listed = None  # the staff console reports a malformed list; do not stop the app here
+    return Price(float(listed[0]), float(listed[1])) if listed else Price(1.0, 5.0)
+
+
 class EngageModeration:
     """The moderation workflow, its runner and the factory for ``Submissions``.
 
@@ -162,10 +198,7 @@ class EngageModeration:
     ):
         env = os.environ
         model = env.get("ENGAGE_MODERATION_MODEL", MODERATION_MODEL)
-        # USD per million tokens. Defaults are placeholders for a small model: set the real prices.
-        price = Price(
-            float(env.get("ENGAGE_PRICE_IN", "1.0")), float(env.get("ENGAGE_PRICE_OUT", "5.0"))
-        )
+        price = moderation_price(env, model)
         mods = (
             list(moderators)
             if moderators is not None

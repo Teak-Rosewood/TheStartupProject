@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
@@ -11,10 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
-from .resolve import normalise
+from .provenance import KEY as PROVENANCE_KEY
+from .provenance import Provenance
+from .resolve import normalise, romanise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")
+ALIAS_CSV_COLUMNS = ("kind", "name", "alias", "lang")
 SUPERSEDES = "supersedes"  # a link from a newer document to the one it replaces
 _MAX_VERSIONS = 200  # how far a chain of versions is followed
 _VALID = (
@@ -60,10 +65,16 @@ class GraphService:
     """
 
     def __init__(
-        self, session: AsyncSession, exclusive: Mapping[str, Literal["src", "dst"]] | None = None
+        self,
+        session: AsyncSession,
+        exclusive: Mapping[str, Literal["src", "dst"]] | None = None,
+        require_provenance: bool = False,
     ):
         self.s = session
         self.exclusive = dict(exclusive or {})
+        self.require_provenance = (
+            require_provenance  # link() then needs source, extractor, confidence
+        )
 
     # -- entities ------------------------------------------------------------------------------
 
@@ -135,21 +146,62 @@ class GraphService:
         rows: dict[str, dict[str, Any]] = {}
         for a in aliases:
             alias, lang = (a, None) if isinstance(a, str) else a
-            norm = normalise(alias)
-            if norm and norm not in rows:
-                rows[norm] = {
-                    "org_id": org_id,
-                    "entity_id": entity_id,
-                    "alias": alias,
-                    "lang": lang,
-                    "normalised": norm,
-                }
+            for text_, lang_ in ((alias, lang), (romanise(alias), "und-Latn")):
+                norm = normalise(text_)
+                if norm and norm not in rows:
+                    rows[norm] = {
+                        "org_id": org_id,
+                        "entity_id": entity_id,
+                        "alias": text_,
+                        "lang": lang_,
+                        "normalised": norm,
+                    }
         if rows:
             await self.s.execute(
                 insert(Alias)
                 .values(list(rows.values()))
                 .on_conflict_do_nothing(constraint="uq_g_aliases_entity_normalised")
             )
+
+    async def export_aliases(self, org_id: str, kind: str | None = None) -> str:
+        """Every alias as CSV with the columns ``kind,name,alias,lang`` (one row per alias, written
+        values only: the romanised copies made for Devanagari aliases are left out)."""
+        await rescope_org(self.s, org_id)
+        q = (
+            select(Entity.kind, Entity.name, Alias.alias, Alias.lang)
+            .join(Alias, Alias.entity_id == Entity.id)
+            .where(Entity.org_id == org_id, Alias.lang.is_distinct_from("und-Latn"))
+            .order_by(Entity.kind, Entity.name, Alias.alias)
+        )
+        if kind:
+            q = q.where(Entity.kind == kind)
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(ALIAS_CSV_COLUMNS)
+        for row in await self.s.execute(q):
+            w.writerow([row.kind, row.name, row.alias, row.lang or ""])
+        return buf.getvalue()
+
+    async def import_aliases(self, org_id: str, data: str) -> dict[str, int]:
+        """Load ``kind,name,alias,lang`` CSV: each row adds ``alias`` to the entity of that kind and
+        name, creating the entity when it is new. Safe to repeat. Returns the ``rows`` read and the
+        ``entities`` created; a malformed file raises ``ValueError``."""
+        reader = csv.DictReader(io.StringIO(data))
+        if not reader.fieldnames or not {"kind", "name", "alias"} <= set(reader.fieldnames):
+            raise ValueError("alias CSV needs the columns kind, name and alias")
+        grouped: dict[tuple[str, str], list[AliasInput]] = {}
+        for n, row in enumerate(reader, start=2):
+            kind, name, alias = ((row.get(k) or "").strip() for k in ("kind", "name", "alias"))
+            if not (kind and name and alias):
+                raise ValueError(f"line {n}: kind, name and alias are required")
+            lang = (row.get("lang") or "").strip() or None
+            grouped.setdefault((kind, name), []).append((alias, lang))
+        created = 0
+        for (kind, name), aliases in grouped.items():
+            before = await self._find_entity(org_id, kind, name, {})
+            await self.upsert_entity(org_id, kind, name, aliases=aliases)
+            created += before is None
+        return {"rows": sum(len(v) for v in grouped.values()), "entities": created}
 
     async def resolve(
         self,
@@ -165,8 +217,21 @@ class GraphService:
         Matches in ``lang`` rank above equal matches in other languages. Returns candidates; deciding
         between several is the caller's job (or an LLM's).
         """
+        forms = [normalise(mention)]
+        if (latin := normalise(romanise(mention))) not in forms:
+            forms.append(latin)  # a Devanagari mention is also tried by its Latin spelling
+        best: dict[uuid.UUID, tuple[Candidate, bool]] = {}
+        for form in forms:
+            for c, other in await self._resolve_form(org_id, form, kind, lang, min_score):
+                if c.entity.id not in best or c.score > best[c.entity.id][0].score:
+                    best[c.entity.id] = (c, other)
+        found = sorted(best.values(), key=lambda t: (-t[0].score, t[1], t[0].entity.created_at))
+        return [c for c, _ in found[:limit]]
+
+    async def _resolve_form(
+        self, org_id: str, norm: str, kind: str | None, lang: str | None, min_score: float
+    ) -> list[tuple[Candidate, bool]]:
         await rescope_org(self.s, org_id)
-        norm = normalise(mention)
         if not norm:
             return []
         rows = (
@@ -191,17 +256,18 @@ class GraphService:
             ).scalars()
         }
         other_lang = {r.id for r in rows if lang is not None and r.lang != lang}
-        found = [
-            Candidate(
-                entities[r.id],
-                1.0 if r.exact else float(r.sim),
-                r.alias,
-                "exact" if r.exact else "trigram",
+        return [
+            (
+                Candidate(
+                    entities[r.id],
+                    1.0 if r.exact else float(r.sim),
+                    r.alias,
+                    "exact" if r.exact else "trigram",
+                ),
+                r.id in other_lang,
             )
             for r in rows
         ]
-        found.sort(key=lambda c: (-c.score, c.entity.id in other_lang, c.entity.created_at))
-        return found[:limit]
 
     # -- documents, claims, stances ----------------------------------------------------------------
 
@@ -305,8 +371,12 @@ class GraphService:
         valid_to: date | None = None,
         evidence: uuid.UUID | None = None,
         attrs: Mapping[str, Any] | None = None,
+        provenance: Provenance | None = None,
     ) -> Link:
         """Add an edge valid from ``valid_from`` up to, not including, ``valid_to``.
+
+        ``provenance`` records the source document, extractor version and confidence. With
+        ``require_provenance`` a link without all three is refused.
 
         For relations listed in ``exclusive``, links that are still open on ``valid_from`` and share
         the exclusive end are closed on that date, including one that starts that same day. A link
@@ -315,6 +385,18 @@ class GraphService:
         await rescope_org(self.s, org_id)
         s_kind, s_id = as_node(src)
         d_kind, d_id = as_node(dst)
+        if provenance is not None:
+            provenance.validate()
+            if provenance.source_document_id is not None:
+                found = await self.s.execute(
+                    select(Document.id).where(
+                        Document.org_id == org_id, Document.id == provenance.source_document_id
+                    )
+                )
+                if found.scalar_one_or_none() is None:
+                    raise ValueError("the source document is not in this organization")
+        if self.require_provenance and (provenance is None or not provenance.complete):
+            raise ValueError("this graph needs source document, extractor and confidence on a link")
         if valid_from and valid_to and valid_to < valid_from:
             raise ValueError("valid_to is before valid_from")
         side = self.exclusive.get(rel)
@@ -352,7 +434,10 @@ class GraphService:
             valid_from=valid_from,
             valid_to=valid_to,
             evidence_claim_id=evidence,
-            attrs=dict(attrs or {}),
+            attrs={
+                **(attrs or {}),
+                **({PROVENANCE_KEY: provenance.as_dict()} if provenance else {}),
+            },
         )
         self.s.add(row)
         await self.s.flush()
@@ -459,6 +544,63 @@ class GraphService:
                 "depth": max(0, depth),
                 "rels": list(rels) if rels else None,
                 "at": at,
+            },
+        )
+        return [_edge(r, r.depth) for r in rows]
+
+    async def chain(
+        self,
+        org_id: str,
+        node: Node | Entity | Document | Claim,
+        rels: Sequence[str] = ("cites", "amends", "repeals", "overrules"),
+        direction: Literal["out", "in"] = "out",
+        max_depth: int = 5,
+        at: date | None = None,
+        limit: int = 1000,
+    ) -> list[Edge]:
+        """Follow ``rels`` links one way from ``node``: ``out`` goes from a link's source to its
+        target (what this document cites), ``in`` goes back (what cites it).
+
+        Edges come nearest first with ``depth`` set to the hop count (``max_depth`` is capped at 20).
+        A node is never revisited on one route, so cycles end, and an edge reached by several routes
+        appears once. ``at`` keeps only edges valid on that date.
+        """
+        if direction not in ("out", "in"):
+            raise ValueError("direction must be 'out' or 'in'")
+        if not rels:
+            raise ValueError("rels must name at least one relation")
+        await rescope_org(self.s, org_id)
+        kind, id_ = as_node(node)
+        here, there = ("src", "dst") if direction == "out" else ("dst", "src")
+        rows = await self.s.execute(
+            text(
+                f"""
+                WITH RECURSIVE walk(kind, id, depth, visited, link_id) AS (
+                  SELECT CAST(:kind AS text), CAST(:id AS uuid), 0,
+                         ARRAY[CAST(:kind AS text) || ':' || CAST(:id AS text)], CAST(NULL AS uuid)
+                  UNION ALL
+                  SELECT l.{there}_kind, l.{there}_id, w.depth + 1,
+                         w.visited || (l.{there}_kind || ':' || l.{there}_id::text), l.id
+                  FROM walk w
+                  JOIN g_links l ON l.org_id = :org AND l.{here}_kind = w.kind AND l.{here}_id = w.id
+                  WHERE w.depth < :depth AND {_RELS} AND {_VALID}
+                    AND NOT (l.{there}_kind || ':' || l.{there}_id::text) = ANY(w.visited)
+                )
+                SELECT {_EDGE_COLS}, d.depth
+                FROM (SELECT link_id, min(depth) AS depth FROM walk WHERE link_id IS NOT NULL GROUP BY link_id) d
+                JOIN g_links l ON l.id = d.link_id
+                ORDER BY d.depth, l.created_at, l.id
+                LIMIT :limit
+                """
+            ),
+            {
+                "org": org_id,
+                "kind": kind,
+                "id": str(id_),
+                "depth": min(max(0, max_depth), 20),
+                "rels": list(rels),
+                "at": at,
+                "limit": limit,
             },
         )
         return [_edge(r, r.depth) for r in rows]

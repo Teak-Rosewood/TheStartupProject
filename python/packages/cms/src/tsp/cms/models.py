@@ -57,6 +57,7 @@ class Item(Base):
     review_due_at: Mapped[datetime | None] = mapped_column(_TS)
     frozen_at: Mapped[datetime | None] = mapped_column(_TS)
     frozen_reason: Mapped[str | None] = mapped_column(Text)
+    links_checked_at: Mapped[datetime | None] = mapped_column(_TS)  # see tsp.cms.links
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
@@ -231,3 +232,84 @@ class Window(Base):
     rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_cms_windows_name"),)
+
+
+class Series(Base):
+    """An ordered group of stories, such as the parts of an explainer."""
+
+    __tablename__ = "cms_series"
+
+    id: Mapped[uuid.UUID] = _pk()
+    org_id: Mapped[str] = mapped_column(Text)
+    slug: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("org_id", "slug", name="uq_cms_series_slug"),)
+
+
+class SeriesItem(Base):
+    __tablename__ = "cms_series_items"
+
+    series_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cms_series.id", ondelete="CASCADE"), primary_key=True
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("cms_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (UniqueConstraint("item_id", name="uq_cms_series_items_item"),)
+
+
+class TmEntry(Base):
+    """One translated segment of an organization's, reused when the same text turns up again."""
+
+    __tablename__ = "cms_tm"
+
+    org_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    src_lang: Mapped[str] = mapped_column(Text, primary_key=True)
+    tgt_lang: Mapped[str] = mapped_column(Text, primary_key=True)
+    src_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    target: Mapped[str] = mapped_column(Text)
+    uses: Mapped[int] = mapped_column(Integer, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+
+class LinkCheck(Base):
+    """The latest result for one link in one item (see ``tsp.cms.links``)."""
+
+    __tablename__ = "cms_link_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    url: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)  # internal | external
+    state: Mapped[str] = mapped_column(Text)  # ok | broken | unreachable | restricted
+    status: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[str] = mapped_column(Text, server_default="")
+    checked_at: Mapped[datetime] = mapped_column(_TS)
+
+    __table_args__ = (
+        UniqueConstraint("item_id", "url", name="uq_cms_link_checks"),
+        Index("ix_cms_link_checks_state", "org_id", "state"),
+    )
+
+
+class RelatedPin(Base):
+    """An editor's pin: ``item_id`` shows ``related_id`` first (see ``tsp.cms.related``)."""
+
+    __tablename__ = "cms_related_pins"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    related_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    pinned_by: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("item_id", "related_id", name="uq_cms_related_pins"),)

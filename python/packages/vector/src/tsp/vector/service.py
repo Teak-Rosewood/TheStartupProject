@@ -18,9 +18,13 @@ from tsp.storage.models import StoredFile
 
 from .chunker import chunk
 from .config import VectorConfig
+from .dedupe import LshIndex, signature
 from .extract import UnsupportedDocument, extract
+from .filters import FilterError, validate
 from .hinglish import RewriteQuery
+from .legal_chunker import chunk_legal
 from .models import Collection, Document
+from .multiquery import ExpandQuery
 from .search import Reranker, hybrid_search
 from .store import VectorItem
 
@@ -94,6 +98,9 @@ class VectorService:
     on_status: OnStatus | None = None  # e.g. to send ``document.indexed`` to webhooks
     rewrite_query: RewriteQuery | None = (
         None  # e.g. ``hinglish_rewriter(llm)``: more full-text queries
+    )
+    expand_query: ExpandQuery | None = (
+        None  # e.g. ``llm_expander(llm)``: rewrites searched by vector and text, then fused
     )
 
     def bind(self, db: Database) -> None:
@@ -310,7 +317,17 @@ class VectorService:
                     meta.get("content_type", ""),
                     meta.get("filename", ""),
                 )
-            pieces = chunk(
+            sig = signature(body)
+            if self.config.near_duplicate is not None and sig:
+                twin = await self._near_twin(org_id, col_id, document_id, sig)
+                if twin is not None:
+                    await self._set_signature(document_id, sig)
+                    await self._mark(
+                        document_id, "duplicate", f"near-duplicate of {twin[0]} ({twin[1]:.2f})"
+                    )
+                    return
+            cut = chunk_legal if meta.get("chunking") == "legal" else chunk
+            pieces = cut(
                 body, target_tokens=self.config.chunk_tokens, overlap=self.config.chunk_overlap
             )
             if not pieces:
@@ -318,7 +335,9 @@ class VectorService:
             async with self._session() as s:
                 await scope_org(s, org_id)
                 await self._check_chunk_limit(s, org_id, document_id, len(pieces))
-            vectors, tokens = await self._embed([p.content for p in pieces], model, "document")
+            vectors, tokens, reused = await self._embed_reusing(
+                org_id, [p.content for p in pieces], model
+            )
             items: list[VectorItem] = [
                 {
                     "id": chunk_id(document_id, p.ordinal, model),
@@ -328,7 +347,7 @@ class VectorService:
                     "embedding": v,
                     "token_count": p.tokens,
                     "embed_model": model,
-                    "metadata": {**meta, "title": title},
+                    "metadata": {**meta, **p.meta, "title": title},
                 }
                 for p, v in zip(pieces, vectors, strict=True)
             ]
@@ -353,6 +372,7 @@ class VectorService:
             )
             switched = current != model
             doc.chunk_count = len(items)
+            doc.signature = sig
             if not switched:
                 doc.status, doc.error, doc.body = "ready", None, None
             await record_usage(
@@ -362,11 +382,36 @@ class VectorService:
                 model=model,
                 units_in=tokens,
                 document_id=document_id,
+                reused_chunks=reused,
             )
             if not switched:
                 await self._status_changed(s, doc)
         if switched:  # the collection changed models under us: index again with the new one
             await self.ingest(document_id)
+
+    async def _near_twin(
+        self, org_id: str, collection_id: str, document_id: str, sig: str
+    ) -> tuple[str, float] | None:
+        """The indexed document of this collection most like ``sig``, if any reaches the threshold."""
+        assert self.config.near_duplicate is not None
+        async with self._session() as s:
+            await scope_org(s, org_id)
+            rows = await s.execute(
+                select(Document.id, Document.signature).where(
+                    Document.collection_id == collection_id,
+                    Document.id != document_id,
+                    Document.status == "ready",
+                    Document.signature.is_not(None),
+                )
+            )
+            found = LshIndex((i, g) for i, g in rows if g).query(sig, self.config.near_duplicate)
+        return found[0] if found else None
+
+    async def _set_signature(self, document_id: str, sig: str) -> None:
+        async with self._session() as s:
+            doc = await adopt_org(s, Document, document_id)
+            if doc is not None:
+                doc.signature = sig
 
     async def _status_changed(self, session: AsyncSession, doc: Document) -> None:
         """Run ``on_status``; a failure is logged and never undoes the document's new status."""
@@ -393,6 +438,23 @@ class VectorService:
             if doc is not None and doc.status != "deleting":
                 doc.status, doc.error = status, error
                 await self._status_changed(s, doc)
+
+    async def _embed_reusing(
+        self, org_id: str, texts: list[str], model: str
+    ) -> tuple[list[list[float]], int, int]:
+        """Vectors for ``texts``, sending the model only the passages this organization has not
+        stored before (and each distinct passage once). Returns (vectors, tokens billed, passages
+        reused)."""
+        known: dict[str, list[float]] = {}
+        if self.config.embedding_cache and hasattr(self.store, "known_embeddings"):
+            known = await self.store.known_embeddings(org_id, model, sorted(set(texts)))
+        missing = [t for t in dict.fromkeys(texts) if t not in known]
+        tokens = 0
+        if missing:
+            fresh, tokens = await self._embed(missing, model, "document")
+            known = {**known, **dict(zip(missing, fresh, strict=True))}
+        reused = len(texts) - sum(1 for _ in missing)
+        return [known[t] for t in texts], tokens, reused
 
     async def _embed(
         self, texts: list[str], model: str, kind: str
@@ -425,9 +487,16 @@ class VectorService:
         filter: dict[str, Any] | None = None,
         api_key_id: str | None = None,
         request_id: str | None = None,
+        explain: bool = False,
     ) -> list[dict[str, Any]]:
+        """Hybrid search. With ``explain`` each result also carries ``explain``: its rank in the
+        vector list and in the text list, its fused score and the weights used."""
         if not query.strip():
             raise BadRequest("the query is empty")
+        try:
+            validate(filter)
+        except FilterError as e:
+            raise BadRequest(f"bad filter: {e}") from e
         k = max(1, min(k, 50))
         started = time.perf_counter()
         col = await self.collection(session, org_id, collection)
@@ -438,6 +507,18 @@ class VectorService:
                 rewrite = await self.rewrite_query(query)
             except Exception:  # a rewrite only adds results: never fail the search for it
                 log.warning("query rewrite failed; searching the query as typed", exc_info=True)
+        expansion = None
+        if self.expand_query is not None:
+            try:
+                expansion = await self.expand_query(query)
+            except Exception:  # extra queries only add results: never fail the search for them
+                log.warning("query expansion failed; searching the query as typed", exc_info=True)
+        more = expansion.queries if expansion else []
+        if more:
+            extra, more_tokens = await self._embed(more, col.embed_model, "query")
+            tokens += more_tokens
+        else:
+            extra = []
         hits = await hybrid_search(
             self.store,
             org_id,
@@ -449,7 +530,10 @@ class VectorService:
             model=col.embed_model,
             candidates=self.config.candidates,
             rerank=self.reranker,
-            also=rewrite.texts if rewrite else (),
+            also=[*(rewrite.texts if rewrite else ()), *more],
+            also_vectors=extra,
+            weights=self.config.search_weights.get(collection),
+            explain=explain,
         )
         if self.metrics is not None:  # embedding the query and searching, not the bookkeeping
             self.metrics.observe(time.perf_counter() - started)
@@ -463,6 +547,18 @@ class VectorService:
             request_id=request_id,
             purpose="query",
         )
+        if expansion is not None and (expansion.units_in or expansion.units_out):
+            await record_usage(
+                session,
+                org_id=org_id,
+                kind="ai.chat",
+                model=expansion.model,
+                units_in=expansion.units_in,
+                units_out=expansion.units_out,
+                api_key_id=api_key_id,
+                request_id=request_id,
+                purpose="query_expand",
+            )
         if rewrite is not None and (rewrite.units_in or rewrite.units_out):
             await record_usage(
                 session,
@@ -501,6 +597,7 @@ class VectorService:
                 "source": docs[h["document_id"]].source_uri if h["document_id"] in docs else None,
                 "score": h["score"],
                 "content": h["content"],
+                **({"explain": h["explain"]} if explain and "explain" in h else {}),  # type: ignore[typeddict-item]
             }
             for h in hits
             if h["document_id"] in docs

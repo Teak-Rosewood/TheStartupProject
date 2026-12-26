@@ -163,9 +163,31 @@
             "title": "Phase",
             "type": "string"
           },
+          "picks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Option numbers, on single and multiple choice polls",
+            "title": "Picks"
+          },
           "x": {
-            "title": "X",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
           },
           "y": {
             "anyOf": [
@@ -180,8 +202,7 @@
           }
         },
         "required": [
-          "phase",
-          "x"
+          "phase"
         ],
         "title": "AnswerBody",
         "type": "object"
@@ -421,6 +442,44 @@
         "title": "AssignBody",
         "type": "object"
       },
+      "AssigneeBody": {
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          }
+        },
+        "title": "AssigneeBody",
+        "type": "object"
+      },
+      "AssigneeOut": {
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          }
+        },
+        "required": [
+          "assignee"
+        ],
+        "title": "AssigneeOut",
+        "type": "object"
+      },
       "AttributionIn": {
         "properties": {
           "attribution": {
@@ -480,6 +539,19 @@
             "additionalProperties": true,
             "title": "Features",
             "type": "object"
+          },
+          "grace_ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A renewal failed: access continues until then, then the plan ends",
+            "title": "Grace Ends At"
           },
           "plan": {
             "anyOf": [
@@ -639,6 +711,125 @@
         "title": "BlockChange",
         "type": "object"
       },
+      "BudgetIn": {
+        "properties": {
+          "monthly_credits": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Credits per month, or null to remove it",
+            "title": "Monthly Credits"
+          }
+        },
+        "required": [
+          "monthly_credits"
+        ],
+        "title": "BudgetIn",
+        "type": "object"
+      },
+      "BudgetOut": {
+        "properties": {
+          "monthly_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Credits"
+          }
+        },
+        "required": [
+          "monthly_credits"
+        ],
+        "title": "BudgetOut",
+        "type": "object"
+      },
+      "CalendarEntryOut": {
+        "properties": {
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "planned",
+              "published",
+              "created"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "when": {
+            "format": "date-time",
+            "title": "When",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "type",
+          "state",
+          "when",
+          "kind",
+          "assignee"
+        ],
+        "title": "CalendarEntryOut",
+        "type": "object"
+      },
+      "CalendarOut": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "title": "CalendarOut",
+        "type": "object"
+      },
       "CancelIn": {
         "properties": {
           "at_cycle_end": {
@@ -691,6 +882,18 @@
       },
       "CheckoutIn": {
         "properties": {
+          "coupon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A coupon code; one-time plans and credit packs only",
+            "title": "Coupon"
+          },
           "plan_code": {
             "title": "Plan Code",
             "type": "string"
@@ -1452,6 +1655,24 @@
         "title": "CorrectionsLog",
         "type": "object"
       },
+      "CountBytes": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "bytes"
+        ],
+        "title": "CountBytes",
+        "type": "object"
+      },
       "CreatedPoll": {
         "properties": {
           "axes": {
@@ -1470,6 +1691,19 @@
               }
             ],
             "title": "Closes At"
+          },
+          "frozen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the poll closed and its result was frozen",
+            "title": "Frozen At"
           },
           "id": {
             "title": "Id",
@@ -1723,6 +1957,48 @@
         "title": "DeviceIn",
         "type": "object"
       },
+      "DigestPrefs": {
+        "properties": {
+          "send_hour": {
+            "anyOf": [
+              {
+                "maximum": 23.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local hour the digest should arrive at",
+            "title": "Send Hour"
+          },
+          "topics": {
+            "description": "Digest topics the reader wants; empty means everything",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Topics",
+            "type": "array"
+          },
+          "tz": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA zone of send_hour",
+            "title": "Tz"
+          }
+        },
+        "title": "DigestPrefs",
+        "type": "object"
+      },
       "DocumentAccepted": {
         "properties": {
           "id": {
@@ -1916,6 +2192,25 @@
           "marketing"
         ],
         "title": "EmailPreferencesOut",
+        "type": "object"
+      },
+      "EmbargoBody": {
+        "properties": {
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "timezone-aware time to show the story from; empty lifts it",
+            "title": "Until"
+          }
+        },
+        "title": "EmbargoBody",
         "type": "object"
       },
       "EmbeddingData": {
@@ -2331,6 +2626,54 @@
         "title": "EventsStored",
         "type": "object"
       },
+      "ExportFile": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "ExportFile",
+        "type": "object"
+      },
+      "ExportOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ExportFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "markdown",
+              "json"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "count",
+          "files"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "FeedbackIn": {
         "properties": {
           "kind": {
@@ -2457,6 +2800,38 @@
           "created_at"
         ],
         "title": "FileOut",
+        "type": "object"
+      },
+      "FromTemplateBody": {
+        "properties": {
+          "primary_lang": {
+            "default": "en",
+            "title": "Primary Lang",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "slug"
+        ],
+        "title": "FromTemplateBody",
         "type": "object"
       },
       "FunctionCall": {
@@ -2760,6 +3135,130 @@
         "title": "IdentifyIn",
         "type": "object"
       },
+      "ImportBody": {
+        "properties": {
+          "files": {
+            "description": "one Markdown file per story, or JSON files each holding items",
+            "items": {
+              "$ref": "#/components/schemas/ImportFile"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "markdown",
+              "json"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "files"
+        ],
+        "title": "ImportBody",
+        "type": "object"
+      },
+      "ImportFile": {
+        "properties": {
+          "content": {
+            "maxLength": 2000000,
+            "title": "Content",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "description": "a name for messages, e.g. the file name",
+            "maxLength": 300,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "ImportFile",
+        "type": "object"
+      },
+      "ImportOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "ok",
+          "created",
+          "updated",
+          "unchanged",
+          "errors",
+          "rows"
+        ],
+        "title": "ImportOut",
+        "type": "object"
+      },
+      "ImportRow": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "action",
+          "message"
+        ],
+        "title": "ImportRow",
+        "type": "object"
+      },
       "IntakeBody": {
         "properties": {
           "body": {
@@ -2978,6 +3477,19 @@
             ],
             "title": "Current Version Id"
           },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
+          },
           "frozen_at": {
             "anyOf": [
               {
@@ -3142,6 +3654,19 @@
             ],
             "title": "Current Version Id"
           },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
+          },
           "frozen_at": {
             "anyOf": [
               {
@@ -3284,6 +3809,19 @@
               }
             ],
             "title": "Current Version Id"
+          },
+          "embargo_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "hidden from readers until then",
+            "title": "Embargo Until"
           },
           "frozen_at": {
             "anyOf": [
@@ -3580,6 +4118,29 @@
         "title": "LanguageOut",
         "type": "object"
       },
+      "LargestFile": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "size"
+        ],
+        "title": "LargestFile",
+        "type": "object"
+      },
       "LeadStatus": {
         "properties": {
           "status": {
@@ -3832,6 +4393,12 @@
           "sub": {
             "title": "Sub",
             "type": "string"
+          },
+          "suspended": {
+            "default": false,
+            "description": "Locked out until reactivated",
+            "title": "Suspended",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3949,6 +4516,122 @@
           "credits"
         ],
         "title": "ModelUsage",
+        "type": "object"
+      },
+      "ModerationStats": {
+        "properties": {
+          "appeals_decided": {
+            "title": "Appeals Decided",
+            "type": "integer"
+          },
+          "decided_reviews": {
+            "title": "Decided Reviews",
+            "type": "integer"
+          },
+          "median_seconds_to_decide": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the take being sent to a person deciding it",
+            "title": "Median Seconds To Decide"
+          },
+          "moderators": {
+            "items": {
+              "$ref": "#/components/schemas/ModeratorRow"
+            },
+            "title": "Moderators",
+            "type": "array"
+          },
+          "oldest_waiting_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Waiting Seconds"
+          },
+          "open_appeals": {
+            "title": "Open Appeals",
+            "type": "integer"
+          },
+          "overturn_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of decided appeals that were upheld",
+            "title": "Overturn Rate"
+          },
+          "waiting": {
+            "description": "Takes held for a person",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "oldest_waiting_seconds",
+          "open_appeals",
+          "decided_reviews",
+          "median_seconds_to_decide",
+          "appeals_decided",
+          "overturn_rate",
+          "moderators"
+        ],
+        "title": "ModerationStats",
+        "type": "object"
+      },
+      "ModeratorRow": {
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "appeals": {
+            "description": "Appeals this person decided",
+            "title": "Appeals",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "sub": {
+            "description": "The reviewer's subject id",
+            "title": "Sub",
+            "type": "string"
+          },
+          "upheld": {
+            "description": "Of those, decided for the reader",
+            "title": "Upheld",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sub",
+          "reviews",
+          "accepted",
+          "rejected",
+          "appeals",
+          "upheld"
+        ],
+        "title": "ModeratorRow",
         "type": "object"
       },
       "MonthCount": {
@@ -4193,6 +4876,19 @@
         "title": "NotificationsOut",
         "type": "object"
       },
+      "OffboardOut": {
+        "properties": {
+          "keys_revoked": {
+            "title": "Keys Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "keys_revoked"
+        ],
+        "title": "OffboardOut",
+        "type": "object"
+      },
       "OnboardingOut": {
         "properties": {
           "points": {
@@ -4318,6 +5014,30 @@
       },
       "PageOut": {
         "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "new, changed, unchanged or gone",
+            "title": "Change"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
           "depth": {
             "title": "Depth",
             "type": "integer"
@@ -4572,7 +5292,7 @@
         "type": "object"
       },
       "PollAggregate": {
-        "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). Each part is null while fewer than ``min_k`` people are behind it.",
+        "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). On a choice poll ``before`` and ``after`` count the picks of each option, and\n``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer\nthan ``min_k`` people are behind it.",
         "properties": {
           "after": {
             "anyOf": [
@@ -4660,6 +5380,20 @@
             "format": "date-time",
             "title": "At",
             "type": "string"
+          },
+          "picks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picks"
           },
           "x": {
             "title": "X",
@@ -4909,6 +5643,116 @@
         "title": "PollOut",
         "type": "object"
       },
+      "PollSeries": {
+        "description": "A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer\nthan ``min_k`` people were behind it, exactly as in the live aggregate.",
+        "properties": {
+          "min_k": {
+            "title": "Min K",
+            "type": "integer"
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/PollSnapshotOut"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "poll_id",
+          "min_k",
+          "snapshots"
+        ],
+        "title": "PollSeries",
+        "type": "object"
+      },
+      "PollSnapshotOut": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "mean_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeanShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "n_after": {
+            "title": "N After",
+            "type": "integer"
+          },
+          "n_before": {
+            "title": "N Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "n_before",
+          "n_after",
+          "before",
+          "after",
+          "mean_shift"
+        ],
+        "title": "PollSnapshotOut",
+        "type": "object"
+      },
       "PrefsIn": {
         "properties": {
           "lang": {
@@ -5101,6 +5945,38 @@
           "months"
         ],
         "title": "PublicMonths",
+        "type": "object"
+      },
+      "PublicSeries": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "stories": {
+            "description": "published stories only, in series order",
+            "items": {
+              "$ref": "#/components/schemas/PublicStorySummary"
+            },
+            "title": "Stories",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "description",
+          "stories"
+        ],
+        "title": "PublicSeries",
         "type": "object"
       },
       "PublicStory": {
@@ -5471,6 +6347,108 @@
         "title": "QueuedSubmission",
         "type": "object"
       },
+      "QuotaReport": {
+        "properties": {
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/TypeUse"
+            },
+            "title": "By Type",
+            "type": "array"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "largest": {
+            "description": "The biggest ready files, so an owner can free space",
+            "items": {
+              "$ref": "#/components/schemas/LargestFile"
+            },
+            "title": "Largest",
+            "type": "array"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/CountBytes"
+          },
+          "percent_used": {
+            "title": "Percent Used",
+            "type": "number"
+          },
+          "quota_bytes": {
+            "title": "Quota Bytes",
+            "type": "integer"
+          },
+          "ready": {
+            "$ref": "#/components/schemas/CountBytes"
+          },
+          "used_bytes": {
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used_bytes",
+          "quota_bytes",
+          "percent_used",
+          "free_bytes",
+          "pending",
+          "ready",
+          "by_type",
+          "largest"
+        ],
+        "title": "QuotaReport",
+        "type": "object"
+      },
+      "ReactionBody": {
+        "properties": {
+          "kind": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Kind",
+            "type": "string"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "org_id",
+          "kind"
+        ],
+        "title": "ReactionBody",
+        "type": "object"
+      },
+      "ReactionCounts": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Every configured kind, with how many readers chose it",
+            "title": "Counts",
+            "type": "object"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The signed-in reader's own reaction",
+            "title": "Mine"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "title": "ReactionCounts",
+        "type": "object"
+      },
       "ReadIn": {
         "properties": {
           "ids": {
@@ -5779,47 +6757,6 @@
         "title": "RoleOut",
         "type": "object"
       },
-      "ScheduleBody": {
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "title": "At",
-            "type": "string"
-          },
-          "internal_note": {
-            "default": "",
-            "title": "Internal Note",
-            "type": "string"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
-          "public_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Public Note"
-          }
-        },
-        "required": [
-          "at"
-        ],
-        "title": "ScheduleBody",
-        "type": "object"
-      },
       "SearchHit": {
         "properties": {
           "chunk_id": {
@@ -5933,6 +6870,86 @@
           "secret"
         ],
         "title": "SecretOut",
+        "type": "object"
+      },
+      "SeriesBody": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ],
+        "title": "SeriesBody",
+        "type": "object"
+      },
+      "SeriesItemsBody": {
+        "properties": {
+          "item_ids": {
+            "description": "every story, in order",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids"
+        ],
+        "title": "SeriesItemsBody",
+        "type": "object"
+      },
+      "SeriesOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "stories": {
+            "title": "Stories",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "description",
+          "stories"
+        ],
+        "title": "SeriesOut",
         "type": "object"
       },
       "Source": {
@@ -6162,6 +7179,52 @@
         "title": "SourcePatch",
         "type": "object"
       },
+      "SourceSummary": {
+        "properties": {
+          "by_change": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Change",
+            "type": "object"
+          },
+          "changed_since": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Since"
+          },
+          "last_plan": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Plan"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pages",
+          "by_change",
+          "changed_since",
+          "last_plan"
+        ],
+        "title": "SourceSummary",
+        "type": "object"
+      },
       "SsoConnectionIn": {
         "properties": {
           "client_secret": {
@@ -6376,6 +7439,49 @@
         "title": "StaleDocument",
         "type": "object"
       },
+      "StatementLine": {
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "model",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "errors"
+        ],
+        "title": "StatementLine",
+        "type": "object"
+      },
       "StoryAccess": {
         "description": "Whether this reader gets the whole story, as the app's access check decided (a paywall).",
         "properties": {
@@ -6515,6 +7621,81 @@
         "title": "SubmitBody",
         "type": "object"
       },
+      "SuspendIn": {
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SuspendIn",
+        "type": "object"
+      },
+      "TemplateBlockOut": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "placeholder": {
+            "additionalProperties": true,
+            "title": "Placeholder",
+            "type": "object"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "required",
+          "max",
+          "label",
+          "placeholder"
+        ],
+        "title": "TemplateBlockOut",
+        "type": "object"
+      },
+      "TemplateOut": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateBlockOut"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "type": {
+            "description": "The story type this template is for",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "blocks"
+        ],
+        "title": "TemplateOut",
+        "type": "object"
+      },
       "TextBody": {
         "properties": {
           "text": {
@@ -6583,6 +7764,26 @@
         "title": "TopicsBody",
         "type": "object"
       },
+      "TransferIn": {
+        "properties": {
+          "confirm": {
+            "description": "the organization's slug",
+            "title": "Confirm",
+            "type": "string"
+          },
+          "to": {
+            "description": "sub of the member who becomes owner",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "confirm"
+        ],
+        "title": "TransferIn",
+        "type": "object"
+      },
       "TranslatedOut": {
         "description": "A machine-translated draft: the variant, its new version and any glossary terms missed.",
         "properties": {
@@ -6607,6 +7808,29 @@
           "missing_terms"
         ],
         "title": "TranslatedOut",
+        "type": "object"
+      },
+      "TypeUse": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_type",
+          "files",
+          "bytes"
+        ],
+        "title": "TypeUse",
         "type": "object"
       },
       "UnlockOut": {
@@ -6732,6 +7956,92 @@
           }
         },
         "title": "Usage",
+        "type": "object"
+      },
+      "UsageStatement": {
+        "properties": {
+          "budget_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Credits"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StatementLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "org_id": {
+            "title": "Org Id",
+            "type": "string"
+          },
+          "percent_of_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent Of Budget"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "to": {
+            "description": "The first day after the month",
+            "title": "To",
+            "type": "string"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "org_id",
+          "period",
+          "from",
+          "to",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "credits",
+          "errors",
+          "budget_credits",
+          "percent_of_budget",
+          "lines"
+        ],
+        "title": "UsageStatement",
         "type": "object"
       },
       "UsageSummary": {
@@ -7275,6 +8585,47 @@
         "title": "ReviewBody",
         "type": "object"
       },
+      "tsp__cms__api__ScheduleBody": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "internal_note": {
+            "default": "",
+            "title": "Internal Note",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "public_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Note"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "ScheduleBody",
+        "type": "object"
+      },
       "tsp__engage__api__ReviewBody": {
         "properties": {
           "accept": {
@@ -7292,6 +8643,36 @@
           "accept"
         ],
         "title": "ReviewBody",
+        "type": "object"
+      },
+      "tsp__engage__api__ScheduleBody": {
+        "properties": {
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "title": "ScheduleBody",
         "type": "object"
       },
       "tsp__payments__api__ProfileIn": {
@@ -7407,6 +8788,475 @@
           }
         },
         "summary": "Plans"
+      }
+    },
+    "/api/cms/bulk/export": {
+      "get": {
+        "description": "The organization's stories in the given states. Markdown gives one file per story\n(``<slug>.<lang>.md``); JSON gives a single ``stories.json``.",
+        "operationId": "export_api_cms_bulk_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "markdown",
+              "enum": [
+                "markdown",
+                "json"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export"
+      }
+    },
+    "/api/cms/bulk/import": {
+      "post": {
+        "operationId": "import__api_cms_bulk_import_post",
+        "parameters": [
+          {
+            "description": "check and report without writing anything",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "check and report without writing anything",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import "
+      }
+    },
+    "/api/cms/calendar": {
+      "get": {
+        "operationId": "calendar_api_cms_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calendar"
+      }
+    },
+    "/api/cms/calendar.csv": {
+      "get": {
+        "operationId": "calendar_csv_api_cms_calendar_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calendar Csv"
+      }
+    },
+    "/api/cms/calendar.ics": {
+      "get": {
+        "operationId": "calendar_ics_api_cms_calendar_ics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assignee"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calendar Ics"
       }
     },
     "/api/cms/complaints": {
@@ -8289,6 +10139,63 @@
         "summary": "Create"
       }
     },
+    "/api/cms/items/from-template": {
+      "post": {
+        "description": "A new item whose first version already has the type's blocks in place.",
+        "operationId": "create_from_template_api_cms_items_from_template_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FromTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create From Template"
+      }
+    },
     "/api/cms/items/{item_id}": {
       "get": {
         "operationId": "read_api_cms_items__item_id__get",
@@ -8401,6 +10308,72 @@
         "summary": "Approve"
       }
     },
+    "/api/cms/items/{item_id}/assignee": {
+      "put": {
+        "operationId": "assign_api_cms_items__item_id__assignee_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssigneeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssigneeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assign"
+      }
+    },
     "/api/cms/items/{item_id}/diff": {
       "get": {
         "description": "Compare two versions of the item, block by block.",
@@ -8476,6 +10449,73 @@
           }
         },
         "summary": "Diff"
+      }
+    },
+    "/api/cms/items/{item_id}/embargo": {
+      "put": {
+        "description": "Keep a story from readers (lists, pages, feeds) until a time; reviewers only.",
+        "operationId": "embargo_api_cms_items__item_id__embargo_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbargoBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Embargo"
       }
     },
     "/api/cms/items/{item_id}/notes": {
@@ -8786,7 +10826,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScheduleBody"
+                "$ref": "#/components/schemas/tsp__cms__api__ScheduleBody"
               }
             }
           },
@@ -9395,6 +11435,295 @@
           }
         },
         "summary": "Read Version"
+      }
+    },
+    "/api/cms/items/{item_id}/versions/{version_id}/restore": {
+      "post": {
+        "description": "Copy an older version into a new draft version; nothing is overwritten.",
+        "operationId": "restore_api_cms_items__item_id__versions__version_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore"
+      }
+    },
+    "/api/cms/series": {
+      "get": {
+        "operationId": "list_series_api_cms_series_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesOut"
+                  },
+                  "title": "Response List Series Api Cms Series Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Series"
+      },
+      "post": {
+        "operationId": "create_series_api_cms_series_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Series"
+      }
+    },
+    "/api/cms/series/{series_id}/items": {
+      "put": {
+        "description": "Set the series' stories and their order. A story can be in one series only.",
+        "operationId": "set_series_items_api_cms_series__series_id__items_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "series_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Series Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesItemsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesItemsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Series Items"
+      }
+    },
+    "/api/cms/templates": {
+      "get": {
+        "description": "The story templates: which blocks each type has and which must be filled in to submit.",
+        "operationId": "list_templates_api_cms_templates_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response List Templates Api Cms Templates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Templates"
       }
     },
     "/api/cms/windows": {
@@ -10064,6 +12393,101 @@
         "summary": "Public"
       }
     },
+    "/api/engage/reactions/{item_id}": {
+      "get": {
+        "operationId": "mine_api_engage_reactions__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactionCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mine"
+      },
+      "put": {
+        "operationId": "react_api_engage_reactions__item_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactionCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "React"
+      }
+    },
     "/api/engage/receipts/{item_id}/ping": {
       "post": {
         "operationId": "ping_api_engage_receipts__item_id__ping_post",
@@ -10163,6 +12587,70 @@
         "summary": "Appeals"
       }
     },
+    "/api/engage/staff/moderation-stats": {
+      "get": {
+        "operationId": "moderation_stats_api_engage_staff_moderation_stats_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Days"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModerationStats"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Moderation Stats"
+      }
+    },
     "/api/engage/staff/polls": {
       "post": {
         "operationId": "create_poll_api_engage_staff_polls_post",
@@ -10217,6 +12705,130 @@
           }
         },
         "summary": "Create Poll"
+      }
+    },
+    "/api/engage/staff/polls/{poll_id}/close": {
+      "post": {
+        "description": "Close a poll now and freeze its result.",
+        "operationId": "close_poll_api_engage_staff_polls__poll_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPoll"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Poll"
+      }
+    },
+    "/api/engage/staff/polls/{poll_id}/schedule": {
+      "put": {
+        "description": "Set when a poll opens and closes. Once it has opened only the closing time can change.",
+        "operationId": "schedule_poll_api_engage_staff_polls__poll_id__schedule_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-org-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Org-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tsp__engage__api__ScheduleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedPoll"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schedule Poll"
       }
     },
     "/api/engage/staff/review-queue": {
@@ -11162,6 +13774,61 @@
         "summary": "Remove Device"
       }
     },
+    "/api/me/digest-preferences": {
+      "get": {
+        "operationId": "get_digest_prefs_api_me_digest_preferences_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestPrefs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Digest Prefs"
+      },
+      "put": {
+        "description": "Replaces the reader's digest topics and send time. It is not consent: that is\n``/me/email-preferences``.",
+        "operationId": "put_digest_prefs_api_me_digest_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestPrefs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DigestPrefs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Digest Prefs"
+      }
+    },
     "/api/me/email-preferences": {
       "get": {
         "operationId": "get_prefs_api_me_email_preferences_get",
@@ -11533,6 +14200,85 @@
           }
         },
         "summary": "Create Org"
+      }
+    },
+    "/api/orgs/{org_id}": {
+      "delete": {
+        "operationId": "delete_org_api_orgs__org_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Org"
+      },
+      "patch": {
+        "operationId": "rename_org_api_orgs__org_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgMembership"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Org"
       }
     },
     "/api/orgs/{org_id}/api-keys": {
@@ -12142,6 +14888,105 @@
         "summary": "Patch"
       }
     },
+    "/api/orgs/{org_id}/crawl/sources/{source_id}/changes": {
+      "get": {
+        "operationId": "changes_api_orgs__org_id__crawl_sources__source_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Kind"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PageOut"
+                  },
+                  "title": "Response Changes Api Orgs  Org Id  Crawl Sources  Source Id  Changes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Changes"
+      }
+    },
     "/api/orgs/{org_id}/crawl/sources/{source_id}/pages": {
       "get": {
         "operationId": "pages_api_orgs__org_id__crawl_sources__source_id__pages_get",
@@ -12276,6 +15121,71 @@
           }
         },
         "summary": "Recrawl"
+      }
+    },
+    "/api/orgs/{org_id}/crawl/sources/{source_id}/summary": {
+      "get": {
+        "operationId": "summary_api_orgs__org_id__crawl_sources__source_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Summary"
       }
     },
     "/api/orgs/{org_id}/files": {
@@ -12485,6 +15395,25 @@
             "schema": {
               "title": "File Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Seconds the link should last, at most the default",
+            "in": "query",
+            "name": "ttl",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Seconds the link should last, at most the default",
+              "title": "Ttl"
             }
           }
         ],
@@ -12876,6 +15805,146 @@
         "summary": "Change Role"
       }
     },
+    "/api/orgs/{org_id}/members/{sub}/offboard": {
+      "post": {
+        "operationId": "offboard_api_orgs__org_id__members__sub__offboard_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OffboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Offboard"
+      }
+    },
+    "/api/orgs/{org_id}/members/{sub}/reactivate": {
+      "post": {
+        "operationId": "reactivate_api_orgs__org_id__members__sub__reactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reactivate"
+      }
+    },
+    "/api/orgs/{org_id}/members/{sub}/suspend": {
+      "post": {
+        "operationId": "suspend_api_orgs__org_id__members__sub__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sub",
+            "required": true,
+            "schema": {
+              "title": "Sub",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suspend"
+      }
+    },
     "/api/orgs/{org_id}/sso": {
       "delete": {
         "operationId": "delete_sso_api_orgs__org_id__sso_delete",
@@ -13226,6 +16295,94 @@
         "summary": "Verify Domain"
       }
     },
+    "/api/orgs/{org_id}/storage/quota": {
+      "get": {
+        "operationId": "quota_api_orgs__org_id__storage_quota_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotaReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quota"
+      }
+    },
+    "/api/orgs/{org_id}/transfer-ownership": {
+      "post": {
+        "operationId": "transfer_ownership_api_orgs__org_id__transfer_ownership_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Ownership"
+      }
+    },
     "/api/orgs/{org_id}/usage": {
       "get": {
         "operationId": "usage_api_orgs__org_id__usage_get",
@@ -13275,6 +16432,160 @@
           }
         },
         "summary": "Usage"
+      }
+    },
+    "/api/orgs/{org_id}/usage/budget": {
+      "get": {
+        "operationId": "get_budget_api_orgs__org_id__usage_budget_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Budget"
+      },
+      "put": {
+        "operationId": "put_budget_api_orgs__org_id__usage_budget_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Budget"
+      }
+    },
+    "/api/orgs/{org_id}/usage/statement": {
+      "get": {
+        "operationId": "usage_statement_api_orgs__org_id__usage_statement_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "YYYY-MM, UTC; the current month if left out",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "YYYY-MM, UTC; the current month if left out",
+              "title": "Period"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "pattern": "^(json|csv)$",
+              "title": "Format",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageStatement"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage Statement"
       }
     },
     "/api/orgs/{org_id}/vector/collections": {
@@ -14371,6 +17682,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
           }
         },
         "summary": "Feed Rss"
@@ -14440,6 +17754,9 @@
             },
             "description": "Successful Response"
           },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -14502,6 +17819,46 @@
           }
         },
         "summary": "Months"
+      }
+    },
+    "/api/public/cms/series/{slug}": {
+      "get": {
+        "description": "A series and its published stories in order; unpublished parts are left out.",
+        "operationId": "series_api_public_cms_series__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Series"
       }
     },
     "/api/public/cms/stories": {
@@ -14632,6 +17989,174 @@
         "summary": "Stories"
       }
     },
+    "/api/public/cms/stories.atom": {
+      "get": {
+        "operationId": "stories_atom_api_public_cms_stories_atom_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/atom+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Atom"
+      }
+    },
+    "/api/public/cms/stories.json": {
+      "get": {
+        "operationId": "stories_json_api_public_cms_stories_json_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/feed+json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stories Json"
+      }
+    },
     "/api/public/cms/stories.rss": {
       "get": {
         "operationId": "stories_rss_api_public_cms_stories_rss_get",
@@ -14655,6 +18180,37 @@
               ],
               "title": "Topic"
             }
+          },
+          {
+            "description": "only stories published in this language",
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only stories published in this language",
+              "title": "Lang"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -14667,6 +18223,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "304": {
+            "description": "The reader's copy is current (ETag or Last-Modified matched)"
           },
           "422": {
             "content": {
@@ -14804,6 +18363,106 @@
           }
         },
         "summary": "Topics"
+      }
+    },
+    "/api/public/engage/polls/{poll_id}/history": {
+      "get": {
+        "operationId": "history_api_public_engage_polls__poll_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poll_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Poll Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 168,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PollSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History"
+      }
+    },
+    "/api/public/engage/reactions/{item_id}": {
+      "get": {
+        "operationId": "public_counts_api_public_engage_reactions__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReactionCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Counts"
       }
     },
     "/api/public/sso/route": {

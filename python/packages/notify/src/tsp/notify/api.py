@@ -6,6 +6,7 @@ import html
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import inapp
 from .mailer import Notifier
 from .models import EmailPreference, Notification
+from .prefs import Preferences
 
 
 class PrefsIn(BaseModel):
@@ -35,6 +37,18 @@ class DeviceIn(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = None
+
+
+class DigestPrefs(BaseModel):
+    topics: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Digest topics the reader wants; empty means everything",
+    )
+    send_hour: int | None = Field(
+        default=None, ge=0, le=23, description="Local hour the digest should arrive at"
+    )
+    tz: str | None = Field(default=None, max_length=64, description="IANA zone of send_hour")
 
 
 class EmailPreferencesOut(BaseModel):
@@ -120,6 +134,38 @@ def build_router(
             email=u.email, marketing=body.marketing, lang=pref.lang if pref else None
         )
 
+    @r.get("/me/digest-preferences", response_model=DigestPrefs)
+    async def get_digest_prefs(
+        u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> DigestPrefs:
+        pref = await s.get(EmailPreference, (u.email or "").lower()) if u.email else None
+        if pref is None:
+            return DigestPrefs()
+        return DigestPrefs(topics=list(pref.topics or []), send_hour=pref.send_hour, tz=pref.tz)
+
+    @r.put("/me/digest-preferences", response_model=DigestPrefs)
+    async def put_digest_prefs(
+        body: DigestPrefs, u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> DigestPrefs:
+        """Replaces the reader's digest topics and send time. It is not consent: that is
+        ``/me/email-preferences``."""
+        if not u.email:
+            raise HTTPException(
+                400,
+                detail={"type": "email_unknown", "message": "no verified email on this account"},
+            )
+        try:
+            await notifier.set_digest_preferences(
+                s, u.email, topics=body.topics, send_hour=body.send_hour, tz=body.tz
+            )
+        except (ValueError, ZoneInfoNotFoundError) as e:
+            raise HTTPException(
+                422, detail={"type": "digest_preferences_invalid", "message": f"{e}"}
+            ) from e
+        pref = await s.get(EmailPreference, u.email.lower())
+        assert pref is not None
+        return DigestPrefs(topics=list(pref.topics or []), send_hour=pref.send_hour, tz=pref.tz)
+
     @r.put("/me/devices", status_code=204)
     async def add_device(
         body: DeviceIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
@@ -173,5 +219,82 @@ def build_router(
         body: ReadIn, u: Any = Depends(account), s: AsyncSession = Depends(session)
     ) -> MarkedReadOut:
         return MarkedReadOut(marked=await inapp.mark_read(s, u.sub, body.ids))
+
+    return r
+
+
+class PreferenceChanges(BaseModel):
+    """``{category: {channel: enabled}}``; cells left out stay as they are."""
+
+    changes: dict[str, dict[str, bool]]
+
+
+class CategoryOut(BaseModel):
+    key: str
+    label: str
+    required: list[str] = Field(description="Channels that cannot be switched off")
+    channels: dict[str, bool] = Field(
+        description="Each channel the category uses, and whether it is on"
+    )
+
+
+def build_preferences_router(
+    prefs: Preferences, account: Callable[..., Any], session: Callable[..., Any]
+) -> APIRouter:
+    """The settings page's notification matrix, and one-click unsubscribe links per category.
+    ``account`` returns an object with ``.sub``."""
+    r = APIRouter()
+
+    @r.get("/me/notification-preferences")
+    async def matrix(
+        u: Any = Depends(account), s: AsyncSession = Depends(session)
+    ) -> list[CategoryOut]:
+        m = await prefs.matrix(s, u.sub)
+        return [
+            CategoryOut(key=k, label=c.label, required=sorted(c.required), channels=m[k])
+            for k, c in prefs.categories.items()
+        ]
+
+    @r.put("/me/notification-preferences")
+    async def change(
+        body: PreferenceChanges,
+        u: Any = Depends(account),
+        s: AsyncSession = Depends(session),
+    ) -> list[CategoryOut]:
+        try:
+            await prefs.set_many(s, u.sub, body.changes)
+        except (KeyError, ValueError) as e:
+            raise HTTPException(
+                422, detail={"type": "invalid_preference", "message": str(e).strip("'\"")}
+            ) from e
+        return await matrix(u, s)
+
+    @r.get("/notifications/unsubscribe", response_class=HTMLResponse)
+    async def page(token: str = Query(...)) -> str:
+        """A confirmation page, not an action: mail scanners follow links."""
+        parts = prefs.read_token(token)
+        if parts is None:
+            raise HTTPException(
+                400, detail={"type": "invalid_token", "message": "this link is not valid"}
+            )
+        label = prefs.categories[parts[1]].label
+        return (
+            f"<h1>Unsubscribe</h1><p>Stop <b>{html.escape(label)}</b> by {html.escape(parts[2])}?</p>"
+            f"<form method=post action='/api/notifications/unsubscribe?token={html.escape(token)}'>"
+            "<button>Unsubscribe</button></form>"
+        )
+
+    @r.post("/notifications/unsubscribe", response_class=PlainTextResponse)
+    async def unsubscribe(token: str = Query(...), s: AsyncSession = Depends(session)) -> str:
+        done = await prefs.unsubscribe(s, token)
+        if done is None:
+            raise HTTPException(
+                400,
+                detail={
+                    "type": "invalid_token",
+                    "message": "this link is not valid, or this kind of message cannot be switched off",
+                },
+            )
+        return f"You will no longer get {prefs.categories[done[0]].label} by {done[1]}."
 
     return r

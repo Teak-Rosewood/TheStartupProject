@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /*.pdf$
+Disallow: /search?*sort=
+Disallow: /tmp*/cache
+Allow: /*.pdf$
+Disallow: /private*
+Disallow: /end$

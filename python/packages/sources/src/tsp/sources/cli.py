@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
+from tsp.audit import Actor
 from tsp.cache import cache_from_url
 from tsp.crawl import HttpFetcher
 from tsp.db import Database, scope_all_orgs
@@ -26,7 +27,9 @@ from tsp.db import Database, scope_all_orgs
 from .checks import SourceChecks
 from .models import Run, Source
 from .registry import validate_strategies
+from .rewind import RewindError, replay, rewind_cursor
 from .runner import SourceRunner
+from .scaffold import ScaffoldError, scaffold
 from .store import LocalRawStore, RawStore, S3RawStore
 
 _LIST_COLS = ("languages", "allowed_uses")
@@ -105,11 +108,38 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("--strategy")
         if name == "sync":
             s.add_argument("--dry-run", action="store_true")
+    for name in ("rewind", "replay"):
+        r = sub.add_parser(
+            name, help="move a stream's cursor back" + (" and run it" if name == "replay" else "")
+        )
+        r.add_argument("--source", required=True)
+        r.add_argument("--stream", required=True)
+        r.add_argument("--to", help="new cursor value; leave out to start from the beginning")
+        r.add_argument("--reason", required=True, help="goes in the audit log")
+        r.add_argument("--by", default="cli", help="who is doing it, for the audit log")
+        r.add_argument(
+            "--apply", action="store_true", help="without it, only show what would change"
+        )
+        r.add_argument("--allow-forward", action="store_true", help="allow a cursor later than now")
     rec = sub.add_parser("reconcile")
     rec.add_argument("--source", required=True)
     rec.add_argument("--stream", required=True)
     rec.add_argument("--sample", type=int, default=50)
+    new = sub.add_parser("new", help="write a connector, parser stub, fixtures and a test")
+    new.add_argument("key")
+    new.add_argument("--url", required=True, help="the site, such as https://example.org")
+    new.add_argument("--stream", default="items")
+    new.add_argument("--dir", default="connectors")
     args = p.parse_args(argv)
+
+    if args.cmd == "new":  # needs no database
+        try:
+            for path in scaffold(args.key, args.url, args.dir, args.stream):
+                print(f"wrote {path}")
+        except ScaffoldError as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        return 0
 
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -185,6 +215,42 @@ async def _run(args: argparse.Namespace, url: str) -> int:
                 res_c = await checks.check(key)
                 flag = " DISABLED: " + "; ".join(res_c.reasons) if res_c.disabled else ""
                 print(f"{key}: reachable={res_c.reachable} robots_ok={res_c.robots_ok}{flag}")
+        elif args.cmd in ("rewind", "replay"):
+            actor = Actor(args.by, "operator")
+            try:
+                if args.cmd == "rewind":
+                    plan = await rewind_cursor(
+                        db,
+                        args.source,
+                        args.stream,
+                        args.to,
+                        actor=actor,
+                        reason=args.reason,
+                        dry_run=not args.apply,
+                        allow_forward=args.allow_forward,
+                    )
+                else:
+                    runner = SourceRunner(db, _store(), cache, http, config=_secrets())
+                    plan, res = await replay(
+                        runner,
+                        args.source,
+                        args.stream,
+                        args.to,
+                        actor=actor,
+                        reason=args.reason,
+                        dry_run=not args.apply,
+                        allow_forward=args.allow_forward,
+                    )
+            except RewindError as e:
+                print(f"refused: {e}", file=sys.stderr)
+                return 2
+            print(
+                f"{plan.source}/{plan.stream}: cursor {plan.before!r} -> {plan.after!r} "
+                + ("(applied, audited)" if plan.applied else "(dry run, nothing written)")
+            )
+            if args.cmd == "replay":
+                print(f"run: {res.status} new={res.items_new} updated={res.items_updated}")
+                return 0 if res.status != "failed" else 1
         else:
             runner = SourceRunner(db, _store(), cache, http, config=_secrets())
             if args.cmd == "reconcile":

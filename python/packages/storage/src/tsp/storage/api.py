@@ -49,6 +49,36 @@ class FileList(BaseModel):
     allowed_types: list[str]
 
 
+class TypeUse(BaseModel):
+    content_type: str
+    files: int
+    bytes: int
+
+
+class CountBytes(BaseModel):
+    files: int
+    bytes: int
+
+
+class LargestFile(BaseModel):
+    id: str
+    filename: str
+    size: int
+
+
+class QuotaReport(BaseModel):
+    used_bytes: int
+    quota_bytes: int
+    percent_used: float
+    free_bytes: int
+    pending: CountBytes
+    ready: CountBytes
+    by_type: list[TypeUse]
+    largest: list[LargestFile] = Field(
+        description="The biggest ready files, so an owner can free space"
+    )
+
+
 class DownloadLink(BaseModel):
     url: str = Field(description="A short-lived signed link to the file")
 
@@ -139,12 +169,24 @@ def build_router(
             ) from e
         return UploadDone(file_id=f.id, status=f.status, size=f.size)
 
+    @r.get("/orgs/{org_id}/storage/quota")
+    async def quota(
+        org_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
+    ) -> QuotaReport:
+        return QuotaReport(**await uploads.quota_report(s, org_id))
+
     @r.get("/orgs/{org_id}/files/{file_id}/download")
     async def download(
-        org_id: str, file_id: str, _m: Any = Depends(member), s: AsyncSession = Depends(session)
+        org_id: str,
+        file_id: str,
+        ttl: int | None = Query(
+            None, ge=1, description="Seconds the link should last, at most the default"
+        ),
+        _m: Any = Depends(member),
+        s: AsyncSession = Depends(session),
     ) -> DownloadLink:
         try:
-            return DownloadLink(url=await uploads.download_url(s, org_id, file_id))
+            return DownloadLink(url=await uploads.download_url(s, org_id, file_id, ttl=ttl))
         except LookupError as e:
             raise HTTPException(404, "not found") from e
 

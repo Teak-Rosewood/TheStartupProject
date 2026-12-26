@@ -4,8 +4,20 @@ from pathlib import Path
 
 from .log import Actor, AuditEntry, client_ip, record
 from .models import AuditLog
+from .seal import Seal, Verification, seal, verify
 
-__all__ = ["Actor", "AuditEntry", "AuditLog", "client_ip", "migrations_path", "record"]
+__all__ = [
+    "Actor",
+    "AuditEntry",
+    "AuditLog",
+    "Seal",
+    "Verification",
+    "client_ip",
+    "migrations_path",
+    "record",
+    "seal",
+    "verify",
+]
 
 
 def migrations_path() -> Path:

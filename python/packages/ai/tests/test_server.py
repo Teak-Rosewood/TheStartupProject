@@ -65,3 +65,18 @@ def test_upstream_error_maps_status():
     r = app_client(provider=provider).post("/v1/chat/completions", json=BODY)
     assert r.status_code >= 400
     assert "error" in r.json()
+
+
+def test_health_reports_provider_breakers():
+    from tsp.ai import CircuitBreakers
+
+    b = CircuitBreakers(failure_threshold=1)
+    client = stub_client()
+    client._router.breakers = b
+    c = TestClient(create_app(client))
+    assert c.get("/health").json() == {"status": "ok", "providers": {}}
+    b.failure("stub", ProviderHttpError("secret upstream text", status=503))
+    body = c.get("/health").json()
+    assert c.get("/health").status_code == 200
+    assert body["status"] == "degraded" and body["providers"]["stub"]["state"] == "open"
+    assert "secret" not in str(body)

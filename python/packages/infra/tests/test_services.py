@@ -131,6 +131,17 @@ def test_backup_sidecar_shares_the_data_volumes():
     }
 
 
+def test_backup_sidecar_signs_in_as_the_database_owner():
+    """The sidecar runs as the OS user "postgres", which is not a role in the database."""
+    containers = {
+        c["Name"]: {s["Name"]: s["ValueFrom"] for s in c.get("Secrets", [])}
+        for r in backend().find_resources("AWS::ECS::TaskDefinition").values()
+        for c in r["Properties"]["ContainerDefinitions"]
+        if any(x["Name"] == "backup" for x in r["Properties"]["ContainerDefinitions"])
+    }
+    assert containers["backup"]["PGBACKREST_PG1_USER"] == containers["main"]["POSTGRES_USER"]
+
+
 def test_backup_bucket_is_private_versioned_retained():
     t = backend()
     t.has_resource(

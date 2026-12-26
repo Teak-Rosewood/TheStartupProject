@@ -1,0 +1,4 @@
+# whole-line comment
+USER-AGENT: *   # trailing comment
+disallow: /Hidden   # case matters in paths
+DISALLOW: /a%2Fb

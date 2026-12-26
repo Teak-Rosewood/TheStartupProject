@@ -30,6 +30,7 @@ LIBRARY_JOBS = {
     "trends.collect",
     "trends.scan",
     "trends.prune",
+    "trends.weekly_report",
     "graph.ingest",
     "distribute.site",
     "distribute.cards",
@@ -71,8 +72,10 @@ def test_settings_from_env():
             "TRENDS_GDELT": "1",
             "PAYWALLED_TYPES": "analysis",
             "DIGEST_WEEKDAY": "4",
+            "SITEMAP_PAGE_SIZE": "1000",
         }
     )
+    assert s.sitemap_page_size == 1000 and Settings.from_env({}).sitemap_page_size == 50_000
     assert (s.org_id, s.site_url, s.languages, s.default_lang) == (
         "acme",
         "https://acme.test",
@@ -283,6 +286,26 @@ async def test_site_files_list_every_published_language(parts, db, files):
     assert "Sample Kitchen" in news and "/en/toast" in news
 
 
+async def test_a_long_language_list_is_split_into_sitemap_pages_with_x_default(parts, db, files):
+    import dataclasses
+
+    parts.site.settings = dataclasses.replace(parts.site.settings, sitemap_page_size=2)
+    async with db.session() as s:
+        for slug in ("a", "b", "c"):
+            await publish(s, slug, slug.upper(), hindi="हिन्दी" if slug == "a" else None)
+    async with db.session() as s:
+        counts = await parts.site.publish_files(s)
+    assert counts["sitemap-en.xml"] == 2 and counts["sitemap-en-2.xml"] == 1
+    assert "sitemap-hi-2.xml" not in counts  # one Hindi story: one file
+    index = (await files.get("site/sitemap.xml")).decode()
+    assert "https://site.test/sitemap-en-2.xml" in index and "sitemap-hi-2" not in index
+    one = (await files.get("site/sitemap-en.xml")).decode()
+    two = (await files.get("site/sitemap-en-2.xml")).decode()
+    assert one.count("<url>") == 2 and two.count("<url>") == 1
+    assert 'hreflang="x-default" href="https://site.test/en/' in one
+    assert counts["sitemap.xml"] == 2 + 1 + 1  # two English pages, one Hindi, the news sitemap
+
+
 async def test_a_corrected_story_keeps_its_date_and_says_when_it_changed(parts, db, files):
     from tsp_worker.content import published_items
 
@@ -452,3 +475,46 @@ async def test_weekly_digest_uses_the_language_a_reader_chose(parts, db):
     async with db.session() as s:
         counts = await parts.site.send_weekly_digest(s)
     assert counts == {"hi": 1, "en": 2}
+
+
+async def test_an_embargoed_story_is_left_out_of_the_site_files(db):
+    from datetime import timedelta
+
+    from tsp_worker.content import published_items
+
+    async with db.session() as s:
+        await publish(s, "open", "Open story")
+        held = await publish(s, "held", "Held story")
+        await CmsService(s).set_embargo(ORG, held.id, datetime.now(UTC) + timedelta(days=1), BO)
+    async with db.session() as s:
+        assert [i.slug for i in await published_items(s, ORG)] == ["open"]
+        await CmsService(s).set_embargo(ORG, held.id, None, BO)
+    async with db.session() as s:
+        assert {i.slug for i in await published_items(s, ORG)} == {"open", "held"}
+
+
+async def test_weekly_digest_follows_topics_and_the_send_hour(parts, db):
+    from sqlalchemy import select
+    from tsp.jobs.models import Job
+    from tsp.notify.models import Email
+
+    now = datetime(2026, 3, 4, 7, 0, tzinfo=UTC)
+    async with db.session() as s:
+        item = await publish(s, "toast", "Toast")
+        await CmsService(s).set_topics(ORG, item.id, ["Breakfast"], ANN)
+        s.add(EmailPreference(email="all@reader.test", marketing=True))
+        s.add(EmailPreference(email="food@reader.test", marketing=True, topics=["breakfast"]))
+        s.add(EmailPreference(email="sport@reader.test", marketing=True, topics=["sport"]))
+        s.add(
+            EmailPreference(
+                email="eve@reader.test", marketing=True, send_hour=18, tz="Asia/Kolkata"
+            )
+        )
+    async with db.session() as s:
+        counts = await parts.site.send_weekly_digest(s, now=now)
+    assert counts == {"en": 3}  # sport@ has no matching story
+    async with db.session() as s:
+        mails = {m.to_addr: m.id for m in (await s.execute(select(Email))).scalars()}
+        assert set(mails) == {"all@reader.test", "food@reader.test", "eve@reader.test"}
+        runs = {j.payload["email_id"]: j.run_at for j in (await s.execute(select(Job))).scalars()}
+    assert runs[mails["eve@reader.test"]] == datetime(2026, 3, 4, 12, 30, tzinfo=UTC)

@@ -17,6 +17,7 @@
 | `tsp-payments` (`tsp.payments`) | runtime | Razorpay/Stripe, GST invoices, credits ledger, entitlements; see [payments](../modules/payments.md) |
 | `tsp-audit` (`tsp.audit`) | runtime | append-only audit log (database trigger) |
 | `tsp-compliance` (`tsp.compliance`) | runtime | consent by document version, data export and deletion, legal rendering, audit evidence; see [compliance](../modules/compliance.md) |
+| `tsp-support` (`tsp.support`) | runtime | support tickets, staff queue, response targets; see [support desk](../modules/support.md) |
 | `tsp-flags` (`tsp.flags`) | runtime | feature flags, rollouts, kill switches; see [product operations](../modules/product-ops.md) |
 | `tsp-storage` (`tsp.storage`) | runtime | presigned uploads with size/type limits, per-org prefixes and quotas |
 | `tsp-metering` (`tsp.metering`) | runtime | usage records and token-to-credit pricing |
@@ -31,6 +32,7 @@
 | `tsp-pipeline` (`tsp.pipeline`) | runtime | durable AI workflows on jobs: checkpoints, budgets, traces, human steps, prompt registry; see [AI workflows](../modules/pipeline.md) |
 | `tsp-engage` (`tsp.engage`) | runtime | position polls, read receipts, weekly streaks, points and badges, onboarding, moderated takes with appeals; see [reader engagement](../modules/engage.md) |
 | `tsp-cms` (`tsp.cms`) | runtime | content items with versions, language variants, review workflow, publish checks, scheduled publishing; see [editorial backend](../modules/cms.md) |
+| `tsp-testing` (`tsp.testing`) | dev | scratch database, ordinary database role and builders for tests; see [its README](../../python/packages/testing/README.md) |
 | `tsp-ai` (`tsp.ai`) | runtime | multi-provider LLM client and server (already built) |
 
 Runtime modules take explicit URLs and parameters and know nothing about each other, so you can use any one alone. Only `tsp.server` reads environment settings and wires the others together. The deployable sample service lives in `python/apps/api`, a sample worker that schedules the libraries the API does not mount in `python/apps/worker`, and the CDK app in `python/apps/infra`.

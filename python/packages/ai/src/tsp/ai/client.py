@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .batches import BatchesNamespace
+from .breaker import CircuitBreakers
 from .catalog import ModelCatalog
 from .config import load_env_file
 from .fallback import classify_error, run_fallback_loop
@@ -76,8 +77,9 @@ class LLMClient:
         strategy: str = "balanced",
         max_retries: int = 20,
         catalog: ModelCatalog | str | Path | None = None,
+        breakers: CircuitBreakers | None = None,
     ):
-        self._router = LLMRouter(strategy=strategy, max_retries=max_retries)
+        self._router = LLMRouter(strategy=strategy, max_retries=max_retries, breakers=breakers)
         self._http_lock = threading.Lock()
         self._abort_signals: dict[int, asyncio.Event] = {}
         if catalog is not None and not isinstance(catalog, ModelCatalog):
@@ -158,6 +160,14 @@ class LLMClient:
     def get_models(self) -> list[dict[str, Any]]:
         """Get all routable models."""
         return self._router.get_models()
+
+    def provider_health(self) -> dict[str, dict[str, Any]]:
+        """Circuit breaker state of every provider that has been used (see ``tsp.ai.breaker``).
+        Error text is left out: it comes from the provider and this feeds a public route."""
+        return {
+            name: {k: v for k, v in info.items() if k != "last_error"}
+            for name, info in self._router.breakers.snapshot().items()
+        }
 
     def use_catalog(self, catalog: ModelCatalog) -> int:
         """Route only over the models that answered in ``catalog``; returns how many are routable.

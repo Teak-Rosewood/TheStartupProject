@@ -7,9 +7,11 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.pipeline.models import Run
 
-from .models import Submission
+from .models import Poll, Reply, Submission
+from .polls import Polls
 from .scope import scope_all
 
+SNAPSHOT = "engage.snapshot_polls"
 PURGE = "engage.purge_rejected"
 UNSTICK = "engage.queue_unchecked"
 UNCHECKED = "the automatic check did not finish"
@@ -18,13 +20,17 @@ UNCHECKED = "the automatic check did not finish"
 async def purge_rejected(
     session: AsyncSession, *, keep_days: int = 90, now: datetime | None = None
 ) -> int:
-    """Delete rejected takes older than ``keep_days`` (the retention schedule). Appealed takes are kept."""
+    """Delete rejected takes and rejected replies older than ``keep_days`` (the retention schedule). Appealed takes are kept."""
     await scope_all(session)  # the retention schedule covers every organization
     cutoff = (now or datetime.now(UTC)) - timedelta(days=keep_days)
     res = await session.execute(
         delete(Submission).where(Submission.status == "rejected", Submission.decided_at < cutoff)
     )
-    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+    gone = int(res.rowcount or 0)  # type: ignore[attr-defined]
+    old = await session.execute(
+        delete(Reply).where(Reply.status == "rejected", Reply.decided_at < cutoff)
+    )
+    return gone + int(old.rowcount or 0)  # type: ignore[attr-defined]
 
 
 async def queue_unchecked(
@@ -55,7 +61,56 @@ async def queue_unchecked(
     return len(takes)
 
 
-def register_jobs(registry: Any, *, keep_days: int = 90) -> None:
+async def snapshot_polls(
+    session: AsyncSession,
+    *,
+    min_k: int = 20,
+    bins: int = 10,
+    now: datetime | None = None,
+    limit: int = 1000,
+) -> int:
+    """Store this hour's aggregate for every poll that is open or closed within the last day and
+    has answers. Returns how many snapshots were written."""
+    from .polls import Polls
+
+    at = now or datetime.now(UTC)
+    await scope_all(session)
+    ids = (
+        (
+            await session.execute(
+                select(Poll.id)
+                .where(
+                    or_(Poll.opens_at.is_(None), Poll.opens_at <= at),
+                    or_(Poll.closes_at.is_(None), Poll.closes_at > at - timedelta(days=1)),
+                )
+                .order_by(Poll.id)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    polls = Polls(session, clock=lambda: at, min_k=min_k, bins=bins)
+    written = 0
+    for poll_id in ids:
+        if await polls.snapshot(poll_id, at) is not None:
+            written += 1
+    return written
+
+
+CLOSE_POLLS = "engage.close_polls"
+
+
+async def close_polls(
+    session: AsyncSession, *, min_k: int = 20, bins: int = 10, now: datetime | None = None
+) -> int:
+    """Freeze the polls whose closing time has passed (see ``Polls.freeze_due``)."""
+    clock = (lambda: now) if now else (lambda: datetime.now(UTC))
+    polls = Polls(session, clock=clock, min_k=min_k, bins=bins)
+    return await polls.freeze_due()
+
+
+def register_jobs(registry: Any, *, keep_days: int = 90, min_k: int = 20, bins: int = 10) -> None:
     """A daily job that applies the retention schedule to rejected takes, and an hourly one that
     queues takes the automatic check left undecided."""
 
@@ -70,3 +125,15 @@ def register_jobs(registry: Any, *, keep_days: int = 90) -> None:
         await queue_unchecked(ctx.session)
 
     registry.schedule("engage-unchecked", "every 1h", UNSTICK)
+
+    @registry.job(SNAPSHOT)
+    async def snapshot(ctx: Any, payload: dict[str, Any]) -> None:
+        await snapshot_polls(ctx.session, min_k=min_k, bins=bins)
+
+    registry.schedule("engage-poll-snapshots", "every 1h", SNAPSHOT)
+
+    @registry.job(CLOSE_POLLS)
+    async def close(ctx: Any, payload: dict[str, Any]) -> None:
+        await close_polls(ctx.session, min_k=min_k, bins=bins)
+
+    registry.schedule("engage-close-polls", "every 15m", CLOSE_POLLS)

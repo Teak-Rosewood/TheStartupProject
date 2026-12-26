@@ -470,3 +470,164 @@ async def test_seat_limit_counts_members_and_open_invites(db):
         await user(acc, s, C, "d@example.com")
         with pytest.raises(SeatLimitError):
             await acc.accept_invite(s, tok3, C, "d@example.com")
+
+
+async def test_rename_and_delete_org(db, acc):
+    async with db.session() as s:
+        await user(acc, s, A)
+        await user(acc, s, B, "b@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, tok = await acc.invite(s, org.id, A, "b@example.com")
+        await acc.accept_invite(s, tok, B, "b@example.com")
+        with pytest.raises(ForbiddenError):
+            await acc.rename_org(s, org.id, B, "Hijacked")
+        renamed = await acc.rename_org(s, org.id, A, "  Acme Inc  ")
+        assert renamed.name == "Acme Inc" and renamed.slug == org.slug
+        with pytest.raises(ForbiddenError):
+            await acc.delete_org(s, org.id, B)
+        await acc.delete_org(s, org.id, A)
+        assert await acc.list_orgs(s, A) == []
+        with pytest.raises(NotFoundError):
+            await acc.rename_org(s, org.id, A, "Again")
+
+
+async def test_transfer_ownership(db, acc):
+    async with db.session() as s:
+        for sub in (A, B, C):
+            await user(acc, s, sub, f"{sub}@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        _, tok = await acc.invite(s, org.id, A, f"{B}@example.com")
+        await acc.accept_invite(s, tok, B, f"{B}@example.com")
+        with pytest.raises(ForbiddenError):  # not an owner
+            await acc.transfer_ownership(s, org.id, B, A, confirm=org.slug)
+        with pytest.raises(ForbiddenError):  # wrong confirmation
+            await acc.transfer_ownership(s, org.id, A, B, confirm="nope")
+        with pytest.raises(OwnershipError):  # to oneself
+            await acc.transfer_ownership(s, org.id, A, A, confirm=org.slug)
+        with pytest.raises(NotFoundError):  # not a member
+            await acc.transfer_ownership(s, org.id, A, C, confirm=org.slug)
+        await acc.transfer_ownership(s, org.id, A, B, confirm=org.slug)
+        roles = {m.user_sub: m.role for m, _ in await acc.members(s, org.id)}
+        assert roles == {A: "admin", B: "owner"}
+        entry = (
+            await s.execute(select(AuditLog).where(AuditLog.action == "org.ownership_transferred"))
+        ).scalar_one()
+        assert entry.actor_sub == A
+
+
+async def _team(db, acc):
+    async with db.session() as s:
+        for sub in (A, B, C):
+            await user(acc, s, sub, f"{sub}@example.com")
+        org = await acc.create_org(s, A, "Acme")
+        for sub, role in ((B, "member"), (C, "admin")):
+            _, tok = await acc.invite(s, org.id, A, f"{sub}@example.com", role)
+            await acc.accept_invite(s, tok, sub, f"{sub}@example.com")
+    return org
+
+
+async def test_suspended_member_is_locked_out_until_reactivated(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, key = await acc.create_api_key(s, org.id, A, "owner key")
+    async with db.session() as s:
+        await acc.suspend_member(s, org.id, C, B, reason="left the project")
+        with pytest.raises(ForbiddenError, match="suspended"):
+            await acc.require_membership(s, org.id, B)
+        assert {m.user_sub: m.suspended_at is not None for m, _ in await acc.members(s, org.id)}[B]
+        await acc.reactivate_member(s, org.id, C, B)
+        assert (await acc.require_membership(s, org.id, B)).role == "member"
+
+
+async def test_suspension_rules(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        with pytest.raises(OwnershipError):
+            await acc.suspend_member(s, org.id, A, A)
+        with pytest.raises(OwnershipError):
+            await acc.suspend_member(s, org.id, C, A)  # an owner must be demoted first
+        with pytest.raises(ForbiddenError):
+            await acc.suspend_member(s, org.id, B, C)  # a member cannot suspend anyone
+        with pytest.raises(NotFoundError):
+            await acc.suspend_member(s, org.id, A, "nobody")
+        await acc.suspend_member(s, org.id, A, C)  # an owner may suspend an admin
+        with pytest.raises(ForbiddenError):
+            await acc.require_membership(s, org.id, C, "member")
+
+
+async def test_a_suspended_members_api_keys_stop_working(db, acc):
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, raw = await acc.create_api_key(s, org.id, C, "ci")
+        assert await acc.verify_api_key(s, raw) is not None
+        await acc.suspend_member(s, org.id, A, C)
+        assert await acc.verify_api_key(s, raw) is None
+        await acc.reactivate_member(s, org.id, A, C)
+        assert await acc.verify_api_key(s, raw) is not None
+
+
+async def test_offboarding_removes_the_member_and_revokes_their_keys(db):
+    seen = []
+
+    async def hook(s, org_id, sub):
+        seen.append((org_id, sub))
+
+    acc = Accounts(member_offboarded_hook=hook)
+    org = await _team(db, acc)
+    async with db.session() as s:
+        _, mine = await acc.create_api_key(s, org.id, C, "ci")
+        _, theirs = await acc.create_api_key(s, org.id, A, "owner key")
+        assert await acc.offboard_member(s, org.id, A, C) == 1
+        assert await acc.verify_api_key(s, mine) is None
+        assert await acc.verify_api_key(s, theirs) is not None
+        assert await acc.membership(s, org.id, C) is None
+        with pytest.raises(ForbiddenError):
+            await acc.offboard_member(s, org.id, B, A)
+    assert seen == [(org.id, C)]
+
+
+async def test_org_settings_are_typed_audited_and_have_a_history(db, acc):
+    from tsp.accounts import OrgSettings, SettingError
+
+    settings = OrgSettings(acc)
+    settings.register("digest.hour", int, default=8, description="hour")
+    settings.register("brand.name", str, default="")
+    org = await _team(db, acc)
+    with pytest.raises(ValueError):
+        settings.register("digest.hour", int, default=1)
+    with pytest.raises(ValueError):
+        settings.register("bad", int, default="x")
+    async with db.session() as s:
+        assert await settings.get(s, org.id, "digest.hour") == 8
+        assert await settings.set(s, org.id, A, "digest.hour", 6) == 6
+        assert await settings.set(s, org.id, A, "digest.hour", "9") == 9  # coerced by the type
+        await settings.set(s, org.id, A, "digest.hour", 9)  # same value: no new history
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "digest.hour", "late")
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "nope", 1)
+        with pytest.raises(SettingError):
+            await settings.set(s, org.id, A, "brand.name", None)
+        with pytest.raises(ForbiddenError):
+            await settings.set(s, org.id, B, "digest.hour", 1)  # members cannot
+        assert await settings.all(s, org.id) == {"brand.name": "", "digest.hour": 9}
+        hist = await settings.history(s, org.id, A, "digest.hour")
+        assert [(h.before, h.after) for h in hist] == [(6, 9), (None, 6)]
+        await settings.reset(s, org.id, A, "digest.hour")
+        assert await settings.get(s, org.id, "digest.hour") == 8
+        assert (await settings.history(s, org.id, A, "digest.hour"))[0].after is None
+        actions = (await s.execute(select(AuditLog.action))).scalars().all()
+    assert "org.setting_changed" in actions and "org.setting_reset" in actions
+
+
+async def test_org_settings_are_private_to_their_organization(db, acc):
+    from tsp.accounts import OrgSettings
+
+    settings = OrgSettings(acc)
+    settings.register("brand.name", str, default="")
+    org = await _team(db, acc)
+    async with db.session() as s:
+        await settings.set(s, org.id, A, "brand.name", "Acme")
+    async with db.session() as s:
+        other = await acc.create_org(s, A, "Other")
+        assert await settings.get(s, other.id, "brand.name") == ""

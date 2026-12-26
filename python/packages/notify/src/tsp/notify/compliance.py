@@ -9,7 +9,16 @@ from typing import Any
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import DeviceToken, Email, EmailPreference, Notification, Suppression
+from .models import (
+    DeviceToken,
+    Email,
+    EmailPreference,
+    HeldPush,
+    Notification,
+    NotificationPreference,
+    NotificationSettings,
+    Suppression,
+)
 
 
 def register(
@@ -35,6 +44,16 @@ def register(
                 for n in notes
             ],
             "devices": [{"platform": d.platform, "registered_at": d.created_at} for d in devices],
+            "notification_choices": [
+                {"category": p.category, "channel": p.channel, "enabled": p.enabled}
+                for p in (
+                    await session.execute(
+                        select(NotificationPreference)
+                        .where(NotificationPreference.user_sub == sub)
+                        .order_by(NotificationPreference.category, NotificationPreference.channel)
+                    )
+                ).scalars()
+            ],
         }
         if email:
             pref = await session.get(EmailPreference, email.lower())
@@ -67,6 +86,13 @@ def register(
         email = await email_of(session, sub)
         await session.execute(delete(Notification).where(Notification.user_sub == sub))
         await session.execute(delete(DeviceToken).where(DeviceToken.user_sub == sub))
+        await session.execute(
+            delete(NotificationPreference).where(NotificationPreference.user_sub == sub)
+        )
+        await session.execute(delete(HeldPush).where(HeldPush.user_sub == sub))
+        await session.execute(
+            delete(NotificationSettings).where(NotificationSettings.user_sub == sub)
+        )
         if email:
             addr = email.lower()
             alias = "deleted:" + hashlib.sha256(addr.encode()).hexdigest()[:16]

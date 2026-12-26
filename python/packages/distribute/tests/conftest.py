@@ -8,7 +8,7 @@ from tsp.db import Database, upgrade, url_as
 # An ordinary role that owns nothing, provisioned by ``upgrade`` as in production, so a missing
 # grant or a statement only the owner may run fails here instead of live. URL sets up and tears down.
 APP_URL = url_as(URL, "tsp_suite_app", "suite-test")
-TABLES = "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, device_tokens, notifications, jobs, cron_jobs, alembic_version"
+TABLES = "webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, notification_preferences, notification_settings, held_pushes, device_tokens, notifications, jobs, cron_jobs, alembic_version"
 
 
 @pytest.fixture

@@ -49,7 +49,9 @@ See [accounts and staff console](modules/accounts-admin.md) and [auth on AWS](aw
 | `ADMIN_ISSUER`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_DOMAIN`, `ADMIN_EXTERNAL_URL` | none | The staff console's sign-in. The console is off unless all five are set. |
 | `ADMIN_ALLOWED_CIDRS` | anywhere | Comma separated networks allowed to open the staff console. |
 | `INVITES_PER_DAY` | `50` | Invites one organization may create in 24 hours; `0` for no cap. |
+| `PAYMENT_GRACE_DAYS` | `3` | Days a subscription keeps its plan after a renewal fails, counted from the period end. |
 | `ENFORCE_SEATS` | off | `1` to refuse invites and joins past the current plan's `seats` feature (402 `seat_limit`). |
+| `CONTENT_ROUTES` | off | `1` to mount the trend candidates (`/api/orgs/{id}/trends`) and the read-only knowledge graph (`/api/graph`) in the API. Needs the `worker` extra and the worker's migrations (`tsp.sources`, `tsp.trends`, `tsp.graph`). |
 
 ## Email, push and notices
 
@@ -141,7 +143,10 @@ See [CMS](modules/cms.md).
 | `CMS_COMPLAINT_LEVELS` | `desk:30,chief:15,ombudsman:15` | Escalation levels and their days. |
 | `CMS_COMPLAINT_CATEGORIES` | from the module | Comma separated complaint categories. |
 | `CMS_TRANSLATE_MODEL` | `auto` | Model for drafted translations. |
+| `CMS_TRANSLATION_MEMORY` | `0` | `1` reuses segments that were already translated (per organization, glossary-clean ones only) instead of sending them to the model again. |
+| `CMS_TEMPLATES_FILE` | none | A JSON file of story templates by type: the blocks a story starts with and the ones it must have before it is submitted for review. |
 | `CMS_AUTO_TRANSLATE` | off | Comma separated languages the scheduled job drafts for items that lack them. |
+| `CMS_CHECK_LINKS` | off | `1` checks the links of published stories daily and serves `GET /cms/links` ([link checker](modules/cms.md#link-checker)); needs `SITE_URL` to tell internal links from external ones. |
 | `CMS_AUTO_TRANSLATE_LIMIT` | `10` | Items translated per run. |
 | `PAYWALL_SECRET` | none | Signs paywall meters; turns on the [paywall](modules/paywall.md). |
 
@@ -156,12 +161,14 @@ See [reader engagement](modules/engage.md).
 | `ENGAGE_ONBOARDING_STEPS` | `welcome,interests` | Comma separated steps a reader finishes before submitting takes. |
 | `ENGAGE_REQUIRE_SUBSCRIPTION` | `1` | `0` lets any onboarded reader submit. |
 | `ENGAGE_MODERATION_MODEL` | `claude-haiku-5-5` | Model for rubrics without one of their own. |
-| `ENGAGE_PRICE_IN`, `ENGAGE_PRICE_OUT` | `1.0`, `5.0` | USD per million tokens for the moderation budget (placeholders to replace). |
+| `ENGAGE_PRICE_IN`, `ENGAGE_PRICE_OUT` | the moderation model's entry in `AI_PROVIDER_PRICES`, else `1.0`, `5.0` | USD per million tokens for the moderation budget. Set `AI_PROVIDER_PRICES` (it also prices the staff console's cost estimate) or these two. |
 | `ENGAGE_THRESHOLDS` | the rubric's | `dimension=fail:flag` pairs, comma separated. |
 | `ENGAGE_PROMPT_DIRS` | none | Comma separated folders of your own prompt files. |
 | `ENGAGE_BLOCKLIST` | none | Comma separated words; a take that uses one (whole word, any case) is refused. |
 | `ENGAGE_SUBMITS_PER_HOUR` | `10` | Takes one reader may submit per hour; `0` for no limit. |
 | `ENGAGE_PINGS_PER_MINUTE` | `30` | Reading pings per reader per minute (the reader components ping every 15 seconds); `0` for no limit. |
+| `ENGAGE_REACTIONS_PER_MINUTE` | `20` | Story reactions per reader per minute; `0` for no limit. |
+| `ENGAGE_REPLY_DEPTH` | `0` | How deep replies to accepted takes may nest; `0` turns replies off (no routes are mounted). |
 | `ENGAGE_EMAIL_NOTICES` | off | `1` emails moderation decisions as well. |
 
 ## Growth and crawling
@@ -187,7 +194,8 @@ See [the worker's README](../python/apps/worker/README.md).
 |---|---|---|
 | `WORKER_ORG_ID` | `sample` | The organization whose topics, graph and published items the jobs use. |
 | `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | The public site the generated files describe. |
-| `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | Languages of the generated site. |
+| `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | Languages of the generated site. The default language is the `x-default` alternate in the sitemaps. |
+| `SITEMAP_PAGE_SIZE` | `50000` | URLs per generated sitemap file; a language with more is split into `sitemap-<lang>-2.xml` and so on. |
 | `WORKER_SOURCES`, `WORKER_SOURCE_STREAM` | `recipes-sample`, `recipes` | Sources that feed the graph and trends. |
 | `SAMPLE_RECIPES_URL` | `https://recipes.example.com` | The invented site the sample connector reads. |
 | `TRENDS_FEEDS` | none | Comma separated RSS or Atom feeds for trend signals. |
@@ -198,6 +206,32 @@ See [the worker's README](../python/apps/worker/README.md).
 | `TSP_SOURCES_BUCKET` | none | S3 bucket for raw source files. |
 | `DIGEST_WEEKDAY` | `0` (Monday) | Day the weekly newsletter goes out. |
 | `I18N_DIRS` | none | Extra message catalog folders (`<dir>/<lang>/messages.po`). |
+
+## Command-line tools and the render worker
+
+Read by the library packages' own commands (`tsp-db`, `tsp-jobs`, `tsp-ai`, `tsp-sources`) and by the crawl render worker, not by the sample apps.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TSP_APP_DATABASE_URL` | none | `tsp-db migrate --app-url`: the URL the app connects with, as its own role; the role is created or updated and granted the tables after migrating. |
+| `TSP_JOBS_REGISTRY` | none | `tsp-jobs worker --registry`: `module:attribute` of the `JobRegistry` to run. |
+| `TSP_JOBS_STOP_GRACE` | `30` | Seconds `tsp-jobs worker` lets running jobs finish after SIGTERM. |
+| `TSP_AI_SERVER_KEY` | none | Bearer key for `tsp-ai serve`; required to listen on a non-loopback host unless `--insecure` is passed. |
+| `TSP_SOURCES_DIR` | `./sources-data` | Where the `tsp-sources` command keeps raw fetched pages. |
+| `TSP_SOURCES_CONNECTORS` | none | Comma separated modules the `tsp-sources` command imports to register their connectors. |
+| `CRAWL_API_URL` | none | Render worker: base URL of the API it takes render jobs from (with `CRAWL_RENDER_TOKEN`). |
+| `CRAWL_IDLE_EXIT_MINUTES` | `10` | Render worker: minutes without work before it exits. |
+| `CRAWL_RENDER_CLUSTER` | none | With `CRAWL_RENDER=fargate`: ECS cluster the render worker task runs in. |
+| `CRAWL_RENDER_TASK_DEFINITION` | none | With `CRAWL_RENDER=fargate`: task definition of the render worker. |
+| `CRAWL_RENDER_SUBNETS` | none | With `CRAWL_RENDER=fargate`: comma separated subnets for the task. |
+| `CRAWL_RENDER_SECURITY_GROUPS` | none | With `CRAWL_RENDER=fargate`: comma separated security groups for the task. |
+| `CRAWL_RENDER_MAX_TASKS` | `1` | With `CRAWL_RENDER=fargate`: most render worker tasks running at once. |
+| `TSP_TRACING` | `off` | `otlp` or `console` turns tracing on ([observability](aws/08-observability.md)). |
+| `TSP_TRACE_SAMPLE_RATIO` | `1` | Share of new traces kept, 0 to 1. |
+| `TSP_TRACE_AUTO` | `1` | `0` turns off the automatic spans for SQL statements and outgoing HTTP requests. |
+| `OTEL_SERVICE_NAME` | none | Service name on spans. |
+| `TSP_ERROR_TRACKER` | `off` | `sentry` sends unhandled errors to Sentry; needs `SENTRY_DSN`. |
+| `SENTRY_DSN` | none | Sentry project address for `TSP_ERROR_TRACKER=sentry`. |
 
 ## Load test
 

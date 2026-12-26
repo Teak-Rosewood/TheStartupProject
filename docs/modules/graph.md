@@ -29,6 +29,10 @@ await g.resolve(org, "विजेट प्रो", lang="hi")
 
 `upsert_entity` is idempotent: it finds the entity by an external id, else by an alias equal to the name (never one that holds a different value for one of the given external ids, so namesakes stay apart), merges attributes and adds aliases. `resolve` returns candidates with a score (1.0 for an exact alias, otherwise trigram similarity above `min_score`); picking between several is up to you. With `lang`, an exact alias in that language comes first. Accents are removed from Latin, Greek and Cyrillic letters only; in Devanagari and similar scripts the combining marks are vowel signs and stay.
 
+Aliases move in and out as CSV: `export_aliases(org, kind=None)` writes `kind,name,alias,lang` rows and `import_aliases(org, csv_text)` adds them to the entity of that kind and name (creating it when new), so a file can be loaded again without harm; a file without those columns or a row without kind, name or alias raises `ValueError` naming the line.
+
+Devanagari names also match their Latin spelling. When an alias is added, a romanised copy (`romanise`: नरेंद्र मोदी -> `narendr modi`, language `und-Latn`) is stored beside it, and `resolve` tries a Devanagari mention by its romanised form too, so "Narendra Modi", "Narender Modi" and "नरेन्द्र मोदी" all find the same entity through exact or trigram matching. The romaniser does not tell long vowels from short ones and is no transliteration standard; the romanised copies are left out of the CSV export. Entities written before this change gain the copies when their aliases are next added.
+
 ## Links that change over time
 
 ```python
@@ -41,6 +45,8 @@ await g.valid_at(org, ann, "holds_role", date(2021, 6, 1))   # []  (valid_to is 
 ```
 
 "Latest wins" is opt-in per relation through `exclusive`: `"dst"` keeps one open link per target (one holder per role), `"src"` one per source (one group per member). A link added for an earlier date than one already there ends where the later one starts, so history can be loaded in any order, and a second link from the same day replaces the first. Other relations overlap freely. `neighbours(org, node, rels=None, depth=1, at=None)` returns edges within `depth` hops in either direction, nearest first, each edge once; `paths(org, a, b, max_hops=3)` returns the shortest routes without revisiting a node, so cycles end. Both run as recursive queries; keep `depth` and `max_hops` small (the read API caps depth at 3).
+
+`chain(org, node, rels=("cites", "amends", "repeals", "overrules"), direction="out", max_depth=5, at=None)` follows those relations one way: `out` lists what a document cites (and what that cites in turn), `in` lists what cites it. Edges come nearest first with `depth` set, an edge reached by several routes appears once, no node is revisited on a route so cycles end, and `max_depth` is capped at 20.
 
 ## Claims and stances
 
@@ -72,6 +78,8 @@ await sv.compare(org, "rent.city", [(date(2020, 1, 1), date(2020, 12, 31)), (dat
 
 Posting the same period, estimate type and vintage again keeps the stored value; a revision is a new vintage. When two types share a vintage, `latest` takes the `actual`. `compare` takes the last observation inside each period, and returns absolute change, percent change and compound annual growth (per year, using the period end dates) from the first period to the last. With `deflator_key` the values are first restated in the money of the first period.
 
+`downsampled(org, key, by="month"|"quarter"|"year", agg="last"|"first"|"mean"|"sum"|"min"|"max", start, end)` regroups a series into calendar buckets (`downsample(rows, by, agg)` does it on rows you already hold): use `sum` for flows such as spend and `last` or `mean` for levels such as prices. Each `Bucket` has its start, end, value and the number of observations behind it; empty buckets are left out. `compare` also returns `steps`, the percent change from each period to the next, so a table of years needs one call.
+
 ## On-demand enrichment
 
 An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_demand(session, org, node, enricher)` runs it once per node, enricher and version and returns `True` if it ran. The claim on the work is a unique row, so two workers never both run it; a run that raises has its writes rolled back, is marked `failed` and runs again on the next call. Bump `version` when the logic changes.
@@ -85,6 +93,19 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 `tsp.graph.admin.GRAPH_VIEWS` (extra `admin`) are read-only staff console views of entities, documents, claims, links and series, for the support and superadmin roles. The sample API does not mount the graph, so a product that does passes them to `mount_admin(extra_views=...)`.
 
 ## Not built yet
+
+## Exporting a subgraph
+
+`export_subgraph(g, org, node, depth=1, at=None, max_nodes=500, max_edges=2000)` collects the nodes and edges around a node. Nearer edges are kept first, and an edge is kept only when both ends fit, so the export never points at a missing node. When a cap cuts something off, `truncated` is true. `to_jsonld(sub)` writes JSON-LD (one object per node, links carrying `validFrom` and `validTo`) and `to_graphml(sub)` writes GraphML for tools such as Gephi. Text is escaped in both.
+## Finding duplicate entities
+
+`duplicate_candidates(g, org, kind=None, min_score=0.6, limit=100)` lists pairs of entities of one kind that may be the same thing, best first: a shared alias or a shared external id scores 1.0, similar names score their trigram similarity. Pairs that hold different values for the same external id are left out, because they are namesakes. Entities of different kinds or organizations are never paired. Each `DuplicateCandidate` carries both entities, the score, the reason and the names that matched, and `to_csv` writes the list for a reviewer. **Nothing is merged**: a person decides, then moves links and aliases by hand.
+## Checked at scale
+
+`tests/test_graph_scale.py` generates a graph of 10,000 nodes and 50,000 edges (a ring plus four chords per node, every fifth edge ended in 2023) and compares `neighbours` (depth 2) and `paths` (three hops) with a plain breadth-first search over the same rows, with and without a relationship filter and an `at` date. The tests assert the answers, not the time.
+## Where a link came from
+
+`link(..., provenance=Provenance(source_document_id, extractor, confidence))` records the document a link was taken from, the extractor and its version, and a confidence from 0 to 1. It is kept in the link's `attrs["provenance"]` (no migration), the document must belong to the same organization, and `provenance.read(edge.attrs)` returns it from any edge. `GraphService(session, require_provenance=True)` refuses a link that lacks any of the three. `low_confidence_links(g, org, below=0.6, rel=None, include_unrated=False)` lists links under a confidence, least sure first, for a reviewer; `include_unrated` adds links with no confidence after them.
 
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 

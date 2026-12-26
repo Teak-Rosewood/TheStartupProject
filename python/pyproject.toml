@@ -30,11 +30,11 @@ python_version = "3.13"
 ignore_missing_imports = true
 namespace_packages = true
 explicit_package_bases = true
-mypy_path = "packages/ai/src:packages/infra/src:packages/cache/src:packages/db/src:packages/nosql/src:packages/auth/src:packages/server/src:packages/audit/src:packages/compliance/src:packages/accounts/src:packages/payments/src:packages/jobs/src:packages/notify/src:packages/growth/src:packages/flags/src:packages/storage/src:packages/metering/src:packages/engage/src:packages/vector/src:packages/admin/src:apps/api/src:packages/crawl/src:packages/sources/src:packages/trends/src:packages/paywall/src:packages/graph/src:packages/pipeline/src:packages/cms/src:packages/i18n/src:packages/distribute/src:packages/telemetry/src:apps/worker/src"
+mypy_path = "packages/ai/src:packages/infra/src:packages/cache/src:packages/db/src:packages/nosql/src:packages/auth/src:packages/server/src:packages/audit/src:packages/compliance/src:packages/accounts/src:packages/payments/src:packages/jobs/src:packages/notify/src:packages/growth/src:packages/flags/src:packages/storage/src:packages/metering/src:packages/engage/src:packages/vector/src:packages/admin/src:apps/api/src:packages/crawl/src:packages/sources/src:packages/trends/src:packages/paywall/src:packages/graph/src:packages/pipeline/src:packages/cms/src:packages/i18n/src:packages/distribute/src:packages/telemetry/src:packages/support/src:packages/testing/src:apps/worker/src"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["packages", "apps"]
+testpaths = ["packages", "apps", "examples"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "tsp.server.require_groups", "tsp.server.deps.require_groups"]

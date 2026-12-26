@@ -412,3 +412,71 @@ async def test_sources_and_pages_are_isolated_by_organization(db, make_service, 
         with pytest.raises(DBAPIError, match="row-level security"):
             await s.flush()
         await s.rollback()
+
+
+def sitemap(site, entries):
+    body = "".join(
+        f"<url><loc>https://help.test{p}</loc>"
+        + (f"<lastmod>{m}</lastmod>" if m else "")
+        + "</url>"
+        for p, m in entries
+    )
+    site.text(
+        "/sitemap.xml",
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>',
+        "application/xml",
+    )
+
+
+async def test_sitemap_lastmod_skips_unchanged_pages_and_summarises_changes(
+    db, make_service, site, monkeypatch
+):
+    ticks = iter(range(1000))  # a new fetch key every time, as if the plans were minutes apart
+    monkeypatch.setattr("tsp.crawl.service._slot", lambda now, seconds: next(ticks))
+    svc, registry = await setup(db, make_service, site)
+    sitemap(site, [("/recipes/101", "2026-01-01"), ("/recipes/102", "2026-01-01")])
+    sid = await add(db, svc, sitemap_url="https://help.test/sitemap.xml", max_depth=0)
+    await drain(db, registry)
+    got = await pages(db, sid)
+    assert {p.change for p in got.values()} == {"new"}
+    assert (
+        got["/recipes/101"].sitemap_lastmod == "2026-01-01"
+        and got["/recipes"].sitemap_lastmod is None
+    )
+
+    site.log.clear()
+    await svc.plan(sid)  # nothing in the sitemap changed: only the seed (no lastmod) is read again
+    await drain(db, registry)
+    assert [p for p in site.fetched() if p != "/sitemap.xml"] == ["/recipes"]
+    async with db.session() as s:
+        summary = await svc.summary(s, ORG, sid)
+    assert summary["last_plan"]["skipped_unchanged"] == 2 and summary["last_plan"]["queued"] == 1
+    assert summary["by_change"] == {"new": 2, "unchanged": 1}
+
+    # 102 changes (new lastmod, new text), and 101 leaves the sitemap
+    sitemap(site, [("/recipes/102", "2026-02-01")])
+    site.text(
+        "/recipes/102",
+        "<html><body><main><p>"
+        + "A rewritten page about soup. " * 12
+        + "</p></main></body></html>",
+    )
+    async with as_org(db) as s:
+        (await s.get(CrawlPage, got["/recipes/102"].id)).etag = None  # so the fake does not 304
+    site.log.clear()
+    await svc.plan(sid)
+    await drain(db, registry)
+    after = await pages(db, sid)
+    assert (
+        after["/recipes/102"].change == "changed"
+        and after["/recipes/102"].sitemap_lastmod == "2026-02-01"
+    )
+    assert (
+        "/recipes/102" in site.fetched() and "/recipes/101" in site.fetched()
+    )  # 101 is still read
+    async with db.session() as s:
+        summary = await svc.summary(s, ORG, sid)
+        recent = await svc.changes(s, ORG, sid, kinds=["changed"])
+        none = await svc.changes(s, ORG, sid, kinds=["gone"])
+    assert summary["last_plan"]["dropped_from_sitemap"] == 1
+    assert [p.url.rsplit("help.test", 1)[1] for p in recent] == ["/recipes/102"] and none == []

@@ -151,33 +151,27 @@ def test_credit_alerts_send_the_balance(state, event):
     assert sent.sent == [("org1", event, {"balance": 12 if state == "low" else 0})]
 
 
-def test_stories_send_published_and_unpublished_without_the_reason():
+def test_stories_send_published_updated_and_unpublished(monkeypatch):
+    """The names come from tsp.cms.webhooks; its tests cover the payloads against a database."""
     from tsp_api.cms import Cms
 
+    async def payload(session, item, event, info, *, base_url):
+        return {"item_id": str(item.id), "base": base_url, "event": event}
+
+    monkeypatch.setattr("tsp.cms.webhooks.story_payload", payload)
+    monkeypatch.setenv("SITE_URL", "https://site.test")
     sent = FakeWebhooks()
     cms = Cms(SimpleNamespace(editors=[]), None, webhooks=sent)
-    item = SimpleNamespace(
-        id="7f1c", org_id="org1", slug="budget-2027", type="news", primary_lang="hi",
-        published_at=datetime(2026, 12, 16, 11, 0, tzinfo=UTC),
-    )  # fmt: skip
+    item = SimpleNamespace(id="7f1c", org_id="org1")
+    asyncio.run(cms.on_change(None, item, "published", {"version": 1, "correction": None}))
     asyncio.run(cms.on_change(None, item, "published", {"version": 3, "correction": "update"}))
     asyncio.run(cms.on_change(None, item, "unpublished", {}))
-    assert sent.sent == [
-        (
-            "org1",
-            "story.published",
-            {
-                "item_id": "7f1c",
-                "slug": "budget-2027",
-                "type": "news",
-                "lang": "hi",
-                "version": 3,
-                "published_at": "2026-12-16T11:00:00+00:00",
-                "correction": "update",
-            },
-        ),
-        ("org1", "story.unpublished", {"item_id": "7f1c", "slug": "budget-2027", "type": "news"}),
+    assert [(o, e) for o, e, _ in sent.sent] == [
+        ("org1", "story.published"),
+        ("org1", "story.updated"),
+        ("org1", "story.unpublished"),
     ]
+    assert sent.sent[0][2] == {"item_id": "7f1c", "base": "https://site.test", "event": "published"}
     asyncio.run(Cms(SimpleNamespace(editors=[]), None).on_change(None, item, "unpublished", {}))
 
 

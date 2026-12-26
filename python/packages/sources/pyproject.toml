@@ -26,6 +26,7 @@ admin = ["sqladmin>=0.16"]
 
 [project.scripts]
 tsp-sources = "tsp.sources.cli:main"
+tsp-seed = "tsp.sources.seed:main"
 
 [tool.uv.sources]
 tsp-db = { workspace = true }

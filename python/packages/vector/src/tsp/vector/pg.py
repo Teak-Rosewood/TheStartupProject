@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import Database, scope_org
 
+from .filters import to_pg
 from .lang import detect_lang, hindi_query_text
 from .store import Hit, VectorItem
 
@@ -90,10 +91,7 @@ class PgVectorStore:
 
     @staticmethod
     def _where(filter: dict[str, Any] | None, model: str | None) -> tuple[str, dict[str, Any]]:
-        sql, params = "", {}
-        if filter:
-            sql += " AND metadata @> CAST(:flt AS jsonb)"
-            params["flt"] = json.dumps(filter)
+        sql, params = to_pg(filter)
         if model:
             sql += " AND embed_model = :model"
             params["model"] = model
@@ -204,6 +202,25 @@ class PgVectorStore:
                 }
                 for r in rows
             ]
+
+    async def known_embeddings(
+        self, org_id: str, model: str, texts: list[str]
+    ) -> dict[str, list[float]]:
+        """Vectors this organization already stores for exactly these texts, made by ``model``.
+        Never looks at another organization's chunks."""
+        if not texts:
+            return {}
+        async with self.db.session() as s:
+            await scope(s, org_id)
+            rows = await s.execute(
+                text(
+                    "SELECT DISTINCT ON (content) content, CAST(embedding AS text) AS emb "
+                    "FROM vector_chunks WHERE org_id = :o AND embed_model = :m "
+                    "AND content = ANY(:t)"
+                ),
+                {"o": org_id, "m": model, "t": texts},
+            )
+            return {r.content: json.loads(r.emb) for r in rows}
 
     async def delete_other_models(self, org_id: str, collection_id: str, keep_model: str) -> None:
         async with self.db.session() as s:

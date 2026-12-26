@@ -77,3 +77,45 @@ def test_dedupe_by_embedding_similarity():
     vecs = [[1.0, 0.0], [0.99, 0.05], [0.0, 1.0]]
     out = dedupe([scored("air fryer", 2), scored("air-fryers", 3), scored("kimchi", 1)], vecs, 0.9)
     assert [c.label for c in out] == ["air-fryers", "kimchi"]
+
+
+# -- per-region weights and the explanation ----------------------------------------------------
+
+
+def test_a_region_can_weigh_a_signal_differently():
+    from tsp.trends import combine, weight_for
+
+    w, rw = {"a": 1.0, "b": 0.5}, {"in": {"a": 2.0}}
+    assert weight_for("a", "IN", w, rw) == (2.0, "region")  # regions compare without case
+    assert weight_for("a", "US", w, rw) == (1.0, "default")
+    assert weight_for("b", "IN", w, rw) == (0.5, "default")  # the region does not set b
+    assert weight_for("c", "IN", w, rw) == (1.0, "fallback")
+    assert weight_for("a", "", w, rw) == (1.0, "default")  # no region: the global weights
+    z = {"a": 3.0, "b": 4.0, "c": -2.0}
+    assert combine(z, w) == 3.0 + 2.0  # as before: the old call still works
+    assert combine(z, w, rw, "IN") == 6.0 + 2.0
+    assert combine(z, w, rw, "US") == 3.0 + 2.0
+
+
+def test_the_explanation_adds_up_to_the_score_and_says_what_drove_it():
+    from tsp.trends import combine, explain
+
+    w, rw = {"b": 0.5}, {"IN": {"a": 2.0}}
+    z = {"a": 3.0, "b": 4.0, "c": -2.0, "d": 1.0}
+    ex = explain(z, w, rw, "IN")
+    assert ex.score == combine(z, w, rw, "IN") == 6.0 + 2.0 + 1.0
+    assert [c.signal for c in ex.contributions] == [
+        "a",
+        "b",
+        "d",
+        "c",
+    ]  # biggest first, ignored last
+    a, b, d, c = ex.contributions
+    assert (a.weight_source, a.contribution, a.counted) == ("region", 6.0, True)
+    assert (b.weight_source, d.weight_source) == ("default", "fallback")
+    assert (c.counted, c.contribution) == (False, 0.0)
+    assert ex.summary == (
+        "score 9.00: a +6.00 (z 3.00 x 2, IN weight); b +2.00 (z 4.00 x 0.5); "
+        "d +1.00 (z 1.00 x 1); c z -2.00 (below baseline, not counted)"
+    )
+    assert explain({}, {}).summary == "score 0.00: no signals"

@@ -3,7 +3,9 @@
 from pathlib import Path
 
 from .api import build_router
+from .duplicates import DuplicateCandidate, duplicate_candidates
 from .enrich import EnrichContext, Enricher, enrich_on_demand
+from .export import Subgraph, export_subgraph, to_graphml, to_jsonld
 from .models import (
     Alias,
     Claim,
@@ -15,8 +17,9 @@ from .models import (
     Series,
     Stance,
 )
+from .provenance import Provenance, low_confidence_links
 from .resolve import normalise
-from .series import Comparison, SeriesService
+from .series import Bucket, Comparison, SeriesService, downsample
 from .service import SUPERSEDES, GraphService
 from .types import Candidate, Edge, Node, as_node
 from .types import Path as GraphPath
@@ -25,8 +28,10 @@ __all__ = [
     "Alias",
     "Candidate",
     "Claim",
+    "Bucket",
     "Comparison",
     "Document",
+    "DuplicateCandidate",
     "Edge",
     "EnrichContext",
     "Enricher",
@@ -40,7 +45,15 @@ __all__ = [
     "Observation",
     "Series",
     "SeriesService",
+    "downsample",
     "Stance",
+    "Subgraph",
+    "export_subgraph",
+    "to_graphml",
+    "to_jsonld",
+    "duplicate_candidates",
+    "Provenance",
+    "low_confidence_links",
     "as_node",
     "build_router",
     "enrich_on_demand",

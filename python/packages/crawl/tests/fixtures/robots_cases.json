@@ -1,0 +1,43 @@
+{
+  "precedence.txt": [
+    {"ua": "TSPBot", "path": "/docs/page", "allow": false},
+    {"ua": "TSPBot", "path": "/docs/public/a", "allow": true},
+    {"ua": "TSPBot", "path": "/docs/public/internal/x", "allow": false},
+    {"ua": "TSPBot", "path": "/tie", "allow": true},
+    {"ua": "TSPBot", "path": "/other", "allow": true}
+  ],
+  "wildcards.txt": [
+    {"ua": "TSPBot", "path": "/a/b.pdf", "allow": true},
+    {"ua": "TSPBot", "path": "/a/b.pdf?x=1", "allow": true},
+    {"ua": "TSPBot", "path": "/search?q=1&sort=asc", "allow": false},
+    {"ua": "TSPBot", "path": "/search?q=1", "allow": true},
+    {"ua": "TSPBot", "path": "/tmp123/cache", "allow": false},
+    {"ua": "TSPBot", "path": "/privatefoo", "allow": false},
+    {"ua": "TSPBot", "path": "/end", "allow": false},
+    {"ua": "TSPBot", "path": "/end/more", "allow": true}
+  ],
+  "crlf.txt": [
+    {"ua": "TSPBot", "path": "/crlf", "allow": false, "delay": 2.0},
+    {"ua": "TSPBot", "path": "/ok", "allow": true, "sitemaps": ["https://a.test/s.xml"]}
+  ],
+  "bom.txt": [
+    {"ua": "TSPBot", "path": "/bom", "allow": false},
+    {"ua": "TSPBot", "path": "/x", "allow": true}
+  ],
+  "groups.txt": [
+    {"ua": "TSPBot", "path": "/secret", "allow": false, "delay": 4.0},
+    {"ua": "TSPBot", "path": "/open", "allow": true},
+    {"ua": "tspbot/2.1", "path": "/open", "allow": true},
+    {"ua": "OtherBot", "path": "/open", "allow": true, "delay": 4.0},
+    {"ua": "BadBot", "path": "/open", "allow": false},
+    {"ua": "Unknown", "path": "/open", "allow": false, "delay": 10.0}
+  ],
+  "empty_disallow.txt": [
+    {"ua": "TSPBot", "path": "/anything", "allow": true, "delay": null}
+  ],
+  "comments_case.txt": [
+    {"ua": "TSPBot", "path": "/Hidden", "allow": false},
+    {"ua": "TSPBot", "path": "/hidden", "allow": true},
+    {"ua": "TSPBot", "path": "/a%2Fb", "allow": false}
+  ]
+}

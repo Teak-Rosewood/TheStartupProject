@@ -9,7 +9,9 @@ from tsp.jobs import (
     Job,
     JobRegistry,
     Worker,
+    claim_jobs,
     enqueue,
+    finish_job,
     next_run,
     parse_schedule,
     release_key,
@@ -492,3 +494,129 @@ async def test_a_schedule_removed_from_the_code_stops_firing(db):
     await after.sync_schedules()
     assert await after.enqueue_due_cron() == 0
     assert await w.enqueue_due_cron() == 1  # a worker that still has it goes on running it
+
+
+def utc(*a):
+    return datetime(*a, tzinfo=UTC)
+
+
+def test_cron_expressions():
+    t = utc(2026, 12, 25, 18, 0)  # a Friday
+    assert next_run("cron */15 * * * *", t) == utc(2026, 12, 25, 18, 15)
+    assert next_run("cron 30 2 * * mon-fri", t) == utc(2026, 12, 28, 2, 30)  # skips the weekend
+    assert next_run("cron 0 9 1 * *", t) == utc(2027, 1, 1, 9, 0)
+    assert next_run("cron 0 0 29 2 *", t) == utc(2028, 2, 29, 0, 0)  # the next leap day
+    assert next_run("cron 0 9 * jan,mar *", t) == utc(2027, 1, 1, 9, 0)
+    # a day-of-month and a weekday together: either matches (Vixie cron)
+    assert next_run("cron 0 8 13 * fri", utc(2026, 12, 25, 18, 0)) == utc(2027, 1, 1, 8, 0)
+    assert next_run("cron 0 8 * * 7", t) == utc(2026, 12, 27, 8, 0)  # 7 is Sunday too
+    assert parse_schedule("CRON  0 9  * * *") == "cron 0 9 * * *"
+    for bad in (
+        "cron 1 2 3",
+        "cron 61 * * * *",
+        "cron * * 31 2 *",
+        "cron */0 * * * *",
+        "cron a * * * *",
+    ):
+        with pytest.raises(ValueError):
+            next_run(bad, t)
+
+
+def test_schedules_in_a_time_zone_follow_the_wall_clock():
+    t = utc(2026, 12, 25, 18, 0)
+    assert parse_schedule("daily 09:00 @Asia/Kolkata") == "daily 09:00 @Asia/Kolkata"
+    assert next_run("daily 09:00 @Asia/Kolkata", t) == utc(2026, 12, 26, 3, 30)
+    # New York: 09:00 is 14:00 UTC in winter and 13:00 UTC in summer
+    assert next_run("cron 0 9 * * * @America/New_York", utc(2026, 3, 1, 0, 0)) == utc(
+        2026, 3, 1, 14, 0
+    )
+    assert next_run("cron 0 9 * * * @America/New_York", utc(2026, 4, 1, 0, 0)) == utc(
+        2026, 4, 1, 13, 0
+    )
+    # 02:30 does not exist on 2026-03-08 in New York: that day is skipped
+    assert next_run("daily 02:30 @America/New_York", utc(2026, 3, 8, 0, 0)) == utc(
+        2026, 3, 9, 6, 30
+    )
+    # 01:30 happens twice on 2026-11-01: it runs once
+    first = next_run("daily 01:30 @America/New_York", utc(2026, 11, 1, 0, 0))
+    assert first == utc(2026, 11, 1, 5, 30)
+    assert next_run("daily 01:30 @America/New_York", first) == utc(2026, 11, 2, 6, 30)
+    for bad in ("daily 09:00 @Nowhere/Land", "every 5m @UTC"):
+        with pytest.raises(ValueError):
+            parse_schedule(bad)
+
+
+async def test_a_missed_run_happens_once_or_is_skipped_by_policy(db):
+    reg = JobRegistry()
+
+    @reg.job("tick")
+    async def tick(ctx, payload):
+        pass
+
+    reg.schedule("late-ok", "every 1h", "tick")  # default: run once when a worker is back
+    reg.schedule("only-on-time", "every 1h", "tick", missed="skip", grace=timedelta(minutes=5))
+    with pytest.raises(ValueError, match="missed"):
+        reg.schedule("x", "every 1h", "tick", missed="catch_up")
+    w = Worker(reg, db)
+    await w.sync_schedules()
+    async with db.session() as s:
+        await s.execute(text("UPDATE cron_jobs SET next_run_at = now() - interval '3 hours'"))
+    assert await w.enqueue_due_cron() == 1  # one run for the three missed hours; the skip one waits
+    async with db.session() as s:
+        rows = {c.name: c for c in (await s.execute(select(CronJob))).scalars()}
+    assert rows["only-on-time"].last_run_at is None
+    assert rows["only-on-time"].next_run_at > datetime.now(UTC) + timedelta(minutes=50)
+    # within the grace period it still runs
+    async with db.session() as s:
+        await s.execute(
+            text(
+                "UPDATE cron_jobs SET next_run_at = now() - interval '1 minute' WHERE name = 'only-on-time'"
+            )
+        )
+    assert await w.enqueue_due_cron() == 1
+
+
+async def test_higher_priority_runs_first_then_oldest(db):
+    async with db.session() as s:
+        a = await enqueue(s, "ok", {"n": "a"})
+        b = await enqueue(s, "ok", {"n": "b"}, priority=10)
+        c = await enqueue(s, "ok", {"n": "c"}, priority=-5)
+        d = await enqueue(s, "ok", {"n": "d"}, priority=10)
+        with pytest.raises(ValueError, match="priority"):
+            await enqueue(s, "ok", {}, priority=101)
+    got = await claim_jobs(db, ["default"], "w", timedelta(minutes=5), 10)
+    assert [j["id"] for j in got] == [b, d, a, c]
+
+
+async def test_a_queue_limit_holds_across_workers_and_frees_up_when_jobs_finish(db):
+    async with db.session() as s:
+        for i in range(5):
+            await enqueue(s, "ok", {"i": i}, queue="slow")
+        for i in range(3):
+            await enqueue(s, "ok", {"i": i}, queue="fast")
+    lease = timedelta(minutes=5)
+    limits = {"slow": 2}
+    first = await claim_jobs(db, ["slow", "fast"], "w1", lease, 3, limits=limits)
+    assert [j["queue"] for j in first] == ["slow", "slow", "fast"]  # slow is capped at 2
+    again = await claim_jobs(db, ["slow", "fast"], "w2", lease, 5, limits=limits)
+    assert [j["queue"] for j in again] == ["fast", "fast"]  # slow still has 2 running
+    await finish_job(db, first[0]["id"], worker_id="w1", attempt=first[0]["attempts"])
+    more = await claim_jobs(db, ["slow"], "w2", lease, 5, limits=limits)
+    assert len(more) == 1  # one finished, so one more may start
+    paused = await claim_jobs(db, ["slow"], "w3", lease, 5, limits={"slow": 0})
+    assert paused == []
+    with pytest.raises(ValueError, match="negative"):
+        Worker(JobRegistry(), db, queue_limits={"slow": -1})
+
+
+async def test_two_workers_claiming_at_once_do_not_exceed_a_queue_limit(db):
+    async with db.session() as s:
+        for i in range(10):
+            await enqueue(s, "ok", {"i": i}, queue="slow")
+    results = await asyncio.gather(
+        *(
+            claim_jobs(db, ["slow"], f"w{i}", timedelta(minutes=5), 5, limits={"slow": 3})
+            for i in range(4)
+        )
+    )
+    assert sum(len(r) for r in results) == 3

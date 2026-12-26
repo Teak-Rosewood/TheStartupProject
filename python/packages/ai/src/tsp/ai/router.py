@@ -14,6 +14,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from .breaker import CircuitBreakers
 from .providers.base import BaseProvider
 from .ratelimit import RateLimitTracker
 from .scoring import (
@@ -164,13 +165,19 @@ class LLMRouter:
         )
     """
 
-    def __init__(self, strategy: str = "balanced", max_retries: int = 20):
+    def __init__(
+        self,
+        strategy: str = "balanced",
+        max_retries: int = 20,
+        breakers: CircuitBreakers | None = None,
+    ):
         self._lock = threading.RLock()
         self._providers: dict[str, BaseProvider] = {}
         self._models: dict[str, list[ModelCandidate]] = {}  # platform -> models
         self._keys: dict[str, list[KeyEntry]] = {}  # platform -> keys
         self._strategy = strategy
         self._rate_limiter = RateLimitTracker()
+        self.breakers = breakers or CircuitBreakers()
         self._max_retries = max_retries
         self._penalties: dict[int, float] = {}  # model_idx -> penalty
         # platform -> {embedding model id: known dims}. Kept apart from chat models so "auto"
@@ -214,8 +221,11 @@ class LLMRouter:
                 provider = self._providers.get(platform)
                 if provider is None or model not in models:
                     continue
+                if not self.breakers.available(platform):
+                    continue
                 key = self._select_key(platform, model, {}, exclude)
                 if key:
+                    self.breakers.begin(platform)
                     route = RouteResult(provider, model, model, key, platform, score=0.0)
                     return route, models[model]
         return None
@@ -353,6 +363,8 @@ class LLMRouter:
                 continue
             if candidate.benched > 0 and candidate.benched > time.time():
                 continue
+            if not self.breakers.available(candidate.platform):  # provider is down
+                continue
 
             reliability = expected_reliability(candidate.successes, candidate.failures)
             spd = speed_score(candidate.avg_tokens_per_sec, candidate.avg_ttfb_ms)
@@ -364,7 +376,9 @@ class LLMRouter:
             scored.append((score, candidate))
 
         # Sort by score descending
-        scored.sort(reverse=True, key=lambda x: x[0])
+        # A provider waiting for its probe goes first, however low it now scores: otherwise a
+        # recovered provider would never get the one request that proves it is back.
+        scored.sort(reverse=True, key=lambda x: (self.breakers.wants_probe(x[1].platform), x[0]))
 
         # Try to find a usable key for each candidate
         for score, candidate in scored:
@@ -372,6 +386,7 @@ class LLMRouter:
             if key:
                 provider = self._providers.get(candidate.platform)
                 if provider:
+                    self.breakers.begin(candidate.platform)
                     return RouteResult(
                         provider=provider,
                         model_id=candidate.model_id,
@@ -473,6 +488,7 @@ class LLMRouter:
         tokens_per_sec: float,
     ):
         """Record a successful request."""
+        self.breakers.success(platform)
         self._rate_limiter.record_request(platform, model_id, key_id)
         self._rate_limiter.record_tokens(platform, model_id, key_id, tokens)
 
@@ -488,6 +504,7 @@ class LLMRouter:
         self, platform: str, model_id: str, key_id: str, error: Exception | None = None
     ):
         """Record a failed request."""
+        self.breakers.failure(platform, error)
         with self._lock:
             for model in self._models.get(platform, []):
                 if model.model_id == model_id:

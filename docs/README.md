@@ -1,12 +1,21 @@
 # Docs
 
 - [Getting started](getting-started.md) — clone, install, use a module in your own app
+- [Architecture](architecture.md) — which package needs which, generated from the packages' dependencies (`make docs-graph`)
+- [Build your first module](tutorials/first-module.md) — package layout, migration with row-level security, service and test; the page is run by a test
+- [Troubleshooting and FAQ](faq.md) — local-run gotchas and first questions
+- [Which module do I need?](which-module.md) — start from a product need, find the module and an example
 - [Status](status.md) — what is built, what has only met fakes, and what is known to be broken
+- [Recipes](recipes/README.md) — add a payment plan, a language, a source connector, an AI workflow; each is run by a test
+- [Limits and defaults, and a glossary](limits.md) — the numbers each module uses unconfigured (a test keeps them true), and the terms used across the docs
+- [Architecture decisions](adr/README.md) — each decision, its status and date (`make docs-adr`)
+- [Upgrading](upgrading.md) — what to change between releases, generated from the changelog and release notes (`make docs-upgrading`)
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
 - [API reference](api/reference.md) — every route of the sample API with its parameters and answers, generated from its OpenAPI schema
 - Modules
   - [Growth: landing site, waitlist, events](modules/growth.md)
   - [Jobs and notifications](modules/jobs-notify.md) — background work, email, push, SMS, outbound webhooks
+  - [Customer support desk](modules/support.md) — tickets, staff queue, response targets
   - [Payments](modules/payments.md) — Razorpay, Stripe, GST invoices, credits
   - [Accounts and staff console](modules/accounts-admin.md) — users, teams, API keys, admin login
   - [Setting up single sign-on](sso-setup.md) — Okta, Microsoft Entra ID and Google Workspace for a customer organization

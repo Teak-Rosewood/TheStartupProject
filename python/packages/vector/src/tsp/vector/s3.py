@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from .filters import to_s3
 from .store import Hit, VectorItem
 
 _NONFILTERABLE = ["content"]
@@ -101,7 +102,7 @@ class S3VectorStore:
         model: str | None = None,
     ) -> list[Hit]:
         name = self.index_name(org_id, collection_id)
-        conds = [{key: {"$eq": v}} for key, v in (filter or {}).items()]
+        conds = [c] if (c := to_s3(filter)) else []
         if model:
             conds.append({"embed_model": {"$eq": model}})
         kw: dict[str, Any] = {}

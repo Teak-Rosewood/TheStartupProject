@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import EngageConfig
-from .polls import PollError
+from .polls import PollError, Polls
 from .receipts import TooManyPings
 from .service import Engage
 
@@ -24,7 +24,7 @@ class PingBody(BaseModel):
 
 class PollBody(BaseModel):
     item_id: str = Field(min_length=1, max_length=200)
-    kind: str  # scale1d | scale2d
+    kind: str  # scale1d | scale2d | single | multi
     axes: dict[str, Any]
     opens_at: datetime | None = None
     closes_at: datetime | None = None
@@ -32,8 +32,11 @@ class PollBody(BaseModel):
 
 class AnswerBody(BaseModel):
     phase: str
-    x: float
+    x: float | None = None
     y: float | None = None
+    picks: list[int] | None = Field(
+        default=None, description="Option numbers, on single and multiple choice polls"
+    )
 
 
 # -- response models (readers' routes; they name the shapes in the generated API client) ----------
@@ -49,6 +52,7 @@ class PingOut(BaseModel):
 class PollAnswer(BaseModel):
     x: float
     y: float | None = None
+    picks: list[int] | None = None
     at: datetime
 
 
@@ -84,7 +88,9 @@ class MeanShift(BaseModel):
 
 class PollAggregate(BaseModel):
     """Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
-    two). Each part is null while fewer than ``min_k`` people are behind it."""
+    two). On a choice poll ``before`` and ``after`` count the picks of each option, and
+    ``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer
+    than ``min_k`` people are behind it."""
 
     n_before: int
     n_after: int
@@ -92,6 +98,24 @@ class PollAggregate(BaseModel):
     after: list[int] | list[list[int]] | None
     mean_shift: MeanShift | None
     min_k: int
+
+
+class PollSnapshotOut(BaseModel):
+    at: datetime
+    n_before: int
+    n_after: int
+    before: list[int] | list[list[int]] | None
+    after: list[int] | list[list[int]] | None
+    mean_shift: MeanShift | None
+
+
+class PollSeries(BaseModel):
+    """A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer
+    than ``min_k`` people were behind it, exactly as in the live aggregate."""
+
+    poll_id: str
+    min_k: int
+    snapshots: list[PollSnapshotOut]
 
 
 class OnboardingOut(BaseModel):
@@ -123,6 +147,14 @@ class CreatedPoll(BaseModel):
     axes: dict[str, Any]
     opens_at: datetime | None
     closes_at: datetime | None
+    frozen_at: datetime | None = Field(
+        default=None, description="When the poll closed and its result was frozen"
+    )
+
+
+class ScheduleBody(BaseModel):
+    opens_at: datetime | None = None
+    closes_at: datetime | None = None
 
 
 class QueuedSubmission(BaseModel):
@@ -132,6 +164,28 @@ class QueuedSubmission(BaseModel):
     body: str
     reasons: list[Any] = Field(description="Why moderation held it for review")
     scores: dict[str, Any] = Field(description="The moderation scores, by category")
+
+
+class ModeratorRow(BaseModel):
+    sub: str = Field(description="The reviewer's subject id")
+    reviews: int
+    accepted: int
+    rejected: int
+    appeals: int = Field(description="Appeals this person decided")
+    upheld: int = Field(description="Of those, decided for the reader")
+
+
+class ModerationStats(BaseModel):
+    waiting: int = Field(description="Takes held for a person")
+    oldest_waiting_seconds: float | None
+    open_appeals: int
+    decided_reviews: int
+    median_seconds_to_decide: float | None = Field(
+        description="From the take being sent to a person deciding it"
+    )
+    appeals_decided: int
+    overturn_rate: float | None = Field(description="Share of decided appeals that were upheld")
+    moderators: list[ModeratorRow]
 
 
 class AppealedSubmission(BaseModel):
@@ -279,7 +333,7 @@ def build_router(
     ) -> AnswerOut:
         e = engage(s)
         try:
-            paid = await e.respond_to_poll(u.sub, poll_id, body.phase, body.x, body.y)
+            paid = await e.respond_to_poll(u.sub, poll_id, body.phase, body.x, body.y, body.picks)
         except LookupError as ex:
             raise HTTPException(404, str(ex)) from ex
         except PollError as ex:
@@ -367,6 +421,50 @@ def build_staff_router(
             opens_at=poll.opens_at,
             closes_at=poll.closes_at,
         )
+
+    def created(poll: Any) -> CreatedPoll:
+        return CreatedPoll(
+            id=str(poll.id),
+            item_id=poll.item_id,
+            kind=poll.kind,
+            axes=poll.axes,
+            opens_at=poll.opens_at,
+            closes_at=poll.closes_at,
+            frozen_at=poll.frozen_at,
+        )
+
+    @r.put("/polls/{poll_id}/schedule")
+    async def schedule_poll(
+        poll_id: uuid.UUID,
+        body: ScheduleBody,
+        p: Any = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> CreatedPoll:
+        """Set when a poll opens and closes. Once it has opened only the closing time can change."""
+        if "editor" not in p.roles:
+            raise HTTPException(403, "needs the editor role")
+        try:
+            poll = await Engage(s, cfg).polls.reschedule(
+                p.org_id, poll_id, opens_at=body.opens_at, closes_at=body.closes_at
+            )
+        except LookupError as ex:
+            raise HTTPException(404, str(ex)) from ex
+        except PollError as ex:
+            raise HTTPException(422, str(ex)) from ex
+        return created(poll)
+
+    @r.post("/polls/{poll_id}/close")
+    async def close_poll(
+        poll_id: uuid.UUID, p: Any = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> CreatedPoll:
+        """Close a poll now and freeze its result."""
+        if "editor" not in p.roles:
+            raise HTTPException(403, "needs the editor role")
+        try:
+            poll = await Engage(s, cfg).polls.close_now(p.org_id, poll_id)
+        except LookupError as ex:
+            raise HTTPException(404, str(ex)) from ex
+        return created(poll)
 
     return r
 
@@ -494,6 +592,16 @@ def build_submissions_router(
                 for x in await submissions_factory(s).review_queue(p.org_id)
             ]
 
+        @r.get("/staff/moderation-stats")
+        async def moderation_stats(
+            days: int | None = Query(default=None, ge=1, le=3650),
+            p: Principal = Depends(principal),
+            s: AsyncSession = Depends(session),
+        ) -> ModerationStats:
+            staff(p)
+            since = datetime.now(UTC) - timedelta(days=days) if days else None
+            return ModerationStats(**await submissions_factory(s).moderator_stats(p.org_id, since))
+
         @r.get("/staff/appeals")
         async def appeals(
             p: Principal = Depends(principal), s: AsyncSession = Depends(session)
@@ -545,5 +653,34 @@ def build_submissions_router(
                 )
             )
             return SubmissionRef(id=str(sub.id), status=sub.status)
+
+    return r
+
+
+def build_public_router(session: Callable[..., Any], cfg: EngageConfig | None = None) -> APIRouter:
+    """Anonymous chart data under ``/public/engage``: ``GET /polls/{poll_id}/history`` returns the
+    hourly snapshots of one poll (``limit`` newest, default 168 = a week). Only aggregates with at
+    least ``min_k`` people behind them are ever stored with values, so nothing here identifies a
+    reader. A poll id is a random UUID, but treat it as public once its story is."""
+    cfg = cfg or EngageConfig()
+    r = APIRouter(prefix="/public/engage")
+
+    @r.get("/polls/{poll_id}/history")
+    async def history(
+        poll_id: uuid.UUID,
+        response: Response,
+        limit: int = Query(default=168, ge=1, le=1000),
+        s: AsyncSession = Depends(session),
+    ) -> PollSeries:
+        try:
+            rows = await Polls(s, min_k=cfg.min_k, bins=cfg.bins).snapshots(poll_id, limit)
+        except LookupError as ex:
+            raise HTTPException(404, "not found") from ex
+        response.headers["Cache-Control"] = "public, max-age=300"
+        return PollSeries(
+            poll_id=str(poll_id),
+            min_k=cfg.min_k,
+            snapshots=[PollSnapshotOut.model_validate(x, from_attributes=True) for x in rows],
+        )
 
     return r

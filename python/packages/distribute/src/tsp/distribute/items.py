@@ -27,6 +27,7 @@ class Item:
     free: bool = True  # False: behind a paywall
     section: str = "recipes"
     keywords: tuple[str, ...] = ()
+    topics: tuple[str, ...] = ()  # what a reader's digest topics are matched against
     paywall_selector: str = ".paywalled"
     extra: dict[str, str] = field(default_factory=dict)
 

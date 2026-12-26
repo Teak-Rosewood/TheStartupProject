@@ -2,11 +2,14 @@
 
 Keeps a customer's website indexed in [`tsp.vector`](vector.md): safe fetching, robots.txt and rate limits, sitemaps, Markdown extraction, change detection, and optional browser rendering. Plan: [docs/plans/08b-crawl.md](../plans/08b-crawl.md); design and costs: [docs/aws/18-web-ingestion.md](../aws/18-web-ingestion.md). `tsp.sources` builds on the fetchers here.
 
+**What counts as a change.** `content_hash` hashes `stable_text(markdown)`: lines that only say when the page was touched ("Last updated: ..."), a date alone, a view or visitor counter, a copyright line, "All rights reserved" and print stamps are left out, and whitespace is collapsed. A sentence that merely mentions a date stays in. So a new footer year or counter does not re-embed the page, and a changed fee does. The saved text is unchanged; only the hash differs. **Upgrading:** hashes stored by older versions were computed on the full text, so every page looks changed once on its next fetch and is re-embedded one time. Tests: `tests/test_change_detection.py` over `tests/fixtures/changes/`.
+**Duplicate pages.** `identity_key(url, mirrors=None)` gives URLs that serve the same page one key: tracking parameters, fragments, a trailing slash, `index.html` and friends, `www.`, `http` vs `https` and default ports all fold away, while letter case in paths and real query parameters keep URLs apart. `resolve_duplicates(pages, mirrors=None)` groups fetched pages by their same-host `rel=canonical` (a canonical on another host counts only when that host is a declared mirror), by the same address, or last by identical content (pages under 200 characters are never grouped by content), and names the page to keep: https, no query, shortest. It decides nothing by itself; callers drop or redirect the others. Tests: `tests/test_duplicate_pages.py`.
+
 ## Safe fetching (the library part)
 
 - `safe_url(url)` allows only `http` and `https` on ports 80 and 443, refuses credentials in URLs, resolves DNS and rejects any non-public answer (private, loopback, link-local including `169.254.169.254` and `fd00:ec2::254`, multicast, IPv4-mapped and NAT64 forms, legacy decimal/hex/octal IPv4). It returns the IP to connect to; fetchers connect to that pinned address and never resolve again, which stops DNS rebinding.
 - `HttpFetcher` follows redirects by hand so every hop goes through `safe_url`, caps the body size, supports conditional GET (`ETag`, `Last-Modified`), and extracts Markdown with Trafilatura. Custom headers (an API key) are sent only to the first host, never to a redirect target.
-- `RobotsCache` follows RFC 9309 (4xx means allow, 5xx or unreachable means disallow, cached briefly), `parse_sitemap` reads index files and gzip and refuses DTDs and decompression bombs, `DomainLimiter` paces requests per host through `tsp.cache` and backs off on 429/503.
+- `RobotsCache` follows RFC 9309 (4xx means allow, 5xx or unreachable means disallow, cached briefly, a leading byte order mark is skipped). A conformance suite runs it over saved robots files in `tests/fixtures/robots/`: longest match, Allow beating Disallow on a tie, `*` and `$`, user-agent groups and `Crawl-delay`, CRLF, comments and case. Add a case to `tests/fixtures/robots_cases.json` when a site's file surprises us, `parse_sitemap` reads index files and gzip and refuses DTDs and decompression bombs, `DomainLimiter` paces requests per host through `tsp.cache` and backs off on 429/503.
 - `BrowserFetcher` (extra `browser`, Crawl4AI) and `PdfFetcher` (extra `pdf`, Docling) are written but have not been run against the real libraries; their tests use fakes. `BrowserFetcher` checks the start and final URLs, and its renderer sends every request the page makes (scripts, images, fetch and XHR, frames, WebSockets) through a `RequestGuard`, which aborts any whose host and port `safe_url` refuses. Each render also starts a local `EgressProxy` and points Chromium at it (`--proxy-server`, no loopback bypass, QUIC and non-proxied WebRTC UDP off). The proxy answers CONNECT and plain HTTP requests, checks the target with `safe_url` and dials the address it checked, so a name that later resolves to a private address (DNS rebinding) is still refused. Refused targets are listed in `proxy.blocked`. Blocking private ranges on the render worker's network remains good defence in depth.
 
 ## Sources, pages and jobs
@@ -26,11 +29,13 @@ Pages that fail transiently (timeouts, 5xx, 429) retry with the job queue's back
 
 **Row-level security.** `crawl_sources` and `crawl_pages` have a Postgres policy (migration `crawl_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `CrawlService` methods that take an organization scope the session to it; the plan, fetch, render and purge jobs find their source or page by id and scope to its organization; the refresh schedule and account export and erasure look across organizations. The crawl suite runs as an ordinary role. Rollback: downgrading `crawl_0002` drops the policies and touches no data.
 
-**API** (`build_router`, under `/api/orgs/{org_id}/crawl`): `POST/GET /sources`, `GET /sources/{id}/pages?status=`, `POST /sources/{id}/recrawl`, `PATCH /sources/{id}` (`active` or `paused`), `DELETE /sources/{id}`. Members read, admins change. The kill switch is the flag `kill:crawl`. Seeds that resolve to internal addresses are refused with 422. The routes answer with `SourceOut`, `PageOut`, `Queued` and `Deleting`, typed in the generated API client.
+**API** (`build_router`, under `/api/orgs/{org_id}/crawl`): `POST/GET /sources`, `GET /sources/{id}/pages?status=`, `GET /sources/{id}/changes?since=&kind=`, `GET /sources/{id}/summary?since=`, `POST /sources/{id}/recrawl`, `PATCH /sources/{id}` (`active` or `paused`), `DELETE /sources/{id}`. Members read, admins change. The kill switch is the flag `kill:crawl`. Seeds that resolve to internal addresses are refused with 422. The routes answer with `SourceOut`, `PageOut`, `Queued` and `Deleting`, typed in the generated API client.
 
 **Web app.** `/app/orgs/{id}/crawl` (`js/packages/web-app/src/crawl.tsx`) lists the sources and, under each, its pages a hundred at a time with a status filter. Owners and admins add a source, picking an existing `tsp.vector` collection or naming a new one (the page creates it first), and pause, resume, recrawl or delete sources. A 404 on the source list means the API wasn't built with crawling (it mounts these routes only when vector search is configured), and a 503 means `kill:crawl` is on; the page says which.
 
 **Compliance:** the sources a user added are exported with their page URLs and erased (through the purge job) when the user leaves.
+
+**Incremental recrawls.** When a source has a sitemap, a recrawl skips every page the sitemap lists with the same `lastmod` as when the page was last read successfully (counted as `skipped_unchanged` in the source's last plan); pages without a `lastmod`, pages whose `lastmod` moved, and pages found only by following links are fetched again, and the usual ETag / Last-Modified check still saves the download and the re-embedding when nothing changed. Each fetch records what happened to the page: `new`, `changed`, `unchanged` or `gone`, with `changed_at` for the first three of a content change. `GET /sources/{id}/changes` lists the pages that changed (newest first, filtered by `since` and `kind`), and `GET /sources/{id}/summary` gives the counts by change, how many changed since a time, and what the last plan did: `queued`, `skipped_unchanged`, `dropped_from_sitemap` (pages the sitemap used to list and no longer does; they stay indexed until they answer 404 or 410) and `in_sitemap`. Migration `crawl_0003`.
 
 ## Rendering JavaScript pages
 
@@ -81,6 +86,26 @@ answer = await run_with_tools(client, live, "gpt-4o-mini", [{"role": "user", "co
 ```
 
 `run_with_tools` loops until the model answers (at most `max_rounds` tool rounds, then it is asked to answer without tools). Tool calling works the same on Anthropic and OpenAI-compatible providers: the Anthropic adapter translates OpenAI-style tools, `tool_choice`, `tool_calls` and `role: tool` results to and from `tool_use` / `tool_result` blocks.
+
+## Rules for stubborn sites
+
+When the general extractor keeps the wrong part of a site's pages, give that host a rule: `HttpFetcher(rules=SiteRules.from_toml("crawl-rules.toml"))` (or `SiteRules.from_config([...])`).
+
+```toml
+[[rule]]
+host = "news.example.com"            # or "*.example.com" for any subdomain
+content = ["article.story-body", "//div[@id='main-text']"]   # first one that matches wins
+remove = [".related", ".newsletter-box"]                      # cut out of the page first
+title = "h1.headline"
+```
+
+Selectors are XPath (starting with `/`, `./` or `(`) or a small CSS subset: `tag`, `.class`, `#id`, `[attr]`, `[attr=v]`, `^=`, `$=`, `*=`, `~=`, combined (`div.post#main`), with descendants (`main article`) and children (`ul > li`). Anything else is refused when the rules load (`RuleError`), so a typo fails at startup, not on the thousandth page. The chosen nodes go through the same Markdown extractor as every page, so tables and links come out the same; an exact host beats a wildcard. When no rule matches the host, no content selector finds anything, or the rule yields no text, the general extractor runs as before. Rules are checked on saved pages only (`tests/fixtures/portal_story.html`); add a fixture with each new rule.
+## Tables from PDFs
+
+`PdfFetcher` returns `Page.tables`: the pipe tables in the Markdown its converter (Docling) wrote. `Table.records()` gives one dict per row, keyed by the snake_case header (duplicate or empty headers get `_2`, `column_3`...), with numbers read as numbers: Indian and Western thousands separators (`1,05,530`), a leading currency sign, `12.5%`, `(300)` as -300, and `-`, `NA`, `nil` or an empty cell as `None`; other text is kept (`records(convert=False)` keeps everything as text). `markdown_tables(markdown)` and `parse_value(cell)` work on any Markdown, so the same code reads a table out of a converted HTML page. The tables are not stored by the crawler: load them from `Page.tables` in your own pipeline (for example into `tsp.graph` series), where the unit and the source of every number are yours to record. Tables that Docling cannot see (scanned pages, images) are not found; see the OCR path.
+## Scanned PDFs (OCR)
+
+A scanned PDF is page images with no text layer, so the converter returns a few stray characters. `PdfFetcher(http, ocr=engine)` measures the converted text (`text_density`: letters and digits per page, pages counted from the file by `count_pdf_pages`) and, below `min_chars_per_page` (default 200), asks the engine to read the file; the OCR text replaces the converter's only when it has more text per page, and the page's `fetcher` is then `pdf-ocr`. An engine is any object with `async read(pdf_bytes, languages) -> str`; `languages` is the fetcher's `ocr_languages`. The kit ships `FakeOcr` for tests and no real engine (so no OCR dependency or cost): write a small class around `ocrmypdf`, Tesseract or a cloud OCR you already pay for. Without an engine, a scanned PDF is indexed with whatever text it has. Page counting is by the file's page objects or page tree count and is approximate for damaged files.
 
 ## Extraction quality set
 

@@ -4,6 +4,7 @@ rate limited per plan, and billed in credits per request."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -28,12 +29,13 @@ from tsp.ai.models import ChatCompletionChunk, ChatCompletionResponse
 from tsp.ai.server import ChatRequest, create_from_request, error_body, http_status, sse_frame
 from tsp.cache import Cache
 from tsp.db import rescope_org
-from tsp.flags import Flags
+from tsp.flags import FlagContext, Flags
 from tsp.metering import Rates, RateTable, estimate_tokens, price_credits, rates_for, record_usage
 from tsp.payments import InsufficientCredits, Payments
 
 log = logging.getLogger("tsp_api.ai")
 KIND = "ai.chat"
+CACHE_FLAG = "ai_cache"  # flag an organization is switched on with to use the response cache
 EMBED_KIND = "ai.embed"
 RETRIEVE_KIND = "ai.retrieve"
 MAX_EMBED_INPUTS = 256  # per request; larger jobs batch on the client side
@@ -307,6 +309,9 @@ class AiGateway:
     payments: Payments | None = None
     rates: Rates | RateTable = Rates()  # a RateTable charges each model at its own rates
     default_rpm: int = 20  # requests per minute for organizations whose plan sets no `ai_rpm`
+    # Requests per minute for one API key, so one noisy key cannot use the whole organization's
+    # allowance. 0 = no per-key limit; a plan's `ai_key_rpm` feature overrides it.
+    key_rpm: int = 0
     min_balance: int = 1  # credits needed to start a request
     # Return a reason to refuse (and record) a request; None lets it through. Plug in a moderation service here.
     moderate: Callable[[list[dict[str, Any]]], Awaitable[str | None]] | None = None
@@ -316,6 +321,12 @@ class AiGateway:
     # `credit_alert_at` overrides it; 0 turns the low alert off) and once when it empties.
     low_balance_at: int = 0
     on_balance: OnBalance | None = None
+    # Response cache for repeatable requests: non-streaming, ``temperature: 0``, no retrieval. Off for
+    # everyone until the flag ``ai_cache`` is switched on for an organization (flag rules: orgs, plans,
+    # rollout). Answers are kept per organization for ``cache_ttl`` seconds in ``tsp.cache``.
+    cache_ttl: int = 3600
+    # Share of the credits a fresh answer would cost that a cached answer is charged (0 = free).
+    cache_hit_percent: int = 0
 
 
 def _screened(messages: list[dict[str, Any]], extra: dict[str, Any]) -> list[dict[str, Any]]:
@@ -329,8 +340,25 @@ def _screened(messages: list[dict[str, Any]], extra: dict[str, Any]) -> list[dic
     return [*messages, {"role": "system", "content": json.dumps(text, ensure_ascii=False)}]
 
 
-def _err(status: int, kind: str, message: str) -> HTTPException:
-    return HTTPException(status, detail={"type": kind, "message": message})
+def cache_key(
+    org_id: str, model: str | None, messages: list[dict[str, Any]], params: dict[str, Any]
+) -> str:
+    """Key for a repeatable request: the organization (answers are never shared between them), the
+    model asked for, the messages and every other parameter."""
+    raw = json.dumps(
+        {"o": org_id, "m": model, "msgs": messages, "p": params}, sort_keys=True, default=str
+    )
+    return "aicache:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def cacheable(params: dict[str, Any], stream: bool, rag: Any) -> bool:
+    return not stream and rag is None and params.get("temperature") == 0
+
+
+def _err(
+    status: int, kind: str, message: str, headers: dict[str, str] | None = None
+) -> HTTPException:
+    return HTTPException(status, detail={"type": kind, "message": message}, headers=headers)
 
 
 def build_router(gw: AiGateway) -> APIRouter:
@@ -374,9 +402,21 @@ def build_router(gw: AiGateway) -> APIRouter:
                 "you have no credits left; buy a credit pack or upgrade your plan",
             )
         rpm = int((ent.features.get("ai_rpm") if ent else None) or gw.default_rpm)
+        key_rpm = int((ent.features.get("ai_key_rpm") if ent else None) or gw.key_rpm)
         cache: Cache = request.app.state.cache
-        if not await cache.allow(f"ai:{key.org_id}", rpm, 60):
-            raise _err(429, "rate_limited", f"your plan allows {rpm} AI requests per minute")
+        # the key's own limit first: a refused request should not use up the organization's allowance
+        for bucket, limit, who in (
+            (f"ai:key:{key.id}", key_rpm, "this API key may make"),
+            (f"ai:{key.org_id}", rpm, "your plan allows"),
+        ):
+            if limit > 0 and not await cache.allow(bucket, limit, 60):
+                wait = await cache.retry_after(bucket, 60)
+                raise _err(
+                    429,
+                    "rate_limited",
+                    f"{who} {limit} AI requests per minute; try again in {wait} s",
+                    {"Retry-After": str(wait)},
+                )
         if screen_now:
             await screen(request, key, messages, kind)
 
@@ -417,11 +457,15 @@ def build_router(gw: AiGateway) -> APIRouter:
         started: float,
         status: str = "ok",
         kind: str = KIND,
+        charge_percent: int = 100,
+        cached: bool = False,
     ) -> int:
         """Charge and record. Idempotent per request id; never charges more than the balance holds."""
         credits = (
             price_credits(tin, tout, rates_for(gw.rates, model, provider)) if status == "ok" else 0
         )
+        if charge_percent < 100:
+            credits = -(-credits * charge_percent // 100)  # round up: never free by rounding
         rid = request.state.request_id
         charged = 0
         async with request.app.state.db.session() as s:
@@ -454,6 +498,7 @@ def build_router(gw: AiGateway) -> APIRouter:
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 status=status,
                 request_id=rid,
+                **({"cached": True} if cached else {}),
             )
         return charged
 
@@ -496,6 +541,31 @@ def build_router(gw: AiGateway) -> APIRouter:
         # text only: a picture's bytes are not tokens of text
         prompt_text = " ".join(_text_of(m) for m in messages)
         started = time.perf_counter()
+        ckey: str | None = None
+        if cacheable(params, body.stream, rag) and "no-cache" not in request.headers.get(
+            "cache-control", ""
+        ):
+            async with request.app.state.db.session() as s:
+                on = await gw.flags.enabled(s, CACHE_FLAG, FlagContext(org=key.org_id))
+            if on:
+                ckey = cache_key(key.org_id, body.model, messages, params)
+                hit = await request.app.state.cache.get_json(ckey)
+                if hit is not None:
+                    charged = await settle(
+                        request,
+                        key,
+                        model=hit["model"],
+                        provider=hit["provider"],
+                        tin=hit["tin"],
+                        tout=hit["tout"],
+                        started=started,
+                        charge_percent=gw.cache_hit_percent,
+                        cached=True,
+                    )
+                    return JSONResponse(
+                        hit["answer"],
+                        headers={"x-credits-charged": str(charged), "x-cache": "hit"},
+                    )
         try:
             try:
                 call = create_from_request(
@@ -534,7 +604,21 @@ def build_router(gw: AiGateway) -> APIRouter:
                 answer = resp.model_dump(exclude_none=True)
                 if sources is not None:
                     answer["sources"] = sources
-                return JSONResponse(answer, headers={"x-credits-charged": str(charged)})
+                headers = {"x-credits-charged": str(charged)}
+                if ckey is not None:
+                    headers["x-cache"] = "miss"
+                    await request.app.state.cache.set_json(
+                        ckey,
+                        {
+                            "answer": answer,
+                            "model": routed.split("/", 1)[-1] or body.model,
+                            "provider": routed.split("/", 1)[0] or None,
+                            "tin": tin,
+                            "tout": tout,
+                        },
+                        ttl=gw.cache_ttl,
+                    )
+                return JSONResponse(answer, headers=headers)
 
             stream = cast("AsyncGenerator[ChatCompletionChunk]", call)
             first = (

@@ -15,6 +15,7 @@ Last updated 2026-12-23. "Planned" items are scheduled in the order listed in th
 | Payments for India (Razorpay), GST invoices, credits ledger, Stripe, marketplace splits | built and tested against recorded payloads; needs a gateway test-mode run | `tsp.payments`, [docs](../modules/payments.md) |
 | Background jobs, email, push, SMS, in-app | built and tested; needs SES setup and a live send | `tsp.jobs`, `tsp.notify`, [docs](../modules/jobs-notify.md) |
 | Landing page, SEO, waitlist, events, attribution, referrals, metrics | built and verified, with Lighthouse checks in CI; needs your copy and a real OG image | `js/packages/landing`, `tsp.growth`, [docs](../modules/growth.md) |
+| Customer support desk: tickets, internal notes, assignment, response targets | built and tested; not mounted in the sample API | `tsp.support`, [docs](../modules/support.md) |
 | Feature flags, kill switches, file uploads, AI gateway with usage metering | built and tested; needs live check, and a running ClamAV daemon (`ClamdScanner`) if you accept untrusted files | `tsp.flags`, `tsp.storage`, `tsp.metering`, [docs](../modules/product-ops.md) |
 | Web app (sign-in, orgs, billing, settings, API keys) and mobile starter | web app built, tested and bundled; mobile is type-checked and bundled in CI, not yet built as a native app or run on a device | `js/packages/web-app`, `js/packages/mobile` |
 | Embeddings, vector search, RAG, retrieval and grounded chat in the AI gateway | built and tested against a local pgvector; not yet deployed | `tsp.vector`, [docs](../modules/vector.md), [docs/aws/17](../aws/17-vector-search.md) |
@@ -32,4 +33,4 @@ Last updated 2026-12-23. "Planned" items are scheduled in the order listed in th
 - The web app's Hindi text is machine-drafted and not yet reviewed by a Hindi speaker. A status page is yours to set up on a hosted service; set `STATUS_URL` and the site and app link to it ([support and ops](06-support-and-ops.md#status-page-and-uptime)).
 
 ## Not covered at all (decide deliberately)
-Customer-support desk and CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.
+A CRM, accounting software integration beyond CSV export, WhatsApp Business messaging, a data warehouse or BI tool, and accessibility audits beyond the landing template defaults.

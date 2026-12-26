@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tsp.cms import not_embargoed
 from tsp.cms.models import Item as CmsItem
 from tsp.cms.models import Variant as CmsVariant
 from tsp.cms.models import Version
@@ -29,10 +30,11 @@ async def published_items(
     variant is published (what ``CmsService.get_published`` would serve). An item whose ``type`` is in
     ``paywalled_types`` is marked as gated, so its structured data says so."""
     await rescope_org(session, org_id)  # the CMS tables have row-level security
+    now = datetime.now(UTC)  # a story under embargo is not for sitemaps, cards or the newsletter
     q = (
         select(CmsItem, Version)
         .join(Version, Version.id == CmsItem.published_version_id)
-        .where(CmsItem.org_id == org_id, CmsItem.state == "published")
+        .where(CmsItem.org_id == org_id, CmsItem.state == "published", not_embargoed(now))
     )
     if since is not None:
         q = q.where(CmsItem.published_at >= since)
@@ -49,6 +51,7 @@ async def published_items(
             CmsItem.org_id == org_id,
             CmsItem.state == "published",
             CmsVariant.state == "published",
+            not_embargoed(now),
         )
     )
     if since is not None:
@@ -74,6 +77,7 @@ async def published_items(
                 free=item.type not in paywalled_types,
                 section=item.type,
                 keywords=tuple(str(k) for k in item.attrs.get("keywords", ())),
+                topics=tuple(item.topics or ()),
             )
         )
     return out

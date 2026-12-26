@@ -25,8 +25,12 @@ ISS = "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_STAFF"
 CLIENT = "staff-client"
 DOMAIN = "https://tsp-staff.auth.ap-south-1.amazoncognito.com"
 TABLES = (
-    "credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, transfers, refunds, payments, subscriptions, "
-    "payment_customers, plans, billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, data_requests, evidence, audit_log, alembic_version"
+    "credit_ledger, credit_accounts, coupon_redemptions, coupons, invoices, invoice_sequences, "
+    "webhook_events, transfers, refunds, payments, subscriptions, payment_customers, plans, "
+    "billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, "
+    "sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, "
+    "data_requests, evidence, audit_log, flag_exposures, flag_schedules, usage_budgets, "
+    "retention_policies, org_setting_history, org_settings, alembic_version"
 )
 MODULES = [
     "tsp.audit",

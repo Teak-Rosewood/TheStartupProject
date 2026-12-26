@@ -8,7 +8,7 @@ from tsp.db import Database, upgrade
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
 APP_ROLE = "tsp_accounts_app"
 TABLES = (
-    "sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, audit_log,"
+    "org_setting_history, org_settings, sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, audit_log,"
     " alembic_version"
 )
 

@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% from "partials.html" import button, details, note %}
+{% block subject %}Your order {{ order }} has shipped{% endblock %}
+{% block body %}<p>Hi {{ name }}, your order is on its way.</p>{{ details([("Order", order), ("Carrier", carrier)]) }}<ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{{ button(track_url, "Track your parcel") }}{{ note("Delivery times can vary.") }}{% endblock %}

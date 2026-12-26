@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -14,6 +15,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.audit import Actor
 
+from . import feeds
+from .embargo import embargo_of
 from .models import Item, Variant, Version, Window
 from .service import CmsError, CmsService, PublishBlocked, Translator
 from .windows import WindowExists, Windows
@@ -32,6 +35,23 @@ class ItemBody(BaseModel):
     type: str
     slug: str = Field(min_length=1, max_length=200, pattern=r"^[a-z0-9][a-z0-9-]*$")
     primary_lang: str = "en"
+
+
+class TemplateBlockOut(BaseModel):
+    type: str
+    required: bool
+    max: int | None
+    label: str
+    placeholder: dict[str, Any]
+
+
+class TemplateOut(BaseModel):
+    type: str = Field(description="The story type this template is for")
+    blocks: list[TemplateBlockOut]
+
+
+class FromTemplateBody(ItemBody):
+    title: str = Field(default="", max_length=300)
 
 
 class TopicsBody(BaseModel):
@@ -90,6 +110,12 @@ class ReviewBody(BaseModel):
     reason: str = ""
 
 
+class EmbargoBody(BaseModel):
+    until: datetime | None = Field(
+        default=None, description="timezone-aware time to show the story from; empty lifts it"
+    )
+
+
 class ReasonBody(BaseModel):
     reason: str = Field(min_length=1)
 
@@ -105,6 +131,9 @@ class ItemOut(BaseModel):
     current_version_id: str | None
     published_version_id: str | None
     publish_at: datetime | None
+    embargo_until: datetime | None = Field(
+        default=None, description="hidden from readers until then"
+    )
     lifecycle: str
     review_due_at: datetime | None
     frozen_at: datetime | None
@@ -254,6 +283,31 @@ class PublicStoryList(BaseModel):
     stories: list[PublicStorySummary]
 
 
+class PublicSeries(BaseModel):
+    slug: str
+    title: str
+    description: str
+    stories: list[PublicStorySummary] = Field(description="published stories only, in series order")
+
+
+class SeriesBody(BaseModel):
+    slug: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=300)
+    description: str = Field(default="", max_length=2000)
+
+
+class SeriesItemsBody(BaseModel):
+    item_ids: list[uuid.UUID] = Field(max_length=200, description="every story, in order")
+
+
+class SeriesOut(BaseModel):
+    id: str
+    slug: str
+    title: str
+    description: str
+    stories: int
+
+
 class TopicCount(BaseModel):
     topic: str
     count: int
@@ -297,6 +351,7 @@ class ServedStory:
     version_id: str
     lang: str
     reading_seconds: int
+    topic: str = ""  # the story's first topic, for a paywall that meters per topic
 
 
 StoryCheck = Callable[[ServedStory], Awaitable[StoryAccess | None]]
@@ -331,7 +386,7 @@ def _item(i: Item) -> ItemOut:
         id=str(i.id), type=i.type, slug=i.slug, state=i.state, lang=i.primary_lang,
         current_version_id=str(i.current_version_id) if i.current_version_id else None,
         published_version_id=str(i.published_version_id) if i.published_version_id else None,
-        publish_at=i.publish_at, lifecycle=i.lifecycle, review_due_at=i.review_due_at,
+        publish_at=i.publish_at, embargo_until=embargo_of(i), lifecycle=i.lifecycle, review_due_at=i.review_due_at,
         frozen_at=i.frozen_at, frozen_reason=i.frozen_reason, topics=list(i.topics),
     )  # fmt: skip
 
@@ -346,6 +401,20 @@ def _summary(v: Version) -> VersionSummary:
     return VersionSummary(
         id=str(v.id), number=v.number, lang=v.lang, title=v.title, author_kind=v.author_kind
     )
+
+
+def _template(story_type: str, templates: Any) -> TemplateOut:
+    t = templates.get(story_type)
+    return TemplateOut(
+        type=story_type,
+        blocks=[
+            TemplateBlockOut(
+                type=b.type, required=b.required, max=b.max, label=b.name,
+                placeholder=dict(b.placeholder),
+            )
+            for b in (t.blocks if t else ())
+        ],
+    )  # fmt: skip
 
 
 def _version(v: Version) -> VersionOut:
@@ -413,6 +482,30 @@ def build_router(
             )
         )
 
+    @r.post("/items/from-template", status_code=201)
+    async def create_from_template(
+        body: FromTemplateBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionOut:
+        """A new item whose first version already has the type's blocks in place."""
+        need(p, "editor")
+        _, v = await call(
+            service_factory(s).start_from_template(
+                p.org_id, body.type, body.slug, p.sub, title=body.title, lang=body.primary_lang
+            )
+        )
+        return _version(v)
+
+    @r.get("/templates")
+    async def list_templates(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[TemplateOut]:
+        """The story templates: which blocks each type has and which must be filled in to submit."""
+        need(p, "editor")
+        t = service_factory(s).templates
+        return [_template(k, t) for k in t.types()]
+
     def can_read(p: Principal) -> None:
         if not p.roles & {"editor", "reviewer"}:
             raise HTTPException(403, "needs the editor or reviewer role")
@@ -462,6 +555,47 @@ def build_router(
             versions=[_summary(v) for v in vs],
             variants=[_variant(v) for v in variants],
         )
+
+    @r.get("/series")
+    async def list_series(
+        p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> list[SeriesOut]:
+        can_read(p)
+        rows = await call(service_factory(s).list_series(p.org_id))
+        return [
+            SeriesOut(
+                id=str(x.id), slug=x.slug, title=x.title, description=x.description, stories=n
+            )
+            for x, n in rows
+        ]
+
+    @r.post("/series", status_code=201)
+    async def create_series(
+        body: SeriesBody, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
+    ) -> SeriesOut:
+        x = await call(
+            service_factory(s).create_series(
+                p.org_id, body.slug, body.title, need(p, "editor"), body.description
+            )
+        )
+        return SeriesOut(
+            id=str(x.id), slug=x.slug, title=x.title, description=x.description, stories=0
+        )
+
+    @r.put("/series/{series_id}/items")
+    async def set_series_items(
+        series_id: uuid.UUID,
+        body: SeriesItemsBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> SeriesItemsBody:
+        """Set the series' stories and their order. A story can be in one series only."""
+        ids = await call(
+            service_factory(s).set_series_items(
+                p.org_id, series_id, body.item_ids, need(p, "editor")
+            )
+        )
+        return SeriesItemsBody(item_ids=ids)
 
     @r.put("/items/{item_id}/topics")
     async def topics(
@@ -558,6 +692,19 @@ def build_router(
         )
         return VersionRef(id=str(v.id), number=v.number)
 
+    @r.post("/items/{item_id}/versions/{version_id}/restore", status_code=201)
+    async def restore(
+        item_id: uuid.UUID,
+        version_id: uuid.UUID,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> VersionRef:
+        """Copy an older version into a new draft version; nothing is overwritten."""
+        v = await call(
+            service_factory(s).restore_version(p.org_id, item_id, version_id, need(p, "editor"))
+        )
+        return VersionRef(id=str(v.id), number=v.number)
+
     @r.post("/items/{item_id}/submit")
     async def submit(
         item_id: uuid.UUID, p: Principal = Depends(principal), s: AsyncSession = Depends(session)
@@ -605,6 +752,19 @@ def build_router(
                 )
             )
         )
+
+    @r.put("/items/{item_id}/embargo")
+    async def embargo(
+        item_id: uuid.UUID,
+        body: EmbargoBody,
+        p: Principal = Depends(principal),
+        s: AsyncSession = Depends(session),
+    ) -> ItemOut:
+        """Keep a story from readers (lists, pages, feeds) until a time; reviewers only."""
+        item = await call(
+            service_factory(s).set_embargo(p.org_id, item_id, body.until, need(p, "reviewer"))
+        )
+        return _item(item)
 
     @r.post("/items/{item_id}/unschedule")
     async def unschedule(
@@ -763,40 +923,20 @@ def _rss(title: str, link: str, entries: list[dict[str, Any]], base_url: str) ->
     )
 
 
-# Characters XML 1.0 cannot carry, even escaped: one in a title would make a reader reject the feed.
-_NOT_XML = dict.fromkeys(
-    [c for c in range(0x20) if chr(c) not in "\t\n\r"] + [*range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
-)
-
-
-def _stories_rss(title: str, base_url: str, stories: list[tuple[Item, Version]]) -> str:
-    from email.utils import format_datetime
-    from xml.sax.saxutils import escape
-
-    def clean(value: str) -> str:
-        return escape(value.translate(_NOT_XML))
-
-    base = base_url.rstrip("/")
-    items = "".join(
-        f"<item><title>{clean(v.title)}</title><link>{clean(f'{base}/{i.slug}')}</link>"
-        f'<guid isPermaLink="false">{i.id}</guid>'
-        + (f"<pubDate>{format_datetime(i.published_at)}</pubDate>" if i.published_at else "")
-        + "".join(f"<category>{clean(t)}</category>" for t in i.topics)
-        + f"<description>{clean(v.summary)}</description></item>"
-        for i, v in stories
-    )
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<rss version="2.0"><channel><title>{clean(title)}</title><link>{clean(base_url)}</link>'
-        f"<description>{clean(title)}</description>{items}</channel></rss>"
-    )
-
-
 # A year of 1900 to 2199, so that the end of the month is still a date.
 _MONTH = r"^(19|20|21)\d{2}-(0[1-9]|1[0-2])$"
 
 _RSS: dict[int | str, dict[str, Any]] = {
-    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}}
+    200: {"content": {"application/rss+xml": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
+}
+_ATOM: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/atom+xml": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
+}
+_JSON_FEED: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"application/feed+json": {"schema": {"type": "string"}}}},
+    304: {"description": "The reader's copy is current (ETag or Last-Modified matched)"},
 }
 
 
@@ -820,8 +960,10 @@ def build_public_router(
     or narrows them by ``type``, ``topic`` and ``month``; ``GET
     /public/cms/stories/{slug}?lang=`` returns one (its published variant in ``lang`` when there is
     one, else the primary language), and ``.../related`` the stories that share its topics.
-    ``GET /public/cms/stories.rss?topic=`` is the newest 30 as a feed (titles and summaries only,
-    linking to ``base_url/slug``). ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
+    ``GET /public/cms/stories.rss?topic=&lang=&limit=`` is the newest 30 as a feed (titles and summaries only,
+    linking to ``base_url/slug``), and ``stories.atom`` and ``stories.json`` (JSON Feed 1.1) are the same feed in
+    those formats; ``lang`` keeps the stories published in that language, shown in it. Feeds carry ``ETag`` and
+    ``Last-Modified`` and answer 304 to a reader that has the current copy. ``GET /public/cms/topics`` and ``/months`` list what there is to browse; months are those of
     ``timezone`` (an IANA name). Nothing here writes content.
 
     ``access`` is an optional FastAPI dependency that returns a :data:`StoryCheck`: given the story
@@ -906,21 +1048,73 @@ def build_public_router(
             {"stories": [summary(i, v) for i, v in rows], "total": total}
         )
 
+    async def story_feed(
+        request: Request,
+        kind: str,
+        topic: list[str] | None,
+        lang: str | None,
+        limit: int,
+        s: AsyncSession,
+    ) -> Response:
+        cms, org = service_factory(s), org_of(request)
+        if lang:
+            rows = await cms.list_published_in(org, lang, topics=topic or (), limit=limit)
+        else:
+            rows, _ = await cms.list_published(org, topics=topic or (), limit=limit)
+        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
+        if lang:
+            name = f"{name} ({lang})"
+        url = str(request.url).split("?")[0]
+        if topic or lang:
+            url += "?" + urlencode(
+                [("topic", t) for t in topic or ()] + ([("lang", lang)] if lang else [])
+            )
+        if kind == "atom":
+            body, media = feeds.atom(name, base_url, rows, self_url=url, lang=lang), feeds.ATOM_TYPE
+        elif kind == "json":
+            body, media = (
+                feeds.json_feed(name, base_url, rows, self_url=url, lang=lang),
+                feeds.JSON_TYPE,
+            )
+        else:
+            body, media = feeds.rss(name, base_url, rows, lang=lang), feeds.RSS_TYPE
+        return feeds.conditional(request, body, media, feeds.newest(rows))
+
     @r.get("/stories.rss", response_class=Response, responses=_RSS)
     async def stories_rss(
         request: Request,
         topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
         s: AsyncSession = Depends(session),
     ) -> Response:
-        rows, _ = await service_factory(s).list_published(
-            org_of(request), topics=topic or (), limit=30
-        )
-        name = f"{stories_title}: {', '.join(topic)}" if topic else stories_title
-        return Response(
-            _stories_rss(name, base_url, rows),
-            media_type="application/rss+xml",
-            headers={"Cache-Control": "public, max-age=300"},
-        )
+        return await story_feed(request, "rss", topic, lang, limit, s)
+
+    @r.get("/stories.atom", response_class=Response, responses=_ATOM)
+    async def stories_atom(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        return await story_feed(request, "atom", topic, lang, limit, s)
+
+    @r.get("/stories.json", response_class=Response, responses=_JSON_FEED)
+    async def stories_json(
+        request: Request,
+        topic: Annotated[list[str] | None, Query(max_length=20)] = None,
+        lang: Annotated[
+            str | None, Query(max_length=20, description="only stories published in this language")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+        s: AsyncSession = Depends(session),
+    ) -> Response:
+        return await story_feed(request, "json", topic, lang, limit, s)
 
     @r.get("/stories/{slug}")
     async def story(
@@ -936,7 +1130,7 @@ def build_public_router(
             item = await cms.by_slug(org_id, slug)
         except LookupError as e:
             raise HTTPException(404, "not found") from e
-        if item.state != "published" or item.published_version_id is None:
+        if item.state != "published" or item.published_version_id is None or cms.embargoed(item):
             raise HTTPException(404, "not found")
         v = await cms.get_published(org_id, slug, lang) if lang else None
         if v is None:
@@ -956,7 +1150,13 @@ def build_public_router(
         if check is not None:
             decided = await check(
                 ServedStory(
-                    str(item.id), org_id, item.type, str(v.id), v.lang, out["reading_seconds"]
+                    str(item.id),
+                    org_id,
+                    item.type,
+                    str(v.id),
+                    v.lang,
+                    out["reading_seconds"],
+                    item.topics[0] if item.topics else "",
                 )
             )
         if decided is not None and not decided.full:
@@ -966,6 +1166,28 @@ def build_public_router(
             "public, max-age=60" if access is None else "private, no-store"
         )
         return PublicStory.model_validate(out)
+
+    @r.get("/series/{slug}")
+    async def series(
+        slug: str,
+        request: Request,
+        response: Response,
+        s: AsyncSession = Depends(session),
+    ) -> PublicSeries:
+        """A series and its published stories in order; unpublished parts are left out."""
+        try:
+            x, rows = await service_factory(s).published_series(org_of(request), slug)
+        except LookupError as e:
+            raise HTTPException(404, "not found") from e
+        browse_cache(response)
+        return PublicSeries.model_validate(
+            {
+                "slug": x.slug,
+                "title": x.title,
+                "description": x.description,
+                "stories": [summary(i, v) for i, v in rows],
+            }
+        )
 
     @r.get("/stories/{slug}/related")
     async def related(
@@ -980,7 +1202,7 @@ def build_public_router(
             item = await cms.by_slug(org_id, slug)
         except LookupError as e:
             raise HTTPException(404, "not found") from e
-        if item.state != "published" or item.published_version_id is None:
+        if item.state != "published" or item.published_version_id is None or cms.embargoed(item):
             raise HTTPException(404, "not found")
         rows = await cms.related(item, limit=limit)
         browse_cache(response)

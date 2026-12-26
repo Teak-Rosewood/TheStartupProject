@@ -1,6 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 163 routes, 206 schemas.
+TheStartupProject sample API 0.3.0: 200 routes, 244 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -23,9 +23,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (33)
+- [/api/cms](#apicms) (46)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (16)
+- [/api/engage](#apiengage) (21)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -35,11 +35,11 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/kv](#apikv) (2)
 - [/api/leads](#apileads) (3)
 - [/api/legal](#apilegal) (2)
-- [/api/me](#apime) (18)
+- [/api/me](#apime) (20)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (55)
+- [/api/orgs](#apiorgs) (67)
 - [/api/paywall](#apipaywall) (4)
-- [/api/public](#apipublic) (12)
+- [/api/public](#apipublic) (17)
 - [/api/ready](#apiready) (1)
 - [/api/v1](#apiv1) (4)
 - [/api/webhooks](#apiwebhooks) (1)
@@ -59,6 +59,11 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 ## /api/cms
 
+- [GET /api/cms/bulk/export](#get-apicmsbulkexport)
+- [POST /api/cms/bulk/import](#post-apicmsbulkimport)
+- [GET /api/cms/calendar](#get-apicmscalendar)
+- [GET /api/cms/calendar.csv](#get-apicmscalendarcsv)
+- [GET /api/cms/calendar.ics](#get-apicmscalendarics)
 - [GET /api/cms/complaints](#get-apicmscomplaints)
 - [GET /api/cms/complaints/report](#get-apicmscomplaintsreport)
 - [GET /api/cms/complaints/report.csv](#get-apicmscomplaintsreportcsv)
@@ -72,9 +77,12 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/complaints/{complaint_id}/start](#post-apicmscomplaintscomplaint_idstart)
 - [GET /api/cms/items](#get-apicmsitems)
 - [POST /api/cms/items](#post-apicmsitems)
+- [POST /api/cms/items/from-template](#post-apicmsitemsfrom-template)
 - [GET /api/cms/items/{item_id}](#get-apicmsitemsitem_id)
 - [POST /api/cms/items/{item_id}/approve](#post-apicmsitemsitem_idapprove)
+- [PUT /api/cms/items/{item_id}/assignee](#put-apicmsitemsitem_idassignee)
 - [GET /api/cms/items/{item_id}/diff](#get-apicmsitemsitem_iddiff)
+- [PUT /api/cms/items/{item_id}/embargo](#put-apicmsitemsitem_idembargo)
 - [POST /api/cms/items/{item_id}/notes](#post-apicmsitemsitem_idnotes)
 - [POST /api/cms/items/{item_id}/publish](#post-apicmsitemsitem_idpublish)
 - [POST /api/cms/items/{item_id}/request-changes](#post-apicmsitemsitem_idrequest-changes)
@@ -89,9 +97,100 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/items/{item_id}/variants/{lang}/translate](#post-apicmsitemsitem_idvariantslangtranslate)
 - [POST /api/cms/items/{item_id}/versions](#post-apicmsitemsitem_idversions)
 - [GET /api/cms/items/{item_id}/versions/{version_id}](#get-apicmsitemsitem_idversionsversion_id)
+- [POST /api/cms/items/{item_id}/versions/{version_id}/restore](#post-apicmsitemsitem_idversionsversion_idrestore)
+- [GET /api/cms/series](#get-apicmsseries)
+- [POST /api/cms/series](#post-apicmsseries)
+- [PUT /api/cms/series/{series_id}/items](#put-apicmsseriesseries_iditems)
+- [GET /api/cms/templates](#get-apicmstemplates)
 - [GET /api/cms/windows](#get-apicmswindows)
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
+
+### GET /api/cms/bulk/export
+
+**Export**
+
+The organization's stories in the given states. Markdown gives one file per story
+(``<slug>.<lang>.md``); JSON gives a single ``stories.json``.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `format` | query | one of `"markdown"`, `"json"` | no | default `"markdown"` |
+| `state` | query | array of string or null | no |  |
+| `limit` | query | integer | no | at least 1; at most 500; default `500` |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ExportOut](#exportout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/bulk/import
+
+**Import **
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `dry_run` | query | boolean | no | check and report without writing anything; default `true` |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [ImportBody](#importbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ImportOut](#importout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar
+
+**Calendar**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CalendarOut](#calendarout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar.csv
+
+**Calendar Csv**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `text/csv`: string |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar.ics
+
+**Calendar Ics**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `text/calendar`: string |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/complaints
 
@@ -299,6 +398,23 @@ Request body (required): `application/json`: [ItemBody](#itembody)
 | 201 | Successful Response | `application/json`: [ItemOut](#itemout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### POST /api/cms/items/from-template
+
+**Create From Template**
+
+A new item whose first version already has the type's blocks in place.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [FromTemplateBody](#fromtemplatebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [VersionOut](#versionout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/cms/items/{item_id}
 
 **Read**
@@ -327,6 +443,22 @@ Request body (required): `application/json`: [ItemBody](#itembody)
 | 200 | Successful Response | `application/json`: [ItemOut](#itemout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### PUT /api/cms/items/{item_id}/assignee
+
+**Assign**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [AssigneeBody](#assigneebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [AssigneeOut](#assigneeout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/cms/items/{item_id}/diff
 
 **Diff**
@@ -343,6 +475,24 @@ Compare two versions of the item, block by block.
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [VersionDiff](#versiondiff) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/items/{item_id}/embargo
+
+**Embargo**
+
+Keep a story from readers (lists, pages, feeds) until a time; reviewers only.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [EmbargoBody](#embargobody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ItemOut](#itemout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### POST /api/cms/items/{item_id}/notes
@@ -422,7 +572,7 @@ Request body (required): `application/json`: [tsp__cms__api__ReviewBody](#tsp__c
 | `item_id` | path | string (uuid) | yes |  |
 | `x-org-id` | header | string or null | no |  |
 
-Request body (required): `application/json`: [ScheduleBody](#schedulebody)
+Request body (required): `application/json`: [tsp__cms__api__ScheduleBody](#tsp__cms__api__schedulebody)
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -578,6 +728,84 @@ Request body (required): `application/json`: [VersionBody](#versionbody)
 | 200 | Successful Response | `application/json`: [VersionOut](#versionout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### POST /api/cms/items/{item_id}/versions/{version_id}/restore
+
+**Restore**
+
+Copy an older version into a new draft version; nothing is overwritten.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string (uuid) | yes |  |
+| `version_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [VersionRef](#versionref) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/series
+
+**List Series**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [SeriesOut](#seriesout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/series
+
+**Create Series**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [SeriesBody](#seriesbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 201 | Successful Response | `application/json`: [SeriesOut](#seriesout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/cms/series/{series_id}/items
+
+**Set Series Items**
+
+Set the series' stories and their order. A story can be in one series only.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `series_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [SeriesItemsBody](#seriesitemsbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SeriesItemsBody](#seriesitemsbody) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/templates
+
+**List Templates**
+
+The story templates: which blocks each type has and which must be filled in to submit.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [TemplateOut](#templateout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/cms/windows
 
 **List Windows**
@@ -672,9 +900,14 @@ Also the RFC 8058 one-click target mail clients POST to.
 - [GET /api/engage/polls/{poll_id}/aggregate](#get-apiengagepollspoll_idaggregate)
 - [POST /api/engage/polls/{poll_id}/answers](#post-apiengagepollspoll_idanswers)
 - [GET /api/engage/public/items/{item_id}/submissions](#get-apiengagepublicitemsitem_idsubmissions)
+- [GET /api/engage/reactions/{item_id}](#get-apiengagereactionsitem_id)
+- [PUT /api/engage/reactions/{item_id}](#put-apiengagereactionsitem_id)
 - [POST /api/engage/receipts/{item_id}/ping](#post-apiengagereceiptsitem_idping)
 - [GET /api/engage/staff/appeals](#get-apiengagestaffappeals)
+- [GET /api/engage/staff/moderation-stats](#get-apiengagestaffmoderation-stats)
 - [POST /api/engage/staff/polls](#post-apiengagestaffpolls)
+- [POST /api/engage/staff/polls/{poll_id}/close](#post-apiengagestaffpollspoll_idclose)
+- [PUT /api/engage/staff/polls/{poll_id}/schedule](#put-apiengagestaffpollspoll_idschedule)
 - [GET /api/engage/staff/review-queue](#get-apiengagestaffreview-queue)
 - [POST /api/engage/staff/submissions/{submission_id}/appeal](#post-apiengagestaffsubmissionssubmission_idappeal)
 - [POST /api/engage/staff/submissions/{submission_id}/review](#post-apiengagestaffsubmissionssubmission_idreview)
@@ -803,6 +1036,35 @@ Request body (required): `application/json`: [AnswerBody](#answerbody)
 | 200 | Successful Response | `application/json`: [PublicTakes](#publictakes) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/engage/reactions/{item_id}
+
+**Mine**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/engage/reactions/{item_id}
+
+**React**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [ReactionBody](#reactionbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### POST /api/engage/receipts/{item_id}/ping
 
 **Ping**
@@ -831,6 +1093,20 @@ Request body (required): `application/json`: [PingBody](#pingbody)
 | 200 | Successful Response | `application/json`: array of [AppealedSubmission](#appealedsubmission) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/engage/staff/moderation-stats
+
+**Moderation Stats**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `days` | query | integer or null | no | at least 1; at most 3650 |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ModerationStats](#moderationstats) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### POST /api/engage/staff/polls
 
 **Create Poll**
@@ -844,6 +1120,40 @@ Request body (required): `application/json`: [PollBody](#pollbody)
 | Status | Meaning | Body |
 |---|---|---|
 | 201 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/engage/staff/polls/{poll_id}/close
+
+**Close Poll**
+
+Close a poll now and freeze its result.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/engage/staff/polls/{poll_id}/schedule
+
+**Schedule Poll**
+
+Set when a poll opens and closes. Once it has opened only the closing time can change.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [tsp__engage__api__ScheduleBody](#tsp__engage__api__schedulebody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [CreatedPoll](#createdpoll) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/engage/staff/review-queue
@@ -1114,6 +1424,8 @@ Asks first: mail scanners open links, and a scanner must not confirm someone's s
 - [POST /api/me/delete/cancel](#post-apimedeletecancel)
 - [PUT /api/me/devices](#put-apimedevices)
 - [DELETE /api/me/devices/{token}](#delete-apimedevicestoken)
+- [GET /api/me/digest-preferences](#get-apimedigest-preferences)
+- [PUT /api/me/digest-preferences](#put-apimedigest-preferences)
 - [GET /api/me/email-preferences](#get-apimeemail-preferences)
 - [PUT /api/me/email-preferences](#put-apimeemail-preferences)
 - [POST /api/me/export](#post-apimeexport)
@@ -1220,6 +1532,28 @@ Request body (required): `application/json`: [DeviceIn](#devicein)
 | Status | Meaning | Body |
 |---|---|---|
 | 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/me/digest-preferences
+
+**Get Digest Prefs**
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [DigestPrefs](#digestprefs) |
+
+### PUT /api/me/digest-preferences
+
+**Put Digest Prefs**
+
+Replaces the reader's digest topics and send time. It is not consent: that is
+``/me/email-preferences``.
+
+Request body (required): `application/json`: [DigestPrefs](#digestprefs)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [DigestPrefs](#digestprefs) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/me/email-preferences
@@ -1334,6 +1668,8 @@ Request body (required): `application/json`: [NoteIn](#notein)
 
 - [GET /api/orgs](#get-apiorgs)
 - [POST /api/orgs](#post-apiorgs)
+- [PATCH /api/orgs/{org_id}](#patch-apiorgsorg_id)
+- [DELETE /api/orgs/{org_id}](#delete-apiorgsorg_id)
 - [GET /api/orgs/{org_id}/api-keys](#get-apiorgsorg_idapi-keys)
 - [POST /api/orgs/{org_id}/api-keys](#post-apiorgsorg_idapi-keys)
 - [DELETE /api/orgs/{org_id}/api-keys/{key_id}](#delete-apiorgsorg_idapi-keyskey_id)
@@ -1347,8 +1683,10 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/crawl/sources](#post-apiorgsorg_idcrawlsources)
 - [PATCH /api/orgs/{org_id}/crawl/sources/{source_id}](#patch-apiorgsorg_idcrawlsourcessource_id)
 - [DELETE /api/orgs/{org_id}/crawl/sources/{source_id}](#delete-apiorgsorg_idcrawlsourcessource_id)
+- [GET /api/orgs/{org_id}/crawl/sources/{source_id}/changes](#get-apiorgsorg_idcrawlsourcessource_idchanges)
 - [GET /api/orgs/{org_id}/crawl/sources/{source_id}/pages](#get-apiorgsorg_idcrawlsourcessource_idpages)
 - [POST /api/orgs/{org_id}/crawl/sources/{source_id}/recrawl](#post-apiorgsorg_idcrawlsourcessource_idrecrawl)
+- [GET /api/orgs/{org_id}/crawl/sources/{source_id}/summary](#get-apiorgsorg_idcrawlsourcessource_idsummary)
 - [GET /api/orgs/{org_id}/files](#get-apiorgsorg_idfiles)
 - [POST /api/orgs/{org_id}/files](#post-apiorgsorg_idfiles)
 - [DELETE /api/orgs/{org_id}/files/{file_id}](#delete-apiorgsorg_idfilesfile_id)
@@ -1362,6 +1700,9 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [GET /api/orgs/{org_id}/members](#get-apiorgsorg_idmembers)
 - [PATCH /api/orgs/{org_id}/members/{sub}](#patch-apiorgsorg_idmemberssub)
 - [DELETE /api/orgs/{org_id}/members/{sub}](#delete-apiorgsorg_idmemberssub)
+- [POST /api/orgs/{org_id}/members/{sub}/offboard](#post-apiorgsorg_idmemberssuboffboard)
+- [POST /api/orgs/{org_id}/members/{sub}/reactivate](#post-apiorgsorg_idmemberssubreactivate)
+- [POST /api/orgs/{org_id}/members/{sub}/suspend](#post-apiorgsorg_idmemberssubsuspend)
 - [GET /api/orgs/{org_id}/sso](#get-apiorgsorg_idsso)
 - [PUT /api/orgs/{org_id}/sso](#put-apiorgsorg_idsso)
 - [PATCH /api/orgs/{org_id}/sso](#patch-apiorgsorg_idsso)
@@ -1370,7 +1711,12 @@ Request body (required): `application/json`: [NoteIn](#notein)
 - [POST /api/orgs/{org_id}/sso/domains](#post-apiorgsorg_idssodomains)
 - [DELETE /api/orgs/{org_id}/sso/domains/{domain}](#delete-apiorgsorg_idssodomainsdomain)
 - [POST /api/orgs/{org_id}/sso/domains/{domain}/verify](#post-apiorgsorg_idssodomainsdomainverify)
+- [GET /api/orgs/{org_id}/storage/quota](#get-apiorgsorg_idstoragequota)
+- [POST /api/orgs/{org_id}/transfer-ownership](#post-apiorgsorg_idtransfer-ownership)
 - [GET /api/orgs/{org_id}/usage](#get-apiorgsorg_idusage)
+- [GET /api/orgs/{org_id}/usage/budget](#get-apiorgsorg_idusagebudget)
+- [PUT /api/orgs/{org_id}/usage/budget](#put-apiorgsorg_idusagebudget)
+- [GET /api/orgs/{org_id}/usage/statement](#get-apiorgsorg_idusagestatement)
 - [GET /api/orgs/{org_id}/vector/collections](#get-apiorgsorg_idvectorcollections)
 - [POST /api/orgs/{org_id}/vector/collections](#post-apiorgsorg_idvectorcollections)
 - [GET /api/orgs/{org_id}/vector/documents](#get-apiorgsorg_idvectordocuments)
@@ -1405,6 +1751,34 @@ Request body (required): `application/json`: [OrgIn](#orgin)
 | Status | Meaning | Body |
 |---|---|---|
 | 201 | Successful Response | `application/json`: [OrgMembership](#orgmembership) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PATCH /api/orgs/{org_id}
+
+**Rename Org**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [OrgIn](#orgin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [OrgMembership](#orgmembership) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### DELETE /api/orgs/{org_id}
+
+**Delete Org**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/api-keys
@@ -1597,6 +1971,24 @@ Request body (required): `application/json`: [SourcePatch](#sourcepatch)
 | 202 | Successful Response | `application/json`: [Deleting](#deleting) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/orgs/{org_id}/crawl/sources/{source_id}/changes
+
+**Changes**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `source_id` | path | string | yes |  |
+| `since` | query | string (date-time) or null | no |  |
+| `limit` | query | integer | no | default `100` |
+
+Request body (optional): `application/json`: array of string or null
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: array of [PageOut](#pageout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/orgs/{org_id}/crawl/sources/{source_id}/pages
 
 **Pages**
@@ -1626,6 +2018,21 @@ Request body (required): `application/json`: [SourcePatch](#sourcepatch)
 | Status | Meaning | Body |
 |---|---|---|
 | 202 | Successful Response | `application/json`: [Queued](#queued) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/crawl/sources/{source_id}/summary
+
+**Summary**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `source_id` | path | string | yes |  |
+| `since` | query | string (date-time) or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [SourceSummary](#sourcesummary) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/files
@@ -1693,6 +2100,7 @@ Request body (required): `application/json`: [UploadIn](#uploadin)
 |---|---|---|---|---|
 | `org_id` | path | string | yes |  |
 | `file_id` | path | string | yes |  |
+| `ttl` | query | integer or null | no | Seconds the link should last, at most the default; at least 1 |
 
 | Status | Meaning | Body |
 |---|---|---|
@@ -1813,6 +2221,50 @@ Request body (required): `application/json`: [RoleIn](#rolein)
 | 204 | Successful Response | (none) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### POST /api/orgs/{org_id}/members/{sub}/offboard
+
+**Offboard**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [OffboardOut](#offboardout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/members/{sub}/reactivate
+
+**Reactivate**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/members/{sub}/suspend
+
+**Suspend**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `sub` | path | string | yes |  |
+
+Request body (required): `application/json`: [SuspendIn](#suspendin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 204 | Successful Response | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/orgs/{org_id}/sso
 
 **Get Sso**
@@ -1925,6 +2377,34 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | 200 | Successful Response | `application/json`: [SsoDomainOut](#ssodomainout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/orgs/{org_id}/storage/quota
+
+**Quota**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [QuotaReport](#quotareport) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/orgs/{org_id}/transfer-ownership
+
+**Transfer Ownership**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [TransferIn](#transferin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [RoleOut](#roleout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/orgs/{org_id}/usage
 
 **Usage**
@@ -1937,6 +2417,49 @@ Request body (required): `application/json`: [SsoDomainIn](#ssodomainin)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [UsageSummary](#usagesummary) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/budget
+
+**Get Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### PUT /api/orgs/{org_id}/usage/budget
+
+**Put Budget**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+
+Request body (required): `application/json`: [BudgetIn](#budgetin)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [BudgetOut](#budgetout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/orgs/{org_id}/usage/statement
+
+**Usage Statement**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `org_id` | path | string | yes |  |
+| `period` | query | string or null | no | YYYY-MM, UTC; the current month if left out |
+| `format` | query | string | no | matches `^(json\|csv)$`; default `"json"` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [UsageStatement](#usagestatement) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/orgs/{org_id}/vector/collections
@@ -2239,11 +2762,16 @@ Request body (required): `application/json`: [ItemIn](#itemin)
 - [GET /api/public/cms/items/{slug}/corrections](#get-apipubliccmsitemsslugcorrections)
 - [GET /api/public/cms/items/{slug}/corrections.rss](#get-apipubliccmsitemsslugcorrectionsrss)
 - [GET /api/public/cms/months](#get-apipubliccmsmonths)
+- [GET /api/public/cms/series/{slug}](#get-apipubliccmsseriesslug)
 - [GET /api/public/cms/stories](#get-apipubliccmsstories)
+- [GET /api/public/cms/stories.atom](#get-apipubliccmsstoriesatom)
+- [GET /api/public/cms/stories.json](#get-apipubliccmsstoriesjson)
 - [GET /api/public/cms/stories.rss](#get-apipubliccmsstoriesrss)
 - [GET /api/public/cms/stories/{slug}](#get-apipubliccmsstoriesslug)
 - [GET /api/public/cms/stories/{slug}/related](#get-apipubliccmsstoriesslugrelated)
 - [GET /api/public/cms/topics](#get-apipubliccmstopics)
+- [GET /api/public/engage/polls/{poll_id}/history](#get-apipublicengagepollspoll_idhistory)
+- [GET /api/public/engage/reactions/{item_id}](#get-apipublicengagereactionsitem_id)
 - [GET /api/public/sso/route](#get-apipublicssoroute)
 
 ### POST /api/public/cms/complaints
@@ -2272,6 +2800,7 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/rss+xml`: string |
+| 304 | The reader's copy is current (ETag or Last-Modified matched) | (none) |
 
 ### GET /api/public/cms/items/{slug}/corrections
 
@@ -2297,6 +2826,7 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/rss+xml`: string |
+| 304 | The reader's copy is current (ETag or Last-Modified matched) | (none) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/months
@@ -2310,6 +2840,21 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicMonths](#publicmonths) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/series/{slug}
+
+**Series**
+
+A series and its published stories in order; unpublished parts are left out.
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `slug` | path | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PublicSeries](#publicseries) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/stories
@@ -2330,6 +2875,38 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | 200 | Successful Response | `application/json`: [PublicStoryPage](#publicstorypage) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
+### GET /api/public/cms/stories.atom
+
+**Stories Atom**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `topic` | query | array of string or null | no | at most 20 items |
+| `lang` | query | string or null | no | only stories published in this language; at most 20 characters |
+| `limit` | query | integer | no | at least 1; at most 100; default `30` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/atom+xml`: string |
+| 304 | The reader's copy is current (ETag or Last-Modified matched) | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/cms/stories.json
+
+**Stories Json**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `topic` | query | array of string or null | no | at most 20 items |
+| `lang` | query | string or null | no | only stories published in this language; at most 20 characters |
+| `limit` | query | integer | no | at least 1; at most 100; default `30` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/feed+json`: string |
+| 304 | The reader's copy is current (ETag or Last-Modified matched) | (none) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
 ### GET /api/public/cms/stories.rss
 
 **Stories Rss**
@@ -2337,10 +2914,13 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Parameter | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `topic` | query | array of string or null | no | at most 20 items |
+| `lang` | query | string or null | no | only stories published in this language; at most 20 characters |
+| `limit` | query | integer | no | at least 1; at most 100; default `30` |
 
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/rss+xml`: string |
+| 304 | The reader's copy is current (ETag or Last-Modified matched) | (none) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/cms/stories/{slug}
@@ -2378,6 +2958,34 @@ Request body (required): `application/json`: [IntakeBody](#intakebody)
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `application/json`: [PublicTopics](#publictopics) |
+
+### GET /api/public/engage/polls/{poll_id}/history
+
+**History**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `poll_id` | path | string (uuid) | yes |  |
+| `limit` | query | integer | no | at least 1; at most 1000; default `168` |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [PollSeries](#pollseries) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/public/engage/reactions/{item_id}
+
+**Public Counts**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `item_id` | path | string | yes |  |
+| `org_id` | query | string | yes |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ReactionCounts](#reactioncounts) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/public/sso/route
 
@@ -2528,7 +3136,8 @@ Whether this reader may read the item now, and why.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `phase` | string | yes |  |
-| `x` | number | yes |  |
+| `picks` | array of integer or null | no | Option numbers, on single and multiple choice polls |
+| `x` | number or null | no |  |
 | `y` | number or null | no |  |
 
 ### AnswerOut
@@ -2590,6 +3199,18 @@ Whether this reader may read the item now, and why.
 |---|---|---|---|
 | `assignee` | string | yes | at least 1 characters; at most 200 characters |
 
+### AssigneeBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | no | at most 100 characters |
+
+### AssigneeOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | yes |  |
+
 ### AttributionIn
 
 | Field | Type | Required | Notes |
@@ -2611,6 +3232,7 @@ Whether this reader may read the item now, and why.
 | `cancel_at_period_end` | boolean | no | The subscription is set to end at valid_until and not renew; default `false` |
 | `credits` | integer | yes | Prepaid credit balance |
 | `features` | object | yes |  |
+| `grace_ends_at` | string (date-time) or null | no | A renewal failed: access continues until then, then the plan ends |
 | `plan` | string or null | yes |  |
 | `subscription_status` | string or null | yes |  |
 | `valid_until` | string (date-time) or null | yes |  |
@@ -2639,6 +3261,37 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 | `old` | array of object | yes |  |
 | `op` | one of `"replace"`, `"delete"`, `"insert"` | yes |  |
 
+### BudgetIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes | Credits per month, or null to remove it; more than 0.0 |
+
+### BudgetOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `monthly_credits` | integer or null | yes |  |
+
+### CalendarEntryOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `assignee` | string or null | yes |  |
+| `id` | string | yes |  |
+| `kind` | one of `"planned"`, `"published"`, `"created"` | yes |  |
+| `slug` | string | yes |  |
+| `state` | string | yes |  |
+| `title` | string | yes |  |
+| `type` | string | yes |  |
+| `when` | string (date-time) | yes |  |
+
+### CalendarOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `entries` | array of [CalendarEntryOut](#calendarentryout) | yes |  |
+
 ### CancelIn
 
 | Field | Type | Required | Notes |
@@ -2664,6 +3317,7 @@ A run of body blocks that differs: ``replace`` (old blocks became new ones), ``d
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `coupon` | string or null | no | A coupon code; one-time plans and credit packs only |
 | `plan_code` | string | yes |  |
 | `provider` | string or null | no |  |
 
@@ -2835,12 +3489,20 @@ Required when the item is already published: what changed, for readers.
 |---|---|---|---|
 | `corrections` | array of [PublicCorrection](#publiccorrection) | yes |  |
 
+### CountBytes
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `files` | integer | yes |  |
+
 ### CreatedPoll
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `axes` | object | yes |  |
 | `closes_at` | string (date-time) or null | yes |  |
+| `frozen_at` | string (date-time) or null | no | When the poll closed and its result was frozen |
 | `id` | string | yes |  |
 | `item_id` | string | yes |  |
 | `kind` | string | yes |  |
@@ -2904,6 +3566,14 @@ Required when the item is already published: what changed, for readers.
 | `platform` | string | yes | matches `^(android\|ios\|web)$` |
 | `token` | string | yes | at least 10 characters; at most 4096 characters |
 
+### DigestPrefs
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `send_hour` | integer or null | no | Local hour the digest should arrive at; at least 0.0; at most 23.0 |
+| `topics` | array of string | no | Digest topics the reader wants; empty means everything; at most 10 items |
+| `tz` | string or null | no | IANA zone of send_hour; at most 64 characters |
+
 ### DocumentAccepted
 
 | Field | Type | Required | Notes |
@@ -2953,6 +3623,12 @@ Required when the item is already published: what changed, for readers.
 | `email` | string or null | yes | The account's verified email, if it has one |
 | `lang` | string or null | no | Language chosen for marketing mail |
 | `marketing` | boolean | yes |  |
+
+### EmbargoBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `until` | string (date-time) or null | no | timezone-aware time to show the story from; empty lifts it |
 
 ### EmbeddingData
 
@@ -3063,6 +3739,21 @@ The reader's private history with one publisher (polls cover every publisher).
 |---|---|---|---|
 | `stored` | integer | yes |  |
 
+### ExportFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `content` | string | yes |  |
+| `path` | string | yes |  |
+
+### ExportOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `count` | integer | yes |  |
+| `files` | array of [ExportFile](#exportfile) | yes |  |
+| `format` | one of `"markdown"`, `"json"` | yes |  |
+
 ### FeedbackIn
 
 | Field | Type | Required | Notes |
@@ -3097,6 +3788,15 @@ The reader's private history with one publisher (polls cover every publisher).
 | `filename` | string | yes |  |
 | `id` | string | yes |  |
 | `size` | integer | yes |  |
+
+### FromTemplateBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `primary_lang` | string | no | default `"en"` |
+| `slug` | string | yes | at least 1 characters; at most 200 characters; matches `^[a-z0-9][a-z0-9-]*$` |
+| `title` | string | no | at most 300 characters; default `""` |
+| `type` | string | yes |  |
 
 ### FunctionCall
 
@@ -3174,6 +3874,40 @@ Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``re
 |---|---|---|---|
 | `anonymous_id` | string | yes |  |
 
+### ImportBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `files` | array of [ImportFile](#importfile) | yes | one Markdown file per story, or JSON files each holding items; at least 1 items; at most 500 items |
+| `format` | one of `"markdown"`, `"json"` | yes |  |
+
+### ImportFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `content` | string | yes | at most 2000000 characters |
+| `path` | string | no | a name for messages, e.g. the file name; at most 300 characters; default `""` |
+
+### ImportOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `created` | integer | yes |  |
+| `dry_run` | boolean | yes |  |
+| `errors` | integer | yes |  |
+| `ok` | boolean | yes |  |
+| `rows` | array of [ImportRow](#importrow) | yes |  |
+| `unchanged` | integer | yes |  |
+| `updated` | integer | yes |  |
+
+### ImportRow
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | one of `"create"`, `"update"`, `"unchanged"`, `"error"` | yes |  |
+| `message` | string | yes |  |
+| `slug` | string | yes |  |
+
 ### IntakeBody
 
 | Field | Type | Required | Notes |
@@ -3233,6 +3967,7 @@ Body of ``POST /v1/chat/completions`` on the gateway: the OpenAI shape plus ``re
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |
@@ -3263,6 +3998,7 @@ An item as the editor API returns it.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |
@@ -3290,6 +4026,7 @@ A row of the items list: the item plus its current version's title and when it w
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `current_version_id` | string or null | yes |  |
+| `embargo_until` | string (date-time) or null | no | hidden from readers until then |
 | `frozen_at` | string (date-time) or null | yes |  |
 | `frozen_reason` | string or null | yes |  |
 | `id` | string | yes |  |
@@ -3362,6 +4099,14 @@ A row of the items list: the item plus its current version's title and when it w
 |---|---|---|---|
 | `language` | string | yes |  |
 
+### LargestFile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `filename` | string | yes |  |
+| `id` | string | yes |  |
+| `size` | integer | yes |  |
+
 ### LeadStatus
 
 | Field | Type | Required | Notes |
@@ -3432,6 +4177,7 @@ A row of the items list: the item plus its current version's title and when it w
 | `name` | string or null | yes |  |
 | `role` | string | yes | owner, admin or member |
 | `sub` | string | yes |  |
+| `suspended` | boolean | no | Locked out until reactivated; default `false` |
 
 ### ModelEntry
 
@@ -3462,6 +4208,30 @@ Answer of ``GET /v1/models``, in the OpenAI shape.
 | `requests` | integer | yes |  |
 | `tokens_in` | integer | no | default `0` |
 | `tokens_out` | integer | no | default `0` |
+
+### ModerationStats
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `appeals_decided` | integer | yes |  |
+| `decided_reviews` | integer | yes |  |
+| `median_seconds_to_decide` | number or null | yes | From the take being sent to a person deciding it |
+| `moderators` | array of [ModeratorRow](#moderatorrow) | yes |  |
+| `oldest_waiting_seconds` | number or null | yes |  |
+| `open_appeals` | integer | yes |  |
+| `overturn_rate` | number or null | yes | Share of decided appeals that were upheld |
+| `waiting` | integer | yes | Takes held for a person |
+
+### ModeratorRow
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `accepted` | integer | yes |  |
+| `appeals` | integer | yes | Appeals this person decided |
+| `rejected` | integer | yes |  |
+| `reviews` | integer | yes |  |
+| `sub` | string | yes | The reviewer's subject id |
+| `upheld` | integer | yes | Of those, decided for the reader |
 
 ### MonthCount
 
@@ -3534,6 +4304,12 @@ One of the reader's own takes, with any publisher, and where moderation stands.
 | `items` | array of [NotificationOut](#notificationout) | yes |  |
 | `unread` | integer | yes | Unread notifications in all, not only on this page |
 
+### OffboardOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keys_revoked` | integer | yes |  |
+
 ### OnboardingOut
 
 | Field | Type | Required | Notes |
@@ -3577,6 +4353,8 @@ One of the reader's own takes, with any publisher, and where moderation stands.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `change` | string or null | no | new, changed, unchanged or gone |
+| `changed_at` | string (date-time) or null | no |  |
 | `depth` | integer | yes |  |
 | `document_id` | string or null | yes | The vector document made from the page, if any |
 | `error` | string or null | yes |  |
@@ -3633,7 +4411,9 @@ An invite that has not been accepted, revoked or expired. The token is never lis
 ### PollAggregate
 
 Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
-two). Each part is null while fewer than ``min_k`` people are behind it.
+two). On a choice poll ``before`` and ``after`` count the picks of each option, and
+``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer
+than ``min_k`` people are behind it.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3649,6 +4429,7 @@ two). Each part is null while fewer than ``min_k`` people are behind it.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `at` | string (date-time) | yes |  |
+| `picks` | array of integer or null | no |  |
 | `x` | number | yes |  |
 | `y` | number or null | no |  |
 
@@ -3693,6 +4474,28 @@ One poll the reader answered, with any publisher.
 | `mine` | [PollAnswers](#pollanswers) | yes |  |
 | `opens_at` | string (date-time) or null | yes |  |
 | `shift` | array or null | yes | (dx, dy) from before to after, once both are answered; dy is null on one axis; at least 2 items; at most 2 items |
+
+### PollSeries
+
+A poll's aggregate hour by hour, oldest first, for a chart. Each part is null while fewer
+than ``min_k`` people were behind it, exactly as in the live aggregate.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `min_k` | integer | yes |  |
+| `poll_id` | string | yes |  |
+| `snapshots` | array of [PollSnapshotOut](#pollsnapshotout) | yes |  |
+
+### PollSnapshotOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `after` | array of integer or array of array of integer or null | yes |  |
+| `at` | string (date-time) | yes |  |
+| `before` | array of integer or array of array of integer or null | yes |  |
+| `mean_shift` | [MeanShift](#meanshift) or null | yes |  |
+| `n_after` | integer | yes |  |
+| `n_before` | integer | yes |  |
 
 ### PrefsIn
 
@@ -3743,6 +4546,15 @@ One entry of the public corrections and updates log. Never carries the internal 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `months` | array of [MonthCount](#monthcount) | yes | newest first |
+
+### PublicSeries
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | yes |  |
+| `slug` | string | yes |  |
+| `stories` | array of [PublicStorySummary](#publicstorysummary) | yes | published stories only, in series order |
+| `title` | string | yes |  |
 
 ### PublicStory
 
@@ -3838,6 +4650,33 @@ A published story in a list, in its primary language.
 | `scores` | object | yes | The moderation scores, by category |
 | `side` | string | yes |  |
 
+### QuotaReport
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `by_type` | array of [TypeUse](#typeuse) | yes |  |
+| `free_bytes` | integer | yes |  |
+| `largest` | array of [LargestFile](#largestfile) | yes | The biggest ready files, so an owner can free space |
+| `pending` | [CountBytes](#countbytes) | yes |  |
+| `percent_used` | number | yes |  |
+| `quota_bytes` | integer | yes |  |
+| `ready` | [CountBytes](#countbytes) | yes |  |
+| `used_bytes` | integer | yes |  |
+
+### ReactionBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes | at least 1 characters; at most 40 characters |
+| `org_id` | string | yes |  |
+
+### ReactionCounts
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `counts` | object of integer | yes | Every configured kind, with how many readers chose it |
+| `mine` | string or null | no | The signed-in reader's own reaction |
+
 ### ReadIn
 
 | Field | Type | Required | Notes |
@@ -3928,15 +4767,6 @@ Answer of ``POST /v1/retrieve``: the best chunks first.
 | `role` | string | yes |  |
 | `sub` | string | yes |  |
 
-### ScheduleBody
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `at` | string (date-time) | yes |  |
-| `internal_note` | string | no | default `""` |
-| `kind` | string or null | no |  |
-| `public_note` | string or null | no |  |
-
 ### SearchHit
 
 | Field | Type | Required | Notes |
@@ -3968,6 +4798,30 @@ Answer of ``POST /v1/retrieve``: the best chunks first.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `secret` | string | yes | New signing secret; the old one also signs for 24 hours |
+
+### SeriesBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | no | at most 2000 characters; default `""` |
+| `slug` | string | yes | at least 1 characters; at most 100 characters |
+| `title` | string | yes | at least 1 characters; at most 300 characters |
+
+### SeriesItemsBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `item_ids` | array of string (uuid) | yes | every story, in order; at most 200 items |
+
+### SeriesOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `description` | string | yes |  |
+| `id` | string | yes |  |
+| `slug` | string | yes |  |
+| `stories` | integer | yes |  |
+| `title` | string | yes |  |
 
 ### Source
 
@@ -4019,6 +4873,15 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `status` | string | yes |  |
+
+### SourceSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `by_change` | object of integer | yes |  |
+| `changed_since` | integer or null | yes |  |
+| `last_plan` | object or null | yes |  |
+| `pages` | integer | yes |  |
 
 ### SsoConnectionIn
 
@@ -4077,6 +4940,18 @@ A retrieved passage the model was given; its ``index`` is the number the model c
 | `url` | string | yes |  |
 | `version` | string | yes |  |
 
+### StatementLine
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `kind` | string | yes |  |
+| `model` | string | yes |  |
+| `requests` | integer | yes |  |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
+
 ### StoryAccess
 
 Whether this reader gets the whole story, as the app's access check decided (a paywall).
@@ -4116,6 +4991,29 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 | `org_id` | string | yes |  |
 | `side` | string | yes | at least 1 characters; at most 40 characters |
 
+### SuspendIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reason` | string | no | at most 300 characters; default `""` |
+
+### TemplateBlockOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `label` | string | yes |  |
+| `max` | integer or null | yes |  |
+| `placeholder` | object | yes |  |
+| `required` | boolean | yes |  |
+| `type` | string | yes |  |
+
+### TemplateOut
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `blocks` | array of [TemplateBlockOut](#templateblockout) | yes |  |
+| `type` | string | yes | The story type this template is for |
+
 ### TextBody
 
 | Field | Type | Required | Notes |
@@ -4142,6 +5040,13 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 |---|---|---|---|
 | `topics` | array of string | yes | at most 50 items |
 
+### TransferIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `confirm` | string | yes | the organization's slug |
+| `to` | string | yes | sub of the member who becomes owner |
+
 ### TranslatedOut
 
 A machine-translated draft: the variant, its new version and any glossary terms missed.
@@ -4151,6 +5056,14 @@ A machine-translated draft: the variant, its new version and any glossary terms 
 | `missing_terms` | array of string | yes |  |
 | `variant` | [VariantOut](#variantout) | yes |  |
 | `version_id` | string | yes |  |
+
+### TypeUse
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bytes` | integer | yes |  |
+| `content_type` | string | yes |  |
+| `files` | integer | yes |  |
 
 ### UnlockOut
 
@@ -4195,6 +5108,23 @@ cache fields say how many of them were written to or read from the provider's pr
 | `completion_tokens` | integer | no | default `0` |
 | `prompt_tokens` | integer | no | default `0` |
 | `total_tokens` | integer | no | default `0` |
+
+### UsageStatement
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `budget_credits` | integer or null | yes |  |
+| `credits` | integer | yes |  |
+| `errors` | integer | yes |  |
+| `from` | string | yes |  |
+| `lines` | array of [StatementLine](#statementline) | yes |  |
+| `org_id` | string | yes |  |
+| `percent_of_budget` | number or null | yes |  |
+| `period` | string | yes |  |
+| `requests` | integer | yes |  |
+| `to` | string | yes | The first day after the month |
+| `tokens_in` | integer | yes |  |
+| `tokens_out` | integer | yes |  |
 
 ### UsageSummary
 
@@ -4336,12 +5266,28 @@ item needs each attestation in ``require_check`` recorded in ``attrs["attested"]
 | `decision` | one of `"living"`, `"frozen"` | yes |  |
 | `reason` | string | no | default `""` |
 
+### tsp__cms__api__ScheduleBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `at` | string (date-time) | yes |  |
+| `internal_note` | string | no | default `""` |
+| `kind` | string or null | no |  |
+| `public_note` | string or null | no |  |
+
 ### tsp__engage__api__ReviewBody
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `accept` | boolean | yes |  |
 | `note` | string | no | at most 1000 characters; default `""` |
+
+### tsp__engage__api__ScheduleBody
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `closes_at` | string (date-time) or null | no |  |
+| `opens_at` | string (date-time) or null | no |  |
 
 ### tsp__payments__api__ProfileIn
 

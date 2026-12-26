@@ -33,3 +33,15 @@ class UsageRecord(Base):
         Index("ix_usage_records_org_ts", "org_id", "ts"),
         Index("ix_usage_records_kind_ts", "kind", "ts"),
     )
+
+
+class UsageBudget(Base):
+    """An organization's monthly budget in credits and the last alert sent for the month."""
+
+    __tablename__ = "usage_budgets"
+
+    org_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    monthly_credits: Mapped[int] = mapped_column(BigInteger)
+    alerted_period: Mapped[str | None] = mapped_column(Text)  # YYYY-MM of the last alert
+    alerted_level: Mapped[int] = mapped_column(Integer, server_default="0")  # 0, 80 or 100
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

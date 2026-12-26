@@ -24,9 +24,12 @@ from tsp.cms import (
     ServedStory,
     StoryAccess,
     StoryCheck,
+    Templates,
     Translator,
     WindowRules,
     default_registry,
+    load_templates,
+    story_hook,
 )
 from tsp.cms.models import Complaint, Item
 from tsp.engage import Receipts
@@ -55,6 +58,8 @@ class CmsSettings:
     lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
     timezone: str = "UTC"  # the months of the public archive
     complaints: ComplaintsConfig = field(default_factory=ComplaintsConfig)
+    translation_memory: bool = False  # reuse approved segment translations across stories
+    templates: Templates = field(default_factory=Templates)  # story templates by type
 
 
 def _levels(spec: str) -> tuple[Level, ...]:
@@ -69,6 +74,16 @@ def _levels(spec: str) -> tuple[Level, ...]:
 def _with_appeals(categories: tuple[str, ...]) -> tuple[str, ...]:
     """Rejected takes are appealed as complaints of this category (see tsp.engage)."""
     return categories if "moderation_appeal" in categories else (*categories, "moderation_appeal")
+
+
+def _templates(path: str | None) -> Templates:
+    """``CMS_TEMPLATES_FILE``: a JSON file of story templates (see ``tsp.cms.load_templates``)."""
+    if not path:
+        return Templates()
+    import json
+
+    with open(path, encoding="utf-8") as f:
+        return load_templates(json.load(f))
 
 
 def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
@@ -97,6 +112,8 @@ def cms_settings(env: Mapping[str, str] | None = None) -> CmsSettings:
         lifecycle=lifecycle,
         timezone=e.get("CMS_TIMEZONE") or "UTC",
         complaints=complaints,
+        translation_memory=e.get("CMS_TRANSLATION_MEMORY", "0") == "1",
+        templates=_templates(e.get("CMS_TEMPLATES_FILE")),
     )
 
 
@@ -107,7 +124,7 @@ class Cms:
     ``send`` that ``tsp.notify.push_to_user`` returns) they are also pushed to the devices of the
     accounts with those addresses; a failed push is logged and never stops the email or the
     complaint. With ``webhooks`` (``tsp.notify.Webhooks``) publishing and unpublishing send
-    ``story.published`` and ``story.unpublished`` to the organization's endpoints."""
+    ``story.published``, ``story.updated`` and ``story.unpublished`` to the organization's endpoints."""
 
     def __init__(
         self, settings: CmsSettings, notifier: Notifier, push: Any = None, webhooks: Any = None
@@ -176,19 +193,12 @@ class Cms:
     async def on_change(
         self, session: AsyncSession, item: Item, event: str, info: dict[str, Any]
     ) -> None:
-        """``story.published`` or ``story.unpublished`` to the organization's webhooks. The
-        unpublish reason is internal and is not sent."""
+        """``story.published``, ``story.updated`` or ``story.unpublished`` to the organization's
+        webhooks (``tsp.cms.webhooks``). The unpublish reason is internal and is not sent."""
         if self.webhooks is None:
             return
-        data: dict[str, Any] = {"item_id": str(item.id), "slug": item.slug, "type": item.type}
-        if event == "published":
-            data |= {
-                "lang": item.primary_lang,
-                "version": info.get("version"),
-                "published_at": item.published_at.isoformat() if item.published_at else None,
-                "correction": info.get("correction"),
-            }
-        await self.webhooks.emit(session, item.org_id, f"story.{event}", data)
+        base = os.environ.get("SITE_URL", "http://localhost:8000")
+        await story_hook(self.webhooks.emit, base_url=base)(session, item, event, info)
 
     def service(self, session: AsyncSession) -> CmsService:
         return CmsService(
@@ -197,6 +207,8 @@ class Cms:
             lifecycle=self.settings.lifecycle,
             notify_review_due=self.notify_review_due,
             on_change=self.on_change,
+            translation_memory=self.settings.translation_memory,
+            templates=self.settings.templates,
         )
 
     def desk(self, session: AsyncSession) -> ComplaintsDesk:
@@ -260,7 +272,7 @@ def story_access(
     ) -> StoryCheck:
         async def check(story: ServedStory) -> StoryAccess:
             visitor = visitor_from_request(request, uid)
-            item = PaywallItem(str(story.item_id), story.org_id, story.type)
+            item = PaywallItem(str(story.item_id), story.org_id, story.type, story.topic)
             d = await pw.check(s, visitor, item)
             await pw.record_read(s, visitor, item, d)
             started = False

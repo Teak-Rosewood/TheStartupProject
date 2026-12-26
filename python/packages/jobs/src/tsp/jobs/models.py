@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Index, Integer, Text, func
+from sqlalchemy import BigInteger, DateTime, Index, Integer, SmallInteger, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from tsp.db import Base
@@ -23,6 +23,9 @@ class Job(Base):
     status: Mapped[str] = mapped_column(
         Text, server_default="queued"
     )  # queued | running | done | dead
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, server_default="0"
+    )  # higher runs first among due jobs
     run_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     max_attempts: Mapped[int] = mapped_column(Integer, server_default="5")

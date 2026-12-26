@@ -6,7 +6,7 @@ import logging
 import os
 import random
 import socket
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -35,10 +35,14 @@ async def claim_jobs(
     lease: timedelta,
     limit: int,
     names: Sequence[str] | None = None,
+    limits: Mapping[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Lease up to ``limit`` due jobs from ``queues`` (``FOR UPDATE SKIP LOCKED``). A job whose
     lease ran out is claimed again, unless that was its last attempt: then it is marked dead. With
     ``names``, only jobs of those names are claimed and the rest stay queued for another worker.
+    Due jobs go by priority (highest first), then age. ``limits`` caps how many jobs of a queue may
+    be running at once across all workers; queues are served in the order given, so list the
+    important one first.
     Callers must end each job with ``finish_job`` or ``fail_job``."""
     only = "" if names is None else "AND name = ANY(:names) "
     named = {} if names is None else {"names": list(names)}
@@ -58,24 +62,60 @@ async def claim_jobs(
         )
         for row in given_up:
             log.warning("job %s (%s): its worker stopped on the last attempt", row.id, row.name)
-        rows = await s.execute(
-            text(
-                "UPDATE jobs SET status = 'running', locked_at = now(), locked_by = :w, attempts = attempts + 1 "
-                f"WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) {only}"
-                "AND ((status = 'queued' AND run_at <= now()) "
-                "OR (status = 'running' AND locked_at < now() - make_interval(secs => :lease))) "
-                "ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT :n) "
-                "RETURNING id, name, queue, payload, attempts, max_attempts, trace_context"
-            ),
-            {
-                "w": worker_id,
-                "lease": lease.total_seconds(),
-                "n": limit,
-                "queues": list(queues),
-                **named,
-            },
-        )
-        return [dict(r._mapping) for r in rows]
+        claimed: list[dict[str, Any]] = []
+        if not limits:
+            groups: list[tuple[list[str], int]] = [(list(queues), limit)]
+        else:
+            groups = []
+            left = limit
+            for q in queues:
+                if left <= 0:
+                    break
+                take = left
+                if q in limits:
+                    # Two workers claiming from one queue must not both see room that is not there.
+                    await s.execute(
+                        text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"tsp.jobs.q:{q}"}
+                    )
+                    busy = (
+                        await s.execute(
+                            text(
+                                "SELECT count(*) FROM jobs WHERE queue = :q AND status = 'running' "
+                                "AND locked_at >= now() - make_interval(secs => :lease)"
+                            ),
+                            {"q": q, "lease": lease.total_seconds()},
+                        )
+                    ).scalar_one()
+                    take = min(left, max(limits[q] - int(busy), 0))
+                if take > 0:
+                    groups.append(([q], take))
+                    left -= take
+        for qs, n in groups:
+            rows = await s.execute(
+                text(
+                    "UPDATE jobs SET status = 'running', locked_at = now(), locked_by = :w, attempts = attempts + 1 "
+                    f"WHERE id IN (SELECT id FROM jobs WHERE queue = ANY(:queues) {only}"
+                    "AND ((status = 'queued' AND run_at <= now()) "
+                    "OR (status = 'running' AND locked_at < now() - make_interval(secs => :lease))) "
+                    "ORDER BY priority DESC, run_at FOR UPDATE SKIP LOCKED LIMIT :n) "
+                    "RETURNING id, name, queue, payload, attempts, max_attempts, trace_context, priority, run_at"
+                ),
+                {
+                    "w": worker_id,
+                    "lease": lease.total_seconds(),
+                    "n": n,
+                    "queues": qs,
+                    **named,
+                },
+            )
+            # RETURNING has no order of its own: hand them back in the order they were chosen
+            claimed.extend(
+                sorted(
+                    (dict(r._mapping) for r in rows),
+                    key=lambda j: (-j["priority"], j["run_at"], j["id"]),
+                )
+            )
+        return claimed
 
 
 def _owned(worker_id: str | None, attempt: int | None) -> tuple[str, dict[str, Any]]:
@@ -182,6 +222,7 @@ class Worker:
         lease: timedelta = timedelta(minutes=10),
         worker_id: str | None = None,
         queues: Sequence[str] = ("default",),
+        queue_limits: Mapping[str, int] | None = None,
     ):
         self.registry = registry
         self.db = database
@@ -189,6 +230,9 @@ class Worker:
         self.poll = poll_interval
         self.lease = lease
         self.queues = list(queues)
+        self.queue_limits = dict(queue_limits or {})
+        if any(n < 0 for n in self.queue_limits.values()):
+            raise ValueError("a queue limit cannot be negative (0 pauses the queue)")
         self.id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
         self._sessions = async_sessionmaker(database.engine, expire_on_commit=False)
 
@@ -239,6 +283,10 @@ class Worker:
                 .all()
             )
             for c in due:
+                grace = self.registry.grace.get(c.name)
+                if grace is not None and now - c.next_run_at > grace:
+                    c.last_run_at, c.next_run_at = c.last_run_at, next_run(c.schedule, now)
+                    continue  # missed while no worker ran, and this one is only worth running on time
                 if await enqueue(
                     s,
                     c.job_name,
@@ -274,7 +322,13 @@ class Worker:
     async def _claim(self, limit: int) -> list[dict[str, Any]]:
         # Only jobs this worker can run, so workers with other registries can share the database.
         return await claim_jobs(
-            self.db, self.queues, self.id, self.lease, limit, names=list(self.registry.handlers)
+            self.db,
+            self.queues,
+            self.id,
+            self.lease,
+            limit,
+            names=list(self.registry.handlers),
+            limits=self.queue_limits,
         )
 
     async def _run(self, job: dict[str, Any]) -> None:

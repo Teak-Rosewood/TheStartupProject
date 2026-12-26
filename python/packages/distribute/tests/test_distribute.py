@@ -19,6 +19,7 @@ from tsp.distribute import (
     card_key,
     generate_image,
     get_or_render,
+    hreflang,
     jsonld_article,
     meta_html,
     news_sitemap,
@@ -26,6 +27,8 @@ from tsp.distribute import (
     robots_txt,
     sitemap,
     sitemap_index,
+    sitemap_name,
+    sitemap_pages,
     social_copy,
     social_meta,
     unlabelled_ai_images,
@@ -359,3 +362,174 @@ async def test_public_routes():
         before = set(store.objs)
         assert (await c.get("/distribute/card/r1/zz")).status_code == 404
         assert set(store.objs) == before
+
+
+# -- news structured data and sitemap, hardened --------------------------------------------------
+
+
+def test_the_script_tag_cannot_be_closed_early_by_a_headline():
+    from tsp.distribute import jsonld_script
+
+    evil = dataclasses.replace(
+        PANCAKES,
+        variants={"en": Variant(title="Hi </script><script>alert(1)</script> & \u2028 more")},
+    )
+    tag = jsonld_script(jsonld_article(evil, "en", BASE, publisher="Food Co"))
+    inner = tag.removeprefix('<script type="application/ld+json">').removesuffix("</script>")
+    assert "<" not in inner and ">" not in inner and "&" not in inner and "\u2028" not in inner
+    data = json.loads(inner)  # still the same data after the escapes
+    assert data["headline"].startswith("Hi </script><script>alert(1)")
+    assert tag.count("</script>") == 1
+
+
+def test_jsonld_names_the_section_and_the_page():
+    data = jsonld_article(PANCAKES, "en", BASE, publisher="Food Co")
+    assert data["articleSection"] == PANCAKES.section and data["url"] == f"{BASE}/en/pancakes"
+    jsonschema.validate(data, SCHEMA)
+
+
+def test_a_title_with_a_character_xml_cannot_hold_does_not_break_the_news_sitemap():
+    odd = dataclasses.replace(
+        PANCAKES, variants={"en": Variant(title="Salt\x0b &\ud800 pepper", summary="")}
+    )
+    root = ET.fromstring(news_sitemap([odd], BASE, ["en"], "Food\x00 Co", now=NOW))
+    assert root.find("s:url/n:news/n:title", NS).text == "Salt & pepper"
+    assert root.find("s:url/n:news/n:publication/n:name", NS).text == "Food Co"
+
+
+def test_the_news_sitemap_can_be_limited_to_news_sections():
+    mixed = [PANCAKES, dataclasses.replace(PANCAKES, id="g", slug="guide", section="guides")]
+    all_ = ET.fromstring(news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW))
+    only = ET.fromstring(
+        news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW, sections={PANCAKES.section})
+    )
+    assert len(all_.findall("s:url", NS)) == 2 and len(only.findall("s:url", NS)) == 1
+    nothing = ET.fromstring(news_sitemap(mixed, BASE, ["en"], "Food Co", now=NOW, sections=set()))
+    assert nothing.findall("s:url", NS) == []
+
+
+async def test_the_jsonld_route_serves_one_languages_structured_data():
+    import httpx
+    from fastapi import FastAPI
+    from tsp.distribute import build_router
+
+    async def items():
+        return [PANCAKES, PANEER]
+
+    app = FastAPI()
+    app.include_router(
+        build_router(
+            items,
+            base_url=BASE,
+            languages=["en", "hi"],
+            publication="Food Co",
+            catalog=CAT,
+            publisher_logo="https://x/logo.png",
+        )
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        r = await c.get("/distribute/jsonld/r1/hi")
+        assert r.status_code == 200
+        jsonschema.validate(r.json(), SCHEMA)
+        assert r.json()["inLanguage"] == "hi" and r.json()["publisher"]["logo"]["url"].endswith(
+            "png"
+        )
+        assert (await c.get("/distribute/jsonld/r1/zz")).status_code == 404  # not a site language
+        assert (await c.get("/distribute/jsonld/nope/en")).status_code == 404
+
+
+def test_hreflang_codes_are_written_the_way_search_engines_read_them():
+    assert [hreflang(c) for c in ("en", "EN", "pt_br", "PT-br", "zh-hant", "zh_Hant_TW", "sr-latn-rs")] == [
+        "en", "en", "pt-BR", "pt-BR", "zh-Hant", "zh-Hant-TW", "sr-Latn-RS",
+    ]  # fmt: skip
+
+
+def test_every_entry_can_name_the_default_version_for_everyone_else():
+    root = ET.fromstring(sitemap([PANCAKES], BASE, ["en", "hi"], "hi", default_lang="en"))
+    alts = {a.get("hreflang"): a.get("href") for a in root.find("s:url", NS).findall("x:link", NS)}
+    assert alts == {
+        "en": f"{BASE}/en/pancakes",
+        "hi": f"{BASE}/hi/pancakes",
+        "x-default": f"{BASE}/en/pancakes",
+    }
+    # an item without the default language has no x-default, and one without it asked is as before
+    only_hi = dataclasses.replace(PANCAKES, variants={"hi": PANCAKES.variants["hi"]})
+    root = ET.fromstring(sitemap([only_hi], BASE, ["en", "hi"], default_lang="en"))
+    assert [a.get("hreflang") for a in root.find("s:url", NS).findall("x:link", NS)] == ["hi"]
+    plain = ET.fromstring(sitemap([PANCAKES], BASE, ["en", "hi"], "hi"))
+    assert "x-default" not in {
+        a.get("hreflang") for a in plain.find("s:url", NS).findall("x:link", NS)
+    }
+
+
+def test_regional_languages_get_the_form_hreflang_expects():
+    from tsp.distribute import Item, Variant
+
+    item = Item(
+        id="1", slug="a", published_at=NOW,
+        variants={"pt_br": Variant("Olá"), "en": Variant("Hello")},
+    )  # fmt: skip
+    root = ET.fromstring(sitemap([item], BASE, ["en", "pt_br"], "en"))
+    got = {a.get("hreflang"): a.get("href") for a in root.find("s:url", NS).findall("x:link", NS)}
+    assert got == {
+        "en": f"{BASE}/en/a",
+        "pt-BR": f"{BASE}/pt_br/a",
+    }  # the code changes, the address does not
+
+
+def test_a_long_sitemap_is_split_into_pages_listed_in_the_index():
+    items = [dataclasses.replace(PANCAKES, id=f"{n:03}", slug=f"s{n}") for n in range(5)]
+    pages = sitemap_pages(items, ["en", "hi", "fr"], page_size=2)
+    assert pages == {
+        "en": 3,
+        "hi": 3,
+        "fr": 1,
+    }  # a language with nothing still has its one (empty) file
+    seen = []
+    for n in (1, 2, 3):
+        root = ET.fromstring(sitemap(items, BASE, ["en", "hi"], "en", page=n, page_size=2))
+        seen += [u.find("s:loc", NS).text for u in root.findall("s:url", NS)]
+    assert seen == [f"{BASE}/en/s{n}" for n in range(5)]  # every URL exactly once, in order
+    assert not ET.fromstring(sitemap(items, BASE, ["en", "hi"], "en", page=4, page_size=2)).findall(
+        "s:url", NS
+    )
+    with pytest.raises(ValueError):
+        sitemap(items, BASE, ["en"], "en", page=0, page_size=2)
+    assert [sitemap_name("hi", n) for n in (1, 2)] == ["sitemap-hi.xml", "sitemap-hi-2.xml"]
+    idx = ET.fromstring(sitemap_index(BASE, ["en", "hi"], pages={"en": 3}))
+    assert [e.find("s:loc", NS).text for e in idx.findall("s:sitemap", NS)] == [
+        f"{BASE}/sitemap-en.xml", f"{BASE}/sitemap-en-2.xml", f"{BASE}/sitemap-en-3.xml",
+        f"{BASE}/sitemap-hi.xml", f"{BASE}/sitemap-news.xml",
+    ]  # fmt: skip
+
+
+async def test_public_sitemap_pages_and_x_default():
+    import httpx
+    from fastapi import FastAPI
+    from tsp.distribute import build_router
+
+    items = [dataclasses.replace(PANCAKES, id=f"{n:03}", slug=f"s{n}") for n in range(3)]
+
+    async def found():
+        return items
+
+    app = FastAPI()
+    app.include_router(
+        build_router(
+            found, base_url=BASE, languages=["en", "hi"], publication="Food Co", catalog=CAT,
+            default_lang="en", sitemap_page_size=2,
+        )
+    )  # fmt: skip
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        idx = (await c.get("/sitemap.xml")).text
+        assert "/sitemap-en-2.xml" in idx and "/sitemap-hi-2.xml" in idx and "-3.xml" not in idx
+        first = (await c.get("/sitemap-en.xml")).text
+        second = (await c.get("/sitemap-en-2.xml")).text
+        assert first.count("<loc>") == 2 + 0 and f"{BASE}/en/s2" in second and "x-default" in first
+        for missing in (
+            "/sitemap-en-3.xml",
+            "/sitemap-en-1.xml",
+            "/sitemap-fr-2.xml",
+            "/sitemap-en-x.xml",
+        ):
+            assert (await c.get(missing)).status_code == 404, missing

@@ -54,6 +54,44 @@ async def test_resolve_matches_aliases_in_two_languages(g):
     assert other.id not in {c.entity.id for c in hi}
 
 
+async def test_resolve_matches_hindi_and_latin_spellings_of_a_name(g):
+    modi = await g.upsert_entity(ORG, "person", "Narendra Modi", aliases=[("नरेंद्र मोदी", "hi")])
+    gandhi = await g.upsert_entity(ORG, "person", "राहुल गांधी", lang="hi")
+    assert (await g.resolve(ORG, "Narendr Modi"))[0].entity.id == modi.id  # Latin spelling of it
+    assert (await g.resolve(ORG, "narendra modi"))[0].how == "exact"
+    assert (await g.resolve(ORG, "Rahul Gandhi"))[0].entity.id == gandhi.id
+    assert (await g.resolve(ORG, "नरेन्द्र मोदी"))[0].entity.id == modi.id  # spelling variant
+    assert (await g.resolve(ORG, "Narender Modi"))[0].entity.id == modi.id  # trigram, Latin only
+    assert await g.resolve(ORG, "सोनिया") == []
+
+
+async def test_alias_csv_round_trips_and_import_is_repeatable(g):
+    data = (
+        "kind,name,alias,lang\n"
+        "person,Narendra Modi,नरेंद्र मोदी,hi\n"
+        'person,Narendra Modi,"Modi, N.",en\n'
+        "place,Delhi,Dilli,hi\n"
+    )
+    assert await g.import_aliases(ORG, data) == {"rows": 3, "entities": 2}
+    assert await g.import_aliases(ORG, data) == {"rows": 3, "entities": 0}
+    assert (await g.resolve(ORG, "modi n"))[0].entity.name == "Narendra Modi"
+    out = await g.export_aliases(ORG)
+    assert (
+        "person,Narendra Modi,नरेंद्र मोदी,hi" in out and 'person,Narendra Modi,"Modi, N.",en' in out
+    )
+    assert "und-Latn" not in out and "narendr modi" not in out
+    assert "Dilli" not in await g.export_aliases(ORG, kind="person")
+    assert await g.import_aliases(OTHER_ORG, out) == {"rows": out.count("\n") - 1, "entities": 2}
+    assert await g.export_aliases(OTHER_ORG) == out
+
+
+async def test_alias_csv_import_rejects_bad_files(g):
+    with pytest.raises(ValueError, match="columns"):
+        await g.import_aliases(ORG, "name,alias\nA,B\n")
+    with pytest.raises(ValueError, match="line 2"):
+        await g.import_aliases(ORG, "kind,name,alias\nperson,,x\n")
+
+
 async def test_resolve_falls_back_to_trigram_and_respects_kind_and_org(g):
     prod = await g.upsert_entity(ORG, "product", "Widget Pro Max")
     await g.upsert_entity(ORG, "company", "Widget Pro Max Ltd")
@@ -189,6 +227,35 @@ async def test_paths_between_different_node_kinds(g):
     assert [k for k, _ in path.nodes] == ["entity", "claim", "document"]
 
 
+async def test_chain_follows_citations_one_way_with_depth_and_cycle_guard(g):
+    a, b, c, d = [await g.add_document(ORG, title=n) for n in "ABCD"]
+    await g.link(ORG, a, "cites", b)
+    await g.link(ORG, b, "amends", c)
+    await g.link(ORG, c, "cites", d)
+    await g.link(ORG, d, "cites", a)  # a cycle
+    await g.link(ORG, a, "mentions", d)  # not a citation relation
+    out = await g.chain(ORG, a)
+    assert [(e.rel, e.depth, e.dst[1]) for e in out] == [
+        ("cites", 1, b.id),
+        ("amends", 2, c.id),
+        ("cites", 3, d.id),
+    ]
+    assert [e.depth for e in await g.chain(ORG, a, max_depth=2)] == [1, 2]
+    back = await g.chain(ORG, c, direction="in")
+    assert [(e.src[1], e.depth) for e in back] == [(b.id, 1), (a.id, 2), (d.id, 3)]
+    assert [e.rel for e in await g.chain(ORG, a, rels=["mentions"])] == ["mentions"]
+    assert await g.chain(OTHER_ORG, a) == []
+    with pytest.raises(ValueError):
+        await g.chain(ORG, a, direction="sideways")
+
+
+async def test_chain_respects_validity_dates(g):
+    a, b = [await g.add_document(ORG, title=n) for n in "AB"]
+    await g.link(ORG, a, "cites", b, valid_from=D(2020, 1, 1), valid_to=D(2022, 1, 1))
+    assert len(await g.chain(ORG, a, at=D(2021, 1, 1))) == 1
+    assert await g.chain(ORG, a, at=D(2022, 1, 1)) == []
+
+
 # -- claims and stances ----------------------------------------------------------------------------
 
 
@@ -316,3 +383,132 @@ async def test_resolve_ranks_the_asked_language_first(g):
     await g.upsert_entity(ORG, "paper", "Daily One", aliases=[("Samachar", "en")])
     hindi = await g.upsert_entity(ORG, "paper", "Daily Two", aliases=[("Samachar", "hi")])
     assert (await g.resolve(ORG, "Samachar", lang="hi"))[0].entity.id == hindi.id
+
+
+# -- export --------------------------------------------------------------------------------------
+
+
+async def test_export_jsonld_and_graphml_with_caps(g):
+    from xml.etree import ElementTree
+
+    from tsp.graph import export_subgraph, to_graphml, to_jsonld
+
+    a = await chain(g)
+    odd = await g.upsert_entity(ORG, "org", "R&D <Labs>")
+    await g.link(ORG, a[0], "partner_of", odd, valid_from=D(2020, 1, 1))
+    sub = await export_subgraph(g, ORG, a[0], depth=2)
+    assert not sub.truncated
+    ids = {n.id for n in sub.nodes}
+    assert str(odd.id) in ids and str(a[2].id) in ids and str(a[4].id) not in ids
+    assert all(str(e.src[1]) in ids and str(e.dst[1]) in ids for e in sub.edges)
+
+    import json
+
+    doc = json.loads(to_jsonld(sub))
+    graph = {n["@id"]: n for n in doc["@graph"]}
+    root = graph[f"urn:tsp:entity:{a[0].id}"]
+    assert any(x["validFrom"] == "2020-01-01" for x in root["partner_of"] if "validFrom" in x)
+
+    xml = ElementTree.fromstring(to_graphml(sub))  # escaped, so it parses
+    labels = {
+        d.text
+        for d in xml.iter("{http://graphml.graphdrawing.org/xmlns}data")
+        if d.get("key") == "label"
+    }
+    assert "R&D <Labs>" in labels
+
+    small = await export_subgraph(g, ORG, a[0], depth=2, max_nodes=2)
+    assert small.truncated and len(small.nodes) <= 2
+    nodes = {n.id for n in small.nodes}
+    assert all(str(e.src[1]) in nodes and str(e.dst[1]) in nodes for e in small.edges)
+    capped = await export_subgraph(g, ORG, a[0], depth=2, max_edges=1)
+    assert capped.truncated and len(capped.edges) == 1
+
+
+# -- duplicate candidates ------------------------------------------------------------------------
+
+
+async def test_duplicate_candidates_rank_pairs_and_skip_namesakes(g):
+    from tsp.graph import duplicate_candidates
+    from tsp.graph.duplicates import to_csv
+
+    a1 = await g.upsert_entity(ORG, "org", "Acme Corporation")
+    a2 = await g.upsert_entity(ORG, "org", "Acme Corporations")  # a typo: a similar name
+    b1 = await g.upsert_entity(ORG, "org", "Globex", external_ids={"lei": "L1"})
+    b2 = await g.upsert_entity(ORG, "org", "Globex Intl", external_ids={"lei": "L2"})  # other id
+    c1 = await g.upsert_entity(ORG, "org", "Initech", external_ids={"gst": "G9"})
+    c2 = Entity(org_id=ORG, kind="org", name="Initech Software", external_ids={"gst": "G9"})
+    g.s.add(c2)  # upsert would have matched the id, so a loaded duplicate is added directly
+    await g.s.flush()
+    await g.add_aliases(ORG, c2.id, ["Initech Software"])
+    p = await g.upsert_entity(ORG, "person", "Acme Corporation")  # same name, other kind
+    other = await OTHER_ORG_ENTITY(g)
+
+    found = await duplicate_candidates(g, ORG)
+    pairs = {frozenset((c.a.id, c.b.id)): c for c in found}
+    assert frozenset((a1.id, a2.id)) in pairs
+    assert pairs[frozenset((a1.id, a2.id))].reason == "similar names"
+    assert pairs[frozenset((c1.id, c2.id))].reason == "external id"
+    assert pairs[frozenset((c1.id, c2.id))].score == 1.0
+    assert frozenset((b1.id, b2.id)) not in pairs  # different lei: namesakes
+    assert all(p.id not in (c.a.id, c.b.id) for c in found)  # kinds are never mixed
+    assert all(other.id not in (c.a.id, c.b.id) for c in found)  # nor organizations
+    assert [c.score for c in found] == sorted((c.score for c in found), reverse=True)
+
+    only_person = await duplicate_candidates(g, ORG, "person")
+    assert only_person == []
+    strict = await duplicate_candidates(g, ORG, min_score=0.99)
+    assert frozenset((a1.id, a2.id)) not in {frozenset((c.a.id, c.b.id)) for c in strict}
+    assert len(await duplicate_candidates(g, ORG, limit=1)) == 1
+
+    rows = to_csv(found).splitlines()
+    assert rows[0] == "kind,score,reason,a_id,a_name,b_id,b_name" and len(rows) == len(found) + 1
+    with pytest.raises(ValueError):
+        await duplicate_candidates(g, ORG, min_score=0.1)
+
+
+async def OTHER_ORG_ENTITY(g):
+    return await g.upsert_entity(OTHER_ORG, "org", "Acme Corporations")
+
+
+# -- link provenance -----------------------------------------------------------------------------
+
+
+async def test_link_provenance_is_stored_read_and_queried_by_confidence(g):
+    from tsp.graph import Provenance, low_confidence_links
+    from tsp.graph.provenance import read
+
+    a, b, c = await make(g, "org", "A", "B", "C")
+    doc = await g.add_document(ORG, title="Act")
+    sure = await g.link(ORG, a, "cites", b, provenance=Provenance(doc.id, "ner 1.4", 0.95))
+    unsure = await g.link(ORG, a, "amends", c, provenance=Provenance(doc.id, "ner 1.4", 0.4))
+    plain = await g.link(ORG, b, "cites", c, attrs={"note": "kept"})
+
+    p = read(unsure.attrs)
+    assert (p.source_document_id, p.extractor, p.confidence) == (doc.id, "ner 1.4", 0.4)
+    assert read(plain.attrs) is None and plain.attrs == {"note": "kept"}
+
+    low = await low_confidence_links(g, ORG, 0.6)
+    assert [e.id for e in low] == [unsure.id]
+    assert [e.id for e in await low_confidence_links(g, ORG, 0.99)] == [unsure.id, sure.id]
+    both = await low_confidence_links(g, ORG, 0.6, include_unrated=True)
+    assert [e.id for e in both] == [unsure.id, plain.id]
+    assert await low_confidence_links(g, ORG, 0.6, rel="cites") == []
+    assert await low_confidence_links(g, OTHER_ORG, 0.99) == []
+    assert read((await g.neighbours(ORG, a, rels=["amends"]))[0].attrs).confidence == 0.4
+
+
+async def test_provenance_is_validated_and_can_be_required(g, session):
+    from tsp.graph import GraphService, Provenance
+
+    a, b = await make(g, "org", "A", "B")
+    other_doc = await g.add_document(OTHER_ORG, title="Elsewhere")
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        await g.link(ORG, a, "cites", b, provenance=Provenance(None, "x", 1.5))
+    with pytest.raises(ValueError, match="not in this organization"):
+        await g.link(ORG, a, "cites", b, provenance=Provenance(other_doc.id, "x", 0.5))
+    strict = GraphService(session, require_provenance=True)
+    with pytest.raises(ValueError, match="needs source document"):
+        await strict.link(ORG, a, "cites", b)
+    doc = await g.add_document(ORG, title="Act")
+    await strict.link(ORG, a, "cites", b, provenance=Provenance(doc.id, "ner 1", 0.8))

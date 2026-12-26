@@ -44,7 +44,9 @@ members = [
     "tsp-server",
     "tsp-sources",
     "tsp-storage",
+    "tsp-support",
     "tsp-telemetry",
+    "tsp-testing",
     "tsp-trends",
     "tsp-vector",
     "tsp-worker-app",
@@ -5980,14 +5982,18 @@ name = "tsp-jobs"
 version = "0.3.0"
 source = { editable = "packages/jobs" }
 dependencies = [
+    { name = "fastapi" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tsp-audit" },
     { name = "tsp-db" },
     { name = "tsp-telemetry" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.110" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
+    { name = "tsp-audit", editable = "packages/audit" },
     { name = "tsp-db", editable = "packages/db" },
     { name = "tsp-telemetry", editable = "packages/telemetry" },
 ]
@@ -6204,6 +6210,7 @@ source = { editable = "packages/storage" }
 dependencies = [
     { name = "aioboto3" },
     { name = "fastapi" },
+    { name = "pillow" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "tsp-audit" },
     { name = "tsp-db" },
@@ -6212,6 +6219,26 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aioboto3", specifier = ">=13" },
+    { name = "fastapi", specifier = ">=0.110" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
+    { name = "tsp-audit", editable = "packages/audit" },
+    { name = "tsp-db", editable = "packages/db" },
+]
+
+[[package]]
+name = "tsp-support"
+version = "0.3.0"
+source = { editable = "packages/support" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tsp-audit" },
+    { name = "tsp-db" },
+]
+
+[package.metadata]
+requires-dist = [
     { name = "fastapi", specifier = ">=0.110" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
     { name = "tsp-audit", editable = "packages/audit" },
@@ -6241,6 +6268,25 @@ requires-dist = [
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2" },
 ]
 provides-extras = ["otel", "sentry"]
+
+[[package]]
+name = "tsp-testing"
+version = "0.3.0"
+source = { editable = "packages/testing" }
+dependencies = [
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tsp-accounts" },
+    { name = "tsp-cms" },
+    { name = "tsp-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2" },
+    { name = "tsp-accounts", editable = "packages/accounts" },
+    { name = "tsp-cms", editable = "packages/cms" },
+    { name = "tsp-db", editable = "packages/db" },
+]
 
 [[package]]
 name = "tsp-trends"

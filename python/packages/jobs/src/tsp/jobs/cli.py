@@ -34,6 +34,13 @@ def main(argv: list[str] | None = None) -> int:
         help="queue to run (repeatable; default: the default queue)",
     )
     w.add_argument(
+        "--queue-limit",
+        action="append",
+        default=[],
+        metavar="QUEUE=N",
+        help="at most N jobs of QUEUE running at once across all workers (repeatable; 0 pauses it)",
+    )
+    w.add_argument(
         "--grace",
         type=float,
         default=float(os.environ.get("TSP_JOBS_STOP_GRACE", "30")),
@@ -51,6 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(registry, JobRegistry):
         print(f"{args.registry} is not a JobRegistry", file=sys.stderr)
         return 2
+    try:
+        limits = {q: int(n) for q, _, n in (x.partition("=") for x in args.queue_limit)}
+    except ValueError:
+        print("--queue-limit must look like QUEUE=N", file=sys.stderr)
+        return 2
     logging.basicConfig(level=logging.INFO)
 
     telemetry = setup(TelemetryConfig.from_env(), service_name="tsp-jobs")
@@ -63,7 +75,11 @@ def main(argv: list[str] | None = None) -> int:
             loop.add_signal_handler(sig, stop.set)
         try:
             await Worker(
-                registry, db, concurrency=args.concurrency, queues=args.queue or ["default"]
+                registry,
+                db,
+                concurrency=args.concurrency,
+                queues=args.queue or ["default"],
+                queue_limits=limits,
             ).run_forever(stop, grace=args.grace)
         finally:
             await db.dispose()

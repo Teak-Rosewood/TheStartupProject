@@ -226,3 +226,32 @@ class CreditEntry(Base):
         UniqueConstraint("org_id", "ref", name="uq_credit_ledger_org_ref"),
         Index("ix_credit_ledger_org_id_id", "org_id", "id"),
     )
+
+
+class Coupon(Base):
+    """A discount code you define. ``kind`` is percent (``value`` is 1-100) or fixed (``value`` is
+    minor units off, in ``currency``). No ``plan_codes`` means every one-time plan and pack."""
+
+    __tablename__ = "coupons"
+
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    value: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str | None] = mapped_column(Text)
+    plan_codes: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    max_uses: Mapped[int | None] = mapped_column(Integer)
+    expires_at: Mapped[datetime | None] = mapped_column(_TS)
+    active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
+
+
+class CouponRedemption(Base):
+    __tablename__ = "coupon_redemptions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True, default=_id)
+    code: Mapped[str] = mapped_column(ForeignKey("coupons.code"), index=True)
+    org_id: Mapped[str] = mapped_column(Text, index=True)
+    payment_id: Mapped[str] = mapped_column(Text, unique=True)
+    discount: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")  # pending | redeemed
+    created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
