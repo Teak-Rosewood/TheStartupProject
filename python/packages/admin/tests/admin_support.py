@@ -30,7 +30,7 @@ TABLES = (
     "billing_profiles, leads, events, referral_codes, referrals, feedback, flags, usage_records, "
     "sso_domains, sso_connections, api_keys, invites, memberships, orgs, users, consents, "
     "data_requests, evidence, audit_log, flag_exposures, flag_schedules, usage_budgets, "
-    "retention_policies, org_setting_history, org_settings, alembic_version"
+    "retention_policies, org_roles, org_setting_history, org_settings, alembic_version"
 )
 MODULES = [
     "tsp.audit",
