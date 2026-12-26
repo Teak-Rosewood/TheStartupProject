@@ -103,3 +103,12 @@ See [aws/15-email.md](../aws/15-email.md) (DNS records, SES production access, D
 
 ### Data protection
 Notification data joins the export and erasure flows: erasing a user deletes their notifications and device tokens and replaces recipient addresses in the outbox with a hash and empties the stored context. Bounce and complaint records stay.
+
+### Delivery log, replay and suppression list (`tsp.notify.deliverylog`)
+
+Staff routes (`build_staff_router(notifier, staff, session)`, under `/staff/email`) and the functions behind them need no new table: they read the `emails` outbox and the `email_suppressions` list.
+
+- `GET /staff/email/log?to=&status=&template=&offset=&limit=` lists messages newest first (recipient, template, category, status, error, provider id, times). The message context, which can hold personal data, is never returned.
+- `POST /staff/email/{id}/replay` (`replay`) puts a `failed` message, or a `suppressed` one whose recipient is no longer suppressed, back to `queued` with a fresh delivery job. A `sent` or `queued` message is refused with 409, so nothing is sent twice. Marketing replays also need the recipient's consent. `replay_failed(session, notifier, since=)` does this for every recent failure (after a provider outage) and counts the ones it had to refuse. Each replay writes an `email.replay` audit row.
+- `GET /staff/email/suppressions?reason=&search=` lists suppressed addresses; `DELETE /staff/email/suppressions/{email}` removes one (audited as `email.suppression_removed`, with an optional note). A later bounce or complaint puts the address back.
+

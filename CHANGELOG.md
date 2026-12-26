@@ -115,6 +115,7 @@ Upgrading from 0.3.0:
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
 - `CONTENT_ROUTES=1` mounts the trend candidate and knowledge graph routes in the sample API.
+- Email delivery log for staff with replay of failed sends and a suppression list view and removal (`tsp.notify.deliverylog`, routes under `/staff/email`).
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
 - Deploy settings `app_env` and `app_secrets`: an AWS deploy can now turn on features such as the public story pages or the paywall without editing the stack code.
 - `@tsp/api-client` and `@tsp/reader` can be installed in a product from a release: the release workflow attaches a tarball of each, compiled with type declarations, at the kit's version. Neither is published to npm. Relative imports in their sources now end in `.js`, so a bundler that compiles the sources itself has to resolve `./x.js` to `x.ts` (Vite and Vitest do).
