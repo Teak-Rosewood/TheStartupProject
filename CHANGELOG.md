@@ -101,6 +101,7 @@ Upgrading from 0.3.0:
 - Stripe partial refunds were over-counted: `charge.refunded` carries the total refunded so far, which was recorded as each refund's amount.
 - Stripe subscriptions on API version `2025-03-31` or later are read: the subscription, the payment (through `invoice_payment.paid`) and the period end moved. Delayed payment methods (`checkout.session.async_payment_*`) are handled. Add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
 - A payment event arriving late could replace the gateway payment id of a captured order, so its refunds could not be matched; an order paid twice is now written to the audit log. The amount and currency of a checkout order are checked even after a failed attempt, and two marketplace transfers started at once can no longer exceed the payment.
+- A `pg_dump` of the database restores again: loading it failed to create `vector_chunks`, because the search function named a helper without its schema (#332). Run the migrations (`vector_0007`); dumps taken before that still fail to restore that table.
 
 ## 0.3.0 — 2026-12-23
 

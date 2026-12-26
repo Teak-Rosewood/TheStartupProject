@@ -33,6 +33,15 @@ async def test_sql_and_python_normalisation_agree(db):
             assert sql == normalize_devanagari(v)
 
 
+async def test_search_function_runs_with_an_empty_search_path(db):
+    """``pg_restore`` clears ``search_path``, and ``vector_chunks`` calls ``tsp_tsv``."""
+    async with db.session() as s:
+        schema = (await s.execute(text("select current_schema()"))).scalar_one()
+        await s.execute(text("select set_config('search_path', '', true)"))
+        sql = f"select \"{schema}\".tsp_tsv('hi', :t)::text"
+        assert (await s.execute(text(sql), {"t": KEEMAT[0]})).scalar_one()
+
+
 async def ensure(db, org="o", col="c", doc="d"):
     async with db.session() as s:
         await s.execute(
