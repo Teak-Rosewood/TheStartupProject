@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
@@ -64,27 +64,90 @@ def _xml(body: str, extra_ns: str = "") -> str:
     return f'<?xml version="1.0" encoding="UTF-8"?>\n{body}'
 
 
-def sitemap(
-    items: Iterable[Item], base_url: str, languages: Sequence[str], lang: str | None = None
-) -> str:
-    """A sitemap. With ``lang`` only that language's URLs are listed; every entry still points at its
-    alternates (``xhtml:link``), which is how search engines connect translations."""
+SITEMAP_URLS = (
+    50_000  # the most one sitemap file may list (and 50 MB: lower it if URLs carry many alternates)
+)
+
+
+def hreflang(code: str) -> str:
+    """A language code as ``hreflang`` wants it: ``pt_br`` and ``PT-br`` both become ``pt-BR``, a
+    script is title-cased (``zh-hant`` is ``zh-Hant``) and ``x-default`` is left alone."""
+    parts = code.strip().replace("_", "-").split("-")
+    out = [parts[0].lower()]
+    for p in parts[1:]:
+        out.append(
+            p.title() if len(p) == 4 else p.upper() if len(p) in (2, 3) and p.isalpha() else p
+        )
+    return "-".join(out)
+
+
+def _entries(
+    items: Iterable[Item],
+    base_url: str,
+    languages: Sequence[str],
+    lang: str | None,
+    default_lang: str | None,
+) -> list[str]:
     rows = []
     for item in sorted(items, key=lambda i: i.id):
         have = [lg for lg in languages if lg in item.variants]
         for code in have if lang is None else [lg for lg in have if lg == lang]:
+            links = [(hreflang(a), item.url(base_url, a)) for a in have]
+            if default_lang is not None and default_lang in have:
+                links.append(("x-default", item.url(base_url, default_lang)))
             alts = "".join(
-                f'<xhtml:link rel="alternate" hreflang={quoteattr(a)} href={quoteattr(item.url(base_url, a))}/>'
-                for a in have
+                f'<xhtml:link rel="alternate" hreflang={quoteattr(h)} href={quoteattr(u)}/>'
+                for h, u in links
             )
             rows.append(
                 f"<url><loc>{escape(item.url(base_url, code))}</loc>"
                 f"<lastmod>{_iso(item.updated_at or item.published_at)}</lastmod>{alts}</url>"
             )
+    return rows
+
+
+def sitemap(
+    items: Iterable[Item],
+    base_url: str,
+    languages: Sequence[str],
+    lang: str | None = None,
+    *,
+    default_lang: str | None = None,
+    page: int = 1,
+    page_size: int | None = None,
+) -> str:
+    """A sitemap. With ``lang`` only that language's URLs are listed; every entry still points at its
+    alternates (``xhtml:link``, with ``hreflang`` in the form search engines read), which is how
+    they connect translations. With ``default_lang`` each entry also carries ``x-default``, the
+    version to show a reader whose language the site does not have. ``page_size`` splits a long list:
+    ``page`` (from 1) is that slice; see :func:`sitemap_pages` for how many there are."""
+    rows = _entries(items, base_url, languages, lang, default_lang)
+    if page_size is not None:
+        if page < 1 or page_size < 1:
+            raise ValueError("page and page_size start at 1")
+        rows = rows[(page - 1) * page_size : page * page_size]
     return _xml(
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
         'xmlns:xhtml="http://www.w3.org/1999/xhtml">' + "".join(rows) + "</urlset>"
     )
+
+
+def sitemap_pages(
+    items: Iterable[Item],
+    languages: Sequence[str],
+    *,
+    page_size: int = SITEMAP_URLS,
+) -> dict[str, int]:
+    """How many sitemap files each language needs at ``page_size`` URLs a file (at least one)."""
+    listed = list(items)
+    return {
+        lg: max(1, -(-sum(1 for i in listed if lg in i.variants) // page_size)) for lg in languages
+    }
+
+
+def sitemap_name(lang: str, page: int = 1) -> str:
+    """The file name of a language's sitemap page: ``sitemap-hi.xml``, then ``sitemap-hi-2.xml``."""
+    return f"sitemap-{lang}.xml" if page == 1 else f"sitemap-{lang}-{page}.xml"
 
 
 def news_sitemap(
@@ -121,11 +184,20 @@ def news_sitemap(
     )
 
 
-def sitemap_index(base_url: str, languages: Sequence[str], *, news: bool = True) -> str:
+def sitemap_index(
+    base_url: str,
+    languages: Sequence[str],
+    *,
+    news: bool = True,
+    pages: Mapping[str, int] | None = None,
+) -> str:
+    """The index of sitemaps. ``pages`` (from :func:`sitemap_pages`) lists every page of a language
+    that needs more than one file."""
     base = base_url.rstrip("/")
-    locs = [f"{base}/sitemap-{lg}.xml" for lg in languages] + (
-        [f"{base}/sitemap-news.xml"] if news else []
-    )
+    names = [
+        sitemap_name(lg, n) for lg in languages for n in range(1, (pages or {}).get(lg, 1) + 1)
+    ]
+    locs = [f"{base}/{n}" for n in names] + ([f"{base}/sitemap-news.xml"] if news else [])
     return _xml(
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         + "".join(f"<sitemap><loc>{escape(u)}</loc></sitemap>" for u in locs)

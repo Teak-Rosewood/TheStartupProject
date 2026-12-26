@@ -8,7 +8,7 @@ from tsp.i18n import Catalog
 
 from .cards import get_or_render
 from .items import Item
-from .seo import news_sitemap, robots_txt, sitemap, sitemap_index
+from .seo import SITEMAP_URLS, news_sitemap, robots_txt, sitemap, sitemap_index, sitemap_pages
 from .social import social_copy
 
 XML = "application/xml"
@@ -23,9 +23,14 @@ def build_router(
     catalog: Catalog,
     store: Any | None = None,
     allow_ai_crawlers: bool = True,
+    default_lang: str | None = None,
+    sitemap_page_size: int = SITEMAP_URLS,
 ) -> APIRouter:
     """Public, cacheable routes for search engines and sharing. Mount them at the site root
-    (``/sitemap.xml``, ``/robots.txt``); ``items`` returns the published items."""
+    (``/sitemap.xml``, ``/robots.txt``); ``items`` returns the published items. With ``default_lang`` every
+    sitemap entry also carries an ``x-default`` alternate. A language with more than
+    ``sitemap_page_size`` URLs is split into ``/sitemap-<lang>.xml``, ``/sitemap-<lang>-2.xml`` and so on,
+    all listed in the index."""
     r = APIRouter()
     base = base_url.rstrip("/")
 
@@ -43,17 +48,29 @@ def build_router(
 
     @r.get("/sitemap.xml")
     async def index() -> Response:
-        return Response(sitemap_index(base, languages), media_type=XML)
+        pages = sitemap_pages(await items(), languages, page_size=sitemap_page_size)
+        return Response(sitemap_index(base, languages, pages=pages), media_type=XML)
 
     @r.get("/sitemap-news.xml")
     async def news() -> Response:
         return Response(news_sitemap(await items(), base, languages, publication), media_type=XML)
 
-    @r.get("/sitemap-{lang}.xml")
-    async def per_language(lang: str) -> Response:
-        if lang not in languages:
+    @r.get("/sitemap-{name}.xml")
+    async def per_language(name: str) -> Response:
+        lang, page = name, 1
+        if lang not in languages:  # sitemap-hi-2.xml: the second page of hi
+            head, _, tail = name.rpartition("-")
+            if head not in languages or not tail.isdigit() or int(tail) < 2:
+                raise HTTPException(404, "not found")
+            lang, page = head, int(tail)
+        found = await items()
+        if page > sitemap_pages(found, languages, page_size=sitemap_page_size)[lang]:
             raise HTTPException(404, "not found")
-        return Response(sitemap(await items(), base, languages, lang), media_type=XML)
+        body = sitemap(
+            found, base, languages, lang,
+            default_lang=default_lang, page=page, page_size=sitemap_page_size,
+        )  # fmt: skip
+        return Response(body, media_type=XML)
 
     @r.get("/distribute/social-copy/{item_id}/{lang}")
     async def copy(item_id: str, lang: str) -> dict[str, str]:

@@ -22,6 +22,8 @@ from tsp.distribute import (
     send_digest,
     sitemap,
     sitemap_index,
+    sitemap_name,
+    sitemap_pages,
 )
 from tsp.i18n import Catalog, missing_languages
 from tsp.notify import Notifier
@@ -67,14 +69,16 @@ class SiteJobs:
     async def publish_files(
         self, session: AsyncSession, now: datetime | None = None
     ) -> dict[str, int]:
-        """Write robots.txt, the sitemap index, one sitemap per language and the news sitemap under
-        ``site/``. Serve them from your site's root (or a CDN path). Returns URLs listed per file."""
+        """Write robots.txt, the sitemap index, one sitemap per language (split into pages when it
+        has more than ``sitemap_page_size`` URLs, each entry with ``hreflang`` alternates and
+        ``x-default``) and the news sitemap under ``site/``. Serve them from your site's root (or a CDN path). Returns URLs listed per file."""
         s, now = self.settings, now or datetime.now(UTC)
         items = await self.items(session, limit=SITEMAP_URLS)
         langs = list(s.languages)
+        pages = sitemap_pages(items, langs, page_size=s.sitemap_page_size)
         files: dict[str, tuple[str, int]] = {
             "robots.txt": (robots_txt(s.site_url, sitemaps=[f"{s.site_url}/sitemap.xml"]), 0),
-            "sitemap.xml": (sitemap_index(s.site_url, langs), len(langs) + 1),
+            "sitemap.xml": (sitemap_index(s.site_url, langs, pages=pages), sum(pages.values()) + 1),
             "sitemap-news.xml": (
                 news_sitemap(items, s.site_url, langs, s.site_name, now=now),
                 min(
@@ -88,10 +92,15 @@ class SiteJobs:
             ),
         }
         for lang in langs:
-            files[f"sitemap-{lang}.xml"] = (
-                sitemap(items, s.site_url, langs, lang=lang),
-                sum(1 for i in items if lang in i.variants),
-            )
+            total = sum(1 for i in items if lang in i.variants)
+            for page in range(1, pages[lang] + 1):
+                files[sitemap_name(lang, page)] = (
+                    sitemap(
+                        items, s.site_url, langs, lang=lang, default_lang=s.default_lang,
+                        page=page, page_size=s.sitemap_page_size,
+                    ),
+                    min(s.sitemap_page_size, total - (page - 1) * s.sitemap_page_size),
+                )  # fmt: skip
         for name, (body, _) in files.items():
             ctype = "text/plain" if name.endswith(".txt") else "application/xml"
             await self.store.write(SITE_PREFIX + name, body.encode(), ctype)

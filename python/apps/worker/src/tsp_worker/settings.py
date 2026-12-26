@@ -28,6 +28,7 @@ class Settings:
     site_name: str = "Sample site"
     languages: tuple[str, ...] = ("en", "hi")
     default_lang: str = "en"
+    sitemap_page_size: int = 50_000  # URLs per sitemap file; a longer language list is split
     source_keys: tuple[str, ...] = ("recipes-sample",)  # sources that feed the graph and trends
     source_stream: str = "recipes"
     trend_feeds: tuple[
@@ -58,6 +59,7 @@ class Settings:
             site_name=e.get("SITE_NAME", d.site_name),
             languages=languages,
             default_lang=default_lang,
+            sitemap_page_size=max(1, int(e.get("SITEMAP_PAGE_SIZE", d.sitemap_page_size))),
             source_keys=_list(e.get("WORKER_SOURCES"), d.source_keys),
             source_stream=e.get("WORKER_SOURCE_STREAM", d.source_stream),
             trend_feeds=_list(e.get("TRENDS_FEEDS")),

@@ -71,8 +71,10 @@ def test_settings_from_env():
             "TRENDS_GDELT": "1",
             "PAYWALLED_TYPES": "analysis",
             "DIGEST_WEEKDAY": "4",
+            "SITEMAP_PAGE_SIZE": "1000",
         }
     )
+    assert s.sitemap_page_size == 1000 and Settings.from_env({}).sitemap_page_size == 50_000
     assert (s.org_id, s.site_url, s.languages, s.default_lang) == (
         "acme",
         "https://acme.test",
@@ -281,6 +283,26 @@ async def test_site_files_list_every_published_language(parts, db, files):
     assert "Sitemap: https://site.test/sitemap.xml" in robots
     news = (await files.get("site/sitemap-news.xml")).decode()
     assert "Sample Kitchen" in news and "/en/toast" in news
+
+
+async def test_a_long_language_list_is_split_into_sitemap_pages_with_x_default(parts, db, files):
+    import dataclasses
+
+    parts.site.settings = dataclasses.replace(parts.site.settings, sitemap_page_size=2)
+    async with db.session() as s:
+        for slug in ("a", "b", "c"):
+            await publish(s, slug, slug.upper(), hindi="हिन्दी" if slug == "a" else None)
+    async with db.session() as s:
+        counts = await parts.site.publish_files(s)
+    assert counts["sitemap-en.xml"] == 2 and counts["sitemap-en-2.xml"] == 1
+    assert "sitemap-hi-2.xml" not in counts  # one Hindi story: one file
+    index = (await files.get("site/sitemap.xml")).decode()
+    assert "https://site.test/sitemap-en-2.xml" in index and "sitemap-hi-2" not in index
+    one = (await files.get("site/sitemap-en.xml")).decode()
+    two = (await files.get("site/sitemap-en-2.xml")).decode()
+    assert one.count("<url>") == 2 and two.count("<url>") == 1
+    assert 'hreflang="x-default" href="https://site.test/en/' in one
+    assert counts["sitemap.xml"] == 2 + 1 + 1  # two English pages, one Hindi, the news sitemap
 
 
 async def test_a_corrected_story_keeps_its_date_and_says_when_it_changed(parts, db, files):
