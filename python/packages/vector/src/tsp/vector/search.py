@@ -85,8 +85,6 @@ async def hybrid_search(
     also: Sequence[str] = (),
     max_per_document: int | None = None,
     also_vectors: Sequence[list[float]] = (),
-
-
     weights: Weights | None = None,
     explain: bool = False,
 ) -> list[Hit]:
@@ -111,7 +109,6 @@ async def hybrid_search(
     if max_per_document is not None:
         fused = cap_per_document(fused, max_per_document)
     hits = fused[: max(k, n // 2) if rerank else k]
-
 
     w = weights or Weights()
     kinds = ["vector"] + ["text"] * (len(rankings) - 1)

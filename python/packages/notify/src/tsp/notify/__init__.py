@@ -72,8 +72,6 @@ __all__ = [
     "NotificationPreference",
     "Preferences",
     "build_preferences_router",
-
-
     "build_staff_router",
     "delivery_log",
     "list_suppressions",

@@ -11,13 +11,11 @@ from .models import (
     Point,
     Reaction,
     Receipt,
+    Reply,
     Response,
     Streak,
     Submission,
 )
-
-
-from .models import Badge, OnboardingStep, Point, Receipt, Reply, Response, Streak, Submission
 from .scope import scope_all
 
 
@@ -38,8 +36,6 @@ def register_with_compliance(compliance: Any) -> None:
             "badges": [{"org": r.org_id, "badge": r.badge, "at": r.at} for r in (await rows(Badge)).scalars()],
             "submissions": [{"item": r.item_id, "side": r.side, "body": r.body, "status": r.status, "reasons": r.reasons, "at": r.created_at} for r in (await rows(Submission)).scalars()],
             "reactions": [{"item": r.item_id, "kind": r.kind, "at": r.at} for r in (await rows(Reaction)).scalars()],
-
-
             "replies": [{"item": r.item_id, "body": r.body, "status": r.status, "at": r.created_at} for r in (await rows(Reply)).scalars()],
             "onboarding": [{"org": r.org_id, "step": r.step, "at": r.completed_at} for r in (await rows(OnboardingStep)).scalars()],
         }  # fmt: skip
@@ -47,6 +43,7 @@ def register_with_compliance(compliance: Any) -> None:
     async def erase(session: AsyncSession, sub: str) -> None:
         await scope_all(session)
         for model in (
+            Reply,
             Response,
             Receipt,
             Streak,
@@ -56,9 +53,6 @@ def register_with_compliance(compliance: Any) -> None:
             Submission,
             Reaction,
         ):
-
-
-        for model in (Reply, Response, Receipt, Streak, Point, Badge, OnboardingStep, Submission):
             await session.execute(delete(model).where(model.user_id == sub))
 
     compliance.register_exporter("engage", export)

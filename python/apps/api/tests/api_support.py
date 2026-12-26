@@ -32,8 +32,6 @@ ALL_TABLES = (
     "en_submissions, en_onboarding, en_badges, en_points, en_streaks, en_receipts, en_poll_snapshots, en_responses, en_polls, "
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "en_submissions, en_onboarding, en_badges, en_points, en_streaks, en_receipts, en_reactions, en_responses, en_polls, "
-
-
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "en_replies, en_submissions, en_onboarding, en_badges, en_points, en_streaks, en_receipts, en_responses, en_polls, "
     "pl_eval_runs, pl_events, pl_steps, pl_prompt_active, pl_prompts, pl_runs, "

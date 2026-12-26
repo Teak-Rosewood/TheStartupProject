@@ -13,12 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
-from .resolve import normalise, romanise
-
-
 from .provenance import KEY as PROVENANCE_KEY
 from .provenance import Provenance
-from .resolve import normalise
+from .resolve import normalise, romanise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")

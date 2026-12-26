@@ -1,8 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 193 routes, 235 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 207 schemas.
-TheStartupProject sample API 0.3.0: 165 routes, 212 schemas.
+TheStartupProject sample API 0.3.0: 197 routes, 242 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -25,11 +23,9 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 ## Contents
 
 - [/api/billing](#apibilling) (1)
-- [/api/cms](#apicms) (44)
-- [/api/cms](#apicms) (35)
+- [/api/cms](#apicms) (46)
 - [/api/email](#apiemail) (2)
-- [/api/engage](#apiengage) (19)
-- [/api/engage](#apiengage) (18)
+- [/api/engage](#apiengage) (21)
 - [/api/events](#apievents) (2)
 - [/api/feedback](#apifeedback) (1)
 - [/api/flags](#apiflags) (1)
@@ -63,11 +59,11 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 
 ## /api/cms
 
+- [GET /api/cms/bulk/export](#get-apicmsbulkexport)
+- [POST /api/cms/bulk/import](#post-apicmsbulkimport)
 - [GET /api/cms/calendar](#get-apicmscalendar)
 - [GET /api/cms/calendar.csv](#get-apicmscalendarcsv)
 - [GET /api/cms/calendar.ics](#get-apicmscalendarics)
-- [GET /api/cms/bulk/export](#get-apicmsbulkexport)
-- [POST /api/cms/bulk/import](#post-apicmsbulkimport)
 - [GET /api/cms/complaints](#get-apicmscomplaints)
 - [GET /api/cms/complaints/report](#get-apicmscomplaintsreport)
 - [GET /api/cms/complaints/report.csv](#get-apicmscomplaintsreportcsv)
@@ -110,16 +106,6 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [POST /api/cms/windows](#post-apicmswindows)
 - [DELETE /api/cms/windows/{name}](#delete-apicmswindowsname)
 
-### GET /api/cms/calendar
-
-**Calendar**
-
-| Parameter | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `start` | query | string (date-time) | yes |  |
-| `end` | query | string (date-time) | yes |  |
-| `state` | query | array of string or null | no | at most 10 items |
-| `assignee` | query | string or null | no | at most 100 characters |
 ### GET /api/cms/bulk/export
 
 **Export**
@@ -132,6 +118,39 @@ The organization's stories in the given states. Markdown gives one file per stor
 | `format` | query | one of `"markdown"`, `"json"` | no | default `"markdown"` |
 | `state` | query | array of string or null | no |  |
 | `limit` | query | integer | no | at least 1; at most 500; default `500` |
+| `x-org-id` | header | string or null | no |  |
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ExportOut](#exportout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### POST /api/cms/bulk/import
+
+**Import **
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `dry_run` | query | boolean | no | check and report without writing anything; default `true` |
+| `x-org-id` | header | string or null | no |  |
+
+Request body (required): `application/json`: [ImportBody](#importbody)
+
+| Status | Meaning | Body |
+|---|---|---|
+| 200 | Successful Response | `application/json`: [ImportOut](#importout) |
+| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
+
+### GET /api/cms/calendar
+
+**Calendar**
+
+| Parameter | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `start` | query | string (date-time) | yes |  |
+| `end` | query | string (date-time) | yes |  |
+| `state` | query | array of string or null | no | at most 10 items |
+| `assignee` | query | string or null | no | at most 100 characters |
 | `x-org-id` | header | string or null | no |  |
 
 | Status | Meaning | Body |
@@ -171,23 +190,6 @@ The organization's stories in the given states. Markdown gives one file per stor
 | Status | Meaning | Body |
 |---|---|---|
 | 200 | Successful Response | `text/calendar`: string |
-| 200 | Successful Response | `application/json`: [ExportOut](#exportout) |
-| 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
-
-### POST /api/cms/bulk/import
-
-**Import **
-
-| Parameter | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `dry_run` | query | boolean | no | check and report without writing anything; default `true` |
-| `x-org-id` | header | string or null | no |  |
-
-Request body (required): `application/json`: [ImportBody](#importbody)
-
-| Status | Meaning | Body |
-|---|---|---|
-| 200 | Successful Response | `application/json`: [ImportOut](#importout) |
 | 422 | Validation Error | `application/json`: [HTTPValidationError](#httpvalidationerror) |
 
 ### GET /api/cms/complaints

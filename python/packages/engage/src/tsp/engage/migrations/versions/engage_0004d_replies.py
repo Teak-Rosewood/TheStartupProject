@@ -1,7 +1,7 @@
 """threaded replies on accepted takes
 
 Revision ID: engage_0004d
-Revises: engage_0003
+Revises: engage_0004c
 
 One row per reply. A reply belongs to a take (and is deleted with it) and may answer another reply
 of the same take; ``depth`` is 1 for a reply to the take itself. Replies are off until
@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from tsp.db import drop_org_policy_sql, org_policy_sql
 
 revision = "engage_0004d"
-down_revision = "engage_0003"
+down_revision = "engage_0004c"
 branch_labels = None
 depends_on = None
 

@@ -36,9 +36,7 @@ class VectorConfig:
         default_factory=dict
     )  # collection name -> days to keep
 
-
     embedding_cache: bool = True  # reuse the vector of a passage this organization already stored
-
 
     search_weights: Mapping[str, Weights] = field(
         default_factory=dict

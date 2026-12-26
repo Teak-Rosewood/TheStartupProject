@@ -18,10 +18,8 @@ from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
-from tsp.cms import build_calendar_router as cms_calendar_router
-
-
 from tsp.cms import build_bulk_router as cms_bulk_router
+from tsp.cms import build_calendar_router as cms_calendar_router
 from tsp.cms import (
     build_complaints_router,
     build_intake_router,
@@ -56,11 +54,8 @@ from tsp.crawl import (
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
-from tsp.engage import Moderator, build_reactions_router
+from tsp.engage import Blocklist, Length, Moderator, Replies, build_reactions_router
 from tsp.engage import build_public_router as engage_public_router
-
-
-from tsp.engage import Blocklist, Length, Moderator, Replies
 from tsp.engage import build_replies_router as engage_replies_router
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
@@ -838,8 +833,8 @@ def build_app(
     )
     app.include_router(
         cms_calendar_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
-
-
+    )
+    app.include_router(
         cms_bulk_router(cms_principal, db_session, cms.service), prefix=settings.api_prefix
     )
     app.include_router(

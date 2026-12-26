@@ -21,9 +21,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cms/calendar": {
-
-
     "/api/cms/bulk/export": {
         parameters: {
             query?: never;
@@ -31,10 +28,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Calendar */
-        get: operations["calendar_api_cms_calendar_get"];
-
-
         /**
          * Export
          * @description The organization's stories in the given states. Markdown gives one file per story
@@ -49,10 +42,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cms/calendar.csv": {
-
-
     "/api/cms/bulk/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import */
+        post: operations["import__api_cms_bulk_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar */
+        get: operations["calendar_api_cms_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cms/calendar.csv": {
         parameters: {
             query?: never;
             header?: never;
@@ -80,12 +104,6 @@ export interface paths {
         get: operations["calendar_ics_api_cms_calendar_ics_get"];
         put?: never;
         post?: never;
-
-
-        get?: never;
-        put?: never;
-        /** Import */
-        post: operations["import__api_cms_bulk_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6454,15 +6472,6 @@ export interface operations {
             };
         };
     };
-    calendar_api_cms_calendar_get: {
-        parameters: {
-            query: {
-                start: string;
-                end: string;
-                state?: string[] | null;
-                assignee?: string | null;
-
-
     export_api_cms_bulk_export_get: {
         parameters: {
             query?: {
@@ -6484,10 +6493,81 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CalendarOut"];
-
-
                     "application/json": components["schemas"]["ExportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import__api_cms_bulk_import_post: {
+        parameters: {
+            query?: {
+                /** @description check and report without writing anything */
+                dry_run?: boolean;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calendar_api_cms_calendar_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                state?: string[] | null;
+                assignee?: string | null;
+            };
+            header?: {
+                "x-org-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
                 };
             };
             /** @description Validation Error */
@@ -6508,13 +6588,6 @@ export interface operations {
                 end: string;
                 state?: string[] | null;
                 assignee?: string | null;
-
-
-    import__api_cms_bulk_import_post: {
-        parameters: {
-            query?: {
-                /** @description check and report without writing anything */
-                dry_run?: boolean;
             };
             header?: {
                 "x-org-id"?: string | null;
@@ -6523,13 +6596,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-
-
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportBody"];
-            };
-        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -6574,9 +6640,6 @@ export interface operations {
                 };
                 content: {
                     "text/calendar": string;
-
-
-                    "application/json": components["schemas"]["ImportOut"];
                 };
             };
             /** @description Validation Error */

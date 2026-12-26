@@ -1,7 +1,7 @@
 """polls that are frozen when they close
 
 Revision ID: engage_0004c
-Revises: engage_0003
+Revises: engage_0004b
 
 ``frozen_at`` is set by the closing job; ``final`` is the result as it stood then, which is what
 the poll keeps showing from then on.
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "engage_0004c"
-down_revision = "engage_0003"
+down_revision = "engage_0004b"
 branch_labels = None
 depends_on = None
 

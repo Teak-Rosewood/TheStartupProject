@@ -532,9 +532,6 @@ class VectorService:
             rerank=self.reranker,
             also=[*(rewrite.texts if rewrite else ()), *more],
             also_vectors=extra,
-
-
-            also=rewrite.texts if rewrite else (),
             weights=self.config.search_weights.get(collection),
             explain=explain,
         )

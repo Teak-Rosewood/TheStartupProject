@@ -1,6 +1,6 @@
 """trial extension and winback offers
 
-Revision ID: paywall_0005
+Revision ID: paywall_0005b
 Revises: paywall_0004
 
 One row per offer made to a reader. Per organization, so it gets the same row-level security as
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from tsp.db import drop_org_policy_sql, org_policy_sql
 
-revision = "paywall_0005"
-down_revision = "paywall_0004"
+revision = "paywall_0005b"
+down_revision = "paywall_0005"
 branch_labels = None
 depends_on = None
 

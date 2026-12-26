@@ -52,10 +52,7 @@ __all__ = [
     "to_graphml",
     "to_jsonld",
     "duplicate_candidates",
-
-
     "Provenance",
-    "Stance",
     "low_confidence_links",
     "as_node",
     "build_router",

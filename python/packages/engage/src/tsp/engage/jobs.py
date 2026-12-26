@@ -7,14 +7,8 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tsp.pipeline.models import Run
 
-from .models import Poll, Submission
-
-
-from .models import Submission
+from .models import Poll, Reply, Submission
 from .polls import Polls
-
-
-from .models import Reply, Submission
 from .scope import scope_all
 
 SNAPSHOT = "engage.snapshot_polls"
@@ -137,7 +131,6 @@ def register_jobs(registry: Any, *, keep_days: int = 90, min_k: int = 20, bins: 
         await snapshot_polls(ctx.session, min_k=min_k, bins=bins)
 
     registry.schedule("engage-poll-snapshots", "every 1h", SNAPSHOT)
-
 
     @registry.job(CLOSE_POLLS)
     async def close(ctx: Any, payload: dict[str, Any]) -> None:

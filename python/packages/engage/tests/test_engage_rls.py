@@ -24,8 +24,6 @@ OWN_ORG = (
     "en_onboarding",
     "en_submissions",
     "en_reactions",
-
-
     "en_replies",
 )
 TABLES = (*OWN_ORG, "en_responses")

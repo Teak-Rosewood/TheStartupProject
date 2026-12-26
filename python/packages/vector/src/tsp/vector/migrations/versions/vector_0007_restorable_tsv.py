@@ -1,7 +1,7 @@
 """let a pg_dump of the search table restore
 
 Revision ID: vector_0007
-Revises: vector_0005
+Revises: vector_0006
 
 ``tsp_tsv`` was stored as text and named ``tsp_norm_devanagari`` without a schema. ``pg_restore``
 runs with an empty ``search_path``, so creating ``vector_chunks``, whose ``tsv`` column calls
@@ -12,7 +12,7 @@ to the function itself and a dump writes it with its schema. Stored values do no
 from alembic import op
 
 revision = "vector_0007"
-down_revision = "vector_0005"
+down_revision = "vector_0006"
 branch_labels = None
 depends_on = None
 

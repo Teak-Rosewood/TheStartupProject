@@ -17,6 +17,8 @@ from .api import (
     build_router,
     reading_seconds,
 )
+from .bulk import Bulk, Doc, parse_json, parse_markdown, to_markdown
+from .bulk_api import build_bulk_router
 from .calendar import (
     CalendarEntry,
     build_calendar_router,
@@ -25,10 +27,6 @@ from .calendar import (
     to_csv,
     to_ics,
 )
-
-
-from .bulk import Bulk, Doc, parse_json, parse_markdown, to_markdown
-from .bulk_api import build_bulk_router
 from .checks import (
     AiImagesLabelled,
     AllVariantsReady,

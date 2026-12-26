@@ -95,12 +95,8 @@ def _pieces(text: str, limit: int) -> list[tuple[str, str | None]]:
             out.extend((part, heading) for part in table)
             continue
         buf = ""
-        for sent in _SENTENCE.split(para):
-            while len(sent) > limit:  # no sentence boundary: cut at a space, else mid-word
-
-
         for sent in split_sentences(para):
-            while len(sent) > limit:  # no sentence boundary: cut hard
+            while len(sent) > limit:  # no sentence boundary: cut at a space, else mid-word
                 if buf:
                     out.append((buf, heading))
                     buf = ""
