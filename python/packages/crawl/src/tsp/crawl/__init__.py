@@ -10,6 +10,7 @@ from .api import build_router
 from .chain import ChainFetcher, needs_render
 from .compliance import register_with_compliance
 from .config import CrawlSettings
+from .duplicates import DuplicateGroup, identity_key, resolve_duplicates
 from .errors import (
     CrawlError,
     FetchError,
@@ -48,6 +49,9 @@ from .tools import (
 from .urls import canonical, normalise
 
 __all__ = [
+    "DuplicateGroup",
+    "identity_key",
+    "resolve_duplicates",
     "RenderScaler",
     "RenderTaskSpec",
     "register_render_scaler",
