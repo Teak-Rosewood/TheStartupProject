@@ -2,6 +2,8 @@
 
 Keeps a customer's website indexed in [`tsp.vector`](vector.md): safe fetching, robots.txt and rate limits, sitemaps, Markdown extraction, change detection, and optional browser rendering. Plan: [docs/plans/08b-crawl.md](../plans/08b-crawl.md); design and costs: [docs/aws/18-web-ingestion.md](../aws/18-web-ingestion.md). `tsp.sources` builds on the fetchers here.
 
+**What counts as a change.** `content_hash` hashes `stable_text(markdown)`: lines that only say when the page was touched ("Last updated: ..."), a date alone, a view or visitor counter, a copyright line, "All rights reserved" and print stamps are left out, and whitespace is collapsed. A sentence that merely mentions a date stays in. So a new footer year or counter does not re-embed the page, and a changed fee does. The saved text is unchanged; only the hash differs. **Upgrading:** hashes stored by older versions were computed on the full text, so every page looks changed once on its next fetch and is re-embedded one time. Tests: `tests/test_change_detection.py` over `tests/fixtures/changes/`.
+
 ## Safe fetching (the library part)
 
 - `safe_url(url)` allows only `http` and `https` on ports 80 and 443, refuses credentials in URLs, resolves DNS and rejects any non-public answer (private, loopback, link-local including `169.254.169.254` and `fd00:ec2::254`, multicast, IPv4-mapped and NAT64 forms, legacy decimal/hex/octal IPv4). It returns the IP to connect to; fetchers connect to that pinned address and never resolve again, which stops DNS rebinding.
