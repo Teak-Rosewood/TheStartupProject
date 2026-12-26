@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from sqlalchemy import event, text
 
 URL = os.environ.get("TSP_TEST_DATABASE_URL", "postgresql://postgres:test@127.0.0.1:55432/test")
-TABLES = "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, alembic_version"
+TABLES = "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, pw_offers, alembic_version"
 SECRET = "test-secret-with-enough-length-0123456789"
 APP_ROLE = "tsp_paywall_app"  # an ordinary role, so row-level security binds
 

@@ -25,6 +25,18 @@ Googlebot and Bingbot are accepted only after reverse DNS ends in the engine's d
 - `create_gift(session, user_id, item, max_uses, days)` returns a token for a link such as `…/recipes/x?g=TOKEN`. Only its hash is stored; each reader uses one slot once; at most 10 links per giver per day.
 - `add_credits` (call it from your payments receipt hook when someone buys a credit pack) and `unlock` spend one credit to open an item for good. These credits belong to the reader in one publisher's catalogue and are separate from the organization credits in `tsp.payments`.
 
+## Trial extensions and winback offers
+Rules live in your plan config and are loaded with `load_offers` (a list, `{"offers": [...]}`, or a JSON file; a typo raises at start-up):
+
+```json
+{"offers": [
+  {"code": "extend7", "kind": "trial_extension", "days": 7, "before_end_days": 2, "after_end_days": 3, "cooldown_days": 30},
+  {"code": "back20", "kind": "winback", "discount_percent": 20, "min_lapsed_days": 30, "max_lapsed_days": 120, "plans": ["pro"]}
+]}
+```
+
+`Offers(rules, facts, on_offer=)` takes a `facts(session, user_id, org_id) -> Standing` function that reads your billing (`status` of `trialing`, `active`, `ended` or `none`, the plan, `trial_ends_at`, `ended_at`). `check` lists every rule with whether the reader may have it and, if not, a short `code` (`plan`, `used`, `cooldown`, `no_trial`, `too_early`, `too_late`, `subscribed`, `never_subscribed`, `too_recent`, `too_old`) and the reason in words. `grant` records the offer (`pw_offers`, migration `paywall_0005`) or raises `OfferError`; `redeem` marks it used once your payments code has applied it, `void` withdraws it. Each rule has `max_per_user` (default 1), an optional `cooldown_days` since the reader's last offer of any rule, and `valid_days` (default 14) to redeem. `on_offer(session, event, user_id, org_id, rule, grant)` runs in the caller's transaction for `granted`, `redeemed` and `void`, so an audit row (`tsp.audit.record`) commits with the change. The module does not change billing and has no routes; offers are exported and erased with the account.
+
 ## Privacy
 Reads are personal data for signed-in users: they are exported and erased with the account (`register_with_compliance`). Anonymous meters are not linked to a person. IP addresses are never stored; the cache holds only a keyed hash with a one-day lifetime. Add the `pw_m` cookie to your cookie notice as strictly necessary for the paywall, and mention the device key in the privacy policy.
 
@@ -41,7 +53,7 @@ Reads are personal data for signed-in users: they are exported and erased with t
 Pass `?g=TOKEN` to `status` or `read` to redeem a gift. Do not cache pages that include paywalled content at the edge without varying on the cookie.
 
 ## Row-level security
-Every paywall table (`pw_policies`, `pw_reads`, `pw_gifts`, `pw_credits`, `pw_unlocks`) has a Postgres policy (migration `paywall_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `Paywall` sets the scope for you, to the item's organization or the `org_id` it is given. The daily limit on gift links counts a giver's links in every organization, and `purge` and the compliance export and erasure see every organization. Code of your own that queries `pw_*` tables directly must scope first. The paywall tests run entirely as an ordinary role. Rollback: downgrading `paywall_0002` drops the policies and touches no data.
+Every paywall table (`pw_policies`, `pw_reads`, `pw_gifts`, `pw_credits`, `pw_unlocks`, and `pw_offers` from `paywall_0005`) has a Postgres policy (migration `paywall_0002`): a transaction sees only the organization set with `tsp.db.scope_org`. `Paywall` sets the scope for you, to the item's organization or the `org_id` it is given. The daily limit on gift links counts a giver's links in every organization, and `purge` and the compliance export and erasure see every organization. Code of your own that queries `pw_*` tables directly must scope first. The paywall tests run entirely as an ordinary role. Rollback: downgrading `paywall_0002` drops the policies and touches no data.
 
 ## In the sample API
 Set `PAYWALL_SECRET` (32 or more random characters; keep it in Secrets Manager) to turn the routes on. Without it the module is off. When payments are on, the sample builds the paywall with a subscriber check (`Paywall(entitled=...)`, from `tsp_api.subscribers.subscriber_check`): a signed-in reader gets every item with reason `entitled`, unmetered, when an organization they belong to has a subscription that grants access by the payments module's rules (active or authenticated, in the grace period after a failed renewal, or cancelled with paid-for time left). Any paid plan counts; set `SUBSCRIBER_PLANS` (comma separated plan codes) when only some plans should open the paywall, for example reader plans next to a newsroom's own software plan. Engage submissions use the same check. A product with its own idea of a subscriber passes its own function `(session, user_id, org_id) -> bool`. Policies are rows in `pw_policies` (`Paywall.set_policy`). `tsp.paywall.admin.PAYWALL_VIEWS` (extra `admin`) are read-only staff console views of policies, reads, unlocks and reading credits for the support and superadmin roles; the sample API mounts them. Gift links are left out, since their token hashes are secrets.
