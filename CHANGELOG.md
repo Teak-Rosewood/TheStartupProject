@@ -118,6 +118,7 @@ Upgrading from 0.3.0:
 - CMS: a link checker for published stories (`tsp.cms.links`): internal links against the CMS, external ones through a fetcher you give, results per link, a daily job and `GET /cms/links` (table `cms_link_checks`, migration `cms_0007c`; `CMS_CHECK_LINKS=1` in the sample API).
 - Trends: per-region signal weights (`TrendsConfig.region_weights`, `config_from_dict`) and an explanation of each candidate's score (`explain`, `GET /orgs/{org}/trends/candidates/{id}/explain`). No migration.
 - CMS: related-story suggestions by shared topics and embedding similarity, with manual pins (`tsp.cms.related`, `CmsService(related=)`, `GET /cms/items/{id}/related`, `PUT .../related/pins`; table `cms_related_pins`, migration `cms_0007d`).
+- Distribute: sitemaps with `hreflang` codes in search-engine form, an `x-default` alternate, and paging for long languages (`sitemap_pages`, `SITEMAP_PAGE_SIZE`); the worker writes every page and lists them in the index.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

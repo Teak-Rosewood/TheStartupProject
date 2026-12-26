@@ -25,17 +25,25 @@ from .newsletter import (
 )
 from .seo import (
     NEWS_SITEMAP_URLS,
+    SITEMAP_URLS,
+    hreflang,
     jsonld_article,
     jsonld_script,
     news_sitemap,
     robots_txt,
     sitemap,
     sitemap_index,
+    sitemap_name,
+    sitemap_pages,
 )
 from .social import meta_html, social_copy, social_meta
 
 __all__ = [
     "NEWS_SITEMAP_URLS",
+    "SITEMAP_URLS",
+    "hreflang",
+    "sitemap_name",
+    "sitemap_pages",
     "GeneratedImage",
     "ImageGenerator",
     "Item",

@@ -57,6 +57,7 @@ The sample source points at an invented site, `https://recipes.example.com`. Set
 | `WORKER_ORG_ID` | `sample` | the organization whose topics, graph and published items the jobs use |
 | `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | for sitemaps, cards and the newsletter |
 | `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | |
+| `SITEMAP_PAGE_SIZE` | `50000` | URLs per sitemap file; longer language lists are split into pages. |
 | `WORKER_SOURCES`, `WORKER_SOURCE_STREAM` | `recipes-sample`, `recipes` | sources that feed the graph and trends |
 | `TRENDS_FEEDS`, `TRENDS_GDELT` | none, off | extra trends signals |
 | `PAYWALLED_TYPES` | none | CMS item types marked as gated in structured data |

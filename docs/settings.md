@@ -194,7 +194,8 @@ See [the worker's README](../python/apps/worker/README.md).
 |---|---|---|
 | `WORKER_ORG_ID` | `sample` | The organization whose topics, graph and published items the jobs use. |
 | `SITE_URL`, `SITE_NAME` | `http://localhost:8000`, `Sample site` | The public site the generated files describe. |
-| `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | Languages of the generated site. |
+| `SITE_LANGUAGES`, `SITE_DEFAULT_LANG` | `en,hi`, the first language | Languages of the generated site. The default language is the `x-default` alternate in the sitemaps. |
+| `SITEMAP_PAGE_SIZE` | `50000` | URLs per generated sitemap file; a language with more is split into `sitemap-<lang>-2.xml` and so on. |
 | `WORKER_SOURCES`, `WORKER_SOURCE_STREAM` | `recipes-sample`, `recipes` | Sources that feed the graph and trends. |
 | `SAMPLE_RECIPES_URL` | `https://recipes.example.com` | The invented site the sample connector reads. |
 | `TRENDS_FEEDS` | none | Comma separated RSS or Atom feeds for trend signals. |
