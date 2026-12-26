@@ -27,6 +27,7 @@ from tsp.cms import (
     Translator,
     WindowRules,
     default_registry,
+    story_hook,
 )
 from tsp.cms.models import Complaint, Item
 from tsp.engage import Receipts
@@ -107,7 +108,7 @@ class Cms:
     ``send`` that ``tsp.notify.push_to_user`` returns) they are also pushed to the devices of the
     accounts with those addresses; a failed push is logged and never stops the email or the
     complaint. With ``webhooks`` (``tsp.notify.Webhooks``) publishing and unpublishing send
-    ``story.published`` and ``story.unpublished`` to the organization's endpoints."""
+    ``story.published``, ``story.updated`` and ``story.unpublished`` to the organization's endpoints."""
 
     def __init__(
         self, settings: CmsSettings, notifier: Notifier, push: Any = None, webhooks: Any = None
@@ -176,19 +177,12 @@ class Cms:
     async def on_change(
         self, session: AsyncSession, item: Item, event: str, info: dict[str, Any]
     ) -> None:
-        """``story.published`` or ``story.unpublished`` to the organization's webhooks. The
-        unpublish reason is internal and is not sent."""
+        """``story.published``, ``story.updated`` or ``story.unpublished`` to the organization's
+        webhooks (``tsp.cms.webhooks``). The unpublish reason is internal and is not sent."""
         if self.webhooks is None:
             return
-        data: dict[str, Any] = {"item_id": str(item.id), "slug": item.slug, "type": item.type}
-        if event == "published":
-            data |= {
-                "lang": item.primary_lang,
-                "version": info.get("version"),
-                "published_at": item.published_at.isoformat() if item.published_at else None,
-                "correction": info.get("correction"),
-            }
-        await self.webhooks.emit(session, item.org_id, f"story.{event}", data)
+        base = os.environ.get("SITE_URL", "http://localhost:8000")
+        await story_hook(self.webhooks.emit, base_url=base)(session, item, event, info)
 
     def service(self, session: AsyncSession) -> CmsService:
         return CmsService(

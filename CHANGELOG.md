@@ -4,6 +4,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 ## Unreleased
 
 ### Breaking
+- Webhooks: replacing a live story with a correction now sends `story.updated` instead of `story.published` with a `correction`. Subscribe your endpoints to `story.updated` too (or `*`).
 Upgrading from 0.3.0:
 - Run the new migrations: `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
@@ -14,6 +15,7 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
+- CMS: richer story webhooks (`tsp.cms.webhooks`): the payload now has `title`, `summary`, `url`, `topics` and every published language, and a corrected live story sends the new event `story.updated`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - The staff console's Metrics page shows each organization's AI use, estimated provider cost and revenue (`AI_PROVIDER_PRICES`) (#232).
