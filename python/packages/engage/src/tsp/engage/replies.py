@@ -153,6 +153,9 @@ class Replies:
             user_id=user_id,
             author_name=author_name[:80],
             body=body,
+            created_at=datetime.now(
+                UTC
+            ),  # the database's now() is one value for a whole transaction
         )
         draft = Draft(str(r.id), org_id, take.item_id, user_id, take.side, body)
         for m in self.moderators:
