@@ -32,6 +32,8 @@ from .complaints_api import build_complaints_router, build_intake_router
 from .compliance import register_complaints_with_compliance
 from .jobs import register_jobs
 from .lifecycle import LifecycleConfig, is_refreshable
+from .links import LinkChecker, extract_links, http_fetcher
+from .links_api import build_links_router
 from .models import (
     CheckResultRow,
     Complaint,
@@ -39,6 +41,7 @@ from .models import (
     Correction,
     DisclosureTemplate,
     Item,
+    LinkCheck,
     Review,
     Variant,
     Version,
@@ -48,6 +51,11 @@ from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
 from .windows import WindowExists, WindowRules, Windows, flag_key, sync_window_flags
 
 __all__ = [
+    "LinkCheck",
+    "LinkChecker",
+    "build_links_router",
+    "extract_links",
+    "http_fetcher",
     "AiImagesLabelled",
     "AllVariantsReady",
     "CheckRegistry",

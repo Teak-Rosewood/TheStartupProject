@@ -142,6 +142,7 @@ See [CMS](modules/cms.md).
 | `CMS_COMPLAINT_CATEGORIES` | from the module | Comma separated complaint categories. |
 | `CMS_TRANSLATE_MODEL` | `auto` | Model for drafted translations. |
 | `CMS_AUTO_TRANSLATE` | off | Comma separated languages the scheduled job drafts for items that lack them. |
+| `CMS_CHECK_LINKS` | off | `1` checks the links of published stories daily and serves `GET /cms/links` ([link checker](modules/cms.md#link-checker)); needs `SITE_URL` to tell internal links from external ones. |
 | `CMS_AUTO_TRANSLATE_LIMIT` | `10` | Items translated per run. |
 | `PAYWALL_SECRET` | none | Signs paywall meters; turns on the [paywall](modules/paywall.md). |
 

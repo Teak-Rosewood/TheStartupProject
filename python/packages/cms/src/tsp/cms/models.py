@@ -57,6 +57,7 @@ class Item(Base):
     review_due_at: Mapped[datetime | None] = mapped_column(_TS)
     frozen_at: Mapped[datetime | None] = mapped_column(_TS)
     frozen_reason: Mapped[str | None] = mapped_column(Text)
+    links_checked_at: Mapped[datetime | None] = mapped_column(_TS)  # see tsp.cms.links
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
     attrs: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
@@ -231,3 +232,24 @@ class Window(Base):
     rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_cms_windows_name"),)
+
+
+class LinkCheck(Base):
+    """The latest result for one link in one item (see ``tsp.cms.links``)."""
+
+    __tablename__ = "cms_link_checks"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    org_id: Mapped[str] = mapped_column(Text)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cms_items.id", ondelete="CASCADE"))
+    url: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)  # internal | external
+    state: Mapped[str] = mapped_column(Text)  # ok | broken | unreachable | restricted
+    status: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[str] = mapped_column(Text, server_default="")
+    checked_at: Mapped[datetime] = mapped_column(_TS)
+
+    __table_args__ = (
+        UniqueConstraint("item_id", "url", name="uq_cms_link_checks"),
+        Index("ix_cms_link_checks_state", "org_id", "state"),
+    )
