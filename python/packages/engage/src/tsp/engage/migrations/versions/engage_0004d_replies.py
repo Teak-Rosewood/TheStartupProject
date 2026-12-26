@@ -43,7 +43,10 @@ def upgrade() -> None:
         sa.Column("body", sa.Text, nullable=False),
         sa.Column("status", sa.Text, server_default="accepted", nullable=False),
         sa.Column("reason", sa.Text, server_default="", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        # clock_timestamp, not now(): replies made in one transaction still keep their order
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.text("clock_timestamp()")
+        ),
         sa.Column("decided_at", sa.DateTime(timezone=True)),
     )
     op.create_index("ix_en_replies_take", "en_replies", ["take_id", "created_at"])
