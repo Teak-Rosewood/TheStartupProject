@@ -31,6 +31,10 @@ ALL_TABLES = (
 
     "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, "
     "cms_link_checks, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, "
+
+
+    "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, "
+    "cms_related_pins, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, "
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "en_submissions, en_onboarding, en_badges, en_points, en_streaks, en_receipts, en_responses, en_polls, "
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "

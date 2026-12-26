@@ -36,6 +36,10 @@ from .models import (
 from .templates import Templates
 from .tm import TranslationMemory
 
+
+from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
+from .related import Related
+
 log = logging.getLogger(__name__)
 
 SYSTEM = Actor("system", "system")
@@ -137,6 +141,9 @@ class CmsService:
         glossary: Mapping[str, str] | None = None,
         translation_memory: bool = False,
         templates: Templates | None = None,
+
+
+        related: Related | None = None,
     ):
         self.glossary = dict(glossary or {})
         self.translation_memory = translation_memory
@@ -148,6 +155,9 @@ class CmsService:
         self.notify_review_due = notify_review_due
         self.on_change = on_change
         self.templates = templates or Templates()
+
+
+        self.suggester = related
 
     # -- reading -----------------------------------------------------------------------------------
 
@@ -416,6 +426,9 @@ class CmsService:
     async def related(self, item: Item, *, limit: int = 3) -> list[tuple[Item, Version]]:
         """Published items sharing a topic with ``item``: the most shared topics first, then the
         newest."""
+        if self.suggester is not None:
+            got = await self.suggester.suggest(self.s, item, limit=limit)
+            return [(x.item, x.version) for x in got]
         if not item.topics:
             return []
         await rescope_org(self.s, item.org_id)

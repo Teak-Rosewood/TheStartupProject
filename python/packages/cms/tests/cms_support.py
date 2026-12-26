@@ -17,6 +17,9 @@ TABLES = (
 
 
     "cms_link_checks, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
+
+
+    "cms_related_pins, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "flags, jobs, cron_jobs, audit_log, alembic_version"
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "flags, flag_exposures, flag_schedules, jobs, cron_jobs, audit_log, alembic_version"

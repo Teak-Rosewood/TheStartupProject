@@ -53,6 +53,9 @@ from .models import (
     DisclosureTemplate,
     Item,
     LinkCheck,
+
+
+    RelatedPin,
     Review,
     Series,
     SeriesItem,
@@ -60,6 +63,8 @@ from .models import (
     Version,
     Window,
 )
+from .related import Related, RelatedError, Suggestion
+from .related_api import build_related_router
 from .service import CmsError, CmsService, Diff, PublishBlocked, Translator
 from .templates import BlockSpec, StoryTemplate, Templates, load_templates
 from .tm import TranslationMemory
@@ -90,6 +95,13 @@ __all__ = [
     "build_links_router",
     "extract_links",
     "http_fetcher",
+
+
+    "Related",
+    "RelatedError",
+    "RelatedPin",
+    "Suggestion",
+    "build_related_router",
     "AiImagesLabelled",
     "Bulk",
     "Doc",
