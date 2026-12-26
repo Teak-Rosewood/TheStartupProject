@@ -173,6 +173,7 @@ def test_team_routes_declare_their_shapes(client):
         "role": "member",
         "email": "bea@example.com",
         "name": "Someone",
+        "suspended": False,
     }
     assert client.patch(f"{base}/members/{BEA}", json={"role": "admin"}).json() == {
         "sub": BEA,
