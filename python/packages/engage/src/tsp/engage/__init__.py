@@ -6,6 +6,9 @@ from .api import build_public_router, build_router, build_staff_router, build_su
 from .compliance import register_with_compliance
 from .config import BadgeRule, EngageConfig, ReadPolicy
 from .jobs import purge_rejected, register_jobs, snapshot_polls
+
+
+from .jobs import purge_rejected, register_jobs
 from .models import (
     Badge,
     OnboardingStep,
@@ -14,6 +17,10 @@ from .models import (
     PollSnapshot,
     Reaction,
     Receipt,
+
+
+    Receipt,
+    Reply,
     Response,
     Streak,
     Submission,
@@ -45,6 +52,8 @@ from .polls import PollError, Polls
 from .reactions import ReactionError, Reactions, TooManyReactions
 from .reactions_api import build_reactions_router
 from .receipts import Receipts, TooManyPings
+from .replies import Replies, ReplyError
+from .replies_api import build_replies_router
 from .service import Engage, ReadOutcome
 from .streaks import Streaks, StreakState, previous_week_key, week_key
 from .submissions import APPEAL_CATEGORY, Eligibility, SubmissionError, Submissions
@@ -55,6 +64,12 @@ __all__ = [
     "ReactionError",
     "Reactions",
     "TooManyReactions",
+
+
+    "Replies",
+    "Reply",
+    "ReplyError",
+    "build_replies_router",
     "APPEAL_CATEGORY",
     "Badge",
     "Decided",

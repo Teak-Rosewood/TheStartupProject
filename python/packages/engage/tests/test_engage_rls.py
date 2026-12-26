@@ -24,6 +24,9 @@ OWN_ORG = (
     "en_onboarding",
     "en_submissions",
     "en_reactions",
+
+
+    "en_replies",
 )
 TABLES = (*OWN_ORG, "en_responses")
 
@@ -54,6 +57,13 @@ async def activity(db, clock) -> None:
                 text(
                     "INSERT INTO en_submissions (org_id, item_id, user_id, side, body) "
                     "VALUES (:o, :i, 'u1', 'for', 'A take.')"
+                ),
+                {"o": org, "i": item},
+            )
+            await s.execute(
+                text(
+                    "INSERT INTO en_replies (org_id, item_id, take_id, depth, user_id, body) "
+                    "SELECT :o, :i, id, 1, 'u1', 'A reply.' FROM en_submissions WHERE org_id = :o"
                 ),
                 {"o": org, "i": item},
             )
@@ -139,7 +149,11 @@ async def test_export_and_erasure_cover_every_publisher(db, clock):
     async with db.session() as s:
         out = await c.export(s, "u1")
         assert {p["org"] for p in out["points"]} == {"org-a", "org-b"}
-        assert len(out["submissions"]) == 2 and len(out["poll_responses"]) == 4
+        assert (
+            len(out["submissions"]) == 2
+            and len(out["replies"]) == 2
+            and len(out["poll_responses"]) == 4
+        )
     async with db.session() as s:
         await c.erase(s, "u1")
     async with db.session() as s:

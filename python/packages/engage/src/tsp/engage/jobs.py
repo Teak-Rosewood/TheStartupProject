@@ -12,6 +12,9 @@ from .models import Poll, Submission
 
 from .models import Submission
 from .polls import Polls
+
+
+from .models import Reply, Submission
 from .scope import scope_all
 
 SNAPSHOT = "engage.snapshot_polls"
@@ -23,13 +26,17 @@ UNCHECKED = "the automatic check did not finish"
 async def purge_rejected(
     session: AsyncSession, *, keep_days: int = 90, now: datetime | None = None
 ) -> int:
-    """Delete rejected takes older than ``keep_days`` (the retention schedule). Appealed takes are kept."""
+    """Delete rejected takes and rejected replies older than ``keep_days`` (the retention schedule). Appealed takes are kept."""
     await scope_all(session)  # the retention schedule covers every organization
     cutoff = (now or datetime.now(UTC)) - timedelta(days=keep_days)
     res = await session.execute(
         delete(Submission).where(Submission.status == "rejected", Submission.decided_at < cutoff)
     )
-    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+    gone = int(res.rowcount or 0)  # type: ignore[attr-defined]
+    old = await session.execute(
+        delete(Reply).where(Reply.status == "rejected", Reply.decided_at < cutoff)
+    )
+    return gone + int(old.rowcount or 0)  # type: ignore[attr-defined]
 
 
 async def queue_unchecked(

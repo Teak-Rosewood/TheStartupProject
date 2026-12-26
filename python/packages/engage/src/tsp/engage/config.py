@@ -46,6 +46,11 @@ class EngageConfig:
     )
     reaction_kinds: tuple[str, ...] = ("like", "insightful", "surprising", "sad")
     reactions_need_read: bool = True  # only a reader who was served the story can react to it
+
+
+    #: how deep replies to takes may nest; 0 (the default) means takes have no replies
+    reply_depth: int = 0
+    reply_max_chars: int = 500
     evidence_threshold: float = 0.7  # substance score that earns the evidence bonus
     required_onboarding: tuple[str, ...] = ("welcome", "interests")
     badges: tuple[BadgeRule, ...] = (

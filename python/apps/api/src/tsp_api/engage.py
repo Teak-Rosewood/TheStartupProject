@@ -50,7 +50,8 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
     """Settings from the environment; everything has a default.
 
     ``ENGAGE_TIMEZONE`` (weeks start Monday there), ``ENGAGE_WEEKLY_GOAL``, ``ENGAGE_ONBOARDING_STEPS``
-    (comma separated), ``ENGAGE_REQUIRE_SUBSCRIPTION`` (``0`` lets any onboarded reader submit)."""
+    (comma separated), ``ENGAGE_REQUIRE_SUBSCRIPTION`` (``0`` lets any onboarded reader submit), ``ENGAGE_REPLY_DEPTH``
+    (how deep replies to takes nest; ``0``, the default, switches replies off)."""
     e = os.environ if env is None else env
     base = EngageConfig()
     steps = tuple(s.strip() for s in e.get("ENGAGE_ONBOARDING_STEPS", "").split(",") if s.strip())
@@ -59,6 +60,7 @@ def engage_config(env: Mapping[str, str] | None = None) -> EngageConfig:
         weekly_goal=int(e.get("ENGAGE_WEEKLY_GOAL", base.weekly_goal)),
         require_subscription=e.get("ENGAGE_REQUIRE_SUBSCRIPTION", "1") != "0",
         required_onboarding=steps or base.required_onboarding,
+        reply_depth=max(0, int(e.get("ENGAGE_REPLY_DEPTH", base.reply_depth))),
     )
 
 

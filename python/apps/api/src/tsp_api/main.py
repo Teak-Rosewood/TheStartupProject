@@ -58,6 +58,10 @@ from tsp.crawl import register_jobs as crawl_jobs
 from tsp.crawl import register_with_compliance as crawl_compliance
 from tsp.engage import Moderator, build_reactions_router
 from tsp.engage import build_public_router as engage_public_router
+
+
+from tsp.engage import Blocklist, Length, Moderator, Replies
+from tsp.engage import build_replies_router as engage_replies_router
 from tsp.engage import build_router as engage_router
 from tsp.engage import build_staff_router as engage_staff_router
 from tsp.engage import build_submissions_router as engage_submissions_router
@@ -908,6 +912,26 @@ def build_app(
             ),
             prefix=settings.api_prefix,
         )
+        if engage_cfg.reply_depth > 0:
+            reply_checks: list[Moderator] = [
+                Length(min_chars=3, max_chars=engage_cfg.reply_max_chars),
+                *[m for m in moderation.moderators if isinstance(m, Blocklist)],
+            ]
+
+            def replies_for(s: Any) -> Replies:
+                return Replies(
+                    s,
+                    engage_cfg,
+                    reply_checks,
+                    can_reply=moderation.submissions(s).can_submit,
+                )
+
+            app.include_router(
+                engage_replies_router(
+                    api.account, db_session, replies_for, cms_principal, allow_reply=allow_submit
+                ),
+                prefix=settings.api_prefix,
+            )
     if vector is not None:
 
         async def vector_killed(s: Any) -> bool:
