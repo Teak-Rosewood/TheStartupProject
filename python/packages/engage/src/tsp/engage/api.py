@@ -24,7 +24,7 @@ class PingBody(BaseModel):
 
 class PollBody(BaseModel):
     item_id: str = Field(min_length=1, max_length=200)
-    kind: str  # scale1d | scale2d
+    kind: str  # scale1d | scale2d | single | multi
     axes: dict[str, Any]
     opens_at: datetime | None = None
     closes_at: datetime | None = None
@@ -32,8 +32,11 @@ class PollBody(BaseModel):
 
 class AnswerBody(BaseModel):
     phase: str
-    x: float
+    x: float | None = None
     y: float | None = None
+    picks: list[int] | None = Field(
+        default=None, description="Option numbers, on single and multiple choice polls"
+    )
 
 
 # -- response models (readers' routes; they name the shapes in the generated API client) ----------
@@ -49,6 +52,7 @@ class PingOut(BaseModel):
 class PollAnswer(BaseModel):
     x: float
     y: float | None = None
+    picks: list[int] | None = None
     at: datetime
 
 
@@ -84,7 +88,9 @@ class MeanShift(BaseModel):
 
 class PollAggregate(BaseModel):
     """Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
-    two). Each part is null while fewer than ``min_k`` people are behind it."""
+    two). On a choice poll ``before`` and ``after`` count the picks of each option, and
+    ``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer
+    than ``min_k`` people are behind it."""
 
     n_before: int
     n_after: int
@@ -279,7 +285,7 @@ def build_router(
     ) -> AnswerOut:
         e = engage(s)
         try:
-            paid = await e.respond_to_poll(u.sub, poll_id, body.phase, body.x, body.y)
+            paid = await e.respond_to_poll(u.sub, poll_id, body.phase, body.x, body.y, body.picks)
         except LookupError as ex:
             raise HTTPException(404, str(ex)) from ex
         except PollError as ex:

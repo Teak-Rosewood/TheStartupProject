@@ -72,10 +72,16 @@ class Engage:
         return out
 
     async def respond_to_poll(
-        self, user_id: str, poll_id: Any, phase: str, x: float, y: float | None = None
+        self,
+        user_id: str,
+        poll_id: Any,
+        phase: str,
+        x: float | None = None,
+        y: float | None = None,
+        picks: list[int] | None = None,
     ) -> int:
         """Record an answer and pay the poll points once per poll (when both answers are in)."""
-        await self.polls.respond(user_id, poll_id, phase, x, y)
+        await self.polls.respond(user_id, poll_id, phase, x, y, picks)
         poll = await self.polls.get(poll_id)
         paid = 0
         if await self.polls.shift(user_id, poll_id) is not None:

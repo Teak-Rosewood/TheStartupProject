@@ -2536,8 +2536,13 @@ export interface components {
         AnswerBody: {
             /** Phase */
             phase: string;
+            /**
+             * Picks
+             * @description Option numbers, on single and multiple choice polls
+             */
+            picks?: number[] | null;
             /** X */
-            x: number;
+            x?: number | null;
             /** Y */
             y?: number | null;
         };
@@ -4240,7 +4245,9 @@ export interface components {
         /**
          * PollAggregate
          * @description Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
-         *     two). Each part is null while fewer than ``min_k`` people are behind it.
+         *     two). On a choice poll ``before`` and ``after`` count the picks of each option, and
+         *     ``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer
+         *     than ``min_k`` people are behind it.
          */
         PollAggregate: {
             /** After */
@@ -4262,6 +4269,8 @@ export interface components {
              * Format: date-time
              */
             at: string;
+            /** Picks */
+            picks?: number[] | null;
             /** X */
             x: number;
             /** Y */

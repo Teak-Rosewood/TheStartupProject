@@ -25,6 +25,44 @@ def _axis(axes: dict[str, Any], name: str) -> tuple[float, float]:
     return float(a["min"]), float(a["max"])
 
 
+KINDS = ("scale1d", "scale2d", "single", "multi")
+CHOICE = ("single", "multi")
+
+
+def _check_options(kind: str, axes: dict[str, Any]) -> dict[str, Any]:
+    """A choice poll needs 2 to 20 distinct, non-empty options; ``max_picks`` (multi only) caps how
+    many a reader may tick and defaults to all of them."""
+    raw = axes.get("options")
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 20:
+        raise PollError("options must list 2 to 20 choices")
+    opts = [o.strip() if isinstance(o, str) else "" for o in raw]
+    if not all(opts) or len(set(opts)) != len(opts):
+        raise PollError("options must be distinct, non-empty text")
+    out = {**axes, "options": opts}
+    if kind == "single":
+        out["max_picks"] = 1
+    else:
+        m = axes.get("max_picks", len(opts))
+        if isinstance(m, bool) or not isinstance(m, int) or not 1 <= m <= len(opts):
+            raise PollError("max_picks must be between 1 and the number of options")
+        out["max_picks"] = m
+    return out
+
+
+def _check_picks(p: Poll, picks: list[int] | None) -> list[int]:
+    n = len(p.axes["options"])
+    if not picks:
+        raise PollError("pick at least one option")
+    if any(isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < n for i in picks):
+        raise PollError(f"picks must be option numbers from 0 to {n - 1}")
+    if len(set(picks)) != len(picks):
+        raise PollError("each option can be picked once")
+    cap = int(p.axes["max_picks"])
+    if len(picks) > cap:
+        raise PollError("pick one option" if cap == 1 else f"pick at most {cap} options")
+    return sorted(picks)
+
+
 class Polls:
     """Where a reader stands on a scale before reading and again after. Answers are final: a reader
     cannot revise the 'before' once they have seen the argument."""
@@ -49,15 +87,18 @@ class Polls:
         opens_at: datetime | None = None,
         closes_at: datetime | None = None,
     ) -> Poll:
-        if kind not in ("scale1d", "scale2d"):
-            raise PollError("kind must be scale1d or scale2d")
-        for name in ("x", "y") if kind == "scale2d" else ("x",):
-            if (
-                name not in axes
-                or not {"min", "max"} <= set(axes[name])
-                or axes[name]["min"] >= axes[name]["max"]
-            ):
-                raise PollError(f"axis {name} needs min below max")
+        if kind not in KINDS:
+            raise PollError("kind must be scale1d, scale2d, single or multi")
+        if kind in CHOICE:
+            axes = _check_options(kind, axes)
+        else:
+            for name in ("x", "y") if kind == "scale2d" else ("x",):
+                if (
+                    name not in axes
+                    or not {"min", "max"} <= set(axes[name])
+                    or axes[name]["min"] >= axes[name]["max"]
+                ):
+                    raise PollError(f"axis {name} needs min below max")
         if opens_at and closes_at and closes_at <= opens_at:
             raise PollError("a poll must close after it opens")
         await scope(self.s, org_id)
@@ -88,7 +129,13 @@ class Polls:
         return list(rows.scalars())
 
     async def respond(
-        self, user_id: str, poll_id: uuid.UUID, phase: str, x: float, y: float | None = None
+        self,
+        user_id: str,
+        poll_id: uuid.UUID,
+        phase: str,
+        x: float | None = None,
+        y: float | None = None,
+        picks: list[int] | None = None,
     ) -> Response:
         p = await self.get(poll_id)
         if phase not in ("before", "after"):
@@ -96,23 +143,34 @@ class Polls:
         now = self.now()
         if (p.opens_at and now < p.opens_at) or (p.closes_at and now >= p.closes_at):
             raise PollError("this poll is not open")
-        lo, hi = _axis(p.axes, "x")
-        if not lo <= x <= hi:
-            raise PollError(f"x must be between {lo:g} and {hi:g}")
-        if p.kind == "scale2d":
-            if y is None:
-                raise PollError("this poll needs both x and y")
-            ylo, yhi = _axis(p.axes, "y")
-            if not ylo <= y <= yhi:
-                raise PollError(f"y must be between {ylo:g} and {yhi:g}")
-        elif y is not None:
-            raise PollError("this poll has one axis")
+        if p.kind in CHOICE:
+            if x is not None or y is not None:
+                raise PollError("this is a choice poll: answer with picks")
+            chosen = _check_picks(p, picks)
+            x = 0.0
+        else:
+            if picks is not None:
+                raise PollError("this poll takes a position, not picks")
+            if x is None:
+                raise PollError("this poll needs x")
+            chosen = None
+            lo, hi = _axis(p.axes, "x")
+            if not lo <= x <= hi:
+                raise PollError(f"x must be between {lo:g} and {hi:g}")
+            if p.kind == "scale2d":
+                if y is None:
+                    raise PollError("this poll needs both x and y")
+                ylo, yhi = _axis(p.axes, "y")
+                if not ylo <= y <= yhi:
+                    raise PollError(f"y must be between {ylo:g} and {yhi:g}")
+            elif y is not None:
+                raise PollError("this poll has one axis")
         have = {r.phase for r in await self._mine(user_id, poll_id)}
         if phase in have:
             raise PollError(f"you already answered {phase}")
         if phase == "after" and "before" not in have and p.axes.get("before_required", True):
             raise PollError("answer before reading first")
-        r = Response(poll_id=poll_id, user_id=user_id, phase=phase, x=x, y=y, at=now)
+        r = Response(poll_id=poll_id, user_id=user_id, phase=phase, x=x, y=y, picks=chosen, at=now)
         self.s.add(r)
         await self.s.flush()
         return r
@@ -131,6 +189,8 @@ class Polls:
         if "before" not in mine or "after" not in mine:
             return None
         b, a = mine["before"], mine["after"]
+        if b.picks is not None or a.picks is not None:
+            return 0.0, None  # choice polls have no distance; compare picks instead
         return a.x - b.x, (a.y - b.y) if a.y is not None and b.y is not None else None
 
     async def answers(self, user_id: str, poll_id: uuid.UUID) -> dict[str, dict[str, Any] | None]:
@@ -140,9 +200,18 @@ class Polls:
             return {"before": None, "after": None}
         mine = {r.phase: r for r in await self._mine(user_id, poll_id)}
         return {
-            phase: {"x": r.x, "y": r.y, "at": r.at} if (r := mine.get(phase)) else None
+            phase: {"x": r.x, "y": r.y, "picks": r.picks, "at": r.at}
+            if (r := mine.get(phase))
+            else None
             for phase in ("before", "after")
         }
+
+    def _tally(self, rows: list[Response], poll: Poll) -> list[int]:
+        counts = [0] * len(poll.axes["options"])
+        for r in rows:
+            for i in r.picks or ():
+                counts[i] += 1
+        return counts
 
     def _hist(self, values: list[tuple[float, float | None]], poll: Poll) -> list[Any]:
         lo, hi = _axis(poll.axes, "x")
@@ -179,9 +248,17 @@ class Polls:
         }  # fmt: skip
         for phase in ("before", "after"):
             if len(by_phase[phase]) >= self.min_k:
-                out[phase] = self._hist([(r.x, r.y) for r in by_phase[phase].values()], p)
+                rows_ = list(by_phase[phase].values())
+                out[phase] = (
+                    self._tally(rows_, p)
+                    if p.kind in CHOICE
+                    else self._hist([(r.x, r.y) for r in rows_], p)
+                )
         both = by_phase["before"].keys() & by_phase["after"].keys()
-        if len(both) >= self.min_k:
+        if len(both) >= self.min_k and p.kind in CHOICE:
+            moved = sum(by_phase["after"][u].picks != by_phase["before"][u].picks for u in both)
+            out["mean_shift"] = {"n": len(both), "dx": round(moved / len(both), 3), "dy": None}
+        elif len(both) >= self.min_k:
             n = len(both)
             dx = sum(by_phase["after"][u].x - by_phase["before"][u].x for u in both) / n
             ys = [(by_phase["after"][u].y, by_phase["before"][u].y) for u in both]
@@ -212,7 +289,7 @@ class Polls:
         polls: dict[uuid.UUID, dict[str, Any]] = {}
         for r in rows:
             e = polls.setdefault(r.poll_id, {"poll_id": str(r.poll_id)})
-            e[r.phase] = {"x": r.x, "y": r.y, "at": r.at}
+            e[r.phase] = {"x": r.x, "y": r.y, "picks": r.picks, "at": r.at}
         for pid, e in polls.items():
             e["shift"] = await self.shift(user_id, pid)
         return list(polls.values())

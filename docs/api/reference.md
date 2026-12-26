@@ -2528,7 +2528,8 @@ Whether this reader may read the item now, and why.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `phase` | string | yes |  |
-| `x` | number | yes |  |
+| `picks` | array of integer or null | no | Option numbers, on single and multiple choice polls |
+| `x` | number or null | no |  |
 | `y` | number or null | no |  |
 
 ### AnswerOut
@@ -3633,7 +3634,9 @@ An invite that has not been accepted, revoked or expired. The token is never lis
 ### PollAggregate
 
 Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on
-two). Each part is null while fewer than ``min_k`` people are behind it.
+two). On a choice poll ``before`` and ``after`` count the picks of each option, and
+``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer
+than ``min_k`` people are behind it.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -3649,6 +3652,7 @@ two). Each part is null while fewer than ``min_k`` people are behind it.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `at` | string (date-time) | yes |  |
+| `picks` | array of integer or null | no |  |
 | `x` | number | yes |  |
 | `y` | number or null | no |  |
 

@@ -163,9 +163,31 @@
             "title": "Phase",
             "type": "string"
           },
+          "picks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Option numbers, on single and multiple choice polls",
+            "title": "Picks"
+          },
           "x": {
-            "title": "X",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
           },
           "y": {
             "anyOf": [
@@ -180,8 +202,7 @@
           }
         },
         "required": [
-          "phase",
-          "x"
+          "phase"
         ],
         "title": "AnswerBody",
         "type": "object"
@@ -4572,7 +4593,7 @@
         "type": "object"
       },
       "PollAggregate": {
-        "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). Each part is null while fewer than ``min_k`` people are behind it.",
+        "description": "Histograms of ``bins`` buckets per axis (a list on one axis, rows of y by columns of x on\ntwo). On a choice poll ``before`` and ``after`` count the picks of each option, and\n``mean_shift.dx`` is the share of readers whose picks changed. Each part is null while fewer\nthan ``min_k`` people are behind it.",
         "properties": {
           "after": {
             "anyOf": [
@@ -4660,6 +4681,20 @@
             "format": "date-time",
             "title": "At",
             "type": "string"
+          },
+          "picks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picks"
           },
           "x": {
             "title": "X",
