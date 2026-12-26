@@ -4,6 +4,7 @@
 - [Architecture](architecture.md) — which package needs which, generated from the packages' dependencies (`make docs-graph`)
 - [Build your first module](tutorials/first-module.md) — package layout, migration with row-level security, service and test; the page is run by a test
 - [Troubleshooting and FAQ](faq.md) — local-run gotchas and first questions
+- [Which module do I need?](which-module.md) — start from a product need, find the module and an example
 - [Status](status.md) — what is built, what has only met fakes, and what is known to be broken
 - [Recipes](recipes/README.md) — add a payment plan, a language, a source connector, an AI workflow; each is run by a test
 - [Limits and defaults, and a glossary](limits.md) — the numbers each module uses unconfigured (a test keeps them true), and the terms used across the docs
