@@ -16,6 +16,10 @@ from tsp.db import Database, rescope_org, scope_all_orgs, scope_org
 
 from .models import CandidateRow, SignalRow, TopicChange, TopicRow
 from .scorer import BASELINE_DAYS, Point, Scored, combine, dedupe, series_z
+
+
+from .models import CandidateRow, SignalRow, TopicRow
+from .scorer import BASELINE_DAYS, Explanation, Point, Scored, combine, dedupe, explain, series_z
 from .signals import Signal, SignalPoint, TrendsContext
 
 log = logging.getLogger(__name__)
@@ -42,11 +46,43 @@ class Conflict(TrendsError):
 @dataclass
 class TrendsConfig:
     weights: Mapping[str, float] = field(default_factory=dict)  # per signal name, default 1.0
+    #: per region, per signal name: a region that weighs a signal differently from the rest, e.g.
+    #: ``{"IN": {"gdelt_volume": 0.5, "google_trends": 2.0}}``. Others fall back to ``weights``.
+    region_weights: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     min_score: float = 2.0  # candidates below this are not written
     max_candidates: int = 50
     dedupe_threshold: float = 0.9
     lookback_days: int = BASELINE_DAYS + 2  # collection window on the first run
     keep_days: int = 60  # signal rows older than this are deleted by ``prune``
+
+
+def config_from_dict(data: Mapping[str, Any]) -> TrendsConfig:
+    """A ``TrendsConfig`` from plan config (a JSON file's contents): ``weights``, ``region_weights``
+    and the other fields by name. Raises ``ValueError`` for an unknown field or a weight that is
+    negative or not a number, so a typo fails at start-up and not as a quietly wrong score."""
+    known = set(TrendsConfig.__dataclass_fields__)
+    extra = sorted(set(data) - known)
+    if extra:
+        raise ValueError(f"unknown trends setting {extra[0]!r}")
+
+    def check(where: str, w: Mapping[str, Any]) -> dict[str, float]:
+        out = {}
+        for sig, v in w.items():
+            if isinstance(v, bool) or not isinstance(v, int | float) or v < 0 or v != v:
+                raise ValueError(f"{where}: the weight of {sig!r} must be a number from 0 up")
+            out[str(sig)] = float(v)
+        return out
+
+    kw = dict(data)
+    kw["weights"] = check("weights", data.get("weights", {}))
+    regions: dict[str, dict[str, float]] = {}
+    for reg, w in data.get("region_weights", {}).items():
+        key = str(reg).strip().upper()
+        if not key or key in regions:
+            raise ValueError(f"region_weights: {reg!r} is empty or repeated")
+        regions[key] = check(f"region_weights[{reg}]", w)
+    kw["region_weights"] = regions
+    return TrendsConfig(**kw)
 
 
 @dataclass
@@ -252,7 +288,7 @@ class TrendsService:
                 for name, pts in by_signal.items()
                 if (v := series_z(pts, day_end)) is not None
             }
-            score = combine(z, self.config.weights)
+            score = combine(z, self.config.weights, self.config.region_weights, region)
             if score >= self.config.min_score:
                 label = topics[topic_id].label if topic_id else key.removeprefix("term:")
                 scored.append(
@@ -512,6 +548,21 @@ class TrendsService:
         return list((await session.execute(q)).scalars())
 
     # -- the editor's list -----------------------------------------------------------------------
+
+
+    async def explain(
+        self, session: AsyncSession, org_id: str, candidate_id: str
+    ) -> tuple[CandidateRow, Explanation]:
+        """How a candidate got its score: each signal's z-score (kept with the candidate), the weight
+        the config gives it for the candidate's region, and what it added. The weights are the
+        current ones: when they changed since the candidate was scored, the explanation's score
+        differs from ``row.score`` (the caller can say so)."""
+        await rescope_org(session, org_id)
+        row = await session.get(CandidateRow, candidate_id)
+        if row is None or row.org_id != org_id:
+            raise NotFound("no such candidate")
+        z = {k: float(v) for k, v in (row.components or {}).items()}
+        return row, explain(z, self.config.weights, self.config.region_weights, row.region)
 
     async def _decide(
         self,

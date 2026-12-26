@@ -384,3 +384,82 @@ async def test_the_database_hides_another_organizations_topics(db, web):
         assert (await s.execute(select(TopicRow))).first() is None
         await scope_org(s, ORG)
         assert len((await s.execute(select(TopicRow))).all()) == 2
+
+
+# -- per-region weights ------------------------------------------------------------------------
+
+
+def test_config_from_plan_config_is_checked():
+    from tsp.trends import config_from_dict
+
+    cfg = config_from_dict(
+        {
+            "weights": {"gdelt_volume": 0.5},
+            "region_weights": {"in": {"feed_volume": 2}},
+            "min_score": 1.5,
+        }
+    )
+    assert cfg.region_weights == {"IN": {"feed_volume": 2.0}} and cfg.min_score == 1.5
+    assert config_from_dict({}).weights == {}
+    for bad, word in [
+        ({"wieghts": {}}, "unknown trends setting"),
+        ({"weights": {"a": -1}}, "from 0 up"),
+        ({"weights": {"a": "x"}}, "from 0 up"),
+        ({"weights": {"a": True}}, "from 0 up"),
+        ({"weights": {"a": float("nan")}}, "from 0 up"),
+        ({"region_weights": {"IN": {"a": -1}}}, "region_weights"),
+        ({"region_weights": {"in": {}, "IN": {}}}, "repeated"),
+        ({"region_weights": {" ": {}}}, "empty"),
+    ]:
+        with pytest.raises(ValueError, match=word):
+            config_from_dict(bad)
+
+
+async def test_a_region_weight_changes_that_regions_score_only(db, owner, web):
+    svc = make(db, web, config={"region_weights": {"IN": {"feed_volume": 0.5}}})
+    fryer, _ = await seed_topics(svc, db)
+    for region in ("IN", "US"):
+        await seed_signal(owner, ORG, fryer, "feed_volume", today=80, region=region)
+    rows = {r.region: r for r in await svc.scan(ORG, DAY)}
+    z = rows["US"].components["feed_volume"]
+    assert rows["US"].score == pytest.approx(z)
+    assert rows["IN"].score == pytest.approx(z * 0.5)  # the same spike counts for half in IN
+    assert rows["IN"].components == rows["US"].components  # the evidence is the same
+
+
+async def test_explain_a_candidate_and_notice_when_the_weights_changed(db, owner, web):
+    svc = make(db, web, config={"region_weights": {"IN": {"feed_volume": 2.0}}})
+    fryer, _ = await seed_topics(svc, db)
+    await seed_signal(owner, ORG, fryer, "feed_volume", today=80, region="IN")
+    await seed_signal(owner, ORG, fryer, "gdelt_volume", today=40, region="IN")
+    (row,) = await svc.scan(ORG, DAY)
+    async with db.session() as s:
+        got, ex = await svc.explain(s, ORG, row.id)
+        assert got.id == row.id and ex.score == pytest.approx(row.score, abs=0.01)
+        assert {c.signal: c.weight_source for c in ex.contributions} == {
+            "feed_volume": "region", "gdelt_volume": "fallback",
+        }  # fmt: skip
+        with pytest.raises(NotFound):
+            await svc.explain(s, ORG, "nope")
+        with pytest.raises(NotFound):
+            await svc.explain(s, OTHER, row.id)
+    svc.config = TrendsConfig()  # the weights change later
+    async with db.session() as s:
+        _, later = await svc.explain(s, ORG, row.id)
+    assert later.score < row.score
+
+
+async def test_api_explain(api):
+    base = f"/orgs/{ORG}/trends/candidates"
+    (cand,) = (await api.get(base, params={"day": DAY.isoformat()})).json()
+    r = await api.get(f"{base}/{cand['id']}/explain")
+    out = r.json()
+    assert r.status_code == 200 and out["label"] == "Air fryer" and out["config_changed"] is False
+    assert out["score"] == pytest.approx(out["stored_score"], abs=0.01)
+    (c,) = out["contributions"]
+    assert (
+        c["signal"] == "feed_volume" and c["weight_source"] == "fallback" and c["counted"] is True
+    )
+    assert out["summary"].startswith("score ") and "feed_volume" in out["summary"]
+    assert (await api.get(f"{base}/nope/explain")).status_code == 404
+    assert (await api.get(f"/orgs/other/trends/candidates/{cand['id']}/explain")).status_code == 403

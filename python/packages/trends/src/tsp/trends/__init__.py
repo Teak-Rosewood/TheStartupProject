@@ -8,6 +8,30 @@ from .models import CandidateRow, SignalRow, TopicChange, TopicRow
 from .report import Movement, Picked, Trending, WeeklyReport, week_of, weekly_report
 from .scorer import Point, Scored, combine, daily_value, dedupe, series_z, zscore
 from .service import Conflict, NotFound, TrendsConfig, TrendsError, TrendsService
+
+
+from .models import CandidateRow, SignalRow, TopicRow
+from .scorer import (
+    Contribution,
+    Explanation,
+    Point,
+    Scored,
+    combine,
+    daily_value,
+    dedupe,
+    explain,
+    series_z,
+    weight_for,
+    zscore,
+)
+from .service import (
+    Conflict,
+    NotFound,
+    TrendsConfig,
+    TrendsError,
+    TrendsService,
+    config_from_dict,
+)
 from .signals import (
     CustomFeedSignal,
     EmergingTermsSignal,
@@ -33,6 +57,8 @@ __all__ = [
     "weekly_report",
     "CandidateRow",
     "Conflict",
+    "Contribution",
+    "Explanation",
     "CustomFeedSignal",
     "EmergingTermsSignal",
     "FeedVolumeSignal",
@@ -55,6 +81,9 @@ __all__ = [
     "TrendsService",
     "build_router",
     "combine",
+    "config_from_dict",
+    "explain",
+    "weight_for",
     "daily_value",
     "dedupe",
     "migrations_path",

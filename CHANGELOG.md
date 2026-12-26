@@ -116,6 +116,7 @@ Upgrading from 0.3.0:
 - Member lifecycle: suspend, reactivate and offboard (`accounts_0005`; `Accounts.suspend_member`, `reactivate_member`, `offboard_member`, `member_offboarded_hook`).
 - CMS: richer story webhooks (`tsp.cms.webhooks`): the payload now has `title`, `summary`, `url`, `topics` and every published language, and a corrected live story sends the new event `story.updated`.
 - CMS: a link checker for published stories (`tsp.cms.links`): internal links against the CMS, external ones through a fetcher you give, results per link, a daily job and `GET /cms/links` (table `cms_link_checks`, migration `cms_0007c`; `CMS_CHECK_LINKS=1` in the sample API).
+- Trends: per-region signal weights (`TrendsConfig.region_weights`, `config_from_dict`) and an explanation of each candidate's score (`explain`, `GET /orgs/{org}/trends/candidates/{id}/explain`). No migration.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.
