@@ -9,6 +9,8 @@ Upgrading from 0.3.0:
 - Run the new migrations: `cms_0006`, `paywall_0004`, `paywall_0005`, `vector_0005` and `notify_0004`.
 - Run the new migrations: `jobs_0004`, `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Run the new migrations: `cms_0006`, `engage_0004`, `paywall_0004`, `vector_0005` and `notify_0004`.
+- Webhooks: replacing a live story with a correction now sends `story.updated` instead of `story.published` with a `correction`. Subscribe your endpoints to `story.updated` too (or `*`).
+- Run the new migrations: `cms_0006`, `paywall_0004`, `vector_0005` and `notify_0004`.
 - Deploy the stack, so the user pool maps `email_verified` (#171) and the API may re-enable users (`cognito-idp:AdminEnableUser`, #178). An identity provider of your own now needs an `enable` method.
 - A deployment run by hand with `SES_FROM` set must also set `NOTIFY_SECRET`, or the API and worker refuse to start (#217).
 - Stripe: add the new events to your webhook ([setting up Stripe](docs/modules/payments.md#setting-up-stripe)).
@@ -112,6 +114,7 @@ Upgrading from 0.3.0:
 - Engage: threaded replies on accepted takes with a depth cap (`ENGAGE_REPLY_DEPTH`, off by default), inherited moderation, staff removal (table `en_replies`, migration `engage_0004d`).
 - A "which module do I need" page that maps each product need to a module page and an example, with a test that every name on it exists.
 - Member lifecycle: suspend, reactivate and offboard (`accounts_0005`; `Accounts.suspend_member`, `reactivate_member`, `offboard_member`, `member_offboarded_hook`).
+- CMS: richer story webhooks (`tsp.cms.webhooks`): the payload now has `title`, `summary`, `url`, `topics` and every published language, and a corrected live story sends the new event `story.updated`.
 - Readers can choose the language of marketing mail (`lang` on `PUT /api/me/email-preferences`); the weekly digest is sent in it (`notify_0004`).
 - Seat limit for organizations: invites and membership stop at the plan's `seats` feature (`Accounts(seat_limit_hook=)`, `Payments.seat_limit`, 402 `seat_limit`; the sample API enforces it with `ENFORCE_SEATS=1`).
 - Sample reader site (`js/packages/reader-site`) built on `@tsp/reader`, with a `reader-site` job in the `js` workflow.

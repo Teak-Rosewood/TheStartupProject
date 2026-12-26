@@ -91,8 +91,9 @@ The sample API sends these events (`WEBHOOK_EVENTS` in `tsp_api/notifications.py
 | `document.failed` | a vector document could not be indexed | `document_id`, `collection_id`, `title`, `error` |
 | `credits.low` | the AI credit balance falls below the alert mark | `balance` |
 | `credits.empty` | the AI credit balance reaches zero | `balance` |
-| `story.published` | a CMS item goes live, now or on schedule, or a published one is replaced | `item_id`, `slug`, `type`, `lang`, `version` (its number), `published_at`, `correction` (the kind when it replaced a published version, else null) |
-| `story.unpublished` | a CMS item is taken down | `item_id`, `slug`, `type` (the reason stays internal) |
+| `story.published` | a CMS item goes live, now or on schedule | `item_id`, `slug`, `type`, `lang` (primary), `url`, `title`, `summary`, `version` (its number), `topics`, `langs` (each published language with its `url`), `published_at`, `updated_at` (null), `correction` (null) |
+| `story.updated` | a story that is already live is replaced by a corrected version | the same fields as `story.published`, with `correction` (the kind) and `updated_at` (when the new version was saved); `published_at` is the original date |
+| `story.unpublished` | a CMS item is taken down | `item_id`, `slug`, `type`, `lang`, `url` (the reason stays internal) |
 
 In the web app, owners and admins manage all of this on the Webhooks page of their organization (`/app/orgs/{id}/webhooks`): add, test, rotate, turn off and on and remove endpoints, filter deliveries by endpoint and status, page back through them and resend failed ones. A turned-off endpoint shows why.
 
