@@ -1,7 +1,7 @@
 """link checks on published stories
 
 Revision ID: cms_0007c
-Revises: cms_0006
+Revises: cms_0007b
 
 ``cms_link_checks`` keeps the latest result for each link in an item: one row per (item, url).
 ``cms_items.links_checked_at`` says when the item was last checked, so the job takes the stalest
@@ -14,7 +14,7 @@ from alembic import op
 from tsp.db import drop_org_policy_sql, org_policy_sql
 
 revision = "cms_0007c"
-down_revision = "cms_0006"
+down_revision = "cms_0007b"
 branch_labels = None
 depends_on = None
 

@@ -29,8 +29,6 @@ from tsp.cms import (
     WindowRules,
     default_registry,
     load_templates,
-
-
     story_hook,
 )
 from tsp.cms.models import Complaint, Item

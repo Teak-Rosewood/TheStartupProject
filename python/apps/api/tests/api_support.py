@@ -15,8 +15,6 @@ ALL_TABLES = (
     "leads, events, referral_codes, referrals, feedback, webhook_deliveries, webhook_endpoints, emails, email_suppressions, email_preferences, notification_preferences, notification_settings, held_pushes, device_tokens, "
     "notifications, jobs, cron_jobs, credit_ledger, credit_accounts, invoices, invoice_sequences, webhook_events, "
     "coupon_redemptions, coupons, transfers, refunds, payments, subscriptions, payment_customers, plans, billing_profiles, sso_domains, sso_connections, api_keys, invites, "
-
-
     "transfers, refunds, payments, subscriptions, payment_customers, plans, billing_profiles, org_setting_history, org_settings, sso_domains, sso_connections, api_keys, invites, "
     "memberships, orgs, users, consents, data_requests, evidence, audit_log, alembic_version, notes, flags, files, usage_records, ai_catalog, ai_batches, "
     "transfers, refunds, payments, subscriptions, payment_customers, plans, billing_profiles, sso_domains, sso_connections, api_keys, invites, "
@@ -30,12 +28,8 @@ ALL_TABLES = (
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, "
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_series_items, cms_series, cms_items, cms_versions, "
     "cms_disclosure_templates, cms_check_results, cms_tm, cms_variants, cms_items, cms_versions, "
-
-
     "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, "
     "cms_link_checks, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, "
-
-
     "pw_policies, pw_reads, pw_gifts, pw_credits, pw_unlocks, "
     "cms_related_pins, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, "
     "cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "

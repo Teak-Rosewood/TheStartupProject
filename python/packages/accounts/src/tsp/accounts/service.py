@@ -402,9 +402,6 @@ class Accounts:
         )
 
     async def transfer_ownership(
-
-
-    async def suspend_member(
         self,
         session: AsyncSession,
         org_id: str,
@@ -442,7 +439,13 @@ class Accounts:
             to=target_sub,
         )
 
-
+    async def suspend_member(
+        self,
+        session: AsyncSession,
+        org_id: str,
+        actor_sub: str,
+        target_sub: str,
+        *,
         reason: str = "",
         request: Any = None,
     ) -> None:

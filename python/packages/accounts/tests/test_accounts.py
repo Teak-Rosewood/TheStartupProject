@@ -492,9 +492,6 @@ async def test_rename_and_delete_org(db, acc):
 
 
 async def test_transfer_ownership(db, acc):
-
-
-async def _team(db, acc):
     async with db.session() as s:
         for sub in (A, B, C):
             await user(acc, s, sub, f"{sub}@example.com")
@@ -518,6 +515,11 @@ async def _team(db, acc):
         assert entry.actor_sub == A
 
 
+async def _team(db, acc):
+    async with db.session() as s:
+        for sub in (A, B, C):
+            await user(acc, s, sub, f"{sub}@example.com")
+        org = await acc.create_org(s, A, "Acme")
         for sub, role in ((B, "member"), (C, "admin")):
             _, tok = await acc.invite(s, org.id, A, f"{sub}@example.com", role)
             await acc.accept_invite(s, tok, sub, f"{sub}@example.com")

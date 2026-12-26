@@ -8,10 +8,15 @@ from tsp.i18n import Catalog
 
 from .cards import get_or_render
 from .items import Item
-from .seo import jsonld_article, news_sitemap, robots_txt, sitemap, sitemap_index
-
-
-from .seo import SITEMAP_URLS, news_sitemap, robots_txt, sitemap, sitemap_index, sitemap_pages
+from .seo import (
+    SITEMAP_URLS,
+    jsonld_article,
+    news_sitemap,
+    robots_txt,
+    sitemap,
+    sitemap_index,
+    sitemap_pages,
+)
 from .social import social_copy
 
 XML = "application/xml"
@@ -28,21 +33,15 @@ def build_router(
     allow_ai_crawlers: bool = True,
     publisher_logo: str | None = None,
     news_sections: Sequence[str] | None = None,
-) -> APIRouter:
-    """Public, cacheable routes for search engines and sharing. Mount them at the site root
-    (``/sitemap.xml``, ``/robots.txt``); ``items`` returns the published items. ``/distribute/jsonld/{item_id}/{lang}``
-    is the item's ``NewsArticle`` structured data. ``news_sections`` limits the news sitemap to those
-    sections."""
-
-
     default_lang: str | None = None,
     sitemap_page_size: int = SITEMAP_URLS,
 ) -> APIRouter:
     """Public, cacheable routes for search engines and sharing. Mount them at the site root
-    (``/sitemap.xml``, ``/robots.txt``); ``items`` returns the published items. With ``default_lang`` every
-    sitemap entry also carries an ``x-default`` alternate. A language with more than
-    ``sitemap_page_size`` URLs is split into ``/sitemap-<lang>.xml``, ``/sitemap-<lang>-2.xml`` and so on,
-    all listed in the index."""
+    (``/sitemap.xml``, ``/robots.txt``); ``items`` returns the published items. With ``default_lang``
+    every sitemap entry also carries an ``x-default`` alternate. A language with more than
+    ``sitemap_page_size`` URLs is split into ``/sitemap-<lang>.xml``, ``/sitemap-<lang>-2.xml`` and
+    so on, all listed in the index. ``/distribute/jsonld/{item_id}/{lang}`` is the item's
+    ``NewsArticle`` structured data. ``news_sections`` limits the news sitemap to those sections."""
     r = APIRouter()
     base = base_url.rstrip("/")
 

@@ -33,12 +33,9 @@ from .models import (
     Variant,
     Version,
 )
+from .related import Related
 from .templates import Templates
 from .tm import TranslationMemory
-
-
-from .models import CheckResultRow, Correction, DisclosureTemplate, Item, Review, Variant, Version
-from .related import Related
 
 log = logging.getLogger(__name__)
 
@@ -141,8 +138,6 @@ class CmsService:
         glossary: Mapping[str, str] | None = None,
         translation_memory: bool = False,
         templates: Templates | None = None,
-
-
         related: Related | None = None,
     ):
         self.glossary = dict(glossary or {})
@@ -155,7 +150,6 @@ class CmsService:
         self.notify_review_due = notify_review_due
         self.on_change = on_change
         self.templates = templates or Templates()
-
 
         self.suggester = related
 

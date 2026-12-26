@@ -15,10 +15,6 @@ from tsp.crawl import HttpFetcher
 from tsp.db import Database, rescope_org, scope_all_orgs, scope_org
 
 from .models import CandidateRow, SignalRow, TopicChange, TopicRow
-from .scorer import BASELINE_DAYS, Point, Scored, combine, dedupe, series_z
-
-
-from .models import CandidateRow, SignalRow, TopicRow
 from .scorer import BASELINE_DAYS, Explanation, Point, Scored, combine, dedupe, explain, series_z
 from .signals import Signal, SignalPoint, TrendsContext
 
@@ -548,7 +544,6 @@ class TrendsService:
         return list((await session.execute(q)).scalars())
 
     # -- the editor's list -----------------------------------------------------------------------
-
 
     async def explain(
         self, session: AsyncSession, org_id: str, candidate_id: str

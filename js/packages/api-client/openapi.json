@@ -7586,6 +7586,18 @@
         "title": "SubmitBody",
         "type": "object"
       },
+      "SuspendIn": {
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "SuspendIn",
+        "type": "object"
+      },
       "TemplateBlockOut": {
         "properties": {
           "label": {
@@ -7647,18 +7659,6 @@
           "blocks"
         ],
         "title": "TemplateOut",
-
-
-      "SuspendIn": {
-        "properties": {
-          "reason": {
-            "default": "",
-            "maxLength": 300,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "title": "SuspendIn",
         "type": "object"
       },
       "TextBody": {

@@ -6021,6 +6021,14 @@ export interface components {
             /** Side */
             side: string;
         };
+        /** SuspendIn */
+        SuspendIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason?: string;
+        };
         /** TemplateBlockOut */
         TemplateBlockOut: {
             /** Label */
@@ -6045,15 +6053,6 @@ export interface components {
              * @description The story type this template is for
              */
             type: string;
-
-
-        /** SuspendIn */
-        SuspendIn: {
-            /**
-             * Reason
-             * @default
-             */
-            reason?: string;
         };
         /** TextBody */
         TextBody: {

@@ -14,11 +14,7 @@ URL = BASE_URL.rsplit("/", 1)[0] + "/tsp_cms_test"
 TABLES = (
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_series_items, cms_series, cms_items, cms_versions, "
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_tm, cms_variants, cms_items, cms_versions, "
-
-
     "cms_link_checks, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
-
-
     "cms_related_pins, cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "
     "flags, jobs, cron_jobs, audit_log, alembic_version"
     "cms_complaint_events, cms_complaints, cms_windows, cms_corrections, cms_reviews, cms_disclosure_templates, cms_check_results, cms_variants, cms_items, cms_versions, "

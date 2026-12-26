@@ -1,7 +1,6 @@
 # API reference
 
-TheStartupProject sample API 0.3.0: 197 routes, 242 schemas.
-TheStartupProject sample API 0.3.0: 166 routes, 208 schemas.
+TheStartupProject sample API 0.3.0: 200 routes, 244 schemas.
 
 Every route the sample API (`python/apps/api`) can serve, with every optional router switched on.
 Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
@@ -38,8 +37,7 @@ Generated from [`openapi.json`](../../js/packages/api-client/openapi.json) by
 - [/api/legal](#apilegal) (2)
 - [/api/me](#apime) (20)
 - [/api/notes](#apinotes) (2)
-- [/api/orgs](#apiorgs) (64)
-- [/api/orgs](#apiorgs) (58)
+- [/api/orgs](#apiorgs) (67)
 - [/api/paywall](#apipaywall) (4)
 - [/api/public](#apipublic) (17)
 - [/api/ready](#apiready) (1)
@@ -4989,6 +4987,12 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 | `org_id` | string | yes |  |
 | `side` | string | yes | at least 1 characters; at most 40 characters |
 
+### SuspendIn
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reason` | string | no | at most 300 characters; default `""` |
+
 ### TemplateBlockOut
 
 | Field | Type | Required | Notes |
@@ -5005,11 +5009,6 @@ Whether this reader gets the whole story, as the app's access check decided (a p
 |---|---|---|---|
 | `blocks` | array of [TemplateBlockOut](#templateblockout) | yes |  |
 | `type` | string | yes | The story type this template is for |
-### SuspendIn
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `reason` | string | no | at most 300 characters; default `""` |
 
 ### TextBody
 

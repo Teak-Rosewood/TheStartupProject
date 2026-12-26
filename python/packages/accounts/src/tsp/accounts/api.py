@@ -426,7 +426,6 @@ def build(
         )
         return RoleOut(sub=body.to, role="owner")
 
-
     @r.post("/orgs/{org_id}/members/{sub}/suspend", status_code=204)
     @guard
     async def suspend(

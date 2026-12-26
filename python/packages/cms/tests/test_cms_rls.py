@@ -9,13 +9,7 @@ from cms_support import APP_ROLE
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor
-from tsp.cms import CmsService, Item, TranslationMemory, Windows
-
-
-from tsp.cms import CmsService, Item, LinkCheck, Windows
-
-
-from tsp.cms import CmsService, Item, RelatedPin, Windows
+from tsp.cms import CmsService, Item, LinkCheck, RelatedPin, TranslationMemory, Windows
 from tsp.db import scope_all_orgs, scope_org
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
@@ -27,16 +21,10 @@ OWN_ORG = (
     "cms_windows",
     "cms_series",
     "cms_tm",
-)
-OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results", "cms_series_items")
-
-
     "cms_link_checks",
-
-
     "cms_related_pins",
 )
-OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results")
+OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results", "cms_series_items")
 
 
 async def count(s, table: str) -> int:
@@ -71,7 +59,6 @@ async def activity(db, clock) -> dict[str, Item]:
 
             await TranslationMemory(s, org).store("Hello.", "Namaste.", "en", "hi")
 
-
             await scope_org(s, org)
             s.add(
                 LinkCheck(
@@ -79,7 +66,6 @@ async def activity(db, clock) -> dict[str, Item]:
                     state="ok", status=200, checked_at=clock.at,
                 )
             )  # fmt: skip
-
 
             other = await svc.create(org, "recipe", "pinned-story", "ann")
             await scope_org(s, org)

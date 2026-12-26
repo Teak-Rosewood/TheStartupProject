@@ -1,7 +1,7 @@
 """manual related-story pins
 
 Revision ID: cms_0007d
-Revises: cms_0006
+Revises: cms_0007c
 
 An editor pins stories under another story: ``item_id`` shows ``related_id`` first, in
 ``position`` order. Both ends are deleted with their story. Per organization, with the same
@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from tsp.db import drop_org_policy_sql, org_policy_sql
 
 revision = "cms_0007d"
-down_revision = "cms_0006"
+down_revision = "cms_0007c"
 branch_labels = None
 depends_on = None
 

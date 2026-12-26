@@ -18,8 +18,6 @@ from tsp.accounts.federation import CognitoFederation
 from tsp.admin import AdminSettings, mount_admin
 from tsp.ai import DEFAULT_RULES, LLMClient, llm_moderator, parse_embedding_models
 from tsp.cache import NullCache
-from tsp.cms import build_bulk_router as cms_bulk_router
-from tsp.cms import build_calendar_router as cms_calendar_router
 from tsp.cms import (
     LinkChecker,
     build_complaints_router,
@@ -28,6 +26,8 @@ from tsp.cms import (
     http_fetcher,
     register_complaints_with_compliance,
 )
+from tsp.cms import build_bulk_router as cms_bulk_router
+from tsp.cms import build_calendar_router as cms_calendar_router
 from tsp.cms import build_links_router as cms_links_router
 from tsp.cms import build_router as cms_router
 from tsp.cms import register_jobs as cms_jobs
