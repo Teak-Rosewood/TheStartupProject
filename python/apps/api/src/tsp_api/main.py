@@ -21,11 +21,14 @@ from tsp.cache import NullCache
 from tsp.cms import build_bulk_router as cms_bulk_router
 from tsp.cms import build_calendar_router as cms_calendar_router
 from tsp.cms import (
+    LinkChecker,
     build_complaints_router,
     build_intake_router,
     build_public_router,
+    http_fetcher,
     register_complaints_with_compliance,
 )
+from tsp.cms import build_links_router as cms_links_router
 from tsp.cms import build_router as cms_router
 from tsp.cms import register_jobs as cms_jobs
 from tsp.cms.admin import CMS_VIEWS
@@ -50,6 +53,7 @@ from tsp.crawl import (
     RobotsCache,
     build_render_router,
     register_render_scaler,
+    safe_url,
 )
 from tsp.crawl import build_router as crawl_router
 from tsp.crawl import register_jobs as crawl_jobs
@@ -621,6 +625,9 @@ def build_app(
     cms = Cms(cms_settings(), notifier, push=send_push, webhooks=webhooks)
     # CMS_AUTO_TRANSLATE=hi,fr drafts those languages for items that lack them (needs a model).
     auto_langs, auto_limit = auto_translate_settings()
+    # CMS_CHECK_LINKS=1 checks the links of published stories every day (and serves /cms/links).
+    site_url = os.environ.get("SITE_URL", "http://localhost:8000")
+    link_fetcher = http_fetcher(safe_url) if os.environ.get("CMS_CHECK_LINKS") == "1" else None
     cms_jobs(
         registry,
         flags=flags,
@@ -628,6 +635,8 @@ def build_app(
         translate=cms_translator(llm) if llm is not None and auto_langs else None,
         translate_languages=auto_langs,
         translate_limit=auto_limit,
+        link_fetcher=link_fetcher,
+        site_url=site_url,
         checks=cms.checks,
         lifecycle=cms.settings.lifecycle,
         notify_review_due=cms.notify_review_due,
@@ -883,6 +892,15 @@ def build_app(
         engage_router(api.account, db_session, engage_cfg, allow_ping=allow_ping),
         prefix=settings.api_prefix,
     )
+    if link_fetcher is not None:
+        app.include_router(
+            cms_links_router(
+                cms_principal,
+                db_session,
+                lambda s: LinkChecker(s, link_fetcher, site_url=site_url),
+            ),
+            prefix=settings.api_prefix,
+        )
     app.include_router(
         build_reactions_router(
             api.account,

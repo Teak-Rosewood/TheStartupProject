@@ -43,6 +43,8 @@ from .compliance import register_complaints_with_compliance
 from .embargo import is_embargoed, not_embargoed
 from .jobs import register_jobs
 from .lifecycle import LifecycleConfig, is_refreshable
+from .links import LinkChecker, extract_links, http_fetcher
+from .links_api import build_links_router
 from .models import (
     CheckResultRow,
     Complaint,
@@ -50,6 +52,7 @@ from .models import (
     Correction,
     DisclosureTemplate,
     Item,
+    LinkCheck,
     Review,
     Series,
     SeriesItem,
@@ -80,6 +83,13 @@ __all__ = [
     "story_event",
     "story_hook",
     "story_payload",
+
+
+    "LinkCheck",
+    "LinkChecker",
+    "build_links_router",
+    "extract_links",
+    "http_fetcher",
     "AiImagesLabelled",
     "Bulk",
     "Doc",

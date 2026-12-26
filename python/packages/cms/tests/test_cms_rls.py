@@ -10,6 +10,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from tsp.audit import Actor
 from tsp.cms import CmsService, Item, TranslationMemory, Windows
+
+
+from tsp.cms import CmsService, Item, LinkCheck, Windows
 from tsp.db import scope_all_orgs, scope_org
 
 ANN, BO = Actor("ann", "editor"), Actor("bo", "reviewer")
@@ -23,6 +26,11 @@ OWN_ORG = (
     "cms_tm",
 )
 OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results", "cms_series_items")
+
+
+    "cms_link_checks",
+)
+OF_ITEM = ("cms_versions", "cms_variants", "cms_reviews", "cms_check_results")
 
 
 async def count(s, table: str) -> int:
@@ -56,6 +64,15 @@ async def activity(db, clock) -> dict[str, Item]:
             await svc.set_series_items(org, series.id, [item.id], BO)
 
             await TranslationMemory(s, org).store("Hello.", "Namaste.", "en", "hi")
+
+
+            await scope_org(s, org)
+            s.add(
+                LinkCheck(
+                    org_id=org, item_id=item.id, url="https://x.example/", kind="external",
+                    state="ok", status=200, checked_at=clock.at,
+                )
+            )  # fmt: skip
             items[org] = item
     return items
 

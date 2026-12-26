@@ -146,6 +146,7 @@ See [CMS](modules/cms.md).
 | `CMS_TRANSLATION_MEMORY` | `0` | `1` reuses segments that were already translated (per organization, glossary-clean ones only) instead of sending them to the model again. |
 | `CMS_TEMPLATES_FILE` | none | A JSON file of story templates by type: the blocks a story starts with and the ones it must have before it is submitted for review. |
 | `CMS_AUTO_TRANSLATE` | off | Comma separated languages the scheduled job drafts for items that lack them. |
+| `CMS_CHECK_LINKS` | off | `1` checks the links of published stories daily and serves `GET /cms/links` ([link checker](modules/cms.md#link-checker)); needs `SITE_URL` to tell internal links from external ones. |
 | `CMS_AUTO_TRANSLATE_LIMIT` | `10` | Items translated per run. |
 | `PAYWALL_SECRET` | none | Signs paywall meters; turns on the [paywall](modules/paywall.md). |
 
