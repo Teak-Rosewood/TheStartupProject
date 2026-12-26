@@ -35,9 +35,9 @@ class Poll(Base):
     )
     org_id: Mapped[str] = mapped_column(Text)
     item_id: Mapped[str] = mapped_column(Text)
-    kind: Mapped[str] = mapped_column(Text)  # scale1d | scale2d
+    kind: Mapped[str] = mapped_column(Text)  # scale1d | scale2d | single | multi
     # {"x": {"label": "...", "min": 0, "max": 10, "min_label": "...", "max_label": "..."}, "y": {...},
-    #  "before_required": true}
+    #  "before_required": true}; a choice poll has {"options": ["...", ...], "max_picks": 1}
     axes: Mapped[dict[str, Any]] = mapped_column(JSONB)
     opens_at: Mapped[datetime | None] = mapped_column(_TS)
     closes_at: Mapped[datetime | None] = mapped_column(_TS)
@@ -57,6 +57,7 @@ class Response(Base):
     phase: Mapped[str] = mapped_column(Text, primary_key=True)  # before | after
     x: Mapped[float] = mapped_column(Float)
     y: Mapped[float | None] = mapped_column(Float)
+    picks: Mapped[list[int] | None] = mapped_column(JSONB)  # single | multi polls; x is 0 there
     at: Mapped[datetime] = mapped_column(_TS, server_default=func.now())
 
 

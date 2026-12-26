@@ -137,6 +137,7 @@ Upgrading from 0.3.0:
   files, built by `scripts/sbom.py`.
 - `@tsp/reader` has `StoryList` (search, topic and month filters) and `RelatedStories`, and `ReaderApi` reads the public story routes.
 - Audit log tamper evidence: hash-chained seals (`tsp.audit.seal`, `verify`, `python -m tsp.audit seal|verify`), no migration.
+- Engage polls can be single or multiple choice (`kind` `single` or `multi`, `axes.options`, answers as `picks`), with per-type validation and per-option counts that stay hidden below `min_k` ([docs](docs/modules/engage.md)). Upgrading: migration `engage_0004e`.
 
 ### Fixed
 - `tsp.vector.chunk` cut a long run of text with no sentence end in the middle of a word; it now cuts at a space when it can. Property tests (hypothesis) cover the chunker and GST money rules.
