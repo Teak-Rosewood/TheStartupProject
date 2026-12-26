@@ -1,7 +1,7 @@
 """poll answers can be a choice
 
 Revision ID: engage_0004e
-Revises: engage_0003
+Revises: engage_0004d
 
 Adds a nullable ``picks`` column to poll answers, holding the option numbers a reader chose on a
 single or multiple choice poll, and lets a poll be of kind ``single`` or ``multi``. Existing polls
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "engage_0004e"
-down_revision = "engage_0003"
+down_revision = "engage_0004d"
 branch_labels = None
 depends_on = None
 

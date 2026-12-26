@@ -30,12 +30,13 @@ backup-test: ## prove backup and point-in-time restore end to end (needs docker)
 legal-check: ## every {{placeholder}} in docs/legal is defined in company.example.toml
 	python3 docs/legal/check_placeholders.py
 
-docs-check:  ## doc links resolve, every package and setting is listed in the docs, versions agree, make recipes run
+docs-check:  ## doc links resolve, every package and setting is listed in the docs, versions agree, make recipes run, the changelog keeps its shape
 	python3 docs/check_links.py
 	python3 docs/check_modules.py
 	python3 docs/check_settings.py
 	python3 scripts/version.py check
 	python3 scripts/check_makefile.py
+	python3 scripts/check_changelog.py
 	python3 scripts/docs_graph.py --check
 	python3 scripts/adr_index.py --check
 	python3 scripts/check_module_pages.py
