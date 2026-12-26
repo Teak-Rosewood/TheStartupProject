@@ -23,5 +23,6 @@ Start from what your product has to do, then follow the link to the module page.
 | See what readers are interested in | `tsp.trends` | [trends](modules/trends.md) | |
 | Feature flags, uploads, usage metering | `tsp.flags`, `tsp.storage`, `tsp.metering` | [product-ops](modules/product-ops.md) | |
 | Consent, data export and deletion, audit log | `tsp.audit`, `tsp.compliance` | [compliance](modules/compliance.md) | |
+| Answer customers' questions with a ticket desk | `tsp.support` | [support](modules/support.md) | |
 
 New to the kit? Start with [getting started](getting-started.md).

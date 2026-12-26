@@ -105,25 +105,25 @@ async def hybrid_search(
                         org_id, collection_id, q, n, filter, model, detect_lang(q)
                     )
                 )
-    fused = rrf(rankings)
-    if max_per_document is not None:
-        fused = cap_per_document(fused, max_per_document)
-    hits = fused[: max(k, n // 2) if rerank else k]
-
     w = weights or Weights()
-    kinds = ["vector"] + ["text"] * (len(rankings) - 1)
+    kinds = ["vector"] * (1 + len(also_vectors)) + ["text"] * (
+        len(rankings) - 1 - len(also_vectors)
+    )
     ranks: dict[str, list[int | None]] = {}
-    hits = rrf(
+    fused = rrf(
         rankings,
         weights=[w.vector if kind == "vector" else w.text for kind in kinds],
         ranks=ranks,
-    )[: max(k, n // 2) if rerank else k]
+    )
+    if max_per_document is not None:
+        fused = cap_per_document(fused, max_per_document)
+    hits = fused[: max(k, n // 2) if rerank else k]
     if explain:
         for hit in hits:
             r = ranks[hit["id"]]
             cast(dict[str, Any], hit)["explain"] = {
                 "vector_rank": r[0],
-                "text_rank": next((x for x in r[1:] if x is not None), None),
+                "text_rank": next((x for x in r[1 + len(also_vectors) :] if x is not None), None),
                 "score": hit["score"],
                 "weights": {"vector": w.vector, "text": w.text},
             }
