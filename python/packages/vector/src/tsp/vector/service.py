@@ -335,7 +335,9 @@ class VectorService:
             async with self._session() as s:
                 await scope_org(s, org_id)
                 await self._check_chunk_limit(s, org_id, document_id, len(pieces))
-            vectors, tokens = await self._embed([p.content for p in pieces], model, "document")
+            vectors, tokens, reused = await self._embed_reusing(
+                org_id, [p.content for p in pieces], model
+            )
             items: list[VectorItem] = [
                 {
                     "id": chunk_id(document_id, p.ordinal, model),
@@ -380,6 +382,7 @@ class VectorService:
                 model=model,
                 units_in=tokens,
                 document_id=document_id,
+                reused_chunks=reused,
             )
             if not switched:
                 await self._status_changed(s, doc)
@@ -435,6 +438,23 @@ class VectorService:
             if doc is not None and doc.status != "deleting":
                 doc.status, doc.error = status, error
                 await self._status_changed(s, doc)
+
+    async def _embed_reusing(
+        self, org_id: str, texts: list[str], model: str
+    ) -> tuple[list[list[float]], int, int]:
+        """Vectors for ``texts``, sending the model only the passages this organization has not
+        stored before (and each distinct passage once). Returns (vectors, tokens billed, passages
+        reused)."""
+        known: dict[str, list[float]] = {}
+        if self.config.embedding_cache and hasattr(self.store, "known_embeddings"):
+            known = await self.store.known_embeddings(org_id, model, sorted(set(texts)))
+        missing = [t for t in dict.fromkeys(texts) if t not in known]
+        tokens = 0
+        if missing:
+            fresh, tokens = await self._embed(missing, model, "document")
+            known = {**known, **dict(zip(missing, fresh, strict=True))}
+        reused = len(texts) - sum(1 for _ in missing)
+        return [known[t] for t in texts], tokens, reused
 
     async def _embed(
         self, texts: list[str], model: str, kind: str
