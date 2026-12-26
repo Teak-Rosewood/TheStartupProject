@@ -14,6 +14,11 @@ from tsp.db import rescope_org
 
 from .models import Alias, Claim, Document, Entity, Link, Stance
 from .resolve import normalise, romanise
+
+
+from .provenance import KEY as PROVENANCE_KEY
+from .provenance import Provenance
+from .resolve import normalise
 from .types import Candidate, Edge, Node, Path, as_node
 
 AliasInput = str | tuple[str, str | None]  # "text" or ("text", "lang")
@@ -63,10 +68,16 @@ class GraphService:
     """
 
     def __init__(
-        self, session: AsyncSession, exclusive: Mapping[str, Literal["src", "dst"]] | None = None
+        self,
+        session: AsyncSession,
+        exclusive: Mapping[str, Literal["src", "dst"]] | None = None,
+        require_provenance: bool = False,
     ):
         self.s = session
         self.exclusive = dict(exclusive or {})
+        self.require_provenance = (
+            require_provenance  # link() then needs source, extractor, confidence
+        )
 
     # -- entities ------------------------------------------------------------------------------
 
@@ -363,8 +374,12 @@ class GraphService:
         valid_to: date | None = None,
         evidence: uuid.UUID | None = None,
         attrs: Mapping[str, Any] | None = None,
+        provenance: Provenance | None = None,
     ) -> Link:
         """Add an edge valid from ``valid_from`` up to, not including, ``valid_to``.
+
+        ``provenance`` records the source document, extractor version and confidence. With
+        ``require_provenance`` a link without all three is refused.
 
         For relations listed in ``exclusive``, links that are still open on ``valid_from`` and share
         the exclusive end are closed on that date, including one that starts that same day. A link
@@ -373,6 +388,18 @@ class GraphService:
         await rescope_org(self.s, org_id)
         s_kind, s_id = as_node(src)
         d_kind, d_id = as_node(dst)
+        if provenance is not None:
+            provenance.validate()
+            if provenance.source_document_id is not None:
+                found = await self.s.execute(
+                    select(Document.id).where(
+                        Document.org_id == org_id, Document.id == provenance.source_document_id
+                    )
+                )
+                if found.scalar_one_or_none() is None:
+                    raise ValueError("the source document is not in this organization")
+        if self.require_provenance and (provenance is None or not provenance.complete):
+            raise ValueError("this graph needs source document, extractor and confidence on a link")
         if valid_from and valid_to and valid_to < valid_from:
             raise ValueError("valid_to is before valid_from")
         side = self.exclusive.get(rel)
@@ -410,7 +437,10 @@ class GraphService:
             valid_from=valid_from,
             valid_to=valid_to,
             evidence_claim_id=evidence,
-            attrs=dict(attrs or {}),
+            attrs={
+                **(attrs or {}),
+                **({PROVENANCE_KEY: provenance.as_dict()} if provenance else {}),
+            },
         )
         self.s.add(row)
         await self.s.flush()

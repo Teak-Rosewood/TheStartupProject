@@ -17,6 +17,7 @@ from .models import (
     Series,
     Stance,
 )
+from .provenance import Provenance, low_confidence_links
 from .resolve import normalise
 from .series import Bucket, Comparison, SeriesService, downsample
 from .service import SUPERSEDES, GraphService
@@ -51,6 +52,11 @@ __all__ = [
     "to_graphml",
     "to_jsonld",
     "duplicate_candidates",
+
+
+    "Provenance",
+    "Stance",
+    "low_confidence_links",
     "as_node",
     "build_router",
     "enrich_on_demand",
