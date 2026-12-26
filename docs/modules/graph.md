@@ -100,6 +100,9 @@ An `Enricher` has `name`, `version` and `async run(ctx, target)`. `enrich_on_dem
 ## Finding duplicate entities
 
 `duplicate_candidates(g, org, kind=None, min_score=0.6, limit=100)` lists pairs of entities of one kind that may be the same thing, best first: a shared alias or a shared external id scores 1.0, similar names score their trigram similarity. Pairs that hold different values for the same external id are left out, because they are namesakes. Entities of different kinds or organizations are never paired. Each `DuplicateCandidate` carries both entities, the score, the reason and the names that matched, and `to_csv` writes the list for a reviewer. **Nothing is merged**: a person decides, then moves links and aliases by hand.
+## Checked at scale
+
+`tests/test_graph_scale.py` generates a graph of 10,000 nodes and 50,000 edges (a ring plus four chords per node, every fifth edge ended in 2023) and compares `neighbours` (depth 2) and `paths` (three hops) with a plain breadth-first search over the same rows, with and without a relationship filter and an `at` date. The tests assert the answers, not the time.
 
 Data export/erasure hooks (graph data is per organization, so `GraphService.delete_org` is provided for organization deletion) and embedding-based `resolve`. Add them when a product needs them.
 
