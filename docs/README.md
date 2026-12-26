@@ -1,6 +1,7 @@
 # Docs
 
 - [Getting started](getting-started.md) — clone, install, use a module in your own app
+- [Which module do I need?](which-module.md) — start from a product need, find the module and an example
 - [Status](status.md) — what is built, what has only met fakes, and what is known to be broken
 - [Settings](settings.md) — every environment variable the sample apps read, with its default
 - [API reference](api/reference.md) — every route of the sample API with its parameters and answers, generated from its OpenAPI schema
