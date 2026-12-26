@@ -1,4 +1,7 @@
 .PHONY: help up down test lint check synth backup-test legal-check docs-check docs-graph docs-adr landing api-client api-client-check api-diff
+
+
+.PHONY: help up down test lint check synth backup-test legal-check docs-check docs-upgrading landing api-client api-client-check
 PY = cd python && uv run
 
 help:        ## list tasks
@@ -42,6 +45,12 @@ docs-graph:  ## rewrite docs/architecture.md from the packages' dependencies
 
 docs-adr:    ## rewrite docs/adr/README.md from the records' headers
 	python3 scripts/adr_index.py
+
+
+	python3 scripts/upgrade_guide.py --check
+
+docs-upgrading: ## rewrite docs/upgrading.md from the changelog and release notes
+	python3 scripts/upgrade_guide.py
 
 legal-render: ## render docs/legal into python/apps/api/legal (uses docs/legal/company.toml, else the example)
 	cd python && C=../docs/legal/company.toml; [ -f $$C ] || C=../docs/legal/company.example.toml; \
