@@ -19,6 +19,8 @@ def imports() -> list[tuple[str, str, str]]:
     for page in PAGES:
         for m in IMPORT.finditer(page.read_text()):
             module = m.group(1)
+            if page.name == "first-module.md" and module == "tsp.notes":
+                continue  # the tutorial builds this module; it is not part of the kit
             body = m.group(2).strip("() \n")
             for part in body.replace("\n", " ").split(","):
                 name = part.split(" as ")[0].split("#")[0].strip()
