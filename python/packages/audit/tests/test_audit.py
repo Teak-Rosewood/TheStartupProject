@@ -134,3 +134,100 @@ async def test_record_rolls_back_with_the_caller(db):
             raise RuntimeError("boom")
     async with db.session() as s:
         assert (await s.execute(text("select count(*) from audit_log"))).scalar_one() == 0
+
+
+async def _entries(db, n=3):
+    async with db.session() as s:
+        for i in range(n):
+            await record(s, f"thing.{i}", actor=Actor("u", "user"), target=("t", str(i)), n=i)
+
+
+async def _age(owner):
+    """Back-date the rows so the grace period has passed (owner only: the trigger is switched off)."""
+    async with owner.session() as s:
+        await s.execute(text("ALTER TABLE audit_log DISABLE TRIGGER USER"))
+        await s.execute(
+            text(
+                "UPDATE audit_log SET ts = ts - interval '1 hour' WHERE action <> 'audit.seal' AND ts > now() - interval '10 minutes'"
+            )
+        )
+        await s.execute(text("ALTER TABLE audit_log ENABLE TRIGGER USER"))
+
+
+async def test_seals_chain_and_verify(db, owner):
+    from tsp.audit import seal, verify
+
+    await _entries(db)
+    async with db.session() as s:
+        assert await seal(s) is None  # too young to seal
+    await _age(owner)
+    async with db.session() as s:
+        first = await seal(s)
+        assert first and first.rows == 3
+        assert await seal(s) is None  # nothing new (the seal row itself is not hashed)
+    await _entries(db, 2)
+    await _age(owner)
+    async with db.session() as s:
+        second = await seal(s)
+        assert second and second.prev_hash == first.hash and second.rows == 2
+    async with db.session() as s:
+        v = await verify(s, expect_last_hash=second.hash)
+    assert v.ok and (v.seals, v.rows, v.last_hash) == (2, 5, second.hash)
+
+
+async def _tamper(owner, sql):
+    async with owner.session() as s:
+        await s.execute(text("ALTER TABLE audit_log DISABLE TRIGGER USER"))
+        for statement in sql.split("; "):
+            await s.execute(text(statement))
+        await s.execute(text("ALTER TABLE audit_log ENABLE TRIGGER USER"))
+
+
+@pytest.mark.parametrize(
+    ("sql", "fragment"),
+    [
+        ("UPDATE audit_log SET actor_sub = 'mallory' WHERE action = 'thing.1'", "no longer match"),
+        ("DELETE FROM audit_log WHERE action = 'thing.2'", "rows now"),
+        (
+            "DELETE FROM audit_log WHERE action = 'thing.1'; "
+            "INSERT INTO audit_log (id, action, ts) SELECT 2, 'planted', now()",
+            "no longer match",
+        ),
+    ],
+)
+async def test_verify_reports_tampering(db, owner, sql, fragment):
+    from tsp.audit import seal, verify
+
+    await _entries(db)
+    await _age(owner)
+    async with db.session() as s:
+        await seal(s)
+    async with db.session() as s:
+        assert (await verify(s)).ok
+    await _tamper(owner, sql)
+    async with db.session() as s:
+        v = await verify(s)
+    assert not v.ok and any(fragment in p for p in v.problems)
+
+
+async def test_removing_a_seal_or_replacing_the_chain_is_caught(db, owner):
+    from tsp.audit import seal, verify
+
+    await _entries(db)
+    await _age(owner)
+    async with db.session() as s:
+        one = await seal(s)
+    await _entries(db, 1)
+    await _age(owner)
+    async with db.session() as s:
+        two = await seal(s)
+    assert one and two
+    async with db.session() as s:
+        assert not (await verify(s, expect_last_hash=one.hash)).ok  # not the copy you kept
+    await _tamper(
+        owner,
+        f"DELETE FROM audit_log WHERE action = 'audit.seal' AND meta->>'hash' = '{one.hash}'",
+    )
+    async with db.session() as s:
+        v = await verify(s)
+    assert not v.ok and any("does not follow" in p for p in v.problems)
