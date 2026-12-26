@@ -72,3 +72,7 @@ Add a `ModelView` in `tsp/admin/views.py` (read-only), grant it to roles in `rol
 - The audit log is append-only to the application, but a database owner can drop its trigger; give the app a less privileged database role as you grow.
 - The console has no session list or force-logout across devices; rotating the staff client secret signs everyone out.
 - Bulk CSV export is disabled on purpose (personal data); enable it for `superadmin` only if you must, and audit it.
+
+## Organization settings
+`tsp.accounts.OrgSettings(accounts)` is a typed settings store per organization. Register each setting once at start-up (`register("digest.hour", int, default=8, description=...)`; the type is anything pydantic accepts), then `get`, `all`, `set` (admins; validated, coerced to the type, never null), `reset` (back to the default) and `history` (admins; before and after of every change, newest first). Changes are audited (`org.setting_changed`, `org.setting_reset`); a change to the same value writes nothing. Tables `org_settings` and `org_setting_history` (migration `accounts_0006`) have row-level security. No HTTP routes yet: an app exposes the settings it wants its admins to change.
+
