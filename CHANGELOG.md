@@ -19,6 +19,7 @@ Upgrading from 0.3.0:
 - If you wire data export and deletion yourself, also register `tsp.growth.compliance.register_with_compliance`.
 
 ### Added
+- Custom roles with permission sets (`accounts_0007`, `tsp.accounts.Roles`) and an authorisation matrix test.
 - `scripts/check_changelog.py` (run by `make docs-check`) keeps `CHANGELOG.md` well formed: `Unreleased` first, versions newest first with dates, known section names, no empty sections or repeated entries.
 - The take-moderation budget reads its prices from `AI_PROVIDER_PRICES` when `ENGAGE_PRICE_IN` and `ENGAGE_PRICE_OUT` are not set.
 - `tsp.vector`: `hybrid_search(max_per_document=...)` keeps one long document from filling the results, and `lexical_reranker` is a free re-ranker that needs no model.

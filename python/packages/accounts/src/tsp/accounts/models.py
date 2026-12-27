@@ -64,6 +64,7 @@ class Membership(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     suspended_reason: Mapped[str | None] = mapped_column(Text)
+    custom_role: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (Index("ix_memberships_user_sub", "user_sub"),)
 
@@ -182,3 +183,15 @@ class OrgSettingChange(Base):
     after: Mapped[Any] = mapped_column(JSONB, nullable=True)
     changed_by: Mapped[str | None] = mapped_column(Text)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OrgRole(Base):
+    """A named set of permissions an organization's admins define."""
+
+    __tablename__ = "org_roles"
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    permissions: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    created_by: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

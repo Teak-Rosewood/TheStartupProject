@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from .models import ApiKey, Invite, Membership, Org, SsoConnection, SsoDomain, User
+from .models import ApiKey, Invite, Membership, Org, OrgRole, SsoConnection, SsoDomain, User
+from .roles import RoleError, Roles
 from .service import (
     Accounts,
     AccountsError,
@@ -29,7 +30,10 @@ __all__ = [
     "Membership",
     "NotFoundError",
     "Org",
+    "OrgRole",
     "OrgSettings",
+    "RoleError",
+    "Roles",
     "OwnershipError",
     "SeatLimitError",
     "SettingError",

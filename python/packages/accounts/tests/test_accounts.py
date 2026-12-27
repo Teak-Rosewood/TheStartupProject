@@ -631,3 +631,89 @@ async def test_org_settings_are_private_to_their_organization(db, acc):
     async with db.session() as s:
         other = await acc.create_org(s, A, "Other")
         assert await settings.get(s, other.id, "brand.name") == ""
+
+
+def _roles(acc):
+    from tsp.accounts import Roles
+
+    roles = Roles(acc)
+    roles.register("posts.read", "member")
+    roles.register("posts.publish", "admin")
+    roles.register("billing.manage", "owner")
+    return roles
+
+
+async def test_authorisation_matrix_for_base_roles_and_custom_roles(db, acc):
+    roles = _roles(acc)
+    org = await _team(db, acc)  # A owner, B member, C admin
+    async with db.session() as s:
+        await roles.save(s, org.id, A, "Publisher", ["posts.publish"])
+        await roles.save(s, org.id, A, "readonly", ["posts.read"])
+        await acc.ensure_user(s, "sub-d", email="d@example.com", email_verified=True)
+        _, tok = await acc.invite(s, org.id, A, "d@example.com")
+        await acc.accept_invite(s, tok, "sub-d", "d@example.com")
+        await roles.assign(s, org.id, A, B, "publisher")  # a member who may publish but not read
+        await roles.assign(s, org.id, A, C, "readonly")  # an admin held to reading
+        perms = {"posts.read", "posts.publish", "billing.manage"}
+        matrix = {
+            A: perms,  # owners hold everything
+            B: {"posts.publish"},  # custom role replaces the base role's permissions
+            C: {"posts.read"},
+            "sub-d": {"posts.read"},  # plain member
+        }
+        for sub, expected in matrix.items():
+            for p in sorted(perms):
+                assert await roles.can(s, org.id, sub, p) == (p in expected), (sub, p)
+        with pytest.raises(ForbiddenError):
+            await roles.require(s, org.id, B, "posts.read")
+        await roles.require(s, org.id, B, "posts.publish")
+        await roles.assign(s, org.id, A, C, None)  # back to the base role
+        assert await roles.can(s, org.id, C, "posts.publish")
+        assert not await roles.can(s, org.id, C, "billing.manage")
+
+
+async def test_role_management_rules(db, acc):
+    from tsp.accounts import RoleError
+
+    roles = _roles(acc)
+    org = await _team(db, acc)  # A owner, B member, C admin
+    async with db.session() as s:
+        with pytest.raises(ForbiddenError):
+            await roles.save(s, org.id, B, "x", [])
+        with pytest.raises(RoleError):
+            await roles.save(s, org.id, A, "x", ["nope"])
+        with pytest.raises(RoleError):
+            await roles.save(s, org.id, A, "Bad/Name", [])
+        await roles.save(s, org.id, C, "reader", ["posts.read"])
+        await roles.save(s, org.id, C, "reader", ["posts.read", "posts.publish"])  # replace
+        assert [r.permissions for r in await roles.list_roles(s, org.id, A)] == [
+            ["posts.publish", "posts.read"]
+        ]
+        with pytest.raises(OwnershipError):
+            await roles.assign(s, org.id, A, A, "reader")  # owners hold every permission
+        with pytest.raises(ForbiddenError):
+            await roles.assign(s, org.id, C, C, "reader")  # an admin cannot change an admin
+        with pytest.raises(NotFoundError):
+            await roles.assign(s, org.id, A, B, "missing")
+        with pytest.raises(NotFoundError):
+            await roles.assign(s, org.id, A, "nobody", "reader")
+        await roles.assign(s, org.id, C, B, "reader")
+        with pytest.raises(RoleError, match="still holds"):
+            await roles.delete(s, org.id, A, "reader")
+        await roles.assign(s, org.id, C, B, None)
+        await roles.delete(s, org.id, A, "reader")
+        actions = (await s.execute(select(AuditLog.action))).scalars().all()
+    assert {"org.role_saved", "org.role_assigned", "org.role_deleted"} <= set(actions)
+
+
+async def test_suspended_members_hold_no_permissions_and_roles_are_private(db, acc):
+    roles = _roles(acc)
+    org = await _team(db, acc)
+    async with db.session() as s:
+        await roles.save(s, org.id, A, "reader", ["posts.read"])
+        assert await roles.can(s, org.id, B, "posts.read")
+        await acc.suspend_member(s, org.id, A, B)
+        m = await acc.membership(s, org.id, B)
+        assert await roles.held(s, m) == set()
+        other = await acc.create_org(s, A, "Other")
+        assert await roles.list_roles(s, other.id, A) == []

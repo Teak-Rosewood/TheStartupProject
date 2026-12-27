@@ -17,7 +17,7 @@ ALL_TABLES = (
     "held_pushes, device_tokens, notifications, jobs, cron_jobs, credit_ledger, credit_accounts, "
     "invoices, invoice_sequences, webhook_events, coupon_redemptions, coupons, transfers, refunds, "
     "payments, subscriptions, payment_customers, plans, billing_profiles, sso_domains, "
-    "sso_connections, api_keys, invites, org_setting_history, org_settings, memberships, orgs, "
+    "sso_connections, api_keys, invites, org_roles, org_setting_history, org_settings, memberships, orgs, "
     "users, consents, data_requests, evidence, audit_log, notes, flags, files, usage_records, "
     "ai_catalog, ai_batches, flag_exposures, flag_schedules, usage_budgets, retention_policies, "
     "vector_chunks, vector_documents, vector_collections, crawl_pages, crawl_sources, pw_policies, "
